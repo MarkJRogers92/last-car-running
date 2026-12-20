@@ -6,7 +6,7 @@ const keys=new Set(),held=new Map(),touch=$('touch'),garage=$('garage'),desc=doc
 desc.id='carDesc';garage.after(desc);
 const limit=(x,a,b)=>Math.max(a,Math.min(b,x));
 const arenaMeta=()=>W.ARENAS[arena];
-function newBoard(){return W.create(choice,arenaMeta().id,rivalMatch?'fossil-rival':'classic');}
+function newBoard(){return W.create(choice,arenaMeta().id,rivalMatch?'last-admission':'classic');}
 const rivalButton=$('fossilRival'),rivalBrief=$('rivalBrief');
 function refreshRival(){
  rivalButton.hidden=arena!==1;
@@ -28,7 +28,14 @@ $('mallArena').onclick=()=>setArena(0);$('fossilArena').onclick=()=>setArena(1);
 function pick(i){choice=i;dirty=true; for(const b of garage.children)b.setAttribute('aria-pressed',String(+b.dataset.car===i));const car=W.GARAGE[i];desc.textContent=car.special+' · '+car.desc+' Starting armor: '+car.hp+' HP.';if(mode==='garage')state=newBoard();}
 W.GARAGE.forEach((car,i)=>{const b=document.createElement('button');b.className='vehicle';b.type='button';b.dataset.car=i;b.style.setProperty('--paint',car.color);const n=document.createElement('strong'),p=document.createElement('small');n.textContent=car.name;p.textContent=car.shape;b.append(n,p);b.onclick=()=>pick(i);garage.append(b);});
 pick(0);
-function show(newMode){mode=newMode;dirty=true;if(mode!=='playing')audio?.engine(0,false);$('menu').hidden=mode!=='garage';$('heads').hidden=(mode==='garage'||mode==='help');$('help').hidden=mode!=='help';$('controls').setAttribute('aria-expanded',String(mode==='help'));touch.hidden=mode!=='playing';$('result').hidden=!['paused','ended'].includes(mode);$('recap').hidden=mode!=='ended';}
+const radio=$('radio'),tell=$('tell');
+let intro=0;
+function skipIntro(){intro=0;radio.hidden=true;}
+radio.onclick=()=>{skipIntro();cv.focus();};
+function show(newMode){mode=newMode;
+ radio.hidden=mode!=='playing'||!intro;
+ tell.hidden=mode!=='playing'||!tell.textContent;
+ $('toast').hidden=mode!=='playing';dirty=true;if(mode!=='playing')audio?.engine(0,false);$('menu').hidden=mode!=='garage';$('heads').hidden=(mode==='garage'||mode==='help');$('help').hidden=mode!=='help';$('controls').setAttribute('aria-expanded',String(mode==='help'));touch.hidden=mode!=='playing';$('result').hidden=!['paused','ended'].includes(mode);$('recap').hidden=mode!=='ended';}
 const reduceMotion=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
 const blankMatch=()=>({dealt:0,taken:0,kos:0,rams:0});
 let match=blankMatch(),impact={out:null,in:null};
@@ -65,13 +72,18 @@ function toggleHelp(){
 }
 $('controls').setAttribute('aria-controls','help');$('controls').setAttribute('aria-expanded','false');
 $('controls').onclick=toggleHelp;$('helpClose').onclick=toggleHelp;
-function start(){state=newBoard();acc=0;match=blankMatch();impact={out:null,in:null};cx=state.cars[0].x;cy=state.cars[0].y;show('playing');clearInput();$('view').focus();toast(rivalMatch?'THE SURVEYOR IS ON THE COURSE':'LAST CAR RUNNING WINS',2.8);}
-function result(which){const win=which==='win',draw=which==='draw';$('endTag').textContent=arenaMeta().name.toUpperCase()+' / RESULTS';$('endTitle').textContent=win?'Last Car Running':draw?'No Survivors':'Wrecked';$('endText').textContent=win?(arena===0?'Mall’s closed. You’re the only one driving out.':'The park is closed. You’re the only one driving out.'):draw?'Nobody made it out.':'You were eliminated with '+state.cars.filter(c=>c.hp>0).length+' rivals still running.';$('again').textContent='Run it back';matchCard();show('ended');$('again').focus();}
+function start(){
+ state=newBoard();acc=0;intro=state.chapter?6:0;
+ tell.textContent='';$('toast').textContent='';match=blankMatch();impact={out:null,in:null};cx=state.cars[0].x;cy=state.cars[0].y;show('playing');clearInput();$('view').focus();if(!intro)toast('LAST CAR RUNNING WINS',2.8);}
+function result(which){const win=which==='win',draw=which==='draw';$('endTag').textContent=arenaMeta().name.toUpperCase()+' / RESULTS';$('endTitle').textContent=win?'Last Car Running':draw?'No Survivors':'Wrecked';$('endText').textContent=win?(arena===0?'Mall’s closed. You’re the only one driving out.':'The park is closed. You’re the only one driving out.'):draw?'Nobody made it out.':'You were eliminated with '+state.cars.filter(c=>c.hp>0).length+' rivals still running.';if(state.chapter&&!draw)$('endText').textContent=win?
+  'The Surveyor left a cross on the asphalt. Under it, in a child’s hand, someone wrote DAD.':
+  'The Surveyor circles your wreck in chalk. He writes a date from thirty years ago.';
+ $('again').textContent='Run it back';matchCard();show('ended');$('again').focus();}
 function pause(){if(mode==='help'){toggleHelp();return;}if(mode==='paused'){show('playing');$('view').focus();return;}if(mode!=='playing')return;$('endTag').textContent=arenaMeta().name.toUpperCase()+' / PAUSE';$('endTitle').textContent='Pit Stop';$('endText').textContent='The match is paused.';$('again').textContent='Resume match';show('paused');clearInput();$('again').focus();}
 $('start').onclick=start;$('again').onclick=()=>mode==='paused'?pause():start();$('back').onclick=()=>{state=newBoard();cx=770;cy=470;show('garage');$('toast').textContent='';};$('pause').onclick=pause;
 function toast(s,seconds=1.8){$('toast').textContent=s;toastUntil=performance.now()+seconds*1000;}
 const control=new Set(['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d',' ','shift','x','e','escape','p']);
-window.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(!control.has(k))return;if((k==='escape'||k==='p')&&!e.repeat&&mode!=='garage'){e.preventDefault();pause();return;}if(mode!=='playing')return;e.preventDefault();keys.add(k);});
+window.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k==='enter'&&mode==='playing'&&intro){e.preventDefault();skipIntro();return;}if(!control.has(k))return;if((k==='escape'||k==='p')&&!e.repeat&&mode!=='garage'){e.preventDefault();pause();return;}if(mode!=='playing')return;e.preventDefault();keys.add(k);});
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 window.addEventListener('blur',()=>{clearInput();if(mode==='playing')pause();});
 for(const b of touch.querySelectorAll('[data-input]')){
@@ -86,6 +98,8 @@ function input(){const h=new Set(held.values()),k=(...a)=>a.some(x=>keys.has(x))
  const b=i=>!!p?.buttons?.[i]?.pressed,v=i=>p?.buttons?.[i]?.value||0,axis=p?.axes?.[0]||0;
  const noPad=!p;if(padHint.hidden!==noPad)padHint.hidden=noPad;
  if(mode==='garage'){const step=Number(b(15)&&!gpLast[15])-Number(b(14)&&!gpLast[14]);if(step)pick((choice+step+W.GARAGE.length)%W.GARAGE.length);if((b(12)&&!gpLast[12])||(b(13)&&!gpLast[13]))setArena(1-arena);if(b(5)&&!gpLast[5])toggleRival();}
+ if(mode==='playing'&&b(4)&&!gpLast[4])skipIntro();
+ gpLast[4]=b(4);
  gpLast[5]=b(5);
  gpLast[12]=b(12);gpLast[13]=b(13);gpLast[14]=b(14);gpLast[15]=b(15);
  if(b(9)&&!gpLast[9]){if(mode==='garage'||mode==='ended')start();else pause();}
@@ -115,6 +129,7 @@ function prop(p){const {x,y,w,h}=p;if(p.broken){g.fillStyle=p.kind==='gate'?'#e4
  if(p.kind==='gate'){block(x,y,w,h,13,'#592850','#ac5c90');g.fillStyle='#e894b8';for(let j=4;j<h;j+=11)g.fillRect(x+3,y+j-11,w-6,1);g.font='bold 10px monospace';g.textAlign='center';g.fillStyle='#fff0de';g.fillText('RAM',x+w/2,y+h/2);return;}
  if(p.feature==='volcano'){g.fillStyle='#665448';g.fillRect(x,y,w,h);g.strokeStyle='#8b7967';g.strokeRect(x+1,y+1,w-2,h-2);return;}
  if(p.kind==='fountain'){block(x,y,w,h,7,'#334051','#798088');g.fillStyle='#587989';g.fillRect(x+7,y-1,w-14,h-14);g.fillStyle='#a9dde15e';g.fillRect(x+10,y+5,w-20,3);return;}
+ if(p.feature==='backdrop'){block(x,y,w,h,8,'#744031','#ffb86c');return;}
  const repair=p.drop==='repair';block(x,y,w,h,p.kind==='kiosk'?10:7,p.kind==='kiosk'?'#514135':'#33453a',p.kind==='kiosk'?'#836a4a':repair?'#5d987a':'#876898');g.fillStyle=repair?'#c7ffdf':'#ffe5b7';g.textAlign='center';g.font='bold 13px monospace';g.fillText(p.kind==='kiosk'?'KIOSK':repair?'+':'◇',x+w/2,y+h/2);
 }
 function pickDraw(p,t){let c=p.kind==='repair'?'#82ffd1':'#ffe081';const y=p.y+Math.sin(t*4+p.x)*3;
@@ -130,6 +145,10 @@ function car(c){
  for(const x of [-len*.29,len*.28])for(const y of [-wide*.47,wide*.47]){g.fillStyle='#0a0b12';g.fillRect(x-7,y-4,14,8);g.fillStyle='#454853';g.fillRect(x-4,y-2,8,4);}
  g.fillStyle=hp<.36?'#584546':c.hit?'#fff0d4':p.color;g.beginPath();g.moveTo(-len/2+4,-wide/2);g.lineTo(len/2-7,-wide/2);g.lineTo(len/2,-wide/2+5);g.lineTo(len/2,wide/2-5);g.lineTo(len/2-7,wide/2);g.lineTo(-len/2+4,wide/2);g.lineTo(-len/2,-wide/2+5);g.closePath();g.fill();
  g.fillStyle='#1a1f31';if(j===1){g.fillRect(-24,-11,21,22);g.fillStyle='#c4a66a';g.fillRect(-19,-3,16,6);}else if(j===2){g.fillStyle='#b2beda';g.fillRect(-25,-12,25,24);}
+ if(c.rivalName){
+  g.fillStyle='#ffefc5';g.fillRect(-19,-10,35,4);g.fillRect(-19,6,35,4);
+  if(c.windup){g.rotate(c.windup.side*1.92);g.fillStyle='#ffb642';g.fillRect(26,-3,68,6);g.rotate(-c.windup.side*1.92);}
+ }
  if(j===3){g.fillStyle='#303b32';g.fillRect(-len/2+2,-wide*.41,3,wide*.82);g.fillStyle='#d7a957';g.fillRect(9,-3,12,6);}
  const cab=j===0?-10:j===3?-13:0;g.fillStyle='#22394b';g.fillRect(cab,-wide*.38,17,wide*.76);g.fillStyle='#a4cedb';g.fillRect(cab+12,-wide*.34,6,wide*.68);g.fillStyle='#f9ebd14d';g.fillRect(-len/2+3,-wide/2+2,len-9,2);
  if(hp<.75){g.strokeStyle='#20141caa';g.lineWidth=2;g.beginPath();g.moveTo(-len*.3,8);g.lineTo(-3,12);g.lineTo(8,3);g.lineTo(15,7);g.stroke();}
@@ -196,13 +215,26 @@ function draw(delta){
 
 function frame(t){const dt=Math.min(.065,Math.max(0,(t-last)/1000));last=t;const actions=input();
  if(mode==='playing'){
-  acc+=dt;while(acc>=1/60){W.step(state,actions,1/60,markImpact);acc-=1/60;const o=W.outcome(state);if(o){result(o);break;}}
+  if(intro){
+   intro=Math.max(0,intro-dt);
+   if(!intro||actions.gas||actions.steer||actions.fire||actions.special||actions.boost||actions.drift)skipIntro();
+  }
+  if(!intro)acc+=dt;
+  while(acc>=1/60){W.step(state,actions,1/60,markImpact);acc-=1/60;const o=W.outcome(state);if(o){result(o);break;}}
   for(const k of state.events.splice(0)){if(k.type==='fire'&&state.cars[k.car])state.cars[k.car].visualFire=state.time+.065;if(k.car===0||k.car===undefined||k.type==='wreck')audio?.effect(k.type);
-   if(k.type==='route')toast('SHORTCUT OPEN');
+   if(k.type==='route')toast(state.chapter?'SHOP OPEN  /  ← COVER   •   FAST →':'SHORTCUT OPEN');
+   if(k.type==='backdrop')toast('PHOTO SET DOWN  /  NORTH EXPOSED');
+   if(k.type==='special'&&k.car===1&&state.chapter)toast('HAIRPIN SPENT  /  7s');
    if(k.type==='cover')toast('KIOSK MOVED • LANE CHANGED');
    if(k.car===0&&k.type==='repair')toast('ARMOR RESTORED');
    if(k.car===0&&k.type==='weapon')toast('RICOCHET AMMO');
    if(k.car===0&&k.type==='special')toast(state.cars[0].spec.special.toUpperCase());}
+ }
+ if(mode==='playing'&&state.chapter){
+  const r=state.cars[1];
+  const cue=r.hp&&r.windup?(r.windup.side<0?'↶ HAIRPIN LEFT':'HAIRPIN RIGHT ↷'):'';
+  if(tell.textContent!==cue)tell.textContent=cue;
+  tell.hidden=!cue;
  }
  if(mode==='playing'){const p=state.cars[0];audio?.engine(Math.hypot(p.vx,p.vy),p.hp>0,p.type,actions.boost&&actions.gas>0&&p.boost>2);}
  if(mode!=='garage'){const v=state.cars[0],a=state.cars.filter(c=>c.hp>0).length,left=Math.ceil(Math.max(0,300-state.time)),stamp=Math.ceil(v.hp)+'|'+Math.round(v.boost)+'|'+v.ammo+'|'+Math.ceil(v.alt)+'|'+a+'|'+left+'|'+v.spec.name;if(stamp!==hud){

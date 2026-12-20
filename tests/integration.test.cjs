@@ -131,3 +131,13 @@ test('holding the rival shoulder button while starting does not spend the player
  assert.equal(q.run('state.cars[0].alt'),0);
  assert.equal(q.run('state.cars[1].rivalName'),'The Surveyor');
 });
+test('Last Admission freezes the skippable line on pause, then signals and spends Hairpin during real play',()=>{
+ const q=setup(360,530);q.go();q.id('fossilArena').onclick();q.id('fossilRival').onclick();q.id('start').onclick();q.go(2);
+ assert.equal(q.id('radio').hidden,false);assert.equal(q.run('state.time'),0);
+ q.key('Escape');q.go(2);assert.equal(q.id('radio').hidden,true);q.key('Escape');q.key('Enter');q.go(4);
+ assert.equal(q.id('radio').hidden,true);assert.match(q.id('tell').textContent,/HAIRPIN/);
+ q.key('w');q.key('Shift');q.key(' ');q.go(60);
+ assert.equal(q.id('tell').hidden,true);assert.ok(q.run('state.cars[1].alt>0&&state.props.find(p=>p.kind==="gate").broken'));
+ q.id('pause').onclick();q.id('back').onclick();q.id('mallArena').onclick();q.id('start').onclick();q.go(2);
+ assert.ok(q.run('state.time>0&&!state.chapter'));assert.equal(q.id('radio').hidden,true);
+});

@@ -70,3 +70,13 @@ test('damage deforms different vehicle extremities without altering the driving 
  assert.notDeepEqual(sample(2,2,-31,14,43),[-31,14,43]);
  assert.deepEqual(sample(2,2,-31,-14,43),[-31,-14,43]);
 });
+test('the photo set label respects the shop wall and the cutaway when exiting north',()=>{
+ const scripts=vm.createContext({window:{}});vm.runInContext(source,scripts);
+ const labels=[],g=new Proxy({},{get:(_o,k)=>k==='fillText'?t=>labels.push(t):String(k).startsWith('create')?()=>({addColorStop(){}}):()=>{}});
+ function approach(x,y){
+  const s=W.create(0,'fossil','last-admission');Object.assign(s.cars[0],{x,y});labels.length=0;
+  scripts.window.LCR3D.draw(g,s,{w:360,h:530,dt:1/60,mode:'playing'});
+  return labels.includes('PHOTO • BREAK');
+ }
+ assert.equal(approach(287,455),false);assert.equal(approach(610,275),true);
+});
