@@ -106,3 +106,28 @@ test('Switchback activates Hairpin from the same control and retains the selecti
  assert.equal(q.run('state.cars[0].type'),3);assert.equal(q.run('state.arena'),'fossil');
  assert.equal(q.run('state.cars[0].alt'),0);
 });
+test('Fossil rival garage toggle changes the roster, survives rematch, and resets in Mall',()=>{
+ const q=setup(360,705);q.go();
+ assert.equal(q.id('fossilRival').hidden,true);
+ q.id('fossilArena').onclick();q.go();
+ assert.equal(q.id('fossilRival').hidden,false);
+ q.id('fossilRival').onclick();q.go();
+ assert.equal(q.id('fossilRival').attrs['aria-pressed'],'true');
+ assert.equal(q.id('rivalBrief').hidden,false);
+ assert.match(source('index.html'),/id="rivalBrief"[^>]*>[^<]*Surveyor/);
+ q.id('start').onclick();q.go();
+ assert.equal(q.run('state.cars[1].rivalName'),'The Surveyor');
+ q.run("result('win')");q.id('again').onclick();q.go();
+ assert.equal(q.run('state.cars[1].rivalName'),'The Surveyor');
+ q.id('back').onclick();q.id('mallArena').onclick();q.id('fossilArena').onclick();q.go();
+ assert.equal(q.id('fossilRival').attrs['aria-pressed'],'false');
+});
+test('holding the rival shoulder button while starting does not spend the player special',()=>{
+ const q=setup();const p={buttons:Array.from({length:16},()=>({pressed:false,value:0})),axes:[0]};
+ q.pad(p);q.go();q.id('fossilArena').onclick();
+ p.buttons[5].pressed=true;q.go(3);
+ assert.equal(q.id('fossilRival').attrs['aria-pressed'],'true');
+ p.buttons[9].pressed=true;q.go(4);
+ assert.equal(q.run('state.cars[0].alt'),0);
+ assert.equal(q.run('state.cars[1].rivalName'),'The Surveyor');
+});

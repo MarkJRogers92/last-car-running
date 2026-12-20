@@ -40,7 +40,7 @@ kbd{display:inline-block;border:1px solid #62616e;border-radius:3px;padding:0 .2
 
 /* Original lineup art, with the text and active choice legible even without the artwork. */
 #garage .vehicle{position:relative;min-height:76px;padding:.28em .42em .46em;background:linear-gradient(150deg,#26222a,#14151e)}
-#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);height:30px;background-image:url(garage-lineup.svg?v=11);background-repeat:no-repeat;background-size:100% 120px}
+#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);height:30px;background-image:url(garage-lineup.svg?v=12);background-repeat:no-repeat;background-size:100% 120px}
 #garage .vehicle[data-car="1"]::before{background-position:0 -30px}
 #garage .vehicle[data-car="2"]::before{background-position:0 -60px}
 #garage .vehicle[data-car="3"]::before{background-position:0 -90px}
@@ -56,3 +56,8 @@ kbd{display:inline-block;border:1px solid #62616e;border-radius:3px;padding:0 .2
 
 .recap{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:.55rem 0 .8rem;padding:7px 0;border-block:1px solid #504654}
 .recap div{min-width:0}.recap dt{font:700 clamp(.59rem,1.4vw,.69rem)/1.18 var(--mono);color:#c8bbc3}.recap dd{margin:3px 0 0;font:900 1.2rem var(--mono);color:#ffdeb1}
+
+.rival-toggle{min-height:44px;width:100%;text-align:left;margin:0 0 6px;border-color:#806a50;background:#302721;color:#f9d3a5;font:750 .75rem/1.2 var(--mono)}
+.rival-toggle[aria-pressed=true]{background:#563c2b;border-color:#d3a16a;color:#ffebc9}
+.rival-brief{margin:0 0 8px;color:#dcc7af;font:.75rem/1.35 var(--mono)}
+.rival-toggle[hidden],.rival-brief[hidden]{display:none}
