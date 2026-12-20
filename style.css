@@ -1,4 +1,4 @@
-:root{color-scheme:dark;--ink:#f5edda;--pale:#c8c4c3;--panel:#12151c;--coral:#ff657f;--aqua:#77f2cf;--line:#3c414b;--display:"Arial Black",Impact,system-ui,sans-serif;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace}
+:root{color-scheme:dark;--ink:#f5edda;--pale:#c8c4c3;--panel:#12151c;--coral:#ff657f;--aqua:#77f2cf;--line:#3c414b;--display:"Arial Black",Impact,system-ui,sans-serif;--mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,"Courier New",monospace}
 *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#080a0f;color:var(--ink);font-family:system-ui,sans-serif}body{overscroll-behavior:none}button{border:1px solid #515565;color:var(--ink);background:#1a1c27;cursor:pointer;font:inherit;border-radius:5px}button:focus-visible{outline:3px solid var(--aqua);outline-offset:3px}button:hover{border-color:var(--aqua)}[hidden]{display:none!important}
 #shell{height:100dvh;min-height:360px;display:flex;flex-direction:column;padding:clamp(7px,1.65vw,24px);gap:9px;max-width:2000px;margin:auto}.top{display:flex;align-items:end;justify-content:space-between;gap:9px}.tag{font:700 clamp(.64rem,1.15vw,.79rem)/1.2 var(--mono);letter-spacing:.13em;color:#9facb9}.top h1{font:900 clamp(1.35rem,3.1vw,3.2rem)/.97 var(--display);margin:.17em 0 .06em;letter-spacing:-.065em}.top h1 em{font-style:normal;color:var(--coral)}.right{display:flex;align-items:center;gap:11px;font:700 .72rem var(--mono);color:#aab5bd}.right button,#pause{padding:.46em .65em;font:700 .75rem var(--mono)}
 #stage{position:relative;isolation:isolate;flex:1;min-height:0;overflow:hidden;border:1px solid #3c424b;border-radius:8px;background:#11121a}canvas{display:block;width:100%;height:100%}.scrim{position:absolute;inset:0;overflow:auto;display:flex;align-items:safe center;padding:clamp(10px,3vw,48px);background:linear-gradient(100deg,#090b12ed 0%,#090b12e0 27%,#0b0d1655 68%,#0b0d1633 100%),linear-gradient(0deg,#090b12a0,transparent 65%)}.card{width:min(100%,510px);padding:clamp(10px,2vw,27px);border-left:3px solid var(--coral);background:linear-gradient(130deg,#151922ee,#0c0f17e8);box-shadow:0 18px 48px #0009}.card h2{font:900 clamp(1.95rem,5.3vw,5.2rem)/.88 var(--display);letter-spacing:-.065em;text-transform:uppercase;margin:.17em 0 .22em;text-wrap:balance}.lead{font-size:.96rem;color:#d5d5dc;line-height:1.36;margin:.2em 0 .82em}.lead strong{color:white}
@@ -40,17 +40,16 @@ kbd{display:inline-block;border:1px solid #62616e;border-radius:3px;padding:0 .2
 
 /* Original lineup art, with the text and active choice legible even without the artwork. */
 #garage .vehicle{position:relative;min-height:76px;padding:.28em .42em .46em;background:linear-gradient(150deg,#26222a,#14151e)}
-#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);height:30px;background-image:url(garage-lineup.svg?v=12);background-repeat:no-repeat;background-size:100% 120px}
-#garage .vehicle[data-car="1"]::before{background-position:0 -30px}
-#garage .vehicle[data-car="2"]::before{background-position:0 -60px}
-#garage .vehicle[data-car="3"]::before{background-position:0 -90px}
+#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.svg?v=14);background-repeat:no-repeat;background-size:100% 400%}
+#garage .vehicle[data-car="1"]::before{background-position:0 33.3333%}
+#garage .vehicle[data-car="2"]::before{background-position:0 66.6667%}
+#garage .vehicle[data-car="3"]::before{background-position:0 100%}
 #garage .vehicle[aria-pressed=true]{background:linear-gradient(136deg,#3d2b35,#22232e);box-shadow:inset 0 -2px var(--paint)}
 @media(max-height:515px){#garage .vehicle{min-height:44px}#garage .vehicle::before{display:none}}
 
 .arena-picker{display:flex;gap:5px;margin:0 0 10px}
 .arena-picker button{flex:1;text-align:left;min-height:40px;padding:.5em .55em;border-color:#5c5267;font:750 .7rem/1.2 var(--mono);background:#1c1c28}
 .arena-picker button[aria-pressed=true]{color:#ffdeb1;border-color:#cc9b65;background:#392e31}
-#arenaName{font-size:clamp(1.9rem,4.2vw,4.25rem)}
 @media(max-width:660px){#arenaName{font-size:clamp(1.7rem,8vw,3rem)}.arena-picker button{min-height:44px}}
 @media(max-height:515px){#arenaName{font-size:clamp(1.35rem,7vh,2.6rem)}.arena-picker{margin-bottom:4px}.arena-picker button{min-height:32px}}
 
@@ -70,3 +69,135 @@ kbd{display:inline-block;border:1px solid #62616e;border-radius:3px;padding:0 .2
 #tell{top:15%;padding:.45em .8em;white-space:nowrap;pointer-events:none;border-left:4px solid #ffac42}
 @media(max-width:600px){#tell{top:75px}#toast{bottom:15%;font-size:.74rem}}
 @media(max-height:460px){#tell{top:auto;bottom:16%}#radio{font-size:.76rem;bottom:1%;padding:.35em .6em}}
+
+#circuit{display:grid;grid-template-columns:1fr auto;align-items:center;width:100%;padding:.67em .8em;text-align:left;color:#ffe4bb;border-color:#a87642;background:linear-gradient(105deg,#603127,#30202a);margin:0 0 .7em}
+#circuit strong{font:900 clamp(1rem,2.3vw,1.3rem)/1 var(--display);letter-spacing:-.04em}
+#circuit span,#circuit small{font:750 .67rem/1.35 var(--mono);color:#ffcc80}
+#circuit small{grid-column:1/-1;margin-top:.35em;color:#f1cbb6}
+#circuit:hover,#circuit:focus-visible{border-color:#ffdda3;background:#5f3430}
+@media(max-width:420px){
+ .scrim{padding:7px}.card{padding:9px}
+ #garage .vehicle{padding:.25em .1em;min-height:66px;overflow-wrap:anywhere}
+ #garage .vehicle strong{font-size:.63rem}
+ #garage .vehicle small{font-size:.55rem}
+ .arena-picker button{font-size:.65rem}
+ .quick{font-size:.72rem}
+}
+/* After Hours garage */
+body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090f}
+.top h1,#rideName,.end h2{transform:skewX(-9deg);transform-origin:left bottom}
+.top .tag,.loadout .tag,.events .tag{color:var(--aqua)}
+.top .tag::before{content:"";display:inline-block;background:repeating-linear-gradient(110deg,var(--coral) 0 5px,transparent 5px 8px);width:26px;height:.8em;margin-right:7px}
+#menu{padding:clamp(10px,2.6vh,34px) clamp(12px,3vw,42px);background:linear-gradient(90deg,#080910eb,#0a0b1470 43%,transparent 70%)}
+#menu .card{width:min(100%,484px);padding:clamp(14px,2.2vh,24px);background:linear-gradient(145deg,#201d2afc,#0d101aef 68%);border:1px solid #625262;border-top:3px solid var(--coral);box-shadow:0 16px 46px #03020acc;border-radius:4px}
+#menu .tag{margin:0;font-size:.69rem}
+#rideName{font-size:clamp(1.8rem,4.7vh,3.2rem);margin:.14em 0 .32em}
+#garage .vehicle{min-height:0;padding:.42em .28em;text-align:center}
+#garage .vehicle::before{margin:0 auto 5px}
+#garage .vehicle strong{font-size:clamp(.76rem,1.2vw,.88rem)}
+#garage .vehicle small{font-size:.57rem}
+#garage .vehicle[aria-pressed=true]{background:linear-gradient(155deg,color-mix(in srgb,var(--paint) 36%,#17151f),#15151e)}
+#garage .vehicle:hover{border-color:var(--paint)}
+.specs,.specs span,.solo{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.specs,.solo{font:700 .71rem var(--mono);text-transform:uppercase;color:var(--pale)}
+.specs b{color:var(--aqua)}
+.specs i{width:clamp(36px,6vw,74px);height:6px;transform:skew(-15deg);background:linear-gradient(to right,var(--aqua) var(--rating),#444454 var(--rating))}
+#menu #carDesc{font:500 .84rem/1.35 system-ui;color:#e1dae1;margin:0 0 9px;min-height:2.7em}
+.loadout{padding-bottom:10px;border-bottom:1px solid #423748;margin-bottom:12px}
+#menu .events .tag{margin-bottom:8px}
+#circuit{background:repeating-linear-gradient(-60deg,transparent 0 9px,#ffb66b08 9px 14px),linear-gradient(104deg,#693022,#33202a);padding:.64em .8em;margin-bottom:1em}
+#circuit strong{font-style:italic}
+#arenaName{color:#fff1dc;font-size:inherit;letter-spacing:0}
+.solo{margin-bottom:6px}
+.arena-picker{margin-bottom:7px}
+.arena-picker button{font:750 .82rem system-ui;min-height:38px;padding:.3em;text-align:center}
+.arena-picker button[aria-pressed=true]{border-color:var(--aqua);background:#163436;color:#bdffea}
+.rival-toggle{padding:.5em .6em;min-height:38px}
+.rival-toggle::after{content:"OFF";float:right}
+.rival-toggle[aria-pressed=true]::after{content:"ON"}
+.rival-brief{font:500 .82rem/1.32 system-ui}
+.start{background:#ff7286;min-height:44px}
+.start:hover{background:#ff96a4}
+.quick{background:none;border:none;padding:0;margin:10px 0 0;font-size:.73rem}
+.quick p{margin:.25em 0 0}
+#heads .gauges{width:clamp(176px,36vw,270px)}
+#heads .line.small{white-space:nowrap}
+#heads .round{min-width:72px}
+#heads .round time{font-weight:bold}
+#heads #pause{min-width:40px;min-height:40px}
+#heads .gauges,#heads .round{border-top:2px solid #8ddccb}
+#heads[data-low=true] .gauges{border-color:var(--coral)}
+#heads[data-low=true] #hp{color:#ff98a5}
+#heads[data-low=true] #armor::-webkit-meter-optimum-value{background:var(--coral)}
+#tell{top:max(82px,14%)}
+#toast{bottom:4%;padding:.35em .6em;border-radius:3px;background:#0b121bec}
+#toast:empty{display:none}
+@media(max-height:810px),(max-width:660px){
+ #menu{padding:6px 2.3vw}
+ #menu .card{padding:12px}
+ #garage{margin:7px 0}
+ #menu #carDesc{margin-bottom:5px;font-size:.78rem}
+ .loadout{margin-bottom:8px;padding-bottom:7px}
+ #circuit{margin-bottom:10px;padding:.5em .65em}
+ .quick{margin-top:7px}
+}
+@media(max-width:530px){
+ #menu{padding:6px}
+ #menu .card{padding:10px}
+ .top .tag{display:block;font-size:.55rem;margin:3px 0 5px}
+ .top .tag span{display:none}
+ .top h1{font-size:clamp(1rem,5.3vw,1.38rem)}
+ .right button{min-height:36px}
+ .specs,.solo{font-size:.63rem}
+ #garage .vehicle strong{font-size:clamp(.56rem,2.82vw,.8rem)}
+ #garage .vehicle small{font-size:.5rem}
+ #garage .vehicle{padding:.4em .06em}
+ .arena-picker button,.rival-toggle{min-height:44px}
+ .quick{font-size:.68rem}
+ #heads{inset:6px 6px auto;gap:4px}
+ #heads .gauges{width:min(52vw,200px);padding:5px}
+ #heads .line{font-size:.72rem}
+ #heads .line.small{font-size:clamp(.5rem,2.55vw,.6rem)}
+ #heads .round{padding:3px 4px}
+ #tell{top:72px}
+ #toast{bottom:16%;font-size:.69rem}
+}
+@media(max-height:515px) and (min-width:620px){
+ #menu .card{max-width:none;width:100%;display:grid;grid-template-columns:1fr 1fr;column-gap:18px;padding:9px 12px}
+ #menu .loadout{border:0;margin:0;padding:0}
+ #menu .events .tag{margin-bottom:4px}
+ #menu .arena-picker button,#menu .rival-toggle{min-height:34px}
+ #menu .events .start{min-height:38px}
+ #menu .rival-brief{margin-bottom:4px}
+ #menu .arena-picker{margin-bottom:4px}
+ #menu #circuit{padding:.35em .6em}
+ #garage .vehicle::before{display:block}
+ #garage .vehicle{min-height:0;padding:.24em .1em}
+ #garage .vehicle small{font-size:.5rem}
+ #menu .quick{grid-column:1}
+ #menu .events{grid-column:2;grid-row:1/3}
+ #rideName{font-size:1.4rem}
+ #garage .vehicle strong{font-size:.65rem}
+ .specs,.solo{font-size:.61rem}
+ #menu #carDesc,.rival-brief{font-size:.72rem}
+ #menu .tag,.quick{font-size:.64rem}
+ #circuit{margin-bottom:6px}
+ #circuit strong{font-size:1rem}
+ #tell{top:auto;bottom:8%;left:12px;transform:none}
+ #toast{left:12px;transform:none;bottom:26%;max-width:30%;font-size:.63rem}
+ #heads .gauges{width:185px}
+}
+@media(max-width:370px){
+ #menu .start{padding-inline:.65em;font-size:.9rem}
+ #menu .start span{font-size:.5rem}
+ #menu #circuit small{font-size:.59rem}
+}
+@media(max-width:530px) and (max-height:660px){
+ #menu{align-items:start;padding:3px}
+ #menu .card{padding:7px}
+ #menu #rideName,#menu .events .tag{display:none}
+ #menu .loadout{margin-bottom:4px;padding-bottom:4px}
+ #menu .rival-brief{font-size:.73rem;margin-bottom:5px}
+ #menu .quick{font-size:.62rem}
+ #menu #circuit{margin-bottom:6px}
+}
