@@ -49,11 +49,24 @@ function create(choice=0,arena='mall',match='classic'){const s={time:0,cars:[],s
   s.arena=arena;s.props=f.props;s.pickups=f.pickups;s.seed=9617;spots=f.spots;
  }
  // Keep the original matchups intact. Switchback runs against all three originals.
- const namedRival=arena==='fossil'&&match==='fossil-rival';
+ const admission=arena==='fossil'&&match==='last-admission';
+ const namedRival=admission||arena==='fossil'&&match==='fossil-rival';
+ if(admission){
+  s.chapter=match;
+  spots[1]=[411,519,-.5];spots[2]=[1115,725,-Math.PI/2];spots[3]=[870,180,Math.PI/2];
+  // Leave turning room behind the repair. The photo set guards the long
+  // north detour and can be punched out for a shorter firing lane.
+  for(const p of s.props)if(p.feature==='volcano')p.x+=78;
+  s.props.push({...rect(773,210,24,144,'scenery'),feature:'backdrop'});
+ }
  if(!Number.isInteger(choice)||choice<0||choice>=GARAGE.length)choice=0;
  const lineup=namedRival?[choice,3,...[0,1,2].filter(k=>k!==choice).slice(0,2)]:null;
  s.cars=spots.map(([x,y,a],i)=>{const k=lineup?lineup[i]:i===0?choice:(choice+i-Number(choice===3))%3,spec=GARAGE[k];return {id:i,x,y,a,vx:0,vy:0,hp:spec.hp,maxHp:spec.hp,spec,type:k,boost:100,cool:0,alt:0,ammo:0,hit:0,ram:0,stuck:0,route:0,lap:0};});
  if(namedRival)s.cars[1].rivalName='The Surveyor';
+ if(admission){
+  const rival=s.cars[1];
+  rival.vx=75*Math.cos(rival.a);rival.vy=75*Math.sin(rival.a);
+ }
  return s;}
 function rand(s){s.seed=(s.seed*1664525+1013904223)>>>0;return s.seed/4294967296;}
 function event(s,type,x,y,car){s.events.push({type,x,y,car});if(s.events.length>50)s.events.shift();}
@@ -63,7 +76,7 @@ function damage(s,c,n){if(c.hp<=0||n<=0)return; c.hp=Math.max(0,c.hp-n);c.hit=.1
 function hitProp(s,p,n,vx,vy){if(p.broken||p.kind==='wall'||p.kind==='fountain')return;p.hp-=n;if(p.hp>0)return;p.broken=true;const x=p.x+p.w/2,y=p.y+p.h/2;burst(s,x,y,p.kind==='gate'?'#df638a':'#e0b46a',p.kind==='gate'?24:13);
  if(p.drop)s.pickups.push({x,y,kind:p.drop,permanent:false,ready:0});
  if(p.kind==='kiosk'){const m=Math.max(1,Math.hypot(vx,vy));s.zones.push({x:clamp(x+46*vx/m,65,WIDTH-65),y:clamp(y+46*vy/m,65,HEIGHT-65),r:35});}
- event(s,p.kind==='gate'?'route':p.drop?'supply':'cover',x,y);
+ event(s,p.kind==='gate'?'route':p.feature==='backdrop'?'backdrop':p.drop?'supply':'cover',x,y);
 }
 function outcome(s){const alive=s.cars.filter(c=>c.hp>0);if(!alive.length)return 'draw';if(!s.cars[0].hp)return 'loss';return alive.length===1?'win':null;}
 function intersects(x,y,p,r=19){const px=clamp(x,p.x,p.x+p.w),py=clamp(y,p.y,p.y+p.h);return (x-px)**2+(y-py)**2<r*r;}
@@ -90,10 +103,11 @@ function clearLane(s,x,y,u,v){
   }
  }return true;
 }
+const admissionRoad=[...fossilRoad.slice(0,10),[440,455],[646,455],[646,300],[646,623],[1060,455],[889,274],[889,670]];
 function waypoint(s,c,target){
  if(clearLane(s,c.x,c.y,target.x,target.y)){c.way=null;return target;}
  if(c.way&&c.wayId===target.id&&s.time<c.routeUntil&&Math.hypot(c.way.x-c.x,c.way.y-c.y)>48)return c.way;
- const paths=s.arena==='fossil'?fossilRoad:mallRoad;
+ const paths=s.chapter==='last-admission'?admissionRoad:s.arena==='fossil'?fossilRoad:mallRoad;
  if(!s.roadGraph)s.roadGraph=paths.map(([x,y])=>paths.map(([u,v])=>clearLane(s,x,y,u,v)?Math.hypot(x-u,y-v):Infinity));
  const n=paths.length,dist=[],first=[],seen=new Set();let best=Infinity,via=-1;
  for(let i=0;i<n;i++){const [x,y]=paths[i];dist[i]=clearLane(s,c.x,c.y,x,y)?Math.hypot(x-c.x,y-c.y):Infinity;first[i]=i;}
@@ -119,6 +133,13 @@ function hairpinExit(s,c,a){
 function ai(s,c){
  const nearest=s.cars.filter(q=>q.id!==c.id&&q.hp>0).sort((a,b)=>Math.hypot(a.x-c.x,a.y-c.y)-Math.hypot(b.x-c.x,b.y-c.y))[0];if(!nearest)return {};
  const dx=nearest.x-c.x,dy=nearest.y-c.y,d=Math.hypot(dx,dy),face=Math.atan2(dy,dx);
+ if(c.windup){
+  const {side,until}=c.windup;
+  if(s.time<until)return {}; // Coast on the original bearing. No retargeting.
+  c.windup=null;
+  if(hairpinExit(s,c,c.a+side*HAIRPIN))return {steer:side,special:true,fire:true};
+  c.retry=s.time+.6;
+ }
  let goal=nearest;
  const repair=c.hp<c.maxHp*.47&&s.pickups.find(p=>p.kind==='repair'&&p.ready<=s.time&&Math.hypot(p.x-c.x,p.y-c.y)<440&&!lineBlocked(s,c.x,c.y,p.x,p.y));
  if(repair)goal=repair;
@@ -128,10 +149,15 @@ function ai(s,c){
  // must compensate for the sign change in the vehicle's own steering model.
  if(c.stuck>.5&&!(s.time<(c.recoveryUntil||0))){c.stuck=0;c.recoveryUntil=s.time+.58;}
  const escape=s.time<(c.recoveryUntil||0);
- if(c.rivalName&&!escape&&c.alt<=0&&Math.hypot(c.vx,c.vy)>24&&d>68&&d<420){
+ if(c.rivalName&&!escape&&!(s.time<c.retry)&&c.alt<=0&&Math.hypot(c.vx,c.vy)>24&&d>68&&d<420){
   const steer=aim<0?-1:1,exitHeading=c.a+steer*HAIRPIN;
-  if(Math.abs(aim)>1.16&&Math.abs(gap(aim,steer*HAIRPIN))<.78&&hairpinExit(s,c,exitHeading))
+  if(Math.abs(aim)>1.16&&Math.abs(gap(aim,steer*HAIRPIN))<.78&&hairpinExit(s,c,exitHeading)){
+   if(s.chapter==='last-admission'){
+    c.windup={side:steer,until:s.time+.65};
+    return {};
+   }
    return {gas:0,steer,special:true,fire:Math.abs(gap(face,exitHeading))<.24&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y)};
+  }
  }
  const gas=escape?-.85:goal===nearest&&d<125&&Math.abs(aim)>.32?0:(Math.abs(aim)>2.05||d<175&&Math.abs(aim)>.65)?0:Math.abs(aim)>1.1?.55:1;
  const backing=gas<-.1&&c.vx*Math.cos(c.a)+c.vy*Math.sin(c.a)<22;

@@ -61,3 +61,12 @@ kbd{display:inline-block;border:1px solid #62616e;border-radius:3px;padding:0 .2
 .rival-toggle[aria-pressed=true]{background:#563c2b;border-color:#d3a16a;color:#ffebc9}
 .rival-brief{margin:0 0 8px;color:#dcc7af;font:.75rem/1.35 var(--mono)}
 .rival-toggle[hidden],.rival-brief[hidden]{display:none}
+
+/* Radio and telegraph share simulation pause, with no flashing animation. */
+#radio,#tell{position:absolute;left:50%;transform:translateX(-50%);background:#101921f5;color:#fff1d1;border:1px solid #d6a35b;box-shadow:0 4px 18px #08090a99}
+#radio{display:grid;text-align:left;gap:.35em;bottom:4%;width:min(480px,94%);padding:.75em 1em;font:600 clamp(.85rem,2vw,1.03rem)/1.35 system-ui}
+#radio b,#radio small,#tell{font:750 .74rem/1.25 var(--mono);letter-spacing:.045em;color:#ffc475}
+#radio small{color:#abdcd6;font-size:.69rem}
+#tell{top:15%;padding:.45em .8em;white-space:nowrap;pointer-events:none;border-left:4px solid #ffac42}
+@media(max-width:600px){#tell{top:75px}#toast{bottom:15%;font-size:.74rem}}
+@media(max-height:460px){#tell{top:auto;bottom:16%}#radio{font-size:.76rem;bottom:1%;padding:.35em .6em}}

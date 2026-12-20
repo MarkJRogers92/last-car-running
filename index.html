@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0e14"><title>Last Car Running • After Hours</title><link rel="stylesheet" href="style.css?v=12"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0e14"><title>Last Car Running • After Hours</title><link rel="stylesheet" href="style.css?v=13"></head>
 <body>
 <main id="shell">
-<header class="top"><div><span class="tag">CIRCUIT 01 / AFTER HOURS BUILD 12</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="camera" type="button" aria-pressed="false">Tactical cam</button><button id="controls" type="button">Controls</button><button id="mute" type="button" aria-label="Toggle sound" aria-pressed="false">Sound off</button></div></header>
+<header class="top"><div><span class="tag">AFTER HOURS / PRIVATE PLAYTEST</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="camera" type="button" aria-pressed="false">Tactical cam</button><button id="controls" type="button">Controls</button><button id="mute" type="button" aria-label="Toggle sound" aria-pressed="false">Sound off</button></div></header>
 <section id="stage" aria-label="Mall After Midnight arena">
 <canvas id="view" tabindex="-1" aria-label="Car combat arena"></canvas>
 <div id="heads" hidden>
@@ -11,14 +11,16 @@
  <div class="round"><strong id="alive">4 / 4</strong><small>CARS RUNNING</small><time id="time">5:00</time></div>
  <button id="pause" type="button" aria-label="Pause match">Ⅱ</button>
 </div>
+<button type="button" id="radio" hidden><b id="speaker">THE SURVEYOR &nbsp; / &nbsp; LAST ADMISSION</b><span id="line">“They shut the gates before I finished the survey. You’re standing on my last mark.”</span><small>Drive to skip · Enter / LB / Tap</small></button>
+<div id="tell" role="status" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="menu" class="scrim">
  <section class="card">
  <p class="tag">01 &nbsp; / &nbsp; AFTER HOURS GARAGE</p><h2 id="arenaName">Mall After Midnight</h2>
  <p class="lead">Four cars. No respawns. <strong>Be the last car running.</strong> Break marked shutters for shortcuts and crates for supplies.</p>
  <div class="arena-picker" role="group" aria-label="Choose an arena"><button id="mallArena" type="button" aria-pressed="true">01 · Mall After Midnight</button><button id="fossilArena" type="button" aria-pressed="false">02 · Fossil Falls</button></div>
- <button id="fossilRival" class="rival-toggle" type="button" aria-pressed="false" aria-describedby="rivalBrief" hidden>Rival match · The Surveyor</button>
- <p id="rivalBrief" class="rival-brief" hidden>The park’s final survey is still open. The Surveyor’s olive Switchback can snap back toward you. Bait the turn, then cut through the gift shop.</p>
+ <button id="fossilRival" class="rival-toggle" type="button" aria-pressed="false" aria-describedby="rivalBrief" hidden>Last Admission · The Surveyor</button>
+ <p id="rivalBrief" class="rival-brief" hidden>The Surveyor laid out this park. He still clocks in. Dodge his amber turn, then ram the shop for repairs. Hook left for cover or right for open road.</p>
  <div id="garage" aria-label="Choose your car"></div>
  <aside class="quick" aria-label="Quick controls">
   <div class="keyQuick"><b>Drive</b> <kbd>WASD</kbd> / <kbd>Arrows</kbd> <b>Fire</b> <kbd>Space</kbd></div>
@@ -56,4 +58,4 @@
  <div class="actions"><button data-input="gas">Gas</button><button data-input="fire">Fire</button><button data-input="boost">Boost</button><button data-input="reverse" aria-label="Brake and reverse">Brake</button><button data-input="special" aria-label="Use special move">Special</button></div>
 </section>
 <footer><span><b>DRIVE</b> WASD / Arrows</span><span><b>FIRE</b> Space</span><span><b>BOOST</b> Shift</span><span><b>DRIFT</b> X</span><span><b>SPECIAL</b> E</span><span><b>CAMERA</b> C</span><span class="pad"><b>GAMEPAD</b> Stick · RT/LT · A Fire · B Boost · X Drift · Y Special</span></footer>
-</main><script src="world.js?v=12"></script><script src="scene3d.js?v=12"></script><script src="sound.js?v=12"></script><script src="game.js?v=12"></script></body></html>
+</main><script src="world.js?v=13"></script><script src="scene3d.js?v=13"></script><script src="sound.js?v=13"></script><script src="game.js?v=13"></script></body></html>
