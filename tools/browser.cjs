@@ -3,7 +3,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
 const path=require('node:path'),fs=require('node:fs'),{pathToFileURL}=require('node:url');
 const [dir='dist',out='playtest']=process.argv.slice(2);
 async function check(){
- const browser=await chromium.launch();
+ const browser=await chromium.launch({channel:process.env.LCR_BROWSER||undefined});
  try{
   fs.mkdirSync(out,{recursive:true});
   for(const width of [1280,360]){

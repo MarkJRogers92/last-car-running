@@ -18,7 +18,7 @@ node tools/playtest.cjs bench dist playtest/after
 
 Use Node 24 for the optional tools. Run timing passes serially on the same machine. Compare p95 intervals, frames over 50 ms and the corresponding PNGs. Flag a p95 increase over 10%, unreadable hazards at 360 px or sustained growth across ten resets. The native Canvas harness runs the shipped scripts and reads pixels back from Skia. Its DOM supplies a fixed canvas size, synthetic events and a paced frame callback. PNGs omit HTML elements such as captions. The rear, opening and north positions are inspection poses. The drive and turn images come from play.
 
-For the additional browser check, with Playwright Core and its Chromium headless shell installed and on the module path, run `node tools/browser.cjs dist playtest/browser`. The script opens only local files, emulates touch at 360 px, uses keyboard at 1280 px and saves full-page captures. A browser run requires permission to launch its helper processes. Physical controls and audio still need hands-on verification.
+Use `LCR_BROWSER=chrome` to run the browser check with an installed copy of Chrome. For the default browser check, with Playwright Core and its Chromium headless shell installed and on the module path, run `node tools/browser.cjs dist playtest/browser`. The script opens only local files, emulates touch at 360 px, uses keyboard at 1280 px and saves full-page captures. A browser run requires permission to launch its helper processes. Physical controls and audio still need hands-on verification.
 
 ## Circuit and drive-in
 
@@ -30,4 +30,4 @@ node tools/playtest.cjs bench playtest/baseline/dist playtest/mall-before mallAr
 node tools/playtest.cjs bench dist playtest/mall finale
 ```
 
-The ladder replay selects Free Sample, presses the circuit button and holds Fire with different throttle durations. It checks three elimination wins and returns to the garage without setting health, moving cars or forcing results. For timing only, the finale benchmark selects the third encounter directly. Park, drive-in and mall seeds are 9617, 8730 and 413 respectively. This harness requires no game-side test switches. Results and limitations are in [the circuit notes](after-hours-circuit.md).
+The ladder replay selects Free Sample and presses the circuit button. The driver steers, accelerates and fires with keyboard events. It adjusts its heading ten times per second to lead moving targets. It checks three elimination wins and returns to the garage without setting health, moving cars or forcing results. For timing only, the finale benchmark selects the third encounter directly. Park, drive-in and mall seeds are 9617, 8730 and 413 respectively. This harness requires no game-side test switches. Results and limitations are in [the circuit notes](after-hours-circuit.md).

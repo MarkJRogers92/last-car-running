@@ -1,4 +1,4 @@
-# After Hours Circuit · Build 14
+# After Hours Circuit · Build 15
 
 Open the [game](https://markjrogers92.github.io/last-car-running/) or unzip the offline copy and open **index.html**. Choose a car first, then select **After Hours Circuit** for three bouts. The button shows your current car. Choose an arena and **Start match** for a single fight. The game runs locally with no sign-in or network services.
 
@@ -20,10 +20,27 @@ On a standard pad, choose a car with D-pad left or right. LB starts the circuit.
 
 Tape Deck can Sidecut out of a firing lane. Repo Truck survives heavy rams and can tug a target back into range. Free Sample drops a decoy for pursuers. Switchback trades forward speed for a sharp Hairpin. The split tail lamp and bent rear edge mark successive damage stages. Use the armor gauge to check the exact amount.
 
+## Weapon pickups
+
+Drive through a lit ring. Your newest weapon equips immediately. Press Q, use RB or tap the ammo display to cycle through loaded weapons and the unlimited starter gun. Rounds stay in the rack until you fire them or finish the bout. Look at the pods on a rival’s flanks to see what’s coming.
+
+| Pickup | How to use it | Per pack | Limit | Refill |
+| --- | --- | ---: | ---: | ---: |
+| Yellow Ricochet | Bank one shot around a corner by bouncing it off a wall. | 5 | 12 | 11 s |
+| Orange Seeker | Get orange brackets around a rival before firing. A hard turn or cover can shake a missile. | 3 | 6 | 14 s |
+| Blue Scatter | Close the gap so several of the five pellets connect. | 4 | 8 | 10 s |
+| Green armor | Patch up to 36 HP. A nearly intact car leaves the pickup for later. | 36 HP | Car maximum | 22 s |
+
+An empty ring fills in segments. Its final five seconds count down when you’re close. Rivals can take it first. Breaking a supply crate releases a one-time drop.
+
+Follow the blue arrows at speed to jump over low cover, rivals and decoys. You can turn in flight. Land or sustain a sideways drift to earn **one Breaker**. Fire through a shutter or crate to hit the car behind it. A solid wall still stops the shot. Your regular weapon stays loaded.
+
+Classic solo fights in the park and mall retain automatic Ricochet and 19-second pickup refills. The Drive-In and the optional park rival use the full Circuit rules.
+
 ## Reading the fight
 
 A mint bracket around the chase sight means a rival is currently in the firing lane. Moving targets can still dodge. The strip under a rival’s name shows remaining armor. The map marks your heading in mint, the named rival in amber, and available repairs with green crosses. The armor display turns red below 35 percent.
 
-The chase camera now follows turns around the car and cuts away nearby scenery at walls. Boost has blue exhaust, and short taps of Fire and Special register even between frames. The garage compares each car’s speed and turning rate against the best in the lineup and shows starting armor. Switchback can now run with sound enabled.
+The chase camera follows turns around the car and cuts away nearby scenery at walls. Boost has blue exhaust, and short taps of Fire and Special register even between frames. The garage compares each car’s speed and turning rate against the best in the lineup and shows starting armor. Turn on sound to hear the engine change gears and locate nearby impacts.
 
 The [playtest notes](playtest-tools.md) describe the automated circuit replay, simulation comparisons and optional browser checks.

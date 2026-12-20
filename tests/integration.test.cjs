@@ -196,3 +196,39 @@ test('a quick tap between frames fires or uses Special once, and pause clears pe
  q.key(' ');q.key(' ','keyup');q.id('pause').onclick();q.id('again').onclick();q.go(2);
  assert.equal(q.run('state.cars[0].cool'),0);
 });
+
+test('weapon button previews the real next pack for keyboard, touch and controller, even with a Breaker',()=>{
+ const q=setup(360,700);q.go();q.id('circuit').onclick();q.key('Enter');q.go(2);
+ const ammo=q.id('ammo'),note=q.id('reserve'),rack=q.id('arsenal');
+ assert.equal(rack.disabled,true);
+ q.run("for(const key of ['seeker','scatter'])W.pickup(state.cars[0],key)");q.go();
+ assert.equal(rack.disabled,false);assert.equal(ammo.textContent,'SCATTER ×4');
+ assert.match(note.textContent,/Q .*STANDARD/);
+ q.key('q');q.key('q','keydown',true);q.key('q','keyup');q.go();
+ assert.equal(ammo.textContent,'STANDARD');assert.match(note.textContent,/SEEKER ×3/);
+ rack.onclick();q.go();assert.equal(ammo.textContent,'SEEKER ×3');
+ const pad={mapping:'standard',axes:[0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
+ q.pad(pad);q.go();assert.match(note.textContent,/RB .*SCATTER ×4/);
+ pad.buttons[5].pressed=true;q.go(3);assert.equal(ammo.textContent,'SCATTER ×4');
+ pad.buttons[5].pressed=false;q.run('state.cars[0].breaker=true');q.go();
+ assert.equal(ammo.textContent,'BREAKER ×1');assert.equal(note.textContent,'THEN SCATTER ×4');
+ rack.onclick();q.go();assert.equal(note.textContent,'THEN STANDARD');
+ q.key('p');q.go();assert.equal(rack.hidden,true);q.key('q');q.key('p');q.go();
+ assert.equal(note.textContent,'THEN STANDARD');
+ q.key(' ');q.go(2);q.key(' ','keyup');
+ assert.equal(ammo.textContent,'STANDARD');assert.match(note.textContent,/SEEKER ×3/);
+ assert.equal(q.run('state.cars[0].scatter'),4);
+});
+
+test('a nearby booth reports debris, a distant one stays quiet and neither hides a new weapon',()=>{
+ const q=setup();q.go();q.id('circuit').onclick();q.key('Enter');q.go();
+ const booth=q.run("state.props.find(p=>p.feature==='ticket-booth')");
+ const hit=()=>{booth.broken=false;booth.hp=1;q.run("W.hitProp(state,state.props.find(p=>p.feature==='ticket-booth'),3,10,0)");q.go()};
+ hit();assert.doesNotMatch(q.id('toast').textContent,/DEBRIS/);
+ q.run("Object.assign(state.cars[0],{x:975,y:390})");hit();
+ assert.match(q.id('toast').textContent,/TICKETS .*DEBRIS/);
+ q.run("state.pickups.push({x:975,y:390,kind:'seeker',ready:0})");q.go();hit();
+ assert.match(q.id('toast').textContent,/SEEKER/);
+ q.id('controls').onclick();assert.equal(q.id('controls').textContent,'Close');
+ q.id('controls').onclick();assert.equal(q.id('controls').textContent,'Controls');
+});

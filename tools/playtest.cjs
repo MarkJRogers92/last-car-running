@@ -86,6 +86,44 @@ async function bench(){
 }
 if(task==='bench')bench();else if(task==='snap')snapshots();
 
+// Drive exclusively through keyboard events. Correct for the early sideswipe
+// in the lot, then lead the nearest opponent in front of the car. Reconsider
+// steering ten times a second, with the same rule in every fight.
+function replayDriver(q,opening='pursue'){
+ const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+ let previous='',next=0;
+ return ()=>{
+  const s=q.run('state'),car=s.cars[0],n=Math.round(s.time*60);
+  let buttons;
+  if(opening==='screen'&&n<180){
+   buttons='w b'+(n>=108&&n<113?'d':'');
+  }else if(opening==='shop'&&n<80){
+   buttons=n<57?'w b':' ';
+  }else if(n>=next){
+   let target,score=Infinity;
+   for(const r of s.cars){
+    if(!r.hp||!r.id)continue;
+    const x=r.x-car.x,y=r.y-car.y,d=Math.hypot(x,y);
+    const cost=d+105*Math.abs(wrap(Math.atan2(y,x)-car.a));
+    if(cost<score){score=cost;target=r;}
+   }
+   const x=target.x-car.x,y=target.y-car.y,d=Math.hypot(x,y),lead=.75*d/680;
+   const delta=wrap(Math.atan2(y+lead*target.vy,x+lead*target.vx)-car.a),err=Math.abs(delta);
+   const special=car.type===1?d<170:car.type===2?d<140&&err>1.25:car.type===3?err>1.72:err>.6&&d<140;
+   buttons=' '+(d>115||err<.44?'w':'')+(err<.065?'':delta>0?'d':'a')+(err<.22&&d>135&&d<425?'b':'')+
+    (err>1.12&&d>168?'x':'')+(special?'e':'');
+   next=n+6;
+  }
+  if(buttons!==undefined&&buttons!==previous){
+   for(const k of 'wasd bxe'){
+    if(!previous||buttons.includes(k)!==previous.includes(k))q.key(k==='b'?'Shift':k,buttons.includes(k));
+   }
+   previous=buttons;
+  }
+  q.advance(16.667);
+ };
+}
+
 async function play(){
  const q=boot(360,530,true),{tick,key,run,id,click,snap}=q;
  assert.equal(run('reduceMotion.matches'),true);
@@ -110,11 +148,11 @@ async function play(){
  press(9);assert.ok(!id('radio').hidden);press(4);assert.ok(id('radio').hidden);
  pad.buttons[7].value=1;press(0);assert.ok(run('state.cars[0].vx>0&&state.cars[0].cool>0'));
  press(9);click('back');q.connect(null);
- run('pick(1)');click('start');key('w');key('Shift');key(' ');tick(57);
- key('w',false);key('Shift',false);tick(23);
+ run('pick(1)');click('start');const steer=replayDriver(q,'shop');
+ for(let i=0;i<80;i++)steer();
  assert.ok(run('state.props.find(p=>p.kind==="gate").broken&&state.cars[0].x>563&&state.cars[1].alt>0'));
  snap('drive');
- for(let i=0;i<1600&&run('mode')==='playing';i++)tick();
+ for(let i=0;i<1600&&run('mode')==='playing';i++)steer();
  assert.equal(run('mode'),'ended');assert.equal(run('W.outcome(state)'),'win');
  assert.equal(run('state.cars.filter(c=>c.hp>0).length'),1);assert.ok(!id('recap').hidden);
  console.log('drive, shutter, pivot, keyboard, two pointers, simulated pad, reduced motion, pause, skip and win',id('endText').textContent,id('recapTime').textContent);
@@ -143,11 +181,13 @@ function drive(){
  const q=boot(360,530,true),{run,id,tick,key,snap,click}=q;
  click('pause');click('back');run('pick(2)');click('start');tick();
  assert.match(id('speaker').textContent,/JUNE STATIC/);
- snap('start');key('w');key('Shift');key(' ');tick(6);
+ snap('start');const steer=replayDriver(q,'screen');for(let i=0;i<6;i++)steer();
  assert.equal(run('state.mines[0].owner'),1);snap('hazard');
- tick(128);assert.ok(run('state.props.find(p=>p.feature==="screen-door").broken'));
+ for(let i=0;i<128;i++)steer();assert.ok(run('state.props.find(p=>p.feature==="screen-door").broken'));
  assert.ok(run('state.pickups.some(p=>p.kind==="boost"&&p.ready===Infinity)'));snap('backlot');
- for(let i=0;i<1000&&run('mode')==='playing';i++)q.advance(50);
+ for(let i=0;i<1000&&run('mode')==='playing';i++){
+  for(let frame=0;frame<3&&run('mode')==='playing';frame++)steer();
+ }
  assert.equal(run('mode'),'ended');assert.equal(run('W.outcome(state)'),'win');
  console.log('real drive-in win',id('recapTime').textContent,id('endText').textContent);
  click('again');tick();assert.ok(run('state.props.every(p=>!p.broken)&&state.mines.length===0'));
@@ -159,15 +199,14 @@ if(task==='drive')drive();
 function ladder(){
  const q=boot(360,530,true),{run,key,tick,snap,click,id}=q;
  click('pause');click('back');q.doc.querySelector('[data-car="2"]').click();click('circuit');
- for(const [i,stop] of [57,Infinity,32].entries()){
+ for(let i=0;i<3;i++){
   assert.ok(!id('radio').hidden);assert.equal(run('bout'),i);
   assert.equal(run('state.cars[0].type'),2);
   console.log(id('speaker').textContent);
-  key('Shift');key('w');key(' ');
+  const steer=replayDriver(q,i===1?'screen':'pursue');
   let signaled=false,damaged=false;
   for(let n=0;n<2400&&run('mode')==='playing';n++){
-   if(Math.round(run('state.time')*60)===stop){key('w',false);key('Shift',false);}
-   q.advance(16.667);
+   steer();
    if(!signaled&&(run('state.cars[1].tow?.id===0||state.cars[1].windup||state.mines.length'))){
     snap('bout-'+i);signaled=true;
    }
