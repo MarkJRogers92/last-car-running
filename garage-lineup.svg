@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="90" viewBox="0 0 120 90">
+<defs>
+ <g id="tire"><circle r="6.4" fill="#171218" stroke="#120e13" stroke-width="2"/><circle r="3.3" fill="#81786e"/><circle r="1" fill="#352c32"/></g>
+</defs>
+<g transform="translate(0 0)">
+ <path d="M11 21l5-5 15-2 14-9h19l19 9 16 1 9 5-3 4H14Z" fill="#a95665" stroke="#120e13" stroke-width="1.5"/>
+ <path d="m35 14 12-7h14l14 7z" fill="#9ca3aa"/><path d="m33 15 7-1m46 4h17M13 19h10" fill="none" stroke="#e6a48a" stroke-width="1.5"/>
+ <use href="#tire" x="29" y="22"/><use href="#tire" x="89" y="22"/>
+</g>
+<g transform="translate(0 30)">
+ <path d="m10 20 3-4h24l6-11h26l9 9h19l10 4v6H11Z" fill="#b38053" stroke="#120e13" stroke-width="1.5"/>
+ <path d="m45 8 17 0 7 6H42Z" fill="#9ca3aa"/>
+ <path d="m44 14-9-12L16 5l2 3 15-1 5 8zm-25-8v5h-3v-5z" fill="#dba675"/>
+ <path d="M53 2h9v3h-9zm45 16h6v3h-6z" fill="#ffd187"/>
+ <use href="#tire" x="25" y="23"/><use href="#tire" x="87" y="23"/>
+</g>
+<g transform="translate(0 60)">
+ <path d="M12 6 17 3h57l11 4 9 9 12 2v7H12Z" fill="#978794" stroke="#120e13" stroke-width="1.5"/>
+ <path d="m77 8 7 2 7 6H77Z" fill="#afb9bf"/><path d="M13 16h63v3H13Z" fill="#477e83"/><path d="M13 12h55v2H13Z" fill="#8d546d"/>
+ <use href="#tire" x="28" y="23"/><use href="#tire" x="90" y="23"/>
+</g>
+</svg>

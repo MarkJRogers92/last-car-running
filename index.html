@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0e14"><title>Last Car Running • After Hours</title><link rel="stylesheet" href="style.css?v=10"></head>
+<body>
+<main id="shell">
+<header class="top"><div><span class="tag">CIRCUIT 01 / AFTER HOURS BUILD 10</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="camera" type="button" aria-pressed="false">Tactical cam</button><button id="controls" type="button">Controls</button><button id="mute" type="button" aria-label="Toggle sound" aria-pressed="false">Sound off</button></div></header>
+<section id="stage" aria-label="Mall After Midnight arena">
+<canvas id="view" tabindex="-1" aria-label="Car combat arena"></canvas>
+<div id="heads" hidden>
+ <div class="gauges"><div class="line"><strong id="carName"></strong><span id="hp"></span></div><meter id="armor" min="0" max="100" value="100" aria-label="Armor"></meter><div class="line small"><span id="ammo">STANDARD</span><span id="sp">SPECIAL READY</span></div><meter id="boost" min="0" max="100" value="100" aria-label="Boost"></meter></div>
+ <div class="round"><strong id="alive">4 / 4</strong><small>CARS RUNNING</small><time id="time">5:00</time></div>
+ <button id="pause" type="button" aria-label="Pause match">Ⅱ</button>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="menu" class="scrim">
+ <section class="card">
+ <p class="tag">01 &nbsp; / &nbsp; AFTER HOURS GARAGE</p><h2 id="arenaName">Mall After Midnight</h2>
+ <p class="lead">Four cars. No respawns. <strong>Be the last car running.</strong> Break marked shutters for shortcuts and crates for supplies.</p>
+ <div class="arena-picker" role="group" aria-label="Choose an arena"><button id="mallArena" type="button" aria-pressed="true">01 · Mall After Midnight</button><button id="fossilArena" type="button" aria-pressed="false">02 · Fossil Falls</button></div>
+ <div id="garage" aria-label="Choose your car"></div>
+ <aside class="quick" aria-label="Quick controls">
+  <div class="keyQuick"><b>Drive</b> <kbd>WASD</kbd> / <kbd>Arrows</kbd> <b>Fire</b> <kbd>Space</kbd></div>
+  <div class="touchQuick"><b>Drive</b> Tap Cruise, then steer <b>Fire</b> Hold Fire</div>
+  <div id="padHint" hidden><b>Controller</b> D-pad ← → car / ↑ ↓ arena · Menu / Options starts · A / ✕ fires</div>
+  <p>Shots go straight ahead. Line up the nose, then hold Fire. No mouse aiming.</p>
+ </aside>
+ <button id="start" class="start" type="button">Start the match <span>4-CAR ELIMINATION</span></button>
+ </section>
+</div>
+<div id="result" class="scrim" hidden><section class="card end"><p class="tag" id="endTag"></p><h2 id="endTitle"></h2><p class="lead" id="endText"></p><dl id="recap" class="recap" aria-label="Match statistics" hidden><div><dt>Damage dealt</dt><dd id="recapDamage"></dd></div><div><dt>Rams</dt><dd id="recapRams"></dd></div><div><dt>Wrecks</dt><dd id="recapWrecks"></dd></div><div><dt>Time</dt><dd id="recapTime"></dd></div></dl><button class="start" type="button" id="again"></button><button id="back" type="button">Garage</button></section></div>
+<div id="help" class="scrim help" hidden>
+ <section class="card guide" aria-labelledby="helpTitle">
+  <p class="tag">DRIVER'S MANUAL</p><h2 id="helpTitle">Controls</h2>
+  <p class="lead"><strong>Steer the nose at a rival and hold Fire.</strong> Aim with the car, not the mouse. In Chase cam, the crosshair shows where the nose is pointing.</p>
+  <table><thead><tr><th scope="col">Action</th><th scope="col">Keyboard</th><th scope="col">Controller</th><th scope="col">Touch</th></tr></thead>
+  <tbody>
+   <tr><th scope="row">Steer</th><td><kbd>A</kbd> <kbd>D</kbd> / ← →</td><td>Left stick</td><td>◀ ▶</td></tr>
+   <tr><th scope="row">Gas / Brake</th><td><kbd>W</kbd> <kbd>S</kbd> / ↑ ↓</td><td>RT / LT</td><td>Gas / Brake</td></tr>
+   <tr class="fireRow"><th scope="row">Fire (hold)</th><td><kbd>Space</kbd></td><td>A / ✕</td><td>Fire</td></tr>
+   <tr><th scope="row">Boost + gas</th><td><kbd>Shift</kbd></td><td>B / ○</td><td>Boost</td></tr>
+   <tr><th scope="row">Drift + turn</th><td><kbd>X</kbd></td><td>X / □</td><td>Drift</td></tr>
+   <tr><th scope="row">Car special</th><td><kbd>E</kbd></td><td>Y / △</td><td>Special</td></tr>
+   <tr><th scope="row">Pause</th><td><kbd>Esc</kbd> / <kbd>P</kbd></td><td>Menu / Options</td><td>Ⅱ</td></tr>
+   <tr><th scope="row">Camera</th><td><kbd>C</kbd></td><td colspan="2">Tactical cam button</td></tr>
+  </tbody></table>
+  <p class="touchQuick guideTip"><strong>Two thumbs:</strong> Tap Cruise for automatic gas, then steer left-handed and hold Fire with your right. Brake cancels cruise.</p>
+  <p class="guideTip">Hold Brake to reverse once stopped. Hit marked shutters with speed to open routes. Green repairs armor; gold loads ricochet shots. An X confirms a hit. An edge arrow points toward incoming damage.</p>
+  <button id="helpClose" class="start" type="button">Back</button>
+ </section>
+</div>
+</section>
+<section id="touch" hidden aria-label="Touch controls">
+ <div class="steering"><button data-input="left" aria-label="Steer left">◀</button><button data-input="right" aria-label="Steer right">▶</button><button data-input="drift">Drift</button><button id="cruise" type="button" aria-label="Cruise throttle" aria-pressed="false">Cruise</button></div>
+ <div class="actions"><button data-input="gas">Gas</button><button data-input="fire">Fire</button><button data-input="boost">Boost</button><button data-input="reverse" aria-label="Brake and reverse">Brake</button><button data-input="special" aria-label="Use special move">Special</button></div>
+</section>
+<footer><span><b>DRIVE</b> WASD / Arrows</span><span><b>FIRE</b> Space</span><span><b>BOOST</b> Shift</span><span><b>DRIFT</b> X</span><span><b>SPECIAL</b> E</span><span><b>CAMERA</b> C</span><span class="pad"><b>GAMEPAD</b> Stick · RT/LT · A Fire · B Boost · X Drift · Y Special</span></footer>
+</main><script src="world.js?v=10"></script><script src="scene3d.js?v=10"></script><script src="sound.js?v=10"></script><script src="game.js?v=10"></script></body></html>
