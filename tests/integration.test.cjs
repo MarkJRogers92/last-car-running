@@ -141,3 +141,58 @@ test('Last Admission freezes the skippable line on pause, then signals and spend
  q.id('pause').onclick();q.id('back').onclick();q.id('mallArena').onclick();q.id('start').onclick();q.go(2);
  assert.ok(q.run('state.time>0&&!state.chapter'));assert.equal(q.id('radio').hidden,true);
 });
+test('Dead Air plays its station ID, exposes a marked decoy, and rematches on the drive-in',()=>{
+ const q=setup(360,530);
+ q.id('driveArena').onclick();q.go();q.id('start').onclick();q.go();
+ assert.match(q.id('speaker').textContent,/JUNE STATIC/);assert.match(q.id('line').textContent,/87.3/);
+ q.touch('gas','pointerdown',1);q.go(3);assert.ok(q.id('radio').hidden);
+ assert.equal(q.run('state.mines[0].owner'),1);assert.match(q.id('toast').textContent,/DECOY/);
+ q.id('camera').onclick();q.go();q.run("result('win')");assert.match(q.id('endText').textContent,/projection booth/);
+ q.id('again').onclick();q.go();assert.equal(q.run('state.chapter'),'dead-air');assert.equal(q.run('state.time'),0);
+ q.id('pause').onclick();q.id('back').onclick();q.id('fossilArena').onclick();
+ assert.equal(q.run('state.chapter'),undefined);
+});
+test('controller D-pad Down selects the drive-in once and Menu starts it',()=>{
+ const q=setup(),p={buttons:Array.from({length:16},()=>({pressed:false,value:0})),axes:[0]};
+ q.pad(p);q.go();p.buttons[13].pressed=true;q.go(3);p.buttons[9].pressed=true;q.go(2);
+ assert.equal(q.run('state.chapter'),'dead-air');assert.equal(q.run('mode'),'playing');
+});
+test('circuit wins advance, retry stays, pausing preserves the bout, and final recaps vary by driver',()=>{
+ const endings=new Set();
+ for(let i=0;i<4;i++){
+  const q=setup(360,530);q.id('garage').children[i].onclick();q.id('circuit').onclick();q.go();
+  for(const [index,chapter] of ['last-admission','dead-air','lost-property'].entries()){
+   assert.equal(q.run('state.chapter'),chapter);assert.equal(q.run('state.cars[0].type'),i);
+   assert.ok(!q.id('radio').hidden);assert.match(q.id('speaker').textContent,new RegExp((index+1)+'/3'));
+   q.id('radio').onclick();q.go();q.key('Escape');q.go();q.id('again').onclick();q.go();assert.equal(q.run('mode'),'playing');
+   q.run('state.cars[0].hp=0');q.go(2);assert.match(q.id('again').textContent,/Retry/);q.id('again').onclick();
+   assert.equal(q.run('state.chapter'),chapter);
+   q.run('state.cars.forEach(c=>c.hp=0)');q.id('radio').onclick();q.go(2);assert.match(q.id('again').textContent,/Retry/);q.id('again').onclick();
+   q.id('radio').onclick();q.run('state.cars.slice(1).forEach(c=>c.hp=0)');q.go(2);assert.equal(q.run('mode'),'ended');
+   if(index===2)endings.add(q.id('endText').textContent);
+   q.id('again').onclick();q.go();
+  }
+  assert.equal(q.run('mode'),'garage');q.id('start').onclick();q.go();assert.equal(q.run('state.chapter'),undefined);
+ }
+ assert.equal(endings.size,4);
+});
+test('controller can play the circuit, skip, pause and return to the previous solo selection',()=>{
+ const q=setup(),pad={buttons:Array.from({length:17},()=>({pressed:false,value:0})),axes:[0]};
+ q.pad(pad);q.id('driveArena').onclick();q.go();
+ const press=i=>{pad.buttons[i].pressed=true;q.go(3);pad.buttons[i].pressed=false;q.go();};
+ press(4);assert.equal(q.run('state.chapter'),'last-admission');assert.ok(!q.id('radio').hidden);
+ press(4);assert.ok(q.id('radio').hidden);
+ q.run('state.cars.slice(1).forEach(c=>c.hp=0)');q.go(2);press(9);assert.equal(q.run('state.chapter'),'dead-air');
+ press(9);assert.equal(q.run('mode'),'paused');press(8);assert.equal(q.run('mode'),'garage');
+ press(9);assert.equal(q.run('bout'),-1);assert.equal(q.run('state.chapter'),'dead-air');
+});
+test('a quick tap between frames fires or uses Special once, and pause clears pending actions',()=>{
+ const q=setup(344,530);q.id('start').onclick();q.go(2);
+ q.key(' ');q.key(' ','keyup');
+ q.touch('special','pointerdown',1);q.touch('special','pointerup',1);
+ q.go(2);
+ assert.ok(q.run('state.cars[0].cool>0&&state.cars[0].alt>0'));
+ q.go(20);assert.equal(q.run('state.cars[0].cool'),0);
+ q.key(' ');q.key(' ','keyup');q.id('pause').onclick();q.id('again').onclick();q.go(2);
+ assert.equal(q.run('state.cars[0].cool'),0);
+});

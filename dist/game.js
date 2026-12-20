@@ -5,13 +5,28 @@ const audio=window.LCRAudio?.create(window.AudioContext||window.webkitAudioConte
 const keys=new Set(),held=new Map(),touch=$('touch'),garage=$('garage'),desc=document.createElement('p');
 desc.id='carDesc';garage.after(desc);
 const limit=(x,a,b)=>Math.max(a,Math.min(b,x));
-const arenaMeta=()=>W.ARENAS[arena];
-function newBoard(){return W.create(choice,arenaMeta().id,rivalMatch?'last-admission':'classic');}
+const circuit=[
+ {arena:1,chapter:'last-admission',next:'Dead Air Drive-In'},
+ {arena:2,chapter:'dead-air',next:'Mall After Midnight'},
+ {arena:0,chapter:'lost-property'}
+];
+let bout=-1,won=false;
+const arenaMeta=()=>W.ARENAS[circuit[bout]?.arena??arena];
+function newBoard(){
+ const stage=circuit[bout];
+ return W.create(choice,arenaMeta().id,stage?.chapter??(rivalMatch?'last-admission':'classic'));
+}
+function labelArena(){
+ const name=arenaMeta().name;
+ $('arenaLabel').textContent=(bout<0?'':(bout+1)+'/3  ·  ')+name.toUpperCase();
+ $('stage').setAttribute('aria-label',name+' arena');
+}
 const rivalButton=$('fossilRival'),rivalBrief=$('rivalBrief');
 function refreshRival(){
  rivalButton.hidden=arena!==1;
  rivalButton.setAttribute('aria-pressed',String(rivalMatch));
  rivalBrief.hidden=!rivalMatch;
+ $('driveBrief').hidden=arena!==2;
 }
 function toggleRival(){
  if(mode!=='garage'||arena!==1)return;
@@ -20,14 +35,53 @@ function toggleRival(){
 rivalButton.onclick=toggleRival;refreshRival();
 function setArena(index){
  if(mode!=='garage')return;arena=index;if(arena!==1)rivalMatch=false;state=newBoard();dirty=true;refreshRival();
- for(const [i,id] of ['mallArena','fossilArena'].entries())$(id).setAttribute('aria-pressed',String(arena===i));
- $('arenaName').textContent=arenaMeta().name;$('arenaLabel').textContent=arenaMeta().name.toUpperCase();
- $('stage').setAttribute('aria-label',arenaMeta().name+' arena');
+ for(const [i,id] of ['mallArena','fossilArena','driveArena'].entries())$(id).setAttribute('aria-pressed',String(arena===i));
+ $('arenaName').textContent=arenaMeta().name;labelArena();
 }
-$('mallArena').onclick=()=>setArena(0);$('fossilArena').onclick=()=>setArena(1);
-function pick(i){choice=i;dirty=true; for(const b of garage.children)b.setAttribute('aria-pressed',String(+b.dataset.car===i));const car=W.GARAGE[i];desc.textContent=car.special+' · '+car.desc+' Starting armor: '+car.hp+' HP.';if(mode==='garage')state=newBoard();}
+$('mallArena').onclick=()=>setArena(0);$('fossilArena').onclick=()=>setArena(1);$('driveArena').onclick=()=>setArena(2);
+function pick(i){choice=i;dirty=true; for(const b of garage.children)b.setAttribute('aria-pressed',String(+b.dataset.car===i));const car=W.GARAGE[i];$('circuitCar').textContent=car.name;$('rideName').textContent=car.name;
+ $('rideHP').textContent=car.hp+' HP';
+ for(const [id,stat] of [['speedBar','max'],['turnBar','turn']]){
+  const ratio=car[stat]/Math.max(...W.GARAGE.map(v=>v[stat]));
+  $(id).style.setProperty('--rating',Math.round(100*ratio)+'%');
+ }
+ desc.textContent=car.special+' · '+car.desc;if(mode==='garage')state=newBoard();
+}
 W.GARAGE.forEach((car,i)=>{const b=document.createElement('button');b.className='vehicle';b.type='button';b.dataset.car=i;b.style.setProperty('--paint',car.color);const n=document.createElement('strong'),p=document.createElement('small');n.textContent=car.name;p.textContent=car.shape;b.append(n,p);b.onclick=()=>pick(i);garage.append(b);});
 pick(0);
+const chapters={
+ 'last-admission':{
+  speaker:'THE SURVEYOR  /  LAST ADMISSION',
+  line:'“They shut the gates before I finished the survey. You’re standing on my last mark.”',
+  win:'The Surveyor left a cross on the asphalt. Under it, in a child’s hand, someone wrote DAD.',
+  loss:'The Surveyor circles your wreck in chalk. He writes a date from thirty years ago.',
+  route:'SHOP OPEN  /  ← COVER   •   FAST →',special:'HAIRPIN SPENT  /  7s'
+ },
+ 'dead-air':{
+  speaker:'JUNE STATIC  /  DEAD AIR DRIVE-IN',
+  line:'“You’re on 87.3, the last voice in the valley. I keep the reels turning in case my boy calls back.”',
+  win:'The film runs out. In the sudden quiet June hears a phone ringing inside the projection booth.',
+  loss:'June reads your plate on the air. She waits for a caller to claim you.',
+  route:'SCREEN TORN  /  BACK LOT OPEN',special:'VIOLET DECOY  /  SWERVE'
+ },
+ 'lost-property':{
+  speaker:'CALDER VALE  /  LOST PROPERTY',
+  line:'“I towed that bus here the night the park shut down. I still get paid to keep the doors locked.”',
+  loss:'Calder tags your keys. Your name goes on the list under the boy’s.',
+  route:'SERVICE LANE OPEN',special:'TOW SPENT  /  7s'
+
+ }
+};
+const evidence=[
+ 'Under the Surveyor’s last mark, a strip of film. A boy holds up a sign. TUNE TO 87.3.',
+ 'June freezes the film. Her son is knocking on a bus window. In the glass you see the mall clock.'
+];
+const endings=[
+ 'Tape Deck plays the tape from the bus. June hears her son count the exits. Then a man welds the first one shut.',
+ 'Your tow line rips the doors off the bus. Inside are thirty years of birthday cards, every one signed Dad.',
+ 'You patch your van into June’s transmitter. Across the valley, dead radios read the names on the passenger list.',
+ 'You turn back to the park. At first light the Surveyor draws a new line, from the bus to the man who signed the order.'
+];
 const radio=$('radio'),tell=$('tell');
 let intro=0;
 function skipIntro(){intro=0;radio.hidden=true;}
@@ -65,30 +119,66 @@ function matchCard(){
 const cruiseButton=$('cruise');let cruise=false;
 function setCruise(on){cruise=on;cruiseButton.setAttribute('aria-pressed',String(on));}
 cruiseButton.onclick=()=>{if(mode==='playing')setCruise(!cruise);};
-function clearInput(){setCruise(false);keys.clear();held.clear();for(const b of touch.querySelectorAll('button'))b.classList.remove('active');}
+// A press and release can both arrive before the next simulation step.
+let tapFire=false,tapSpecial=false;
+function queueTap(action){
+ if(mode!=='playing')return;
+ if(action==='fire')tapFire=true;
+ if(action==='special')tapSpecial=true;
+}
+function clearInput(){tapFire=tapSpecial=false;setCruise(false);keys.clear();held.clear();for(const b of touch.querySelectorAll('button'))b.classList.remove('active');}
 function toggleHelp(){
  if(mode==='help'){show(helpReturn);if(mode==='playing')$('view').focus();else $('controls').focus();return;}
- helpReturn=mode;$('helpClose').textContent=mode==='playing'?'Resume match':mode==='garage'?'Back to garage':mode==='paused'?'Back to pause menu':'Back to results';clearInput();show('help');$('helpClose').focus();
+ helpReturn=mode;$('helpClose').textContent=mode==='playing'?'Resume match':mode==='garage'?'Back to garage':mode==='paused'?'Back to pause menu':'Back to results';clearInput();show('help');$('helpClose').focus({preventScroll:true});$('help').scrollTop=0;
 }
 $('controls').setAttribute('aria-controls','help');$('controls').setAttribute('aria-expanded','false');
 $('controls').onclick=toggleHelp;$('helpClose').onclick=toggleHelp;
 function start(){
- state=newBoard();acc=0;intro=state.chapter?6:0;
+ won=false;labelArena();state=newBoard();acc=0;intro=state.chapter?6:0;
+ if(state.chapter){
+  const story=chapters[state.chapter];
+  $('speaker').textContent=(bout<0?'':(bout+1)+'/3  ·  ')+story.speaker;$('line').textContent=story.line;
+ }
  tell.textContent='';$('toast').textContent='';match=blankMatch();impact={out:null,in:null};cx=state.cars[0].x;cy=state.cars[0].y;show('playing');clearInput();$('view').focus();if(!intro)toast('LAST CAR RUNNING WINS',2.8);}
-function result(which){const win=which==='win',draw=which==='draw';$('endTag').textContent=arenaMeta().name.toUpperCase()+' / RESULTS';$('endTitle').textContent=win?'Last Car Running':draw?'No Survivors':'Wrecked';$('endText').textContent=win?(arena===0?'Mall’s closed. You’re the only one driving out.':'The park is closed. You’re the only one driving out.'):draw?'Nobody made it out.':'You were eliminated with '+state.cars.filter(c=>c.hp>0).length+' rivals still running.';if(state.chapter&&!draw)$('endText').textContent=win?
-  'The Surveyor left a cross on the asphalt. Under it, in a child’s hand, someone wrote DAD.':
-  'The Surveyor circles your wreck in chalk. He writes a date from thirty years ago.';
- $('again').textContent='Run it back';matchCard();show('ended');$('again').focus();}
-function pause(){if(mode==='help'){toggleHelp();return;}if(mode==='paused'){show('playing');$('view').focus();return;}if(mode!=='playing')return;$('endTag').textContent=arenaMeta().name.toUpperCase()+' / PAUSE';$('endTitle').textContent='Pit Stop';$('endText').textContent='The match is paused.';$('again').textContent='Resume match';show('paused');clearInput();$('again').focus();}
-$('start').onclick=start;$('again').onclick=()=>mode==='paused'?pause():start();$('back').onclick=()=>{state=newBoard();cx=770;cy=470;show('garage');$('toast').textContent='';};$('pause').onclick=pause;
-function toast(s,seconds=1.8){$('toast').textContent=s;toastUntil=performance.now()+seconds*1000;}
+function result(which){
+ won=which==='win';
+ const stage=circuit[bout],draw=which==='draw',final=won&&stage&&!stage.next;
+ $('endTag').textContent=(stage?'CIRCUIT '+(bout+1)+'/3  ·  ':'')+arenaMeta().name.toUpperCase()+' / RESULTS';
+ $('endTitle').textContent=final?'Circuit clear':won?'Last Car Running':draw?'No Survivors':'Wrecked';
+ let text=won?(arena===0?'Mall’s closed. You’re the only one driving out.':'The park is closed. You’re the only one driving out.'):
+  draw?'Nobody made it out.':'You were eliminated with '+state.cars.filter(c=>c.hp>0).length+' rivals still running.';
+ if(stage&&won)text=final?endings[choice]:evidence[bout];
+ else if(state.chapter&&!draw)text=chapters[state.chapter][which];
+ $('endText').textContent=text;
+ $('again').textContent=!stage?'Run it back':final?'Finish circuit':won?'Next · '+stage.next:'Retry bout '+(bout+1);
+ $('back').textContent=stage&&!final?'Leave circuit':'Garage';matchCard();show('ended');clearInput();$('again').focus();
+}
+function returnToGarage(){
+ const focus=bout<0?'start':'circuit';
+ bout=-1;won=false;skipIntro();labelArena();state=newBoard();cx=770;cy=470;
+ show('garage');clearInput();$('toast').textContent='';$(focus).focus();
+}
+function continueRun(){
+ if(mode==='paused')return pause();
+ if(mode!=='ended')return;
+ if(bout>=0&&won){
+  if(!circuit[bout].next)return returnToGarage();
+  bout++;
+ }
+ start();
+}
+function startCircuit(){if(mode==='garage'){bout=0;start();}}
+function pause(){if(mode==='help'){toggleHelp();return;}if(mode==='paused'){show('playing');$('view').focus();return;}if(mode!=='playing')return;$('endTag').textContent=arenaMeta().name.toUpperCase()+' / PAUSE';$('endTitle').textContent='Pit Stop';$('endText').textContent=bout<0?'The match is paused.':'Bout '+(bout+1)+' of 3. Returning to the garage ends this run.';$('back').textContent=bout<0?'Garage':'Leave circuit';$('again').textContent='Resume match';show('paused');clearInput();$('again').focus();}
+$('start').onclick=start;$('circuit').onclick=startCircuit;
+$('again').onclick=continueRun;$('back').onclick=returnToGarage;$('pause').onclick=pause;
+function toast(s,seconds=1.8){$('toast').textContent=s;toastUntil=state.time+seconds;}
 const control=new Set(['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d',' ','shift','x','e','escape','p']);
-window.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k==='enter'&&mode==='playing'&&intro){e.preventDefault();skipIntro();return;}if(!control.has(k))return;if((k==='escape'||k==='p')&&!e.repeat&&mode!=='garage'){e.preventDefault();pause();return;}if(mode!=='playing')return;e.preventDefault();keys.add(k);});
+window.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k==='enter'&&mode==='playing'&&intro){e.preventDefault();skipIntro();return;}if(!control.has(k))return;if((k==='escape'||k==='p')&&!e.repeat&&mode!=='garage'){e.preventDefault();pause();return;}if(mode!=='playing')return;e.preventDefault();keys.add(k);if(!e.repeat)queueTap(k===' '?'fire':k==='e'?'special':null);});
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 window.addEventListener('blur',()=>{clearInput();if(mode==='playing')pause();});
 for(const b of touch.querySelectorAll('[data-input]')){
  const stop=e=>{held.delete(e.pointerId);if(![...held.values()].includes(b.dataset.input))b.classList.remove('active');};
- b.addEventListener('pointerdown',e=>{e.preventDefault();if(b.dataset.input==='reverse')setCruise(false);b.setPointerCapture(e.pointerId);held.set(e.pointerId,b.dataset.input);b.classList.add('active');});
+ b.addEventListener('pointerdown',e=>{e.preventDefault();if(b.dataset.input==='reverse')setCruise(false);b.setPointerCapture(e.pointerId);held.set(e.pointerId,b.dataset.input);queueTap(b.dataset.input);b.classList.add('active');});
  for(const t of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(t,stop);
 }
 $('mute').onclick=async()=>{const enabled=await audio?.toggle();$('mute').textContent=enabled?'Sound on':'Sound off';$('mute').setAttribute('aria-pressed',String(!!enabled));};
@@ -97,12 +187,17 @@ function input(){const h=new Set(held.values()),k=(...a)=>a.some(x=>keys.has(x))
  try{p=Array.from(navigator.getGamepads?.()||[]).find(Boolean);}catch(_){}
  const b=i=>!!p?.buttons?.[i]?.pressed,v=i=>p?.buttons?.[i]?.value||0,axis=p?.axes?.[0]||0;
  const noPad=!p;if(padHint.hidden!==noPad)padHint.hidden=noPad;
- if(mode==='garage'){const step=Number(b(15)&&!gpLast[15])-Number(b(14)&&!gpLast[14]);if(step)pick((choice+step+W.GARAGE.length)%W.GARAGE.length);if((b(12)&&!gpLast[12])||(b(13)&&!gpLast[13]))setArena(1-arena);if(b(5)&&!gpLast[5])toggleRival();}
- if(mode==='playing'&&b(4)&&!gpLast[4])skipIntro();
+ if(mode==='garage'){const step=Number(b(15)&&!gpLast[15])-Number(b(14)&&!gpLast[14]);if(step)pick((choice+step+W.GARAGE.length)%W.GARAGE.length);if(b(12)&&!gpLast[12])setArena(arena===0?1:0);if(b(13)&&!gpLast[13])setArena(arena===2?0:2);if(b(5)&&!gpLast[5])toggleRival();}
+ if(b(4)&&!gpLast[4]){
+  if(mode==='garage')startCircuit();
+  else if(mode==='playing')skipIntro();
+ }
+ if(b(8)&&!gpLast[8]&&(mode==='paused'||mode==='ended'))returnToGarage();
+ gpLast[8]=b(8);
  gpLast[4]=b(4);
  gpLast[5]=b(5);
  gpLast[12]=b(12);gpLast[13]=b(13);gpLast[14]=b(14);gpLast[15]=b(15);
- if(b(9)&&!gpLast[9]){if(mode==='garage'||mode==='ended')start();else pause();}
+ if(b(9)&&!gpLast[9]){if(mode==='garage')start();else if(mode==='ended')continueRun();else pause();}
  gpLast[9]=b(9);const steer=(k('d','arrowright')||h.has('right')||b(15)?1:0)-(k('a','arrowleft')||h.has('left')||b(14)?1:0);
  return {steer:steer|| (Math.abs(axis)>.17?axis:0),gas:k('w','arrowup')||h.has('gas')?1:k('s','arrowdown')||h.has('reverse')?-1:v(7)-v(6)||(cruise?1:0),fire:k(' ')||h.has('fire')||b(0),boost:k('shift')||h.has('boost')||b(1),drift:k('x')||h.has('drift')||b(2),special:k('e')||h.has('special')||b(3)};
 }
@@ -132,8 +227,8 @@ function prop(p){const {x,y,w,h}=p;if(p.broken){g.fillStyle=p.kind==='gate'?'#e4
  if(p.feature==='backdrop'){block(x,y,w,h,8,'#744031','#ffb86c');return;}
  const repair=p.drop==='repair';block(x,y,w,h,p.kind==='kiosk'?10:7,p.kind==='kiosk'?'#514135':'#33453a',p.kind==='kiosk'?'#836a4a':repair?'#5d987a':'#876898');g.fillStyle=repair?'#c7ffdf':'#ffe5b7';g.textAlign='center';g.font='bold 13px monospace';g.fillText(p.kind==='kiosk'?'KIOSK':repair?'+':'◇',x+w/2,y+h/2);
 }
-function pickDraw(p,t){let c=p.kind==='repair'?'#82ffd1':'#ffe081';const y=p.y+Math.sin(t*4+p.x)*3;
- circle(p.x,p.y,22,c+'21');g.strokeStyle=c+'88';g.lineWidth=1.5;g.strokeRect(p.x-14,y-14,28,28);circle(p.x,y,10,c);g.fillStyle='#172025';g.textAlign='center';g.font='bold 15px monospace';g.fillText(p.kind==='repair'?'+':'•',p.x,y+5);
+function pickDraw(p,t){let c=p.kind==='boost'?'#73e6f8':p.kind==='repair'?'#82ffd1':'#ffe081';const y=p.y+Math.sin(t*4+p.x)*3;
+ circle(p.x,p.y,22,c+'21');g.strokeStyle=c+'88';g.lineWidth=1.5;g.strokeRect(p.x-14,y-14,28,28);circle(p.x,y,10,c);g.fillStyle='#172025';g.textAlign='center';g.font='bold 15px monospace';g.fillText(p.kind==='boost'?'»':p.kind==='repair'?'+':'•',p.x,y+5);
 }
 function car(c){
  const p=c.spec,j=c.type,speed=Math.hypot(c.vx,c.vy),hp=c.hp/c.maxHp;g.save();g.translate(c.x,c.y);g.rotate(c.a);
@@ -145,7 +240,7 @@ function car(c){
  for(const x of [-len*.29,len*.28])for(const y of [-wide*.47,wide*.47]){g.fillStyle='#0a0b12';g.fillRect(x-7,y-4,14,8);g.fillStyle='#454853';g.fillRect(x-4,y-2,8,4);}
  g.fillStyle=hp<.36?'#584546':c.hit?'#fff0d4':p.color;g.beginPath();g.moveTo(-len/2+4,-wide/2);g.lineTo(len/2-7,-wide/2);g.lineTo(len/2,-wide/2+5);g.lineTo(len/2,wide/2-5);g.lineTo(len/2-7,wide/2);g.lineTo(-len/2+4,wide/2);g.lineTo(-len/2,-wide/2+5);g.closePath();g.fill();
  g.fillStyle='#1a1f31';if(j===1){g.fillRect(-24,-11,21,22);g.fillStyle='#c4a66a';g.fillRect(-19,-3,16,6);}else if(j===2){g.fillStyle='#b2beda';g.fillRect(-25,-12,25,24);}
- if(c.rivalName){
+ if(c.rivalName&&j===3){
   g.fillStyle='#ffefc5';g.fillRect(-19,-10,35,4);g.fillRect(-19,6,35,4);
   if(c.windup){g.rotate(c.windup.side*1.92);g.fillStyle='#ffb642';g.fillRect(26,-3,68,6);g.rotate(-c.windup.side*1.92);}
  }
@@ -170,6 +265,17 @@ const fossilFloor=document.createElement('canvas');fossilFloor.width=W.WIDTH;fos
  f.fillStyle='#e5bd79';f.font='bold 18px monospace';f.textAlign='center';
  f.fillText('GIFT SHOP',452,341);f.fillText('VOLCANO',781,314);f.fillText('PARK LOOP',752,774);
 }
+function lotPaint(){
+ g.fillStyle='#392c37';g.fillRect(0,0,W.WIDTH,W.HEIGHT);
+ g.fillStyle='#79413c';g.fillRect(0,394,W.WIDTH,142);
+ g.fillStyle='#deac73';
+ for(let x=130;x<1500;x+=165)for(let y=150;y<860;y+=105){
+  if(y<390||y>540)g.fillRect(x,y,105,3);
+ }
+ g.font='bold 18px monospace';g.textAlign='center';
+ g.fillText('PROJECTION',599,217);g.fillText('BACK LOT',1230,331);
+ g.fillText('↑ BYPASS',926,86);g.fillText('↓ BYPASS',926,850);
+}
 function drawTactical(delta){
  const player=state.cars[0];g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#0a0c15';g.fillRect(0,0,pw,ph);
  const base=mode==='garage'?Math.max(pw/1540,ph/930)*1.04:Math.max(Math.min(pw/1190,ph/685),pw<600?.66:.46);
@@ -177,12 +283,18 @@ function drawTactical(delta){
  const range=(val,span,max)=>span>=max/2?max/2:limit(val,span,max-span);
  const mx=range(cx,pw/(2*zoom),W.WIDTH),my=range(cy,ph/(2*zoom),W.HEIGHT);
  g.save();g.translate(pw/2-mx*zoom,ph/2-my*zoom);g.scale(zoom,zoom);
- g.drawImage(state.arena==='fossil'?fossilFloor:floor,0,0);
+ if(state.arena==='drivein')lotPaint();else g.drawImage(state.arena==='fossil'?fossilFloor:floor,0,0);
  for(const q of state.props)prop(q);
  for(const z of state.zones){g.fillStyle='#211b2190';g.fillRect(z.x-20,z.y-16,40,31);for(let i=0;i<6;i++)g.fillStyle=i%2?'#886252':'#b6875c',g.fillRect(z.x-22+i*8,z.y-10+(i%3)*8,9,10);}
  for(const p of state.pickups)if(p.ready<=state.time)pickDraw(p,state.time);
  for(const m of state.mines)circle(m.x,m.y,8,'#dc8df3');
- for(const c of state.cars)car(c);
+ for(const c of state.cars){
+  if(c.hp&&c.tow){
+   const t=state.cars[c.tow.id];g.strokeStyle='#ffc365';g.lineWidth=4;
+   g.beginPath();g.moveTo(c.x,c.y);g.lineTo(t.x,t.y);g.stroke();
+  }
+  car(c);
+ }
  for(const b of state.shots){g.lineWidth=b.power?4:2.5;g.strokeStyle=b.power?'#ff83cf':'#ffda9f';g.beginPath();g.moveTo(b.x-b.vx*.021,b.y-b.vy*.021);g.lineTo(b.x,b.y);g.stroke();}
  for(const p of state.crumbs){g.globalAlpha=Math.min(1,p.life*2);g.fillStyle=p.color;g.fillRect(p.x,p.y,p.k,p.k*.77);}g.globalAlpha=1;g.restore();
  const vg=g.createRadialGradient(pw*.5,ph*.44,Math.min(pw,ph)*.2,pw*.5,ph*.48,Math.hypot(pw,ph)*.56);vg.addColorStop(0,'#05071400');vg.addColorStop(.65,'#0407111a');vg.addColorStop(1,'#03040ccc');g.fillStyle=vg;g.fillRect(0,0,pw,ph);
@@ -190,10 +302,31 @@ function drawTactical(delta){
  return {x:pw/2+(player.x-mx)*zoom,y:ph/2+(player.y-my)*zoom-19};
 }
 function mapDraw(){
- if(mode!=='garage'&&mode!=='help'&&pw>=355){const width=pw<600?84:120,height=width*.57,x=pw-width-11,y=ph-height-11;g.fillStyle='#101420dd';g.fillRect(x,y,width,height);g.strokeStyle='#687185';g.strokeRect(x,y,width,height);for(const p of state.props){if(p.broken||!['wall','gate'].includes(p.kind)&&p.feature!=='volcano')continue;g.fillStyle=p.kind==='gate'?'#df7797':'#757b89';g.fillRect(x+p.x/W.WIDTH*width,y+p.y/W.HEIGHT*height,Math.max(1,p.w/W.WIDTH*width),Math.max(1,p.h/W.HEIGHT*height));}
- for(const c of state.cars)if(c.hp>0)circle(x+c.x/W.WIDTH*width,y+c.y/W.HEIGHT*height,c.id?1.7:2.7,c.id?'#fb758e':'#a3ffdd');}
+ if(mode==='garage'||mode==='help'||pw<260||ph<150||intro)return;
+ const width=pw<600||ph<320?88:128,height=width*W.HEIGHT/W.WIDTH;
+ const scale=width/W.WIDTH;
+ g.save();g.translate(pw-width-10,ph-height-10);
+ g.fillStyle='#0a111eef';g.fillRect(0,0,width,height);
+ g.strokeStyle='#8493a5';g.lineWidth=1;g.strokeRect(0,0,width,height);
+ for(const p of state.props){
+  if(p.broken||!['wall','gate','fountain','scenery'].includes(p.kind))continue;
+  g.fillStyle=p.kind==='gate'?'#ff829c':'#687485';
+  g.fillRect(p.x*scale,p.y*scale,Math.max(1,p.w*scale),Math.max(1,p.h*scale));
+ }
+ g.fillStyle='#6bf4af';
+ for(const p of state.pickups)if(p.kind==='repair'&&p.ready<=state.time){
+  const x=p.x*scale,y=p.y*scale;
+  g.fillRect(x-2.5,y-.7,5,1.4);g.fillRect(x-.7,y-2.5,1.4,5);
+ }
+ for(const c of state.cars)if(c.id&&c.hp>0){
+  circle(c.x*scale,c.y*scale,c.rivalName?3:2.2,c.rivalName?'#ffc054':'#ff6482');
+ }
+ const car=state.cars[0];
+ g.translate(car.x*scale,car.y*scale);g.rotate(car.a);
+ g.beginPath();g.moveTo(6,0);g.lineTo(-4,4);g.lineTo(-2,0);g.lineTo(-4,-4);g.closePath();
+ g.lineWidth=2.5;g.strokeStyle='#07141a';g.stroke();g.fillStyle='#90ffe8';g.fill();g.restore();
 }
-let tactical=false,hud='';
+let tactical=false,hud='',boosting=false;
 const camToggle=$('camera');
 function toggleCamera(){tactical=!tactical;dirty=true;camToggle.textContent=tactical?'Chase cam':'Tactical cam';camToggle.setAttribute('aria-pressed',String(tactical));}
 camToggle.onclick=toggleCamera;
@@ -203,7 +336,7 @@ function draw(delta){
  if(overhead)aim=drawTactical(delta);
  else {
   g.setTransform(dpr,0,0,dpr,0,0);
-  aim=window.LCR3D.draw(g,state,{w:pw,h:ph,dt:delta,mode:mode==='help'&&helpReturn==='garage'?'garage':mode});
+  aim=window.LCR3D.draw(g,state,{w:pw,h:ph,dt:delta,boosting:boosting&&mode==='playing',reduce:!!reduceMotion?.matches,mode:mode==='help'&&helpReturn==='garage'?'garage':mode});
   mapDraw();
  }
  if(mode==='playing'&&(impact.out||impact.in)){
@@ -215,31 +348,33 @@ function draw(delta){
 
 function frame(t){const dt=Math.min(.065,Math.max(0,(t-last)/1000));last=t;const actions=input();
  if(mode==='playing'){
+  actions.fire||=tapFire;actions.special||=tapSpecial;
   if(intro){
    intro=Math.max(0,intro-dt);
    if(!intro||actions.gas||actions.steer||actions.fire||actions.special||actions.boost||actions.drift)skipIntro();
   }
   if(!intro)acc+=dt;
-  while(acc>=1/60){W.step(state,actions,1/60,markImpact);acc-=1/60;const o=W.outcome(state);if(o){result(o);break;}}
+  while(acc>=1/60){tapFire=tapSpecial=false;W.step(state,actions,1/60,markImpact);acc-=1/60;const o=W.outcome(state);if(o){result(o);break;}}
   for(const k of state.events.splice(0)){if(k.type==='fire'&&state.cars[k.car])state.cars[k.car].visualFire=state.time+.065;if(k.car===0||k.car===undefined||k.type==='wreck')audio?.effect(k.type);
-   if(k.type==='route')toast(state.chapter?'SHOP OPEN  /  ← COVER   •   FAST →':'SHORTCUT OPEN');
+   if(k.type==='route')toast(chapters[state.chapter]?.route||'SHORTCUT OPEN');
    if(k.type==='backdrop')toast('PHOTO SET DOWN  /  NORTH EXPOSED');
-   if(k.type==='special'&&k.car===1&&state.chapter)toast('HAIRPIN SPENT  /  7s');
-   if(k.type==='cover')toast('KIOSK MOVED • LANE CHANGED');
+   if(k.type==='special'&&k.car===1&&state.chapter)toast(chapters[state.chapter].special);
+   if(k.type==='boost'&&k.car===0)toast('BACK LOT OPEN  /  BOOST FULL');
+   if(k.type==='cover')toast(state.arena==='drivein'?'SPEAKERS DOWN  /  DEBRIS':'KIOSK MOVED • LANE CHANGED');
    if(k.car===0&&k.type==='repair')toast('ARMOR RESTORED');
    if(k.car===0&&k.type==='weapon')toast('RICOCHET AMMO');
    if(k.car===0&&k.type==='special')toast(state.cars[0].spec.special.toUpperCase());}
  }
  if(mode==='playing'&&state.chapter){
   const r=state.cars[1];
-  const cue=r.hp&&r.windup?(r.windup.side<0?'↶ HAIRPIN LEFT':'HAIRPIN RIGHT ↷'):'';
+  const cue=r.hp&&r.tow?.id===0?'TOW LOCK  /  FIND COVER':r.hp&&r.windup?(r.windup.side<0?'↶ HAIRPIN LEFT':'HAIRPIN RIGHT ↷'):'';
   if(tell.textContent!==cue)tell.textContent=cue;
   tell.hidden=!cue;
  }
- if(mode==='playing'){const p=state.cars[0];audio?.engine(Math.hypot(p.vx,p.vy),p.hp>0,p.type,actions.boost&&actions.gas>0&&p.boost>2);}
+ if(mode==='playing'){const p=state.cars[0];boosting=!intro&&actions.boost&&actions.gas>0&&p.boost>2;audio?.engine(Math.hypot(p.vx,p.vy),p.hp>0,p.type,boosting);}
  if(mode!=='garage'){const v=state.cars[0],a=state.cars.filter(c=>c.hp>0).length,left=Math.ceil(Math.max(0,300-state.time)),stamp=Math.ceil(v.hp)+'|'+Math.round(v.boost)+'|'+v.ammo+'|'+Math.ceil(v.alt)+'|'+a+'|'+left+'|'+v.spec.name;if(stamp!==hud){
-  hud=stamp;$('carName').textContent=v.spec.name;$('armor').value=v.hp/v.maxHp*100;$('boost').value=v.boost;$('hp').textContent=Math.ceil(v.hp)+' HP';$('ammo').textContent=v.ammo?'RICOCHET ×'+v.ammo:'STANDARD';$('sp').textContent=v.alt?'SPECIAL '+Math.ceil(v.alt)+'s':'SPECIAL READY';$('alive').textContent=a+' / 4';$('time').textContent=left===0?'OVERTIME':Math.floor(left/60)+':'+String(left%60).padStart(2,'0');}}
- if(t>toastUntil&&$('toast').textContent)$('toast').textContent='';if(mode==='playing'||dirty){draw(dt);dirty=false;}requestAnimationFrame(frame);
+  hud=stamp;$('heads').setAttribute('data-low',String(v.hp<v.maxHp*.35));$('carName').textContent=v.spec.name;$('armor').value=v.hp/v.maxHp*100;$('boost').value=v.boost;$('hp').textContent=Math.ceil(v.hp)+' HP';$('ammo').textContent=v.ammo?'RICOCHET ×'+v.ammo:'STANDARD';$('sp').textContent=v.alt?'SPECIAL '+Math.ceil(v.alt)+'s':'SPECIAL READY';$('alive').textContent=a+' / 4';$('time').textContent=left===0?'OVERTIME':Math.floor(left/60)+':'+String(left%60).padStart(2,'0');}}
+ if(state.time>toastUntil&&$('toast').textContent)$('toast').textContent='';if(mode==='playing'||dirty){draw(dt);dirty=false;}requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 // Screen-space cue only. Simulation time freezes the cues with Help/Pause.
@@ -289,7 +424,8 @@ function drawImpactOverlay(g,w,h,feedback,t,reduce){
    const near=18,top=Math.min(70,h*.28),low=h-near,rx=dx>0?w-near:near,ry=dy>0?low:top;
    const d=Math.min(Math.abs(dx)>.000001?(rx-cx)/dx:Infinity,Math.abs(dy)>.000001?(ry-cy)/dy:Infinity);
    let x=cx+dx*d,y=cy+dy*d;
-   if(w>=355&&x>w-(w<600?105:145)&&y>h-76&&dx>.25)y=h-76;
+   const compact=w<600||h<320,aboveMap=h-(compact?72:98);
+   if(w>=260&&h>=150&&x>w-(compact?108:148)&&y>aboveMap&&dx>.25)y=aboveMap;
    g.globalAlpha=opacity(incoming);
    g.beginPath();
    const chevron=(back,half,reach)=>{

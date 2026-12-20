@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0e14"><title>Last Car Running • After Hours</title><link rel="stylesheet" href="style.css?v=13"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0e14"><title>Last Car Running • After Hours</title><link rel="stylesheet" href="style.css?v=14"></head>
 <body>
 <main id="shell">
-<header class="top"><div><span class="tag">AFTER HOURS BUILD 13</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="camera" type="button" aria-pressed="false">Tactical cam</button><button id="controls" type="button">Controls</button><button id="mute" type="button" aria-label="Toggle sound" aria-pressed="false">Sound off</button></div></header>
+<header class="top"><div><span class="tag"><span>AFTER HOURS &nbsp; / &nbsp; </span>BUILD 14</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="camera" type="button" aria-pressed="false">Tactical cam</button><button id="controls" type="button">Controls</button><button id="mute" type="button" aria-label="Toggle sound" aria-pressed="false">Sound off</button></div></header>
 <section id="stage" aria-label="Mall After Midnight arena">
 <canvas id="view" tabindex="-1" aria-label="Car combat arena"></canvas>
 <div id="heads" hidden>
@@ -11,31 +11,45 @@
  <div class="round"><strong id="alive">4 / 4</strong><small>CARS RUNNING</small><time id="time">5:00</time></div>
  <button id="pause" type="button" aria-label="Pause match">Ⅱ</button>
 </div>
-<button type="button" id="radio" hidden><b id="speaker">THE SURVEYOR &nbsp; / &nbsp; LAST ADMISSION</b><span id="line">“They shut the gates before I finished the survey. You’re standing on my last mark.”</span><small>Drive to skip · Enter / LB / Tap</small></button>
+<button type="button" id="radio" hidden><b id="speaker"></b><span id="line"></span><small>Drive to skip · Enter / LB / Tap</small></button>
 <div id="tell" role="status" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="menu" class="scrim">
  <section class="card">
- <p class="tag">01 &nbsp; / &nbsp; AFTER HOURS GARAGE</p><h2 id="arenaName">Mall After Midnight</h2>
- <p class="lead">Four cars. No respawns. <strong>Be the last car running.</strong> Break marked shutters for shortcuts and crates for supplies.</p>
- <div class="arena-picker" role="group" aria-label="Choose an arena"><button id="mallArena" type="button" aria-pressed="true">01 · Mall After Midnight</button><button id="fossilArena" type="button" aria-pressed="false">02 · Fossil Falls</button></div>
- <button id="fossilRival" class="rival-toggle" type="button" aria-pressed="false" aria-describedby="rivalBrief" hidden>Last Admission · The Surveyor</button>
- <p id="rivalBrief" class="rival-brief" hidden>The Surveyor laid out this park. He still clocks in. Dodge his amber turn, then ram the shop for repairs. Hook left for cover or right for open road.</p>
- <div id="garage" aria-label="Choose your car"></div>
+ <div class="loadout">
+  <p class="tag">01 &nbsp; / &nbsp; CHOOSE YOUR CAR</p>
+  <h2 id="rideName">Tape Deck</h2>
+  <div id="garage" role="group" aria-label="Choose your car"></div>
+  <div class="specs">
+   <span>Armor <b id="rideHP"></b></span>
+   <span>Speed <i id="speedBar"></i></span>
+   <span>Turn <i id="turnBar"></i></span>
+  </div>
+ </div>
+ <div class="events">
+  <p class="tag">02 &nbsp; / &nbsp; CHOOSE YOUR RUN</p>
+  <button type="button" id="circuit"><strong>After Hours Circuit</strong><span>3 BOUTS &nbsp; ›</span><small>Park → Drive-In → Mall &nbsp; · &nbsp; <b id="circuitCar"></b></small></button>
+  <div class="solo"><span>Single match</span><strong id="arenaName">Mall After Midnight</strong></div>
+  <div class="arena-picker" role="group" aria-label="Choose an arena"><button id="mallArena" type="button" aria-pressed="true" aria-label="Mall After Midnight">Mall</button><button id="fossilArena" type="button" aria-pressed="false">Fossil Falls</button><button id="driveArena" type="button" aria-pressed="false">Drive-In</button></div>
+  <p id="driveBrief" class="rival-brief" hidden>Dodge June Static’s violet decoys. Tear through the screen for boost or take the outside rows.</p>
+  <button id="fossilRival" class="rival-toggle" type="button" aria-pressed="false" aria-describedby="rivalBrief" hidden>Last Admission · The Surveyor</button>
+  <p id="rivalBrief" class="rival-brief" hidden>Dodge the Surveyor’s turn. Ram the shop for repairs. Left for cover, right for speed.</p>
+  <button id="start" class="start" type="button">Start match <span>4 CARS · NO RESPAWNS ›</span></button>
+ </div>
  <aside class="quick" aria-label="Quick controls">
   <div class="keyQuick"><b>Drive</b> <kbd>WASD</kbd> / <kbd>Arrows</kbd> <b>Fire</b> <kbd>Space</kbd></div>
-  <div class="touchQuick"><b>Drive</b> Tap Cruise, then steer <b>Fire</b> Hold Fire</div>
-  <div id="padHint" hidden><b>Controller</b> D-pad ← → car / ↑ ↓ arena · Menu / Options starts · RB / R1 toggles Fossil rival</div>
-  <p>Shots go straight ahead. Line up the nose, then hold Fire. No mouse aiming.</p>
+  <div class="touchQuick"><b>Drive</b> Cruise + steer <b>Fire</b> Hold Fire</div>
+  <div id="padHint" hidden><b>Controller</b> D-pad ← → car / ↑ Mall / Park · ↓ Drive-In · Menu starts or continues · LB Circuit · RB Fossil rival · View returns from pause or results</div>
+  <p>Shots go straight ahead. Last car wins.</p>
  </aside>
- <button id="start" class="start" type="button">Start the match <span>4-CAR ELIMINATION</span></button>
+
  </section>
 </div>
 <div id="result" class="scrim" hidden><section class="card end"><p class="tag" id="endTag"></p><h2 id="endTitle"></h2><p class="lead" id="endText"></p><dl id="recap" class="recap" aria-label="Match statistics" hidden><div><dt>Damage dealt</dt><dd id="recapDamage"></dd></div><div><dt>Rams</dt><dd id="recapRams"></dd></div><div><dt>Wrecks</dt><dd id="recapWrecks"></dd></div><div><dt>Time</dt><dd id="recapTime"></dd></div></dl><button class="start" type="button" id="again"></button><button id="back" type="button">Garage</button></section></div>
 <div id="help" class="scrim help" hidden>
  <section class="card guide" aria-labelledby="helpTitle">
   <p class="tag">DRIVER'S MANUAL</p><h2 id="helpTitle">Controls</h2>
-  <p class="lead"><strong>Steer the nose at a rival and hold Fire.</strong> Aim with the car, not the mouse. In Chase cam, the crosshair shows where the nose is pointing.</p>
+  <p class="lead"><strong>Steer the nose at a rival and hold Fire.</strong> Aim with the car, not the mouse. In Chase cam, mint brackets show a rival lined up with a clear shot. On the map, the mint arrow is you, amber marks the named rival, and green crosses mark repairs.</p>
   <table><thead><tr><th scope="col">Action</th><th scope="col">Keyboard</th><th scope="col">Controller</th><th scope="col">Touch</th></tr></thead>
   <tbody>
    <tr><th scope="row">Steer</th><td><kbd>A</kbd> <kbd>D</kbd> / ← →</td><td>Left stick</td><td>◀ ▶</td></tr>
@@ -48,7 +62,7 @@
    <tr><th scope="row">Camera</th><td><kbd>C</kbd></td><td colspan="2">Tactical cam button</td></tr>
   </tbody></table>
   <p class="touchQuick guideTip"><strong>Two thumbs:</strong> Tap Cruise for automatic gas, then steer left-handed and hold Fire with your right. Brake cancels cruise.</p>
-  <p class="guideTip">Hold Brake to reverse once stopped. Hit marked shutters with speed to open routes. Green repairs armor; gold loads ricochet shots. An X confirms a hit. An edge arrow points toward incoming damage.</p>
+  <p class="guideTip">Hold Brake to reverse once stopped. Hit marked shutters with speed to open routes. Green repairs armor; gold loads ricochet shots. Violet reels are decoys. Break a tow lock with distance or cover. An X confirms a hit. An edge arrow points toward incoming damage.</p>
   <button id="helpClose" class="start" type="button">Back</button>
  </section>
 </div>
@@ -58,4 +72,4 @@
  <div class="actions"><button data-input="gas">Gas</button><button data-input="fire">Fire</button><button data-input="boost">Boost</button><button data-input="reverse" aria-label="Brake and reverse">Brake</button><button data-input="special" aria-label="Use special move">Special</button></div>
 </section>
 <footer><span><b>DRIVE</b> WASD / Arrows</span><span><b>FIRE</b> Space</span><span><b>BOOST</b> Shift</span><span><b>DRIFT</b> X</span><span><b>SPECIAL</b> E</span><span><b>CAMERA</b> C</span><span class="pad"><b>GAMEPAD</b> Stick · RT/LT · A Fire · B Boost · X Drift · Y Special</span></footer>
-</main><script src="world.js?v=13"></script><script src="scene3d.js?v=13"></script><script src="sound.js?v=13"></script><script src="game.js?v=13"></script></body></html>
+</main><script src="world.js?v=14"></script><script src="scene3d.js?v=14"></script><script src="sound.js?v=14"></script><script src="game.js?v=14"></script></body></html>

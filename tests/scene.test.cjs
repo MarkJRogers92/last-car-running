@@ -80,3 +80,32 @@ test('the photo set label respects the shop wall and the cutaway when exiting no
  }
  assert.equal(approach(287,455),false);assert.equal(approach(610,275),true);
 });
+test('aim cue requires a live rival in range with an open lane',()=>{
+ const scripts=vm.createContext({window:{}});
+ vm.runInContext(source.replace('root.LCR3D={draw};','root.LCR3D={draw,linedUp};'),scripts);
+ const {linedUp}=scripts.window.LCR3D;
+ const s=W.create(),[me,other]=s.cars;
+ s.cars.length=2;
+ Object.assign(me,{x:220,y:450,a:0});Object.assign(other,{x:490,y:450});
+ assert.equal(linedUp(s),null);
+ s.props.find(p=>p.kind==='gate').broken=true;
+ assert.equal(linedUp(s),other);
+ other.y+=25;assert.equal(linedUp(s),null);
+ other.y=me.y;other.x=860;assert.equal(linedUp(s),null);
+ me.ammo=1;assert.equal(linedUp(s),null); // Fountain still shields the rival.
+ me.y=other.y=120;assert.equal(linedUp(s),other);
+ other.hp=0;assert.equal(linedUp(s),null);
+});
+test('chase keeps the driver centered at the boundary and through a Hairpin',()=>{
+ const scripts=vm.createContext({window:{}});
+ vm.runInContext(source.replace('root.LCR3D={draw};','root.LCR3D={draw,camera:()=>cam};'),scripts);
+ const api=scripts.window.LCR3D,g=new Proxy({},{get:(_o,k)=>String(k).startsWith('create')?()=>({addColorStop(){}}):()=>{}});
+ const s=W.create(3),car=s.cars[0];car.x=22;
+ for(const a of [0,1.92,Math.PI,-Math.PI/2]){
+  car.a=a;
+  const aim=api.draw(g,s,{w:344,h:530,dt:1/60,mode:'playing'}),cam=api.camera();
+  assert.ok(Math.hypot(cam.x-car.x,cam.y-car.y)>=110);
+  assert.ok(Math.abs((car.x-cam.x)*Math.sin(cam.a)-(car.y-cam.y)*Math.cos(cam.a))<.01);
+  assert.ok(aim.x>0&&aim.x<344&&aim.y>0&&aim.y<530);
+ }
+});

@@ -39,6 +39,7 @@ function boot(width,height,reduce=false){
  const snap=name=>fs.writeFileSync(path.join(out,name+'.png'),cv.toBuffer('image/png'));
  tick();
  if(chapter==='fossil'){click('fossilArena');click('fossilRival');}
+ else if(chapter==='finale')run('bout=2');
  else click(chapter);
  click('start');tick();
  return {run,id,click,cv,key,pointer,tick,snap,advance:dt=>raf(now+=dt),connect:p=>pad=p,listeners:()=>listeners,doc,close:()=>win.close()};
@@ -137,3 +138,49 @@ async function play(){
  q.close();
 }
 if(task==='play')play();
+
+function drive(){
+ const q=boot(360,530,true),{run,id,tick,key,snap,click}=q;
+ click('pause');click('back');run('pick(2)');click('start');tick();
+ assert.match(id('speaker').textContent,/JUNE STATIC/);
+ snap('start');key('w');key('Shift');key(' ');tick(6);
+ assert.equal(run('state.mines[0].owner'),1);snap('hazard');
+ tick(128);assert.ok(run('state.props.find(p=>p.feature==="screen-door").broken'));
+ assert.ok(run('state.pickups.some(p=>p.kind==="boost"&&p.ready===Infinity)'));snap('backlot');
+ for(let i=0;i<1000&&run('mode')==='playing';i++)q.advance(50);
+ assert.equal(run('mode'),'ended');assert.equal(run('W.outcome(state)'),'win');
+ console.log('real drive-in win',id('recapTime').textContent,id('endText').textContent);
+ click('again');tick();assert.ok(run('state.props.every(p=>!p.broken)&&state.mines.length===0'));
+ click('camera');tick();snap('tactical');q.close();
+}
+if(task==='drive')drive();
+
+// Play through all three wins without editing the board, timers or health.
+function ladder(){
+ const q=boot(360,530,true),{run,key,tick,snap,click,id}=q;
+ click('pause');click('back');q.doc.querySelector('[data-car="2"]').click();click('circuit');
+ for(const [i,stop] of [57,Infinity,32].entries()){
+  assert.ok(!id('radio').hidden);assert.equal(run('bout'),i);
+  assert.equal(run('state.cars[0].type'),2);
+  console.log(id('speaker').textContent);
+  key('Shift');key('w');key(' ');
+  let signaled=false,damaged=false;
+  for(let n=0;n<2400&&run('mode')==='playing';n++){
+   if(Math.round(run('state.time')*60)===stop){key('w',false);key('Shift',false);}
+   q.advance(16.667);
+   if(!signaled&&(run('state.cars[1].tow?.id===0||state.cars[1].windup||state.mines.length'))){
+    snap('bout-'+i);signaled=true;
+   }
+   if(!damaged&&run('state.cars[0].hp<state.cars[0].maxHp*.7')){
+    snap('damage-'+i);damaged=true;
+   }
+  }
+  for(const k of ['Shift','w',' '])key(k,false);
+  assert.equal(run('mode'),'ended');assert.equal(run('W.outcome(state)'),'win');
+  assert.equal(run('state.cars.filter(c=>c.hp>0).length'),1);
+  assert.ok(signaled);console.log(id('recapTime').textContent,id('endText').textContent);
+  click('again');
+ }
+ assert.equal(run('mode'),'garage');q.close();
+}
+if(task==='ladder')ladder();

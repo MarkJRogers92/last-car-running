@@ -27,7 +27,7 @@ function create(Context){
   if(!running){flush();lastEngine=-1;return;}
   if(ac.state!=='running'||ac.currentTime-lastEngine<.032)return;
   lastEngine=ac.currentTime;const v=Math.min(1,Math.max(0,speed/380));
-  motor.frequency.setTargetAtTime([44,33,38][type]+v*74+(boost?19:0),ac.currentTime,.045);
+  motor.frequency.setTargetAtTime(([44,33,38,49][type]??40)+v*74+(boost?19:0),ac.currentTime,.045);
   gain.gain.setTargetAtTime(.025+v*.039+(boost?.018:0),ac.currentTime,.055);
  }
  function effect(name){
