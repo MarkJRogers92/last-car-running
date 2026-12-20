@@ -1,15 +1,15 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0e14"><title>Last Car Running • After Hours</title><link rel="stylesheet" href="style.css?v=15"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0e14"><title>Last Car Running • After Hours</title><link rel="stylesheet" href="style.css?v=16"></head>
 <body>
 <main id="shell">
-<header class="top"><div><span class="tag"><span>AFTER HOURS &nbsp; / &nbsp; </span>BUILD 15</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="camera" type="button" aria-pressed="false">Tactical cam</button><button id="controls" type="button">Controls</button><button id="mute" type="button" aria-label="Toggle sound" aria-pressed="false">Sound off</button></div></header>
+<header class="top"><div><span class="tag"><span>AFTER HOURS &nbsp; / &nbsp; </span>BUILD 16</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="camera" type="button" aria-pressed="false">Tactical cam</button><button id="controls" type="button">Controls</button><button id="mute" type="button" aria-label="Toggle sound" aria-pressed="false">Sound off</button></div></header>
 <section id="stage" aria-label="Mall After Midnight arena">
 <canvas id="road" aria-hidden="true" hidden></canvas>
 <canvas id="view" tabindex="-1" aria-label="Car combat arena"></canvas>
 <div id="heads" hidden>
  <div class="gauges"><div class="line"><strong id="carName"></strong><span id="hp"></span></div><meter id="armor" min="0" max="100" value="100" aria-label="Armor"></meter><div class="line small"><span id="charge">BOOST</span><span id="sp">SPECIAL READY</span></div><meter id="boost" min="0" max="100" value="100" aria-label="Boost"></meter></div>
- <div class="round"><strong id="alive">4 / 4</strong><small>CARS RUNNING</small><time id="time">5:00</time></div>
+ <div class="round"><strong id="alive">4 / 4</strong><small id="countLabel">CARS RUNNING</small><time id="time">5:00</time></div>
  <button id="pause" type="button" aria-label="Pause match">Ⅱ</button>
 </div>
 <button type="button" id="arsenal" aria-label="Cycle weapons" hidden>
@@ -18,6 +18,17 @@
 <button type="button" id="radio" hidden><b id="speaker"></b><span id="line"></span><span id="tip"></span><small>Drive to skip · Enter / LB / Tap</small></button>
 <div id="tell" role="status" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
+<button id="openMap" hidden type="button" aria-label="Open arena map and pause" title="Arena map · M" aria-controls="mapPanel"></button>
+<section id="mapPanel" aria-labelledby="mapTitle" hidden>
+ <div class="mapHead"><div><small id="mapPlace">ARENA MAP</small><h2 id="mapTitle">Mall After Midnight</h2></div>
+ <button type="button" id="mapZoom" aria-pressed="false" aria-label="Zoom map">Zoom</button><button type="button" id="mapClear" disabled>Clear pin</button><button type="button" id="mapClose">Resume <kbd>M</kbd></button></div>
+ <canvas id="chart" aria-label="Full arena. Select a road or pickup to mark a route."></canvas>
+ <div class="mapKey" id="mapKey" role="group" aria-label="Mark the closest available pickup">
+ <button type="button" data-kind="repair"><b>✚</b> Armor</button><button type="button" data-kind="seeker"><b>▲</b> Seeker</button>
+ <button type="button" data-kind="scatter"><b>⋁</b> Scatter</button><button type="button" data-kind="weapon"><b>◇</b> Ricochet</button>
+ <button type="button" data-kind="boost"><b>»</b> Boost</button></div>
+ <div class="mapFoot"><span id="mapStatus" role="status"></span><span><i>➤ You</i>　<strong>● Rival</strong>　<em>◎ Shortcut</em></span></div>
+</section>
 <div id="menu" class="scrim">
  <section class="card">
  <div class="loadout">
@@ -31,19 +42,19 @@
   </div>
  </div>
  <div class="events">
-  <p class="tag">02 &nbsp; / &nbsp; CHOOSE YOUR RUN</p>
+  <div class="runHead"><p class="tag">02 &nbsp; / &nbsp; CHOOSE YOUR RUN</p><button type="button" id="sizeButton" aria-pressed="true" aria-label="Full-size arenas" title="Switch between full-size and compact arenas">Full map ⇄</button></div>
   <button type="button" id="circuit"><strong>After Hours Circuit</strong><span>3 BOUTS &nbsp; ›</span><small>Park → Drive-In → Mall &nbsp; · &nbsp; <b id="circuitCar"></b></small></button>
   <div class="solo"><span>Single match</span><strong id="arenaName">Mall After Midnight</strong></div>
   <div class="arena-picker" role="group" aria-label="Choose an arena"><button id="mallArena" type="button" aria-pressed="true" aria-label="Mall After Midnight">Mall</button><button id="fossilArena" type="button" aria-pressed="false">Fossil Falls</button><button id="driveArena" type="button" aria-pressed="false">Drive-In</button></div>
   <p id="driveBrief" class="rival-brief" hidden>Dodge June Static’s violet decoys. Tear through the screen for boost or take the outside rows.</p>
   <button id="fossilRival" class="rival-toggle" type="button" aria-pressed="false" aria-describedby="rivalBrief" hidden>Last Admission · The Surveyor</button>
   <p id="rivalBrief" class="rival-brief" hidden>Dodge the Surveyor’s turn. Ram the shop for repairs. Left for cover, right for speed.</p>
-  <button id="start" class="start" type="button">Start match <span>4 CARS · NO RESPAWNS ›</span></button>
+  <div class="matchActions"><button id="start" class="start" type="button">Start match <span>4 CARS · NO RESPAWNS ›</span></button><button id="explore" type="button" title="Drive the full arena without rivals" aria-label="Explore this map without rivals">Explore</button></div>
  </div>
  <aside class="quick" aria-label="Quick controls">
   <div class="keyQuick"><b>Drive</b> <kbd>WASD</kbd> / <kbd>Arrows</kbd> <b>Fire</b> <kbd>Space</kbd></div>
   <div class="touchQuick"><b>Drive</b> Cruise + steer <b>Fire</b> Hold Fire</div>
-  <div id="padHint" hidden><b>Controller</b> D-pad ← → car / ↑ Mall / Park · ↓ Drive-In · Menu starts or continues · LB Circuit · RB Fossil rival · View returns from pause or results</div>
+  <div id="padHint" hidden><b>Controller</b> D-pad ← → car / ↑ Mall / Park · ↓ Drive-In · X map size · Y explore · Menu starts or continues · LB Circuit · RB Fossil rival · View opens map or leaves pause/results</div>
   <p>Starter shots fire straight ahead. Last car wins.</p>
  </aside>
 
@@ -64,6 +75,7 @@
    <tr><th scope="row">Drift + turn</th><td><kbd>X</kbd></td><td>X / □</td><td>Drift</td></tr>
    <tr><th scope="row">Car special</th><td><kbd>E</kbd></td><td>Y / △</td><td>Special</td></tr>
    <tr><th scope="row">Pause</th><td><kbd>Esc</kbd> / <kbd>P</kbd></td><td>Menu / Options</td><td>Ⅱ</td></tr>
+   <tr><th scope="row">Full map</th><td><kbd>M</kbd></td><td>View / Share</td><td>Tap radar</td></tr>
    <tr><th scope="row">Camera</th><td><kbd>C</kbd></td><td colspan="2">Tactical cam button</td></tr>
   </tbody></table>
   <p class="touchQuick guideTip"><strong>Two thumbs:</strong> Tap Cruise for automatic gas, then steer left-handed and hold Fire with your right. Brake cancels cruise.</p>
@@ -73,6 +85,8 @@
    <p>Drive through a ring to equip its weapon. A ring lights back up as it refills. The circuit, Drive-In and Last Admission let you switch weapons and save ammo for later.</p>
    <p><b class="jump">» Breaker</b> punches through breakable cover. Earn one by driving fast along blue arrows or holding Drift through a fast turn. Your next shot uses it automatically.</p>
   </div>
+  <p class="guideTip"><strong>Explore</strong> lets you drive the full map without damage, rivals or a time limit. Use the garage button or Y on a controller. Pause to leave.</p>
+  <p class="guideTip"><strong>Full map</strong> pauses the fight. Select a road to pin it, or choose a weapon or armor to trace a route. With a controller, use D-pad left/right for supplies and B to clear. Purple rings link opposite ends. Follow the double lines onto a bridge or cross beneath it.</p>
   <p class="guideTip">Hold Brake to reverse. Ram marked shutters to open routes. Violet reels are decoys. Break a tow lock with distance or cover. An X confirms a hit. An edge arrow points toward incoming damage.</p>
   <button id="helpClose" class="start" type="button">Back</button>
  </section>
@@ -82,5 +96,5 @@
  <div class="steering"><button data-input="left" aria-label="Steer left">◀</button><button data-input="right" aria-label="Steer right">▶</button><button data-input="drift">Drift</button><button id="cruise" type="button" aria-label="Cruise throttle" aria-pressed="false">Cruise</button></div>
  <div class="actions"><button data-input="gas">Gas</button><button data-input="fire">Fire</button><button data-input="boost">Boost</button><button data-input="reverse" aria-label="Brake and reverse">Brake</button><button data-input="special" aria-label="Use special move">Special</button></div>
 </section>
-<footer><span><b>DRIVE</b> WASD / Arrows</span><span><b>FIRE</b> Space</span><span><b>SWAP</b> Q</span><span><b>BOOST</b> Shift</span><span><b>DRIFT</b> X</span><span><b>SPECIAL</b> E</span><span><b>CAMERA</b> C</span><span class="pad"><b>GAMEPAD</b> Stick · RT/LT · A Fire · B Boost · X Drift · Y Special · RB Swap</span></footer>
-</main><script src="world.js?v=15"></script><script src="roadgl.js?v=15"></script><script src="landmarks.js?v=15"></script><script src="scene3d.js?v=15"></script><script src="sound.js?v=15"></script><script src="game.js?v=15"></script></body></html>
+<footer><span><b>DRIVE</b> WASD / Arrows</span><span><b>FIRE</b> Space</span><span><b>SWAP</b> Q</span><span><b>BOOST</b> Shift</span><span><b>DRIFT</b> X</span><span><b>SPECIAL</b> E</span><span><b>CAMERA</b> C</span><span><b>MAP</b> M</span><span class="pad"><b>GAMEPAD</b> Stick · RT/LT · A Fire · B Boost · X Drift · Y Special · RB Swap</span></footer>
+</main><script src="arenas.js?v=16"></script><script src="world.js?v=16"></script><script src="roadgl.js?v=16"></script><script src="landmarks.js?v=16"></script><script src="landmark-meshes.js?v=16"></script><script src="streets.js?v=16"></script><script src="scene3d.js?v=16"></script><script src="sound.js?v=16"></script><script src="atlas.js?v=16"></script><script src="game.js?v=16"></script></body></html>
