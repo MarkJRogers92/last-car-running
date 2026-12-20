@@ -42,7 +42,7 @@ test('cruise resets on help, pause and new rounds, and the manual names its exit
 test('controller-only garage choices wrap once per press; Menu starts with the selected car',()=>{
  const {run,ids}=setup();run("var fakePad={buttons:Array.from({length:16},()=>({pressed:false,value:0})),axes:[0]};navigator.getGamepads=()=>[fakePad];input()");
  assert.equal(ids.padHint.hidden,false);
- run("fakePad.buttons[14].pressed=true;input();input()");assert.equal(run('choice'),2);
+ run("fakePad.buttons[14].pressed=true;input();input()");assert.equal(run('choice'),3);
  run("fakePad.buttons[14].pressed=false;input();fakePad.buttons[15].pressed=true;input();input()");assert.equal(run('choice'),0);
  run("fakePad.buttons[15].pressed=false;input();fakePad.buttons[15].pressed=true;input();fakePad.buttons[9].pressed=true;input()");
  assert.equal(run('mode'),'playing');assert.equal(run('state.cars[0].type'),1);

@@ -7,6 +7,7 @@ An original arcade vehicle-combat game. Four cars enter, no respawns: be the las
 Choose Mall After Midnight or Exit 96: Fossil Falls. Break marked shutters to open new routes and smash supply crates for repairs and ricochet rounds.
 
 - Drive: WASD or arrows. Hold Space to fire straight ahead. Shift boosts, X drifts and E activates your car's special.
+- Try Switchback, a short rally hatch with stronger brakes than the other cars. Steer and press Special for Hairpin: a sharp pivot that trades away speed.
 - Controller and touch controls are listed in the in-game Controls panel.
 - Chase and Tactical cameras are available on both arenas.
 

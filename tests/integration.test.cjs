@@ -94,3 +94,15 @@ test('impact direction and capped damage reach the HUD; pause and restart do not
  q.run("result('win')");assert.equal(q.id('recap').hidden,false);assert.equal(q.id('recapDamage').textContent,'2');assert.equal(q.id('recapWrecks').textContent,'1');
  q.id('again').onclick();assert.equal(q.id('recap').hidden,true);assert.equal(q.run('match.dealt'),0);assert.equal(q.run('impact.in'),null);
 });
+test('Switchback activates Hairpin from the same control and retains the selection across a rematch',()=>{
+ const q=setup();q.id('garage').children[3].onclick();q.id('fossilArena').onclick();q.go();
+ q.id('start').onclick();q.go(2);
+ assert.equal(q.id('carName').textContent,'Switchback');
+ const before=q.run('state.cars[0].a');
+ q.key('e');q.go(2);q.key('e','keyup');
+ assert.ok(q.run('state.cars[0].a')>before+1.85);
+ assert.match(q.id('sp').textContent,/SPECIAL [67]s/);
+ q.run("result('win')");q.id('again').onclick();q.go(3);
+ assert.equal(q.run('state.cars[0].type'),3);assert.equal(q.run('state.arena'),'fossil');
+ assert.equal(q.run('state.cars[0].alt'),0);
+});

@@ -1,6 +1,6 @@
 const {test}=require('node:test'), a=require('node:assert/strict'), W=require('../dist/world.js');
-test('four living competitors at start, three distinct handling profiles',()=>{
- const s=W.create(0); a.equal(s.cars.filter(c=>c.hp>0).length,4); a.equal(new Set(W.GARAGE.map(x=>x.turn)).size,3); a.equal(new Set(W.GARAGE.map(x=>x.mass)).size,3);
+test('four living competitors at start, four distinct handling profiles',()=>{
+ const s=W.create(0); a.equal(s.cars.filter(c=>c.hp>0).length,4); a.equal(new Set(W.GARAGE.map(x=>x.turn)).size,4); a.equal(new Set(W.GARAGE.map(x=>x.mass)).size,4);
 });
 test('shutter opens without repeat drops; between rounds it resets',()=>{
  const s=W.create(0);const p=s.props.find(p=>p.kind==='gate'); W.hitProp(s,p,999,0,0); a.equal(p.broken,true);

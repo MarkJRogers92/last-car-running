@@ -2,9 +2,10 @@
 'use strict';
 const WIDTH=1540,HEIGHT=930,TAU=2*Math.PI,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),gap=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b)),dir=a=>[Math.cos(a),Math.sin(a)];
 const GARAGE=[
- {name:'Tape Deck',shape:'COUPE',color:'#e15568',accent:'#6bf9f3',turn:3.65,max:355,mass:.78,hp:92,acc:530,special:'Sidecut',desc:'Fastest steering. Snap sideways to dodge a hit.'},
+ {name:'Tape Deck',shape:'COUPE',color:'#e15568',accent:'#6bf9f3',turn:3.65,max:355,mass:.78,hp:92,acc:530,special:'Sidecut',desc:'Highest top speed. Snap sideways to dodge a hit.'},
  {name:'Repo Truck',shape:'TOW TRUCK',color:'#efb851',accent:'#edfa93',turn:2.76,max:290,mass:1.55,hp:135,acc:430,special:'Tow Line',desc:'Heaviest hit. Tug a nearby rival off their line.'},
- {name:'Free Sample',shape:'DELIVERY VAN',color:'#79a1f4',accent:'#f1a7f8',turn:3.08,max:329,mass:1.15,hp:112,acc:470,special:'Confetti',desc:'Stable at speed. Drop a disruptive decoy.'}
+ {name:'Free Sample',shape:'DELIVERY VAN',color:'#79a1f4',accent:'#f1a7f8',turn:3.08,max:329,mass:1.15,hp:112,acc:470,special:'Confetti',desc:'Stable at speed. Drop a disruptive decoy.'},
+ {name:'Switchback',shape:'RALLY HATCH',color:'#83bc78',accent:'#ffce79',turn:3.38,max:315,mass:.93,hp:101,acc:489,special:'Hairpin',desc:'Hard brakes. Steer + Special to pivot sharply and shed speed. Defaults right.'}
 ];
 const rect=(x,y,w,h,kind,drop)=>({x,y,w,h,kind,drop,hp:kind==='gate'?32:kind==='kiosk'?26:14,broken:false});
 const ARENAS=[
@@ -47,7 +48,9 @@ function create(choice=0,arena='mall'){const s={time:0,cars:[],shots:[],crumbs:[
   const f=fossilFields();
   s.arena=arena;s.props=f.props;s.pickups=f.pickups;s.seed=9617;spots=f.spots;
  }
- s.cars=spots.map(([x,y,a],i)=>{const k=i===0?choice:(choice+i)%3,spec=GARAGE[k]||GARAGE[0];return {id:i,x,y,a,vx:0,vy:0,hp:spec.hp,maxHp:spec.hp,spec,type:k,boost:100,cool:0,alt:0,ammo:0,hit:0,ram:0,stuck:0,route:0,lap:0};});return s;}
+ // Keep the original matchups intact. Switchback runs against all three originals.
+ if(!Number.isInteger(choice)||choice<0||choice>=GARAGE.length)choice=0;
+ s.cars=spots.map(([x,y,a],i)=>{const k=i===0?choice:(choice+i-Number(choice===3))%3,spec=GARAGE[k];return {id:i,x,y,a,vx:0,vy:0,hp:spec.hp,maxHp:spec.hp,spec,type:k,boost:100,cool:0,alt:0,ammo:0,hit:0,ram:0,stuck:0,route:0,lap:0};});return s;}
 function rand(s){s.seed=(s.seed*1664525+1013904223)>>>0;return s.seed/4294967296;}
 function event(s,type,x,y,car){s.events.push({type,x,y,car});if(s.events.length>50)s.events.shift();}
 function pickup(car,kind){if(kind==='repair')car.hp=Math.min(car.maxHp,car.hp+36);else car.ammo=Math.min(12,car.ammo+5);}
@@ -138,7 +141,9 @@ function step(s,inputs,dt,onImpact){
   c.boost=clamp(c.boost+dt*(boosting?-43:17),0,100);
   const reverse=q.gas<-.1 && c.vx*Math.cos(c.a)+c.vy*Math.sin(c.a)<22?-1:1;
   c.a+= (q.steer||0)*spec.turn*(q.drift?1.22:1)*(.46+Math.min(speed/160,.54))*dt*reverse;
-  const [ux,uy]=dir(c.a);const f=c.vx*ux+c.vy*uy+(q.gas||0)*spec.acc*dt*(boosting?1.68:1);
+  const [ux,uy]=dir(c.a),forward=c.vx*ux+c.vy*uy;
+  const hardBrake=c.type===3&&q.gas<0&&forward>22;
+  const f=forward+(q.gas||0)*spec.acc*dt*(boosting?1.68:hardBrake?1.82:1);
   const lateral=(-c.vx*uy+c.vy*ux)*Math.pow(q.drift?.22:.004,dt);
   const fw=clamp(f*Math.pow(q.gas?.52:.10,dt),-spec.max*.39,spec.max*(boosting?1.48:1));
   c.vx=fw*ux-lateral*uy;c.vy=fw*uy+lateral*ux;
@@ -156,10 +161,14 @@ function step(s,inputs,dt,onImpact){
   if((c.y===22&&c.vy<0)||(c.y===HEIGHT-22&&c.vy>0)){edgeHit=Math.max(edgeHit,Math.abs(c.vy));c.vy*=-.26;}
   if(edgeHit>200&&!c.ram){damage(s,c,(edgeHit-180)*.026);c.ram=.25;}
   c.stuck=(blocked||speed<25)&&q.gas>.2?c.stuck+dt:Math.max(0,c.stuck-dt);
+  // A same-frame shot follows the hatch's new nose; other specials keep their existing order.
+  const hairpin=c.type===3&&q.special&&!c.alt&&c.hp;
+  if(hairpin){c.a+=(q.steer<0?-1:1)*1.92;c.vx*=.17;c.vy*=.17;}
   if(q.fire&&!c.cool&&s.shots.length<130&&c.hp){
    const power=c.ammo>0;if(power)c.ammo--;
    c.cool=power?.32:.26+(c.id?.23:0);
-   s.shots.push({x:c.x+ux*31,y:c.y+uy*31,vx:ux*(power?620:680),vy:uy*(power?620:680),life:power?1.45:.85,owner:c.id,power,bounces:power?1:0});
+   const [sx,sy]=hairpin?dir(c.a):[ux,uy];
+   s.shots.push({x:c.x+sx*31,y:c.y+sy*31,vx:sx*(power?620:680),vy:sy*(power?620:680),life:power?1.45:.85,owner:c.id,power,bounces:power?1:0});
    event(s,'fire',c.x,c.y,c.id);
   }
   if(q.special&&!c.alt&&c.hp){
