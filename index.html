@@ -1,17 +1,21 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0e14"><title>Last Car Running • After Hours</title><link rel="stylesheet" href="style.css?v=14"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0e14"><title>Last Car Running • After Hours</title><link rel="stylesheet" href="style.css?v=15"></head>
 <body>
 <main id="shell">
-<header class="top"><div><span class="tag"><span>AFTER HOURS &nbsp; / &nbsp; </span>BUILD 14</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="camera" type="button" aria-pressed="false">Tactical cam</button><button id="controls" type="button">Controls</button><button id="mute" type="button" aria-label="Toggle sound" aria-pressed="false">Sound off</button></div></header>
+<header class="top"><div><span class="tag"><span>AFTER HOURS &nbsp; / &nbsp; </span>BUILD 15</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="camera" type="button" aria-pressed="false">Tactical cam</button><button id="controls" type="button">Controls</button><button id="mute" type="button" aria-label="Toggle sound" aria-pressed="false">Sound off</button></div></header>
 <section id="stage" aria-label="Mall After Midnight arena">
+<canvas id="road" aria-hidden="true" hidden></canvas>
 <canvas id="view" tabindex="-1" aria-label="Car combat arena"></canvas>
 <div id="heads" hidden>
- <div class="gauges"><div class="line"><strong id="carName"></strong><span id="hp"></span></div><meter id="armor" min="0" max="100" value="100" aria-label="Armor"></meter><div class="line small"><span id="ammo">STANDARD</span><span id="sp">SPECIAL READY</span></div><meter id="boost" min="0" max="100" value="100" aria-label="Boost"></meter></div>
+ <div class="gauges"><div class="line"><strong id="carName"></strong><span id="hp"></span></div><meter id="armor" min="0" max="100" value="100" aria-label="Armor"></meter><div class="line small"><span id="charge">BOOST</span><span id="sp">SPECIAL READY</span></div><meter id="boost" min="0" max="100" value="100" aria-label="Boost"></meter></div>
  <div class="round"><strong id="alive">4 / 4</strong><small>CARS RUNNING</small><time id="time">5:00</time></div>
  <button id="pause" type="button" aria-label="Pause match">Ⅱ</button>
 </div>
-<button type="button" id="radio" hidden><b id="speaker"></b><span id="line"></span><small>Drive to skip · Enter / LB / Tap</small></button>
+<button type="button" id="arsenal" aria-label="Cycle weapons" hidden>
+ <span id="ammo">STANDARD</span><small id="reserve"></small>
+</button>
+<button type="button" id="radio" hidden><b id="speaker"></b><span id="line"></span><span id="tip"></span><small>Drive to skip · Enter / LB / Tap</small></button>
 <div id="tell" role="status" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="menu" class="scrim">
@@ -40,7 +44,7 @@
   <div class="keyQuick"><b>Drive</b> <kbd>WASD</kbd> / <kbd>Arrows</kbd> <b>Fire</b> <kbd>Space</kbd></div>
   <div class="touchQuick"><b>Drive</b> Cruise + steer <b>Fire</b> Hold Fire</div>
   <div id="padHint" hidden><b>Controller</b> D-pad ← → car / ↑ Mall / Park · ↓ Drive-In · Menu starts or continues · LB Circuit · RB Fossil rival · View returns from pause or results</div>
-  <p>Shots go straight ahead. Last car wins.</p>
+  <p>Starter shots fire straight ahead. Last car wins.</p>
  </aside>
 
  </section>
@@ -49,12 +53,13 @@
 <div id="help" class="scrim help" hidden>
  <section class="card guide" aria-labelledby="helpTitle">
   <p class="tag">DRIVER'S MANUAL</p><h2 id="helpTitle">Controls</h2>
-  <p class="lead"><strong>Steer the nose at a rival and hold Fire.</strong> Aim with the car, not the mouse. In Chase cam, mint brackets show a rival lined up with a clear shot. On the map, the mint arrow is you, amber marks the named rival, and green crosses mark repairs.</p>
+  <p class="lead"><strong>Point the car at a rival and hold Fire.</strong> Mint brackets show a clear shot. On the map, the mint arrow is you, the amber dot is your main rival, and green crosses restore armor.</p>
   <table><thead><tr><th scope="col">Action</th><th scope="col">Keyboard</th><th scope="col">Controller</th><th scope="col">Touch</th></tr></thead>
   <tbody>
    <tr><th scope="row">Steer</th><td><kbd>A</kbd> <kbd>D</kbd> / ← →</td><td>Left stick</td><td>◀ ▶</td></tr>
    <tr><th scope="row">Gas / Brake</th><td><kbd>W</kbd> <kbd>S</kbd> / ↑ ↓</td><td>RT / LT</td><td>Gas / Brake</td></tr>
    <tr class="fireRow"><th scope="row">Fire (hold)</th><td><kbd>Space</kbd></td><td>A / ✕</td><td>Fire</td></tr>
+   <tr><th scope="row">Cycle weapon</th><td><kbd>Q</kbd></td><td>RB / R1</td><td>Tap ammo</td></tr>
    <tr><th scope="row">Boost + gas</th><td><kbd>Shift</kbd></td><td>B / ○</td><td>Boost</td></tr>
    <tr><th scope="row">Drift + turn</th><td><kbd>X</kbd></td><td>X / □</td><td>Drift</td></tr>
    <tr><th scope="row">Car special</th><td><kbd>E</kbd></td><td>Y / △</td><td>Special</td></tr>
@@ -62,7 +67,13 @@
    <tr><th scope="row">Camera</th><td><kbd>C</kbd></td><td colspan="2">Tactical cam button</td></tr>
   </tbody></table>
   <p class="touchQuick guideTip"><strong>Two thumbs:</strong> Tap Cruise for automatic gas, then steer left-handed and hold Fire with your right. Brake cancels cruise.</p>
-  <p class="guideTip">Hold Brake to reverse once stopped. Hit marked shutters with speed to open routes. Green repairs armor; gold loads ricochet shots. Violet reels are decoys. Break a tow lock with distance or cover. An X confirms a hit. An edge arrow points toward incoming damage.</p>
+  <div class="guideTip kit">
+   <strong>Supply rings</strong>
+   <p><b class="bank">◇ Ricochet</b> bounces once. <b class="seek">▲ Seeker</b> curves toward a car in orange brackets. Duck behind cover to beat it. <b class="spread">⋔ Scatter</b> fires a close-range fan.</p>
+   <p>Drive through a ring to equip its weapon. A ring lights back up as it refills. The circuit, Drive-In and Last Admission let you switch weapons and save ammo for later.</p>
+   <p><b class="jump">» Breaker</b> punches through breakable cover. Earn one by driving fast along blue arrows or holding Drift through a fast turn. Your next shot uses it automatically.</p>
+  </div>
+  <p class="guideTip">Hold Brake to reverse. Ram marked shutters to open routes. Violet reels are decoys. Break a tow lock with distance or cover. An X confirms a hit. An edge arrow points toward incoming damage.</p>
   <button id="helpClose" class="start" type="button">Back</button>
  </section>
 </div>
@@ -71,5 +82,5 @@
  <div class="steering"><button data-input="left" aria-label="Steer left">◀</button><button data-input="right" aria-label="Steer right">▶</button><button data-input="drift">Drift</button><button id="cruise" type="button" aria-label="Cruise throttle" aria-pressed="false">Cruise</button></div>
  <div class="actions"><button data-input="gas">Gas</button><button data-input="fire">Fire</button><button data-input="boost">Boost</button><button data-input="reverse" aria-label="Brake and reverse">Brake</button><button data-input="special" aria-label="Use special move">Special</button></div>
 </section>
-<footer><span><b>DRIVE</b> WASD / Arrows</span><span><b>FIRE</b> Space</span><span><b>BOOST</b> Shift</span><span><b>DRIFT</b> X</span><span><b>SPECIAL</b> E</span><span><b>CAMERA</b> C</span><span class="pad"><b>GAMEPAD</b> Stick · RT/LT · A Fire · B Boost · X Drift · Y Special</span></footer>
-</main><script src="world.js?v=14"></script><script src="scene3d.js?v=14"></script><script src="sound.js?v=14"></script><script src="game.js?v=14"></script></body></html>
+<footer><span><b>DRIVE</b> WASD / Arrows</span><span><b>FIRE</b> Space</span><span><b>SWAP</b> Q</span><span><b>BOOST</b> Shift</span><span><b>DRIFT</b> X</span><span><b>SPECIAL</b> E</span><span><b>CAMERA</b> C</span><span class="pad"><b>GAMEPAD</b> Stick · RT/LT · A Fire · B Boost · X Drift · Y Special · RB Swap</span></footer>
+</main><script src="world.js?v=15"></script><script src="roadgl.js?v=15"></script><script src="landmarks.js?v=15"></script><script src="scene3d.js?v=15"></script><script src="sound.js?v=15"></script><script src="game.js?v=15"></script></body></html>
