@@ -1,0 +1,6 @@
+# Build 08 · After Hours body shop
+- Tape Deck gets sculpted sills, rally recesses, hood vents and a crumpling front corner. Repo Truck gets bed rails, twin beacons, a push frame and an asymmetric collapsing tow boom. Free Sample gets a stepped high roof, wraparound paint, rear glass and a ladder that disappears at critical armor.
+- Garage selection gets hand-drawn side silhouettes, visible starting armor and an in-arena three-quarter preview instead of looking through an exterior wall. Tight screen heights retain simple text buttons.
+- East wing gets a freight canopy, numbered loading bays and painted lanes. A clouded sawtooth skylight encloses the concourse.
+- Four deterministic stage snapshots per chassis, both directions through shutters, and seeded gameplay comparison against Build 07. Rendered damage is not a change to game balance or physics.
+- Next major slice: a playable second arena, Exit 96: Fossil Falls. Start with an original after-hours roadside attraction centered on a concrete volcano, with an exterior loop and a breakable shutter through the shuttered gift shop. Preserve both routes, create a new visual palette and landmarks, and verify the existing mall remains unchanged. Do not add merely a reskin or hide powerups in visually unmarked debris.

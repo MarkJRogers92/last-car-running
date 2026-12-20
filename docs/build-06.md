@@ -1,0 +1,3 @@
+# Build 06: After-hours lighting and damage
+
+Visual study: the darker atmosphere of [Twisted Metal: Black](https://www.playstation.com/en-us/games/twisted-metal-black/), using original geometry and art. This pass makes the mall and the cars look used rather than simply lowering brightness: separate dirty wall and floor treatments, pools of light, headlights aligned with the car nose, tail spill, subdued paint, surface scuffs, and layered wreck smoke. Paint damage and hit effects remain cosmetic. Both camera modes, the existing inputs, drive physics, bots and the private audience are unchanged.
