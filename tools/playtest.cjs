@@ -38,6 +38,9 @@ function boot(width,height,reduce=false){
  const pointer=(k,type,pointerId)=>doc.querySelector('[data-input="'+k+'"]').dispatchEvent(new win.PointerEvent(type,{pointerId}));
  const snap=name=>fs.writeFileSync(path.join(out,name+'.png'),cv.toBuffer('image/png'));
  tick();
+ // These original driving scripts and screenshots exercise the compact
+ // course coordinates. The full-map paths are checked in arenas.cjs.
+ if(id('sizeButton')?.getAttribute('aria-pressed')==='true')click('sizeButton');
  if(chapter==='fossil'){click('fossilArena');click('fossilRival');}
  else if(chapter==='finale')run('bout=2');
  else click(chapter);

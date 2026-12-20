@@ -1,0 +1,497 @@
+// Full-sized arenas share the original central set pieces. Coordinates can
+// extend west and north of that block. One unit always means the same thing.
+(function(root,factory){
+ const api=factory();
+ if(typeof module==='object')module.exports=api;else root.LCRArenas=api;
+})(typeof globalThis==='object'?globalThis:this,function(){
+'use strict';
+const layouts={
+ fossil:{title:'Fossil Falls',bounds:[-3400,-2800,5000,3800],build:park},
+ drivein:{title:'Dead Air Drive-In',bounds:[-4400,-2100,6000,3100],build:lot},
+ mall:{title:'Mall After Midnight',bounds:[-2700,-2500,4300,3500],build:mall}
+};
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const boxDistance=(x,y,p)=>Math.hypot(x-clamp(x,p.x,p.x+p.w),y-clamp(y,p.y,p.y+p.h));
+function setup(s,arena,round=0){
+ const cfg=layouts[arena], [left,top,right,bottom]=cfg.bounds;
+ s.bounds={left,top,right,bottom,width:right-left,height:bottom-top};
+ s.districts=[];s.roads=[];s.structures=[];s.bridges=[];s.portals=[];
+ s.pads??=[];s.starts=[];s.full=true;s.mapName=cfg.title;
+ const wall=(x,y,w,h,style,name='',height=0)=>{
+  const p={x,y,w,h,kind:'wall',style,name,height,broken:false};
+  s.props.push(p);return p;
+ };
+ const marker=(x,y,name)=>s.districts.push({x,y,name});
+ const road=(width,...pts)=>s.roads.push({width,pts});
+ const landmark=(mesh,x,y,z,size,angle=0,name='')=>s.structures.push({mesh,x,y,z,size,angle,name});
+ const bridge=(x,y,vertical,name)=>{
+  const i=s.bridges.length;
+  const span={x,y,vertical,name,half:206,reach:692,rise:100,r:124};
+  s.bridges.push(span);
+  // The exposed upper road earns an exclusive refill. Cross traffic
+  // cannot steal it through the underside of the bridge.
+  s.pickups.push({x,y,deck:i,z:span.rise,kind:i?'repair':'seeker',ready:0,permanent:true});
+  // The viaduct is open below the middle span. The two embankments
+  // are obstacles on the lower road and ramps on the upper road.
+  for(const d of [-1,1]){
+   const {half,reach,r}=span,u=d<0?-reach:half;
+   const p=vertical?wall(x-r,y+u,r*2,reach-half,'ramp'):wall(x+u,y-r,reach-half,r*2,'ramp');
+   p.bridge=i;
+  }
+ };
+ function shortcut(x,y,w,h,style,name,across=false){
+  const total=across?w:h,part=(total-192)/2;
+  for(const a of [0,part+192])wall(x+(across?a:0),y+(across?0:a),across?part:w,across?h:part,style,a?'':name);
+  s.props.push({x:x+(across?part:0),y:y+(across?0:part),w:across?192:w,h:across?h:192,kind:'gate',feature:'shutter',name,across,hp:32,broken:false});
+ }
+ // A layout's supply rows are deliberate strings of pickups along a run.
+ // The letter determines the contents. These are never random spawns.
+ const kinds={S:'seeker',F:'scatter',R:'weapon',H:'repair',B:'boost'};
+ const supply=(pattern,...positions)=>{
+  for(let i=0;i<positions.length;i+=2)s.pickups.push({kind:kinds[pattern[i/2]],x:positions[i],y:positions[i+1],ready:0,permanent:true});
+ };
+ const caches=(...pts)=>{
+  for(let i=0;i<pts.length;i+=2)s.props.push({x:pts[i]-18,y:pts[i+1]-18,w:36,h:36,kind:'crate',drop:['repair','scatter','weapon','seeker','boost','weapon'][i/2%6],hp:14,broken:false});
+ };
+ const pad=(x,y,dir)=>s.pads.push({x,y,dir});
+ const link=(x,y,a,b)=>{s.portals.push({x,y,other:1},{x:a,y:b,other:0});};
+ const start=(...spots)=>s.starts.push(spots);
+ cfg.build({wall,marker,road,landmark,shortcut,bridge,supply,caches,pad,link,start});
+ const line=s.starts[round%s.starts.length];
+ for(let i=0;i<s.cars.length;i++){
+  const c=s.cars[i],[x,y,a]=line[i];
+  Object.assign(c,{x,y,a,vx:0,vy:0,deck:-1,roadZ:0,grade:0,warp:0});
+  if(c.rivalName){c.vx=72*Math.cos(a);c.vy=72*Math.sin(a);}
+ }
+}
+function park({wall,marker,road,landmark,shortcut,bridge,supply,caches,pad,link,start}){
+ // The bluff road runs around the lake, crosses the gorge and joins the
+ // midway. The two barn doors cut across the winding outer routes.
+ marker(-2280,-1780,'PINE RIDGE');marker(740,-1670,'BONE QUARRY');marker(3650,-1470,'RAPTOR CAMP');
+ marker(-1810,450,'REX GATE');marker(730,440,'FOSSIL FALLS');marker(3460,360,'THE GORGE');
+ marker(-1850,2570,'LAKE LODGE');marker(790,2480,'THE MIDWAY');marker(3480,2690,'SPILLWAY');
+ road(297,-3000,465,275,465);road(268,1390,465,4600,465);
+ road(126,275,465,455,456,628,456,659,681,963,678,1215,682,1390,465);
+ road(164,275,465,349,151,1130,151,1290,465);
+ road(164,275,465,395,744,1195,744,1390,465);
+ road(265,-3000,465,-3000,-2380,-1600,-2380,-700,-1880,1780,-1880,2280,-2380,4580,-2380,4580,3030,4130,3390,2360,3390,1640,2920,-350,2920,-1080,3360,-2990,3360,-2990,465);
+ road(236,-3000,-1170,-860,-1170,-410,-720,1910,-720,2470,-1240,4580,-1240);
+ road(210,-1760,-2380,-1760,3360);road(220,2140,-2160,2140,3330);
+ road(235,-275,465,-275,1710,1800,1710,2070,2000,4590,2000);
+ road(228,3390,-2370,3390,3360);road(190,1150,-1840,1150,-720);
+ road(200,-3000,1330,-1760,1330,-1150,1660,-275,1660);
+ bridge(-1760,-1170,false,'Timber Run');bridge(3390,2000,true,'Canyon Bridge');
+ wall(-2720,-2160,670,620,'forest');wall(-1490,-1900,430,410,'stone');
+ wall(-2700,-825,685,950,'pine');wall(-1490,-865,584,536,'forest');
+ wall(-1285,-213,490,401,'plinth','REX GATE',20);landmark('rex',-982,-12,20,468,1.24,'Fossil Falls');
+ wall(-1320,784,499,533,'lodge','RANGER STATION');
+ wall(-2600,820,486,306,'camp');wall(-2750,1660,679,1120,'lake','LOON LAKE');
+ wall(-1420,1960,622,808,'lodge','LAKE LODGE');wall(-745,2180,232,525,'pine');
+ wall(-570,-1485,585,373,'stone');wall(290,-1620,565,594,'quarry');
+ wall(1490,-1540,368,488,'quarry');wall(520,-2440,550,237,'pine');
+ wall(80,-443,474,324,'forest');wall(923,-470,420,285,'camp');
+ shortcut(1640,-380,88,686,'lodge','NORTH BARN');
+ wall(2490,-2035,598,532,'camp','RAPTOR CAMP');
+ wall(3680,-2100,610,510,'forest');wall(3650,-942,460,521,'stone');
+ wall(2480,-831,627,946,'stone');wall(3710,-20,596,215,'pine');
+ wall(2460,824,576,733,'pine');wall(3750,800,565,793,'stone');
+ wall(3540,160,107,96,'quarry');wall(2630,2380,461,676,'lake');
+ wall(3710,2460,441,542,'quarry','PUMP HOUSE');wall(2320,2780,132,400,'stone');
+ wall(136,1080,590,267,'midway','DINO DASH');wall(1032,951,216,214,'wheel');
+ wall(1470,963,360,404,'midway','PRIZE TENT');
+ wall(65,2055,395,585,'midway','FUN HOUSE');wall(1160,2040,523,572,'pine');
+ wall(735,2220,157,259,'plinth','STAR FLYER',16);landmark('swing',812,2350,16,350,0,'Star Flyer');
+ shortcut(64,3057,1460,88,'midway','MIDWAY',true);
+ wall(-550,669,110,474,'forest');wall(1700,603,146,210,'stone');
+ landmark('timber',-733,465,0,490,0,'Fossil Falls');
+ // Feet of the entrance arch stand outside the marked roadway.
+ for(const y of [229,665])wall(-761,y,56,36,'foot');
+ supply('SFBRH',-1620,465,-1495,594,-425,465,-2820,430,-3130,-2140);
+ supply('HRBFRS',-2400,-2420,-2930,-1610,-2680,-1170,-3050,-310,-1770,-2140,-1790,-510);
+ supply('FRSHBS',-370,-1880,520,-2030,1145,-1500,1920,-2310,1930,-880,1260,-674);
+ supply('RHSFRB',2710,-2350,4450,-2130,3440,-1530,2920,-1210,4630,-915,3370,-1920);
+ supply('SBFRHR',2180,312,2970,466,3540,620,4370,330,4700,1330,3420,1240);
+ supply('HBSFRR',4460,3090,4150,2010,3370,2840,2990,3340,2370,2010,2160,2690);
+ supply('RFHBSF',1368,1790,632,2010,1570,2820,715,2930,159,1690,-225,2330);
+ supply('BRHSRF',-1760,2130,-2940,2470,-2830,3100,-2100,3380,-949,3180,-1740,2930);
+ supply('FRHSB',-1760,1177,-1410,1510,-299,1100,1920,1480,2400,466);
+ caches(-2508,-1420,-2740,1475,-1690,160,-969,1640,1930,2807,945,1860,4020,-1090,4240,1790,2290,-880,3140,2303,-525,-535,1290,-2160);
+ pad(-885,465,1);pad(-2113,-2400,1);pad(2810,-1250,-1);pad(3930,466,-1);pad(1260,2920,-1);pad(-2310,3350,1);
+ link(-3120,3270,4620,-2370);
+ start([-1935,465,0],[-260,470,Math.PI],[3250,-1170,Math.PI],[1280,2800,-1.9]);
+ start([4340,465,Math.PI],[2770,350,0],[190,-1710,1.57],[-1680,1830,-1.57]);
+ start([-1740,2560,-1.57],[-1790,785,1.57],[3840,1990,Math.PI],[320,-1810,1.57]);
+}
+function lot({wall,marker,road,landmark,shortcut,bridge,supply,caches,pad,link,start}){
+ // One long sunset strip between two fast bypasses. The base of the old
+ // screen and three different garages are destructible through-routes.
+ marker(-3100,380,'SUNSET MOTEL');marker(-1090,460,'ROCKET FUEL');marker(810,460,'DEAD AIR');
+ marker(2470,490,'THE BACK LOT');marker(4670,460,'LAST STOP');
+ marker(-2730,-1440,'WESTBOUND');marker(540,-1280,'TRANSMITTER');marker(4050,-1230,'SALT FLATS');
+ marker(-2430,2230,'CARAVAN CLUB');marker(1100,2260,'EASTBOUND');marker(4430,2200,'FREIGHT DEPOT');
+ road(315,-4090,465,210,465);road(162,210,465,1470,465);road(315,1470,465,5650,465);
+ road(345,-4050,465,-4050,-1450,5590,-1450,5590,2520,-4050,2520,-4050,465);
+ road(223,-2350,-1490,-2350,2510);road(202,-447,-1500,-447,2500);
+ road(236,1730,-1400,1730,2500);road(255,3700,-1560,3700,2490);
+ road(200,-3990,-387,-3175,-387,-2730,-115,-1190,-115,-915,-480,-370,-480,1630,-480,2130,-90,3270,-90,3900,-490,5550,-490);
+ road(188,-3950,1440,-2720,1440,-2350,1120,-290,1120,1550,1260,2290,1760,5510,1760);
+ bridge(-2350,-1450,false,'Channel 87');bridge(3700,2520,false,'Eastbound');
+ wall(-3775,-1005,992,336,'motel','SUNSET MOTEL');wall(-3740,-604,520,105,'motel');
+ wall(-3720,-191,236,365,'pool','NO VACANCY');wall(-3030,10,197,222,'plinth','',12);
+ landmark('motel',-2932,120,12,354,0,'Sunset Motel');
+ wall(-3760,871,760,245,'motel','MOONLIGHT INN');wall(-2770,768,146,371,'diner','BURGER BAR');
+ wall(-2020,-987,472,579,'depot','AUTO WRECKERS');wall(-1287,-1113,652,516,'yard');
+ wall(-2187,66,435,119,'containers');wall(-1533,18,270,216,'diner','ROCKET FUEL');
+ wall(-1210,773,660,164,'service','QUICK LUBE');
+ wall(-769,-310,184,480,'plinth','',9);landmark('rocket',-676,-95,9,350,0,'Rocket Fuel');
+ wall(-1790,734,173,184,'gas','PUMPS');wall(-100,840,127,154,'containers');
+ wall(150,-1050,488,345,'radio','87.3 FM');landmark('dish',398,-884,114,366,.45,'Radio Free Valley');
+ wall(860,-1114,570,386,'depot','STUDIO B');wall(940,-174,514,185,'containers');
+ wall(178,-190,360,161,'diner','POPCORN');wall(449,929,389,112,'containers');
+ wall(1990,-981,566,549,'motel','TRAILER PARK');wall(2830,-1050,538,545,'yard');
+ wall(1950,104,670,114,'depot','STAGE 3');wall(2980,27,305,153,'service','SCREEN TWO');
+ wall(2000,884,372,310,'yard');wall(2790,750,557,390,'containers');
+ shortcut(2560,758,62,640,'containers','BACK LOT');
+ wall(3975,-1153,1184,363,'stone');wall(4590,-284,482,348,'radio','LAST STOP');
+ landmark('tank',4810,-99,118,306,.6,'Last Stop');
+ wall(3980,-277,377,468,'service','GARAGE');wall(4140,779,538,372,'diner','STARLITE');
+ wall(4870,870,305,171,'gas');wall(5085,1330,290,185,'containers');
+ wall(-3730,1730,745,472,'camp','CARAVAN CLUB');wall(-2750,1680,126,448,'containers');
+ wall(-2040,1376,462,434,'yard');wall(-1222,1440,577,393,'camp');
+ shortcut(-2080,1920,1340,71,'depot','TIRE SHOP',true);
+ wall(-154,1638,262,540,'containers');wall(433,1543,521,497,'depot','ROADSIDE REPAIR');
+ wall(1260,1675,208,425,'gas');wall(2150,1973,628,247,'containers');
+ wall(2910,1490,489,110,'containers');wall(4020,1345,517,144,'containers');
+ wall(4610,1990,685,219,'depot','NIGHT FREIGHT');wall(5010,2740,412,115,'containers');
+ wall(896,-1970,767,160,'stone');wall(-3710,2782,780,84,'yard');
+ wall(-100,2780,1230,160,'stone');wall(2570,2710,431,109,'stone');
+ landmark('gantry',-280,465,0,535,0,'Dead Air');for(const y of [208,692])wall(-300,y,38,30,'foot');
+ supply('BRFSRH',-3920,356,-3500,425,-3116,682,-2720,410,-3170,-337,-3980,-1180);
+ supply('BRSFRB',-3750,-1460,-2730,-1830,-1720,-1688,-1000,-1330,-3360,25,-2260,-637);
+ supply('HSFRBS',-2940,1434,-2080,565,-1650,467,-1260,592,-324,393,54,395);
+ supply('RFHSRB',-1275,1158,-2180,1777,-3400,2325,-3780,2580,-2290,2380,-1940,2570);
+ supply('SBFRHF',-1280,2360,-315,1910,-347,-816,-829,-1570,647,-1657,1150,-1270);
+ supply('RFSHBR',214,-473,880,-365,1610,-1010,2140,-1490,2940,-1350,3840,-1410);
+ supply('SFBRRH',4420,-1580,5510,-1400,5580,-770,5180,-460,3740,-597,4180,-463);
+ supply('BFRSHS',1820,351,2110,555,2710,398,3280,561,3730,322,4290,532);
+ supply('RSBFRH',2630,-268,3350,1360,3750,1270,4790,1320,5378,438,5600,1940);
+ supply('RSHFBR',5220,2490,4680,2610,3760,2070,4260,1780,2880,2510,2250,2720);
+ supply('BHFRSF',1990,2530,1190,2290,580,2450,290,1877,1680,1340,2110,1590);
+ caches(-3850,-367,-3296,1620,-2210,2100,-740,2140,-2350,167,-853,620,454,-262,1820,-510,2695,-1052,5190,-700,4450,590,2630,1564,4270,1920,1180,2110);
+ pad(-3380,464,1);pad(-257,463,1);pad(-928,2530,-1);pad(1478,-1450,1);pad(2990,465,-1);pad(4860,1750,1);
+ link(-4110,-1780,5640,2710);
+ start([-1875,467,0],[-1060,468,0],[2380,498,Math.PI],[1380,-1560,Math.PI]);
+ start([4490,465,Math.PI],[3315,460,Math.PI],[260,2420,0],[-1220,-1450,3.14]);
+ start([1500,-1450,Math.PI],[160,-1460,Math.PI],[-2700,460,0],[3680,1300,-1.57]);
+}
+function mall({wall,marker,road,landmark,shortcut,bridge,supply,caches,pad,link,start}){
+ marker(-1590,-1500,'PARKING A');marker(750,-1675,'NORTH ARCADE');marker(3120,-1730,'PARKING B');
+ marker(-1500,480,'STAR LANES');marker(777,461,'CLOCK COURT');marker(3180,462,'TRANSIT HALL');
+ marker(-1400,2400,'THE RINK');marker(768,2290,'FOOD COURT');marker(3190,2450,'LOADING DOCKS');
+ road(235,-2430,465,126,465);road(235,1400,465,4030,465);
+ road(134,126,465,566,465,683,334,902,334,1012,465,1400,465);
+ road(134,566,465,676,585,914,585,1012,465);
+ road(232,-2390,465,-2390,-2150,4030,-2150,4030,3180,-2390,3180,-2390,465);
+ road(236,-2390,-1250,3940,-1250);road(209,-2390,2140,3950,2140);
+ road(175,-561,-2130,-561,-358,-669,140,-669,852,-561,1405,-561,3200);road(188,2060,-2140,2060,1360,2130,2020,2130,3180);
+ road(134,755,-2170,755,334);road(136,765,585,765,2210,345,2480,345,2840,765,3180);
+ road(145,765,2210,1137,2480,1137,2840,765,3180);
+ road(202,-1420,-2160,-1420,3190);road(218,3080,-2137,3080,3190);
+ road(158,-2250,-350,3860,-350);road(183,-2380,1390,3880,1390);
+ bridge(-1420,-1250,true,'North Deck');bridge(3080,2140,false,'Loading Ramp');
+ wall(-2170,-1925,474,337,'garage','A1');wall(-1140,-1940,359,322,'garage','A2');
+ wall(-2190,-891,481,339,'garage','A3');wall(-1150,-899,365,401,'garage','A4');
+ wall(-338,-1880,807,349,'arcade','VECTOR CITY');wall(1000,-1940,738,386,'arcade','ARCADE');
+ wall(2320,-1970,475,479,'garage','B1');wall(3350,-1890,388,432,'garage','B2');
+ wall(2460,-939,444,331,'garage','B3');wall(3360,-963,399,370,'garage','B4');
+ shortcut(2190,-1110,86,604,'garage','B EXIT');
+ wall(-390,-950,461,344,'record','NIGHT SHIFT');wall(393,-921,152,451,'shop','VHS');
+ wall(1060,-952,659,389,'arcade','PIXEL PALACE');
+ wall(72,-170,522,155,'shop','SOUND SHOP');wall(948,-107,758,169,'cinema','TICKETS');
+ wall(-2150,-151,485,360,'bowling','STAR LANES');landmark('pin',-1870,5,132,248,0,'Star Lanes');
+ wall(-1180,-160,368,346,'plinth','',20);landmark('planet',-995,6,20,280,-.49,'Orbit');
+ wall(-2080,756,392,413,'arcade','LASER CLUB');wall(-1170,753,408,441,'shop','SNEAKERS');
+ shortcut(-392,654,73,566,'record','RECORDS');
+ wall(103,978,329,236,'cinema','REEL 7');wall(1120,952,713,180,'shop','SHOE FIX');
+ wall(2310,-122,513,319,'station','PLATFORM 1');wall(3380,-154,372,345,'station','PLATFORM 2');
+ wall(2330,853,496,301,'station','BAY 7');wall(3340,800,469,408,'depot','IMPOUND');
+ wall(3829,-209,74,390,'containers');
+ wall(-2170,1680,587,240,'shop','ICE RENTALS');wall(-1220,1630,400,252,'shop','TAPE SHOP');
+ wall(-2100,2460,412,419,'rink','ICE PALACE');wall(-1180,2420,390,459,'rink','ZAMBONI');
+ wall(-367,1614,789,303,'food','FOOD COURT');wall(1080,1574,661,319,'food','THE SHAKE');
+ wall(-335,2430,459,459,'food','DONUTS');wall(553,2540,405,308,'plinth','',18);
+ landmark('cup',755,2690,18,255,.04,'Super Slush');wall(1327,2437,432,382,'food','BBQ');
+ wall(2313,1660,472,211,'containers');wall(3367,1655,386,210,'containers');
+ wall(2230,2460,521,403,'depot','SORTING');wall(3450,2422,317,427,'containers');
+ shortcut(1510,2970,1240,76,'depot','NIGHT SHIFT',true);
+ landmark('arch',-548,464,0,491,0,'Clock Court');for(const y of [228,665])wall(-571,y,45,35,'foot');
+ supply('SFRBHS',-1530,465,-1350,590,-912,333,-302,465,-2270,576,-2310,-729);
+ supply('FBRSHS',-2290,-1510,-2170,-1250,-1350,-2080,-164,-2010,675,-2080,1830,-2080);
+ supply('BHRFBS',-524,-1440,-1420,-406,-333,-1230,564,-1107,935,-1220,1710,-1070);
+ supply('RHSFRB',2120,-1390,2900,-1940,3790,-2120,3420,-1230,2650,-1215,3960,-702);
+ supply('RSFRBH',-1860,-393,-815,-360,241,-359,783,-627,1850,-384,2917,-398);
+ supply('BFSRFS',2030,335,2540,599,2930,328,3680,517,3950,750,3050,1070);
+ supply('SBRHFR',1830,1337,2450,1410,3710,1450,3890,2570,3260,2890,2870,3190);
+ supply('BRHSFR',3900,2125,2260,2310,1880,2420,1560,2177,977,3030,437,2550);
+ supply('RSFBHR',1410,1430,765,1290,295,1352,27,2122,-452,2720,-916,2170);
+ supply('BFHRSB',-1510,2745,-2220,1990,-2030,3080,-1500,1380,-484,1060,-2320,1040);
+ caches(-1930,640,-640,-270,170,-681,-1790,-1457,1980,-648,890,-1560,1850,854,-1860,2377,2450,740,3660,310,2660,2350,1280,2880,-12,2310,-1730,1560);
+ pad(-1250,465,1);pad(250,-1250,1);pad(3040,-1250,-1);pad(3700,465,-1);pad(-1060,2150,-1);pad(1630,1390,-1);
+ link(-2470,3210,3950,-2150);
+ start([-1760,465,0],[-270,465,Math.PI],[2980,447,3.14],[895,2270,-1.57]);
+ start([3370,-1240,Math.PI],[1660,-1230,0],[-1610,510,0],[1630,2180,Math.PI]);
+ start([3010,3100,-1.57],[3040,1410,1.57],[800,-1150,1.57],[-1970,1310,0]);
+}
+
+// The ramps are part of the street. Cars entering from either end climb,
+// while cross traffic in the middle remains on the road underneath.
+function bridgeUV(p,b){
+ return b.vertical?[p.y-b.y,p.x-b.x]:[p.x-b.x,p.y-b.y];
+}
+function elevation(b,u){
+ return clamp((b.reach-Math.abs(u))/(b.reach-b.half),0,1)*b.rise;
+}
+function roadHeight(s,c,ox,oy){
+ if(c.flight)return;
+ if(c.deck<0)for(let i=0;i<s.bridges.length;i++){
+  const b=s.bridges[i],[u,v]=bridgeUV(c,b);
+  if(Math.abs(v)>b.r-21||Math.abs(u)>b.reach+24)continue;
+  const old=(b.vertical?oy-b.y:ox-b.x);
+  if(Math.abs(old)>=b.reach+19&&Math.abs(u)<b.reach+19&&Math.sign(u)===Math.sign(old)){
+   c.deck=i;break;
+  }
+ }
+ if(c.deck<0)return;
+ const b=s.bridges[c.deck],[u,v]=bridgeUV(c,b);
+ if(Math.abs(u)>b.reach+24){
+  c.deck=-1;c.z=c.roadZ=c.grade=0;return;
+ }
+ const side=clamp(v,21-b.r,b.r-21);
+ if(side!==v){
+  if(b.vertical){c.x=b.x+side;c.vx*=-.18;}
+  else{c.y=b.y+side;c.vy*=-.18;}
+ }
+ c.z=c.roadZ=elevation(b,u);
+ c.grade=c.z>0&&c.z<b.rise?-Math.sign(u)*b.rise/(b.reach-b.half)*(b.vertical?Math.sin(c.a):Math.cos(c.a)):0;
+}
+// Rounds fired along a grade follow the deck. A round fired sideways
+// can leave the railing and descend, without hitting a car underneath it.
+function trackShot(s,q,ox,oy){
+ if(!(q.deck>=0)&&!q.z)for(let i=0;i<s.bridges.length;i++){
+  const b=s.bridges[i],[u,v]=bridgeUV(q,b),old=(b.vertical?oy-b.y:ox-b.x);
+  if(Math.abs(v)<=b.r&&Math.abs(old)>=b.reach+3&&Math.abs(u)<b.reach+3){
+   q.deck=i;break;
+  }
+ }
+ if(!(q.deck>=0))return;
+ const b=s.bridges[q.deck],[u,v]=bridgeUV(q,b);
+ if(Math.abs(u)>b.reach+3||Math.abs(v)>b.r){delete q.deck;return;}
+ q.z=elevation(b,u);
+}
+function linkRide(s,c){
+ if(c.hp<=0||c.flight||c.deck>=0||c.warp>s.time)return;
+ for(const p of s.portals){
+  if(Math.abs(p.x-c.x)>48||Math.hypot(p.x-c.x,p.y-c.y)>48)continue;
+  const to=s.portals[p.other];
+  const angle=Math.atan2(465-to.y,770-to.x),speed=Math.max(165,Math.hypot(c.vx,c.vy));
+  c.a=angle;c.vx=speed*Math.cos(angle);c.vy=speed*Math.sin(angle);
+  c.x=to.x+Math.cos(angle)*58;c.y=to.y+Math.sin(angle)*58;c.warp=s.time+1.6;
+  c.stuck=0;c.way=null;c.exit=null;c.tow=null;c.windup=null;
+  s.events.push({type:'transfer',car:c.id,x:c.x,y:c.y});
+  return;
+ }
+}
+function district(s,x,y){
+ let best=Infinity,name=s.mapName;
+ for(const q of s.districts){
+  const d=(q.x-x)**2+(q.y-y)**2;
+  if(d<best){best=d;name=q.name;}
+ }
+ return name;
+}
+// A short-range visibility query for the driving graph. Gates and crates
+// are intentional shortcuts. Test a clearance box against the whole line.
+function passable(s,a,b,r=31){
+ const dx=b.x-a.x,dy=b.y-a.y;
+ for(const p of grid(s).obstacles){
+  if(a.deck===p.bridge&&a.deck>=0)continue;
+  const l=p.x-r,t=p.y-r,u=p.x+p.w+r,v=p.y+p.h+r;
+  if((a.x<=l&&b.x<=l)||(a.x>=u&&b.x>=u)||(a.y<=t&&b.y<=t)||(a.y>=v&&b.y>=v))continue;
+  let lo=0,hi=1;
+  if(dx){lo=Math.max(lo,((dx>0?l:u)-a.x)/dx);hi=Math.min(hi,((dx>0?u:l)-a.x)/dx);}
+  if(dy){lo=Math.max(lo,((dy>0?t:v)-a.y)/dy);hi=Math.min(hi,((dy>0?v:t)-a.y)/dy);}
+  if(lo<hi)return false;
+ }
+ return true;
+}
+// One local grid per bout, independent of screen resolution and camera.
+// Use a sparse set of blocked cells, then smooth the path with line of sight.
+const grids=new WeakMap();
+function grid(s){
+ let g=grids.get(s);if(g)return g;
+ const {left,top,width,height}=s.bounds,step=70;
+ const cols=Math.floor(width/step),rows=Math.floor(height/step),n=cols*rows;
+ const ox=left+(width-(cols-1)*step)/2,oy=top+(height-(rows-1)*step)/2;
+ const obstacles=s.props.filter(p=>p.kind==='wall'||p.kind==='fountain');
+ const open=new Uint8Array(n);open.fill(1);
+ for(const p of obstacles){
+  const l=Math.max(0,Math.ceil((p.x-43-ox)/step)),r=Math.min(cols-1,Math.floor((p.x+p.w+43-ox)/step));
+  const t=Math.max(0,Math.ceil((p.y-43-oy)/step)),b=Math.min(rows-1,Math.floor((p.y+p.h+43-oy)/step));
+  for(let y=t;y<=b;y++)open.fill(0,y*cols+l,y*cols+r+1);
+ }
+ const pos=i=>({x:ox+i%cols*step,y:oy+Math.floor(i/cols)*step});
+ const nearest=p=>{
+  const x=clamp(Math.round((p.x-ox)/step),0,cols-1),y=clamp(Math.round((p.y-oy)/step),0,rows-1);
+  if(open[x+y*cols])return x+y*cols;
+  let result=-1,d=Infinity;
+  for(let j=Math.max(0,y-4);j<=Math.min(rows-1,y+4);j++)for(let i=Math.max(0,x-4);i<=Math.min(cols-1,x+4);i++){
+   const k=j*cols+i;
+   if(!open[k])continue;
+   const v=pos(k),cost=(v.x-p.x)**2+(v.y-p.y)**2;
+   if(cost<d&&passable(s,p,v,17)){d=cost;result=k;}
+  }
+  return result;
+ };
+ const links=new Map(),hops=[];
+ g={open,obstacles,cols,rows,n,pos,nearest,links,hops,cost:new Float64Array(n),previous:new Int32Array(n),closed:new Uint8Array(n)};
+ grids.set(s,g);
+ function connect(a,b,travel,portal){
+  const from=nearest(a),to=nearest(b);
+  if(from<0||to<0)return;
+  const edge={from,to,a,b,travel,portal};
+  links.set(from,edge);
+  if(portal)hops.push(edge);
+ }
+ for(const [index,b] of s.bridges.entries()){
+  const end=d=>({x:b.x+(b.vertical?0:d*(b.reach+120)),y:b.y+(b.vertical?d*(b.reach+120):0)});
+  for(const d of [-1,1])connect({...end(-d),approach:index},{...end(d),crossing:index},(2*b.reach+215)/step,false);
+ }
+ for(const q of s.portals){
+  const dest=s.portals[q.other];
+  connect({x:q.x,y:q.y,entrance:true},{x:dest.x,y:dest.y,transfer:true},4.6,true);
+ }
+ return g;
+}
+function path(s,from,to){
+ if(to.deck>=0){
+  if(from.deck===to.deck)return [to];
+  const b=s.bridges[to.deck];
+  let best=null,bestCost=Infinity;
+  for(const side of [-1,1]){
+   const u=side*(b.reach+120);
+   const entry={x:b.x+(b.vertical?0:u),y:b.y+(b.vertical?u:0),approach:to.deck};
+   const road=path(s,from,entry);
+   if(!road.length)continue;
+   let cost=0,a=from;
+   for(const q of road){cost+=q.transfer?320:Math.hypot(q.x-a.x,q.y-a.y);a=q;}
+   cost+=Math.hypot(a.x-to.x,a.y-to.y);
+   if(cost<bestCost){bestCost=cost;best=road;}
+  }
+  return best?[...best,to]:[];
+ }
+ const direct=Math.hypot(from.x-to.x,from.y-to.y);
+ const canWarp=!(from.warp>s.time)&&s.portals.some(q=>{
+  const end=s.portals[q.other];
+  return Math.hypot(from.x-q.x,from.y-q.y)+Math.hypot(end.x-to.x,end.y-to.y)+180<direct;
+ });
+ if(!canWarp&&passable(s,from,to,30))return [to];
+ const {open,cols,rows,pos,nearest,links,hops,cost,previous,closed}=grid(s);
+ const source=nearest(from),goal=nearest(to);
+ if(source<0||goal<0)return [];
+ // Lower bound includes the paired shortcut when it could save a trip.
+ const metric=(i,j)=>{
+  const a=Math.abs(i%cols-j%cols),b=Math.abs(Math.floor(i/cols)-Math.floor(j/cols));
+  return Math.max(a,b)+.4142*Math.min(a,b);
+ };
+ const estimate=i=>{
+  let d=metric(i,goal);
+  if(canWarp)for(const e of hops)d=Math.min(d,metric(i,e.from)+e.travel+metric(e.to,goal));
+  return d;
+ };
+ cost.fill(Infinity);closed.fill(0);cost[source]=0;
+ const heap=[];
+ const add=(i,priority)=>{
+  let k=heap.length;
+  while(k){
+   const j=(k-1)>>1;
+   if(heap[j].priority<=priority)break;
+   heap[k]=heap[j];k=j;
+  }
+  heap[k]={i,priority};
+ };
+ add(source,0);
+ while(heap.length){
+  const i=heap[0].i,last=heap.pop();
+  if(heap.length){
+   let a=0;
+   for(;;){
+    let b=a*2+1;if(b>=heap.length)break;
+    if(b+1<heap.length&&heap[b+1].priority<heap[b].priority)b++;
+    if(heap[b].priority>=last.priority)break;
+    heap[a]=heap[b];a=b;
+   }
+   heap[a]=last;
+  }
+  if(closed[i])continue;
+  if(i===goal)break;
+  closed[i]=1;
+  const edge=links.get(i);
+  if(edge&&(!edge.portal||canWarp)&&cost[i]+edge.travel<cost[edge.to]){
+   cost[edge.to]=cost[i]+edge.travel;previous[edge.to]=i;
+   add(edge.to,cost[edge.to]+estimate(edge.to));
+  }
+  const x=i%cols,y=Math.floor(i/cols);
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+   const u=x+dx,v=y+dy,j=i+dy*cols+dx;
+   if(u<0||u>=cols||v<0||v>=rows||!open[j]||closed[j])continue;
+   if(dx&&dy&&(!open[i+dx]||!open[i+dy*cols]))continue;
+   const d=cost[i]+(dx&&dy?Math.SQRT2:1);
+   if(d>=cost[j])continue;
+   cost[j]=d;previous[j]=i;
+   add(j,d+estimate(j));
+  }
+ }
+ if(!Number.isFinite(cost[goal]))return [];
+ // Smooth each road section independently. Never cut a corner past
+ // a bridge entrance or draw a straight road through a transfer.
+ const raw=[to];
+ for(let i=goal;i!==source;i=previous[i]){
+  const e=links.get(previous[i]);
+  if(e?.to===i)raw.push(e.b,e.a);
+  else raw.push(pos(i));
+ }
+ raw.push(pos(source));
+ const way=[];
+ let start=from;
+ while(raw.length){
+  let k=raw.length-1;
+  while(k>0&&raw[k].approach===undefined&&!raw[k].entrance)k--;
+  while(k<raw.length-1&&!passable(s,start,raw[k],way.length?29:18.5))k++;
+  start=raw[k];way.push(start);raw.length=k;
+  if((start.approach!==undefined||start.entrance)&&raw.length){
+   start=raw.pop();way.push(start);
+  }
+ }
+ return way;
+}
+function route(s,c,target){
+ // No last-second U-turn on the elevated stretch. Take the nearest
+ // sensible exit, then rejoin the lower street network.
+ if(c.deck>=0){
+  const b=s.bridges[c.deck],dir=(b.vertical?Math.sin(c.a):Math.cos(c.a))>0?1:-1;
+  return {x:b.x+(b.vertical?0:dir*(b.reach+105)),y:b.y+(b.vertical?dir*(b.reach+105):0)};
+ }
+ if(c.way?.approach!==undefined&&c.wayId===target.id&&s.time<c.routeUntil+.55){
+  const b=s.bridges[c.way.approach],[u,v]=bridgeUV(c,b);
+  if(Math.abs(u)<b.reach+186&&Math.abs(v)<80)return {x:b.x,y:b.y};
+ }
+ if(c.way&&c.wayId===target.id&&s.time<c.routeUntil&&Math.hypot(c.way.x-c.x,c.way.y-c.y)>65)return c.way;
+ if(!(target.deck>=0)&&Math.hypot(c.x-target.x,c.y-target.y)<3000&&passable(s,c,target,22)){c.way=null;return target;}
+ const via=path(s,c,target);
+ if(!via.length){c.way=null;return target;}
+ const p=via.find(q=>Math.hypot(c.x-q.x,c.y-q.y)>47)||via[0];
+ c.way={x:p.x,y:p.y,approach:p.approach};c.wayId=target.id;c.routeUntil=s.time+.42;
+ return c.way;
+}
+return {setup,layouts,roadHeight,trackShot,linkRide,district,path,route,passable,boxDistance,bridgeUV,elevation};
+});

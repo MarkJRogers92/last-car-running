@@ -1,6 +1,20 @@
-# After Hours Circuit · Build 15
+# After Hours Circuit · Build 16
 
 Open the [game](https://markjrogers92.github.io/last-car-running/) or unzip the offline copy and open **index.html**. Choose a car first, then select **After Hours Circuit** for three bouts. The button shows your current car. Choose an arena and **Start match** for a single fight. The game runs locally with no sign-in or network services.
+
+## Find your way
+
+The full-size maps are selected by default. Choose **Explore** to scout a location safely. The counter shows how many districts you have entered. Return to the garage through Pause to choose a fight. The **Full map ⇄** switch changes both the circuit and single matches. A rematch or retry rotates the starting grid. The next circuit bout starts at its own entrance.
+
+The local radar stays north-up. Its mint arrow is your heading, red triangles at the edge indicate distant rivals, and the small mint route helps you close the gap. The name above the radar shows your district until you pin a destination.
+
+Press **M**, press View on a controller or tap the radar to pause and open the arena map. Tap a street or pick a supply type to highlight the nearest available one. Follow the yellow route on the radar. The camera stays in your chosen view. A pickup pin clears when someone collects the item. Zoom and drag to see a particular intersection. D-pad left/right cycles the supplies. B clears a pin.
+
+- **Fossil Falls** starts beside the dinosaur. Keep straight for a Seeker and the jump through the timber gate. Timber Run passes over the road to Pine Ridge. Take Canyon Bridge south toward the spillway for armor. The purple rings connect the northeast camp and the lakeside corner.
+- **Dead Air Drive-In** starts by Rocket Fuel. Take the Scatter in the main lane or the Ricochet on the right. The two fast bypasses run north of the transmitter and south of the freight yard. Look for a weak shutter at the tire shop.
+- **Mall After Midnight** starts between Star Lanes and the arcade. Take the north deck for a Seeker, or cut through Records toward the rink. The clock and fountain split the road at the old court. Enter the elevated loading ramp from either end to collect armor.
+
+The double lines on the map mark bridges. Drive straight up a ramp to get the pickup on top. The road beneath carries cross traffic. Purple transfer rings carry you to their partner at the other end of the arena.
 
 ## The run
 
@@ -14,7 +28,7 @@ One car must survive. The same driver continues with a fresh vehicle and board e
 
 Use WASD or arrows, Space to shoot, Shift with gas to boost, X to drift and E for Special. C changes camera. Escape or P pauses. Tab and Enter operate menu buttons. Press Enter, tap the caption, drive or use LB to skip radio. Continue from the recap right away.
 
-On a standard pad, choose a car with D-pad left or right. LB starts the circuit. Menu starts a single fight, pauses, resumes or accepts the recap. View returns to the garage from pause or results. Drive with the left stick and triggers. A fires, B boosts, X drifts and Y uses Special. On touch, Cruise frees a thumb for steering and Fire. Brake cancels Cruise.
+On a standard pad, choose a car with D-pad left or right. In the garage, X toggles map size and Y starts Explore on a full map. LB starts the circuit. Menu starts a single fight, pauses, resumes or accepts the recap. View returns to the garage from pause or results. Drive with the left stick and triggers. A fires, B boosts, X drifts and Y uses Special. On touch, Cruise frees a thumb for steering and Fire. Brake cancels Cruise.
 
 ## Four ways out
 
@@ -29,13 +43,14 @@ Drive through a lit ring. Your newest weapon equips immediately. Press Q, use RB
 | Yellow Ricochet | Bank one shot around a corner by bouncing it off a wall. | 5 | 12 | 11 s |
 | Orange Seeker | Get orange brackets around a rival before firing. A hard turn or cover can shake a missile. | 3 | 6 | 14 s |
 | Blue Scatter | Close the gap so several of the five pellets connect. | 4 | 8 | 10 s |
+| Cyan Boost | Refill your boost tank. Nearly full tanks leave it available. | Full tank | 100 | 12 s |
 | Green armor | Patch up to 36 HP. A nearly intact car leaves the pickup for later. | 36 HP | Car maximum | 22 s |
 
 An empty ring fills in segments. Its final five seconds count down when you’re close. Rivals can take it first. Breaking a supply crate releases a one-time drop.
 
 Follow the blue arrows at speed to jump over low cover, rivals and decoys. You can turn in flight. Land or sustain a sideways drift to earn **one Breaker**. Fire through a shutter or crate to hit the car behind it. A solid wall still stops the shot. Your regular weapon stays loaded.
 
-Classic solo fights in the park and mall retain automatic Ricochet and 19-second pickup refills. The Drive-In and the optional park rival use the full Circuit rules.
+Full-size fights all use the weapon rack and jump lanes. On compact maps, classic solo fights in the park and mall retain automatic Ricochet and 19-second pickup refills. The Drive-In and the optional park rival use the full Circuit rules.
 
 ## Reading the fight
 

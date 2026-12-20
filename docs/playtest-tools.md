@@ -31,3 +31,16 @@ node tools/playtest.cjs bench dist playtest/mall finale
 ```
 
 The ladder replay selects Free Sample and presses the circuit button. The driver steers, accelerates and fires with keyboard events. It adjusts its heading ten times per second to lead moving targets. It checks three elimination wins and returns to the garage without setting health, moving cars or forcing results. For timing only, the finale benchmark selects the third encounter directly. Park, drive-in and mall seeds are 9617, 8730 and 413 respectively. This harness requires no game-side test switches. Results and limitations are in [the circuit notes](after-hours-circuit.md).
+## Build 16
+
+Run `node --test tests/expanded.test.cjs` for the spatial checks. These exercise the road widths, routes, three starting grids, pickups, jump landings, two-way bridges and the transfers. The earlier scripts select Compact to retain their original driving lines.
+
+With the optional Playwright dependency and local Chrome, run `node tools/arenas.cjs dist/index.html playtest/arenas`. The pass drives the full maps, checks the interactive chart at five viewport sizes, tests keyboard, touch and simulated gamepad input, then exercises a retry and stage changes. The latter checks trigger knockouts directly. Use a separate driving pass to assess match balance.
+
+### Editing the landmark library
+
+The editable Blender source has a scene called Roadside collection and three separate layout scenes. Mesh instances in the layouts share their data with the collection. Edit vertices in the source mesh and keep the material names as six hex digits, optionally prefixed with `+` for a light. The web game caches the resulting vertices and uses the placements from `dist/arenas.js`. The scene blockouts are an editing aid. The roadway geometry and collision definitions in the game remain authoritative.
+
+```sh
+blender -b Last-Car-Running-Worlds.blend --python-exit-code 1 --python tools/export-landmarks.py -- dist/landmark-meshes.js
+```

@@ -246,9 +246,9 @@ function draw({s,cam,face,box,ground,sign,visible,halo,time,quiet}){
    }
   }
  }
- if(park){conifers();wheel();falls();parkTrim();}
- else if(lot){powerLines();marquee();projection();}
- else{mallWindows();impound();}
+ if(park){if(!s.full)conifers();wheel();falls();parkTrim();}
+ else if(lot){if(!s.full){powerLines();marquee();}projection();}
+ else if(!s.full){mallWindows();impound();}
  aftermath();
 }
 root.LCRPlaces={draw};
