@@ -1,14 +1,25 @@
 'use strict';
 const $=x=>document.getElementById(x), W=window.Wreck, cv=$('view'), g=cv.getContext('2d',{alpha:false}), PI=Math.PI;
-let state=W.create(), mode='garage', choice=0, arena=0, cx=770,cy=470,pw=1,ph=1,dpr=1,zoom=1,acc=0,last=0,toastUntil=0,gpLast=[],dirty=true,helpReturn='garage';
+let state=W.create(), mode='garage', choice=0, arena=0, cx=770,cy=470,pw=1,ph=1,dpr=1,zoom=1,acc=0,last=0,toastUntil=0,gpLast=[],dirty=true,helpReturn='garage',rivalMatch=false;
 const audio=window.LCRAudio?.create(window.AudioContext||window.webkitAudioContext);
 const keys=new Set(),held=new Map(),touch=$('touch'),garage=$('garage'),desc=document.createElement('p');
 desc.id='carDesc';garage.after(desc);
 const limit=(x,a,b)=>Math.max(a,Math.min(b,x));
 const arenaMeta=()=>W.ARENAS[arena];
-function newBoard(){return W.create(choice,arenaMeta().id);}
+function newBoard(){return W.create(choice,arenaMeta().id,rivalMatch?'fossil-rival':'classic');}
+const rivalButton=$('fossilRival'),rivalBrief=$('rivalBrief');
+function refreshRival(){
+ rivalButton.hidden=arena!==1;
+ rivalButton.setAttribute('aria-pressed',String(rivalMatch));
+ rivalBrief.hidden=!rivalMatch;
+}
+function toggleRival(){
+ if(mode!=='garage'||arena!==1)return;
+ rivalMatch=!rivalMatch;state=newBoard();dirty=true;refreshRival();
+}
+rivalButton.onclick=toggleRival;refreshRival();
 function setArena(index){
- if(mode!=='garage')return;arena=index;state=newBoard();dirty=true;
+ if(mode!=='garage')return;arena=index;if(arena!==1)rivalMatch=false;state=newBoard();dirty=true;refreshRival();
  for(const [i,id] of ['mallArena','fossilArena'].entries())$(id).setAttribute('aria-pressed',String(arena===i));
  $('arenaName').textContent=arenaMeta().name;$('arenaLabel').textContent=arenaMeta().name.toUpperCase();
  $('stage').setAttribute('aria-label',arenaMeta().name+' arena');
@@ -54,7 +65,7 @@ function toggleHelp(){
 }
 $('controls').setAttribute('aria-controls','help');$('controls').setAttribute('aria-expanded','false');
 $('controls').onclick=toggleHelp;$('helpClose').onclick=toggleHelp;
-function start(){state=newBoard();acc=0;match=blankMatch();impact={out:null,in:null};cx=state.cars[0].x;cy=state.cars[0].y;show('playing');clearInput();$('view').focus();toast('LAST CAR RUNNING WINS',2.8);}
+function start(){state=newBoard();acc=0;match=blankMatch();impact={out:null,in:null};cx=state.cars[0].x;cy=state.cars[0].y;show('playing');clearInput();$('view').focus();toast(rivalMatch?'THE SURVEYOR IS ON THE COURSE':'LAST CAR RUNNING WINS',2.8);}
 function result(which){const win=which==='win',draw=which==='draw';$('endTag').textContent=arenaMeta().name.toUpperCase()+' / RESULTS';$('endTitle').textContent=win?'Last Car Running':draw?'No Survivors':'Wrecked';$('endText').textContent=win?(arena===0?'Mall’s closed. You’re the only one driving out.':'The park is closed. You’re the only one driving out.'):draw?'Nobody made it out.':'You were eliminated with '+state.cars.filter(c=>c.hp>0).length+' rivals still running.';$('again').textContent='Run it back';matchCard();show('ended');$('again').focus();}
 function pause(){if(mode==='help'){toggleHelp();return;}if(mode==='paused'){show('playing');$('view').focus();return;}if(mode!=='playing')return;$('endTag').textContent=arenaMeta().name.toUpperCase()+' / PAUSE';$('endTitle').textContent='Pit Stop';$('endText').textContent='The match is paused.';$('again').textContent='Resume match';show('paused');clearInput();$('again').focus();}
 $('start').onclick=start;$('again').onclick=()=>mode==='paused'?pause():start();$('back').onclick=()=>{state=newBoard();cx=770;cy=470;show('garage');$('toast').textContent='';};$('pause').onclick=pause;
@@ -74,7 +85,8 @@ function input(){const h=new Set(held.values()),k=(...a)=>a.some(x=>keys.has(x))
  try{p=Array.from(navigator.getGamepads?.()||[]).find(Boolean);}catch(_){}
  const b=i=>!!p?.buttons?.[i]?.pressed,v=i=>p?.buttons?.[i]?.value||0,axis=p?.axes?.[0]||0;
  const noPad=!p;if(padHint.hidden!==noPad)padHint.hidden=noPad;
- if(mode==='garage'){const step=Number(b(15)&&!gpLast[15])-Number(b(14)&&!gpLast[14]);if(step)pick((choice+step+W.GARAGE.length)%W.GARAGE.length);if((b(12)&&!gpLast[12])||(b(13)&&!gpLast[13]))setArena(1-arena);}
+ if(mode==='garage'){const step=Number(b(15)&&!gpLast[15])-Number(b(14)&&!gpLast[14]);if(step)pick((choice+step+W.GARAGE.length)%W.GARAGE.length);if((b(12)&&!gpLast[12])||(b(13)&&!gpLast[13]))setArena(1-arena);if(b(5)&&!gpLast[5])toggleRival();}
+ gpLast[5]=b(5);
  gpLast[12]=b(12);gpLast[13]=b(13);gpLast[14]=b(14);gpLast[15]=b(15);
  if(b(9)&&!gpLast[9]){if(mode==='garage'||mode==='ended')start();else pause();}
  gpLast[9]=b(9);const steer=(k('d','arrowright')||h.has('right')||b(15)?1:0)-(k('a','arrowleft')||h.has('left')||b(14)?1:0);
@@ -125,7 +137,7 @@ function car(c){
  g.fillStyle=p.accent;g.fillRect(len/2-2,-wide/2+4,4,4);g.fillRect(len/2-2,wide/2-8,4,4);g.fillStyle='#ff4965';g.fillRect(-len/2,-wide/2+4,3,4);g.fillRect(-len/2,wide/2-8,3,4);
  if(speed>355){g.fillStyle='#ffb84e';g.fillRect(-len/2-9,-3,8,6);}g.restore();
  if(hp<.32){circle(c.x-8,c.y-3,8+Math.sin(state.time*10+c.id)*3,'#7a718153');circle(c.x-14,c.y-7,6,'#333b4a95');}
- if(mode!=='garage'){g.font='bold 12px monospace';g.textAlign='center';g.strokeStyle='#050710';g.lineWidth=3;g.strokeText(c.id?'RIVAL '+c.id:'YOU',c.x,c.y-28);g.fillStyle=c.id?'#ffe6e1':'#9fffe4';g.fillText(c.id?'RIVAL '+c.id:'YOU',c.x,c.y-28);g.fillStyle='#151722';g.fillRect(c.x-16,c.y-24,32,3);g.fillStyle=c.id?'#ee7e91':'#79f3cb';g.fillRect(c.x-16,c.y-24,32*hp,3);}
+ if(mode!=='garage'){g.font='bold 12px monospace';g.textAlign='center';g.strokeStyle='#050710';g.lineWidth=3;g.strokeText(c.id?(c.rivalName?.toUpperCase()||'RIVAL '+c.id):'YOU',c.x,c.y-28);g.fillStyle=c.id?'#ffe6e1':'#9fffe4';g.fillText(c.id?(c.rivalName?.toUpperCase()||'RIVAL '+c.id):'YOU',c.x,c.y-28);g.fillStyle='#151722';g.fillRect(c.x-16,c.y-24,32,3);g.fillStyle=c.id?'#ee7e91':'#79f3cb';g.fillRect(c.x-16,c.y-24,32*hp,3);}
 }
 const fossilFloor=document.createElement('canvas');fossilFloor.width=W.WIDTH;fossilFloor.height=W.HEIGHT;
 {

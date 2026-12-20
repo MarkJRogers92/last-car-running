@@ -570,7 +570,7 @@ function model(c,time,props){
  if(c.hp>0&&c.visualFire>time){
   face([tr(L+2,-3,14),tr(L+15,0,17),tr(L+2,3,14),tr(L+3,0,10)],'#ffd799',1.35,false,.84,-5);
  }
- if(c.hp>0&&c.id)sign('RIVAL '+c.id,c.x,c.y,top+12,'#ffd5cb',.56,props);
+ if(c.hp>0&&c.id)sign(c.rivalName?.toUpperCase()||'RIVAL '+c.id,c.x,c.y,top+12,'#ffd5cb',.56,props);
 }
 function draw(g,s,o){
  ctx=g;w=o.w;h=o.h;cx=w/2;cy=h*.45;f=Math.min(w*.95,h*1.0);faces=[];labels=[];

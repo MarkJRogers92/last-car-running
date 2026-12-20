@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0e14"><title>Last Car Running • After Hours</title><link rel="stylesheet" href="style.css?v=11"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0e14"><title>Last Car Running • After Hours</title><link rel="stylesheet" href="style.css?v=12"></head>
 <body>
 <main id="shell">
-<header class="top"><div><span class="tag">CIRCUIT 01 / AFTER HOURS BUILD 11</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="camera" type="button" aria-pressed="false">Tactical cam</button><button id="controls" type="button">Controls</button><button id="mute" type="button" aria-label="Toggle sound" aria-pressed="false">Sound off</button></div></header>
+<header class="top"><div><span class="tag">CIRCUIT 01 / AFTER HOURS BUILD 12</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="camera" type="button" aria-pressed="false">Tactical cam</button><button id="controls" type="button">Controls</button><button id="mute" type="button" aria-label="Toggle sound" aria-pressed="false">Sound off</button></div></header>
 <section id="stage" aria-label="Mall After Midnight arena">
 <canvas id="view" tabindex="-1" aria-label="Car combat arena"></canvas>
 <div id="heads" hidden>
@@ -17,11 +17,13 @@
  <p class="tag">01 &nbsp; / &nbsp; AFTER HOURS GARAGE</p><h2 id="arenaName">Mall After Midnight</h2>
  <p class="lead">Four cars. No respawns. <strong>Be the last car running.</strong> Break marked shutters for shortcuts and crates for supplies.</p>
  <div class="arena-picker" role="group" aria-label="Choose an arena"><button id="mallArena" type="button" aria-pressed="true">01 · Mall After Midnight</button><button id="fossilArena" type="button" aria-pressed="false">02 · Fossil Falls</button></div>
+ <button id="fossilRival" class="rival-toggle" type="button" aria-pressed="false" aria-describedby="rivalBrief" hidden>Rival match · The Surveyor</button>
+ <p id="rivalBrief" class="rival-brief" hidden>The park’s final survey is still open. The Surveyor’s olive Switchback can snap back toward you. Bait the turn, then cut through the gift shop.</p>
  <div id="garage" aria-label="Choose your car"></div>
  <aside class="quick" aria-label="Quick controls">
   <div class="keyQuick"><b>Drive</b> <kbd>WASD</kbd> / <kbd>Arrows</kbd> <b>Fire</b> <kbd>Space</kbd></div>
   <div class="touchQuick"><b>Drive</b> Tap Cruise, then steer <b>Fire</b> Hold Fire</div>
-  <div id="padHint" hidden><b>Controller</b> D-pad ← → car / ↑ ↓ arena · Menu / Options starts · A / ✕ fires</div>
+  <div id="padHint" hidden><b>Controller</b> D-pad ← → car / ↑ ↓ arena · Menu / Options starts · RB / R1 toggles Fossil rival</div>
   <p>Shots go straight ahead. Line up the nose, then hold Fire. No mouse aiming.</p>
  </aside>
  <button id="start" class="start" type="button">Start the match <span>4-CAR ELIMINATION</span></button>
@@ -54,4 +56,4 @@
  <div class="actions"><button data-input="gas">Gas</button><button data-input="fire">Fire</button><button data-input="boost">Boost</button><button data-input="reverse" aria-label="Brake and reverse">Brake</button><button data-input="special" aria-label="Use special move">Special</button></div>
 </section>
 <footer><span><b>DRIVE</b> WASD / Arrows</span><span><b>FIRE</b> Space</span><span><b>BOOST</b> Shift</span><span><b>DRIFT</b> X</span><span><b>SPECIAL</b> E</span><span><b>CAMERA</b> C</span><span class="pad"><b>GAMEPAD</b> Stick · RT/LT · A Fire · B Boost · X Drift · Y Special</span></footer>
-</main><script src="world.js?v=11"></script><script src="scene3d.js?v=11"></script><script src="sound.js?v=11"></script><script src="game.js?v=11"></script></body></html>
+</main><script src="world.js?v=12"></script><script src="scene3d.js?v=12"></script><script src="sound.js?v=12"></script><script src="game.js?v=12"></script></body></html>
