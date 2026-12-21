@@ -62,7 +62,7 @@ function setup(s,arena,round=0){
  }
  // A layout's supply rows are deliberate strings of pickups along a run.
  // The letter determines the contents. These are never random spawns.
- const kinds={S:'seeker',F:'scatter',R:'weapon',N:'napalm',M:'mortar',L:'rail',O:'overdrive',C:'cloak',J:'juggernaut',H:'repair',B:'boost'};
+ const kinds={S:'seeker',F:'scatter',R:'weapon',N:'napalm',M:'mortar',L:'rail',O:'overdrive',C:'cloak',J:'juggernaut',D:'remote',H:'repair',B:'boost'};
  const supply=(pattern,...positions)=>{
   for(let i=0;i<positions.length;i+=2)s.pickups.push({kind:kinds[pattern[i/2]],x:positions[i],y:positions[i+1],ready:0,permanent:true});
  };
@@ -76,7 +76,8 @@ function setup(s,arena,round=0){
  const link=(x,y,a,b)=>{s.portals.push({x,y,other:1},{x:a,y:b,other:0});};
  const start=(...spots)=>s.starts.push(spots);
  const hazard=(h)=>s.hazards.push(h);
- cfg.build({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,plateau,slope});
+ const setpiece=(x,y,trigger,name,drop)=>s.props.push({x:x-22,y:y-22,w:44,h:44,kind:'crate',feature:'setpiece',trigger,name,drop,hp:42,broken:false});
+ cfg.build({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,plateau,slope,setpiece});
  // Low roadside structures are separate from the permanent buildings. Each
  // footprint is also used for shots, rams, navigation and the pause map.
  for(const [visual,x,y,w,h] of breakables[arena]){
@@ -137,7 +138,7 @@ const breakables={
   ['barrier',620,1625,65,30],['barrier',740,1625,65,30],['store',1080,1630,150,30],
   ['fence',-2300,1920,180,30],['sign',1280,2455,110,30]]
 };
-function park({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard}){
+function park({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,setpiece}){
  // The bluff road runs around the lake, crosses the gorge and joins the
  // midway. The two barn doors cut across the winding outer routes.
  marker(-2280,-1780,'PINE RIDGE');marker(740,-1670,'BONE QUARRY');marker(3650,-1470,'RAPTOR CAMP');
@@ -195,6 +196,8 @@ function park({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,p
  supply('BRHSMF',-1760,2130,-2940,2470,-2830,3100,-2100,3380,-949,3180,-1740,2930);
  supply('FRHSB',-1760,1177,-1410,1510,-299,1100,1920,1480,2400,466);
  supply('CJ',2140,-1240,-1760,140);
+ supply('DD',-1000,465,3390,-100);
+ setpiece(2790,260,'flood','SPILLWAY LOCK','seeker');
  caches(-2508,-1420,-2740,1475,-1690,160,-969,1640,1930,2807,945,1860,4020,-1090,4240,1790,2290,-880,3140,2303,-525,-535,1290,-2160);
  barrels(-1720,380,-1720,550,2120,550,2120,380,410,1730,1960,-1080,3350,550,-2840,-220);
  pad(-885,465,1);pad(-2113,-2400,1);pad(2810,-1250,-1);pad(3930,466,-1);pad(1260,2920,-1);pad(-2310,3350,1);
@@ -206,7 +209,7 @@ function park({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,p
  start([4340,465,Math.PI],[2770,350,0],[190,-1710,1.57],[-1680,1830,-1.57]);
  start([-1740,2560,-1.57],[-1790,785,1.57],[3840,1990,Math.PI],[320,-1810,1.57]);
 }
-function lot({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard}){
+function lot({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,setpiece}){
  // One long sunset strip between two fast bypasses. The base of the old
  // screen and three different garages are destructible through-routes.
  marker(-3100,380,'SUNSET MOTEL');marker(-1090,460,'ROCKET FUEL');marker(810,460,'DEAD AIR');
@@ -268,6 +271,8 @@ function lot({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pa
  supply('RSHFBM',5220,2490,4680,2610,3760,2070,4260,1780,2880,2510,2250,2720);
  supply('BHFRSF',1990,2530,1190,2290,580,2450,290,1877,1680,1340,2110,1590);
  supply('CJ',-447,465,3700,-125);
+ supply('DD',1730,100,-2350,350);
+ setpiece(400,-680,'empBlast','DISH GENERATOR','rail');
  landmark('billboard',1145,-921,110,360,0,'Studio B Sign');
  caches(-3850,-367,-3296,1620,-2210,2100,-740,2140,-2350,167,-853,620,454,-262,1820,-510,2695,-1052,5190,-700,4450,590,2630,1564,4270,1920,1180,2110);
  barrels(-1560,355,-1560,575,-2000,660,1760,560,3620,560,400,-1380,-447,-1380,4740,1700);
@@ -279,7 +284,7 @@ function lot({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pa
  start([4490,465,Math.PI],[3315,460,Math.PI],[260,2420,0],[-1220,-1450,3.14]);
  start([1500,-1450,Math.PI],[160,-1460,Math.PI],[-2700,460,0],[3680,1300,-1.57]);
 }
-function mall({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard}){
+function mall({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,setpiece}){
  marker(-1590,-1500,'PARKING A');marker(750,-1675,'NORTH ARCADE');marker(3120,-1730,'PARKING B');
  marker(-1500,480,'STAR LANES');marker(777,461,'CLOCK COURT');marker(3180,462,'TRANSIT HALL');
  marker(-1400,2400,'THE RINK');marker(768,2290,'FOOD COURT');marker(3190,2450,'LOADING DOCKS');
@@ -336,7 +341,10 @@ function mall({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,p
  supply('RSFBHO',1410,1430,765,1290,295,1352,27,2122,-452,2720,-916,2170);
  supply('BFLRSB',-1510,2745,-2220,1990,-2030,3080,-1500,1380,-484,1060,-2320,1040);
  supply('CJ',-561,-1700,2060,100);
+ supply('DD',-1420,100,3080,100);
+ setpiece(-995,220,'arcBurst','ORBIT COIL','cloak');
  landmark('billboard',1369,-1747,142,360,0,'Arcade Sign');
+ landmark('clocktower',65,-1705,142,340,0,'Clock Tower');
  caches(-1930,640,-640,-270,170,-681,-1790,-1457,1980,-648,890,-1560,1850,854,-1860,2377,2450,740,3660,310,2660,2350,1280,2880,-12,2310,-1730,1560);
  barrels(-1560,385,-1560,545,-720,465,1980,465,2040,-1300,3150,2240,760,2140,-1820,2060);
  pad(-1250,465,1);pad(250,-1250,1);pad(3040,-1250,-1);pad(3700,465,-1);pad(-1060,2150,-1);pad(1630,1390,-1);
@@ -346,7 +354,7 @@ function mall({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,p
  start([3370,-1240,Math.PI],[1660,-1230,0],[-1610,510,0],[1630,2180,Math.PI]);
  start([3010,3100,-1.57],[3040,1410,1.57],[800,-1150,1.57],[-1970,1310,0]);
 }
-function ironworks({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard}){
+function ironworks({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,setpiece}){
  marker(-2320,-1600,'SLAG BASIN');marker(800,-1600,'BLAST FURNACE');marker(3450,-1600,'SMOKESTACK ROW');
  marker(-1000,0,'CRUSHER YARD');marker(770,465,'THE FOUNDRY');marker(3450,-340,'GANTRY BAY');
  marker(-2320,1200,'SCRAP PILES');marker(820,1400,'IRON MONUMENT');marker(820,2470,'RAIL SPUR');
@@ -413,6 +421,8 @@ function ironworks({wall,marker,road,landmark,shortcut,bridge,supply,caches,barr
  supply('LRMHSB',-1650,2450,-350,-1550,-350,2450,1950,-1550,1950,2450,3450,950);
  supply('BFNOH',-3000,-350,-3000,150,5000,-1100,5000,1950,5000,465);
  supply('CJ',-350,-1800,3450,1550);
+ supply('DD',1950,100,-1650,100);
+ setpiece(800,-1310,'slagWave','FURNACE VALVE','juggernaut');
  landmark('celltower',-1000,-640,156,390,0,'Forge Mast');
  caches(-2960,-1820,-1600,1520,-310,-620,1910,-620,3490,-450,4960,-620,-1690,2240,1990,2240,4960,1580,-2960,1620,150,-1100,4400,-2100);
  barrels(-1820,380,-1820,550,2220,380,2220,550,350,1870,1550,1870,-350,-1000,4550,2900);
@@ -426,7 +436,7 @@ function ironworks({wall,marker,road,landmark,shortcut,bridge,supply,caches,barr
  start([4200,465,Math.PI],[2500,465,0],[200,-2100,0],[-1650,1950,0]);
  start([-1650,2600,-1.57],[-1650,1050,1.57],[4200,3000,Math.PI],[450,-1100,0]);
 }
-function suburbs({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,plateau,slope}){
+function suburbs({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,plateau,slope,setpiece}){
  // Asymmetrical multi-tier neighborhood valley carved out of wooded ridges and ravines.
  marker(-1650,-1350,'ELMWOOD TERRACE');marker(2550,-1500,'HILLCREST OVERLOOK');marker(1620,-1850,'CHAPEL RIDGE');
  marker(-1950,465,'MAPLE STRIP');marker(650,465,'GAS ROW');marker(3150,465,'EAST VALLEY');
@@ -507,9 +517,12 @@ function suburbs({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrel
  supply('FRMBSH',200,-220,200,180,200,-780,680,-1350,-120,-1350,-1950,-320);
  supply('NSBRHF',-2350,1150,-850,2350,1250,180,520,782,980,782,3650,240);
  supply('CJ',-200,90,3200,2200);
+ supply('DD',-600,1920,1700,1200);
+ setpiece(-2050,1960,'wheel','FERRIS STRUT','overdrive');
  landmark('celltower',3175,-1505,297,420,0,'Hillcrest Relay');
  landmark('billboard',550,1120,112,340,0,'Star Mart Sign');
  landmark('monolith',1260,1985,110,360,0,'Summit Arch');
+ landmark('bunker',-1740,930,112,330,0,'West Vault');
  caches(-2480,310,-1200,610,1080,600,2650,600,1150,1620,2550,1620,-2220,-1050,-820,-1050,1520,-1150,3550,-1150,-2450,2460,-1550,2020);
  barrels(-1020,380,-1020,550,620,380,680,380,740,380,2080,550,1620,1640,3120,2460);
  // 6 full-map jump pads (+ 2 from lanes['hillcrest'] = 8 total).
