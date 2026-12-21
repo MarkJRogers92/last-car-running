@@ -576,12 +576,12 @@ function supplyCrate(p,props){
  sign(repair?'CRATE + HP':p.drop==='weapon'?'CRATE ◇ AMMO':'CRATE  '+(item?.label||'AMMO').toUpperCase(),X,Y,34,tint,.63,props,310);
 }
 function barrel(p,props){
- const {x,y,w:a,h:b}=p,X=x+a/2,Y=y+b/2;
+ const {x,y,w:a,h:b}=p,X=x+a/2,Y=y+b/2,bz=p.baseZ||0;
  if(p.broken){
-  ground(x-4,y-4,a+8,b+8,.32,'#191216',1,false,.72);
+  ground(x-4,y-4,a+8,b+8,bz+.32,'#191216',1,false,.72);
   return;
  }
- const pts=(r,z)=>Array.from({length:10},(_,i)=>{const th=i*TAU/10;return [X+r*Math.cos(th),Y+r*Math.sin(th),z];});
+ const pts=(r,z)=>Array.from({length:10},(_,i)=>{const th=i*TAU/10;return [X+r*Math.cos(th),Y+r*Math.sin(th),bz+z];});
  const bot=pts(12,0),top=pts(12,30),bandLo=pts(12.4,11),bandHi=pts(12.4,18);
  for(let i=0;i<10;i++){
   const j=(i+1)%10,lit=.68+.28*Math.sin(i*TAU/10);
@@ -590,8 +590,8 @@ function barrel(p,props){
  }
  face(top,'#5a1d20',.9);
  face(pts(9.5,30.4),'#351519',1,false,1,-1);
- gpu?.halo([X,Y,22],22,'#ff6633',.22,true);
- sign('FUEL',X,Y,39,'#ffd470',.56,props,310);
+ gpu?.halo([X,Y,bz+22],22,'#ff6633',.22,true);
+ sign('FUEL',X,Y,bz+39,'#ffd470',.56,props,310);
 }
 function additiveFace(pts,col,alpha){
  if(gpu?.add)gpu.add(pts,col,alpha);
@@ -794,9 +794,9 @@ function streetcar(h,time){
 function drawHazards(s,time,quiet){
  if(!s.hazards?.length)return;
  for(const h of s.hazards){
-  const rx=h.cx??h.x,ry=h.cy??h.y,rad=h.r||70;
+  const rx=h.cx??h.x,ry=h.cy??h.y,rad=h.r||70,hz=s.hills?.length&&root.LCRArenas?.terrainAt?root.LCRArenas.terrainAt(s,rx,ry).z:0;
   if(!visible(rx,ry,h.route?390:rad+140))continue;
-  const ring=(r,z)=>Array.from({length:12},(_,i)=>{const th=i*TAU/12;return [rx+r*Math.cos(th),ry+r*Math.sin(th),z];});
+  const ring=(r,z)=>Array.from({length:12},(_,i)=>{const th=i*TAU/12;return [rx+r*Math.cos(th),ry+r*Math.sin(th),hz+z];});
   if(h.kind==='spray'||h.kind==='beam'){
    const spray=h.kind==='spray',ready=!(s.cars[0].routeReady>s.time);
    face(ring(rad,.39),h.color,1,true,ready?.26:.08,0,true);
@@ -1209,8 +1209,8 @@ function supplyStand(q,s,reduce){
  sign(label,x,y,36+rise,q.cargo?'#ffcf64':color,.7,props,q.cargo?870:465);
 }
 function jumpLane(pad,time,props){
- const {x,y,dir}=pad;
- const v=(a,b,z=.18)=>[x+a*dir,y+b,z];
+ const {x,y,dir}=pad,pz=pad.z||0;
+ const v=(a,b,z=.18)=>[x+a*dir,y+b,pz+z];
  face([v(-78,-42),v(0,-42),v(0,42),v(-78,42)],'#153444',1,true,.89);
  for(const side of [-1,1]){
   for(let i=0;i<6;i++){
@@ -1223,7 +1223,7 @@ function jumpLane(pad,time,props){
   const a=-73+i*23,flash=Math.floor(time*6)%3===i;
   for(const d of [-1,1])face([v(a,29*d,.3),v(a+9,29*d,.3),v(a+22,0,.3),v(a+13,0,.3)],flash?'#eaffff':'#43d7ff',1,true,1,0,true);
  }
- if((x-cam.x)*dir>0&&dir*F[0]>.42)sign('JUMP  »',x,y,14,'#76ecff',.86,props,490);
+ if((x-cam.x)*dir>0&&dir*F[0]>.42)sign('JUMP  »',x,y,pz+14,'#76ecff',.86,props,490);
 }
 // The silhouettes match the pickups. Everything moves in chassis space,
 // so a passing car shows its current weapon even without a nameplate.
@@ -2012,7 +2012,7 @@ function prepare(s){
 }
 function draw(g,s,o){
  fullMap=!!s.full;ctx=g;w=o.w;h=o.h;cx=w/2;cy=h*.45;f=Math.min(w*.95,h*1.0);faces=[];labels=[];
- const fossil=s.arena==='fossil',admission=s.chapter==='last-admission'||s.full&&fossil,lot=s.arena==='drivein',iron=s.arena==='ironworks';
+ const fossil=s.arena==='fossil',admission=s.chapter==='last-admission'||s.full&&fossil,lot=s.arena==='drivein',iron=s.arena==='ironworks',suburbs=s.arena==='suburbs';
  const p=s.cars[0],isGarage=o.mode==='garage', carAngle=p.a,aspect=w/Math.max(h,1);
  const a=isGarage?carAngle-.76:carAngle;
  const wide=s.full&&!isGarage;
@@ -2056,6 +2056,12 @@ function draw(g,s,o){
   cam.lift+=diff;cam.z+=diff;
   pitch+=Math.atan2(behind-ahead,cam.back+124);
  }
+ if(wide&&p.deck<0&&s.hills?.length&&root.LCRArenas?.terrainAt){
+  const behindZ=root.LCRArenas.terrainAt(s,p.x-F[0]*cam.back,p.y-F[1]*cam.back).z;
+  const aheadZ=root.LCRArenas.terrainAt(s,p.x+F[0]*150,p.y+F[1]*150).z;
+  if(cam.z<behindZ+38){const lift=behindZ+38-cam.z;cam.z+=lift;cam.lift+=lift;}
+  pitch+=limit(Math.atan2((p.roadZ||0)-aheadZ,190)*.42,-.16,.22);
+ }
  // The taller chase rigs can otherwise pass through the underside of a
  // bridge. Ease down before the lens enters and preserve the car's framing.
  if(wide&&p.deck<0)for(const b of s.bridges){
@@ -2081,9 +2087,9 @@ function draw(g,s,o){
  // bounds check outside that band, even on the broadest streets.
  horizon=s.full?(gpu?2860:1580):1180;
  if(gpu){
-  if(!fossil&&!lot&&!iron)overhead();
+  if(!fossil&&!lot&&!iron&&!suburbs)overhead();
  }else{
- const bg=ctx.createLinearGradient(0,0,0,h);bg.addColorStop(0,iron?'#1c0d0e':lot?'#221039':fossil?'#0d1930':'#0c0d11');bg.addColorStop(.44,iron?'#7a311a':lot?'#ef7055':admission?'#578399':fossil?'#394047':'#262125');bg.addColorStop(1,'#131215');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+ const bg=ctx.createLinearGradient(0,0,0,h);bg.addColorStop(0,suburbs?'#0a0f22':iron?'#1c0d0e':lot?'#221039':fossil?'#0d1930':'#0c0d11');bg.addColorStop(.44,suburbs?'#2b3048':iron?'#7a311a':lot?'#ef7055':admission?'#578399':fossil?'#394047':'#262125');bg.addColorStop(1,'#131215');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
  if(fossil||lot){
   // Keep the moon on the eastern horizon as the driver turns.
   const px=cx+f*Math.tan(limit(ang(.27,cam.a),-1.5,1.5)),py=h*.16,r=Math.min(w,h)*.24;
@@ -2103,11 +2109,11 @@ function draw(g,s,o){
  if(s.full){
   // The floor continues under distant buildings beyond the detailed tiles.
   const edge=cy-f*sp/cp,base=ctx.createLinearGradient(0,edge,0,edge+f*.105);
-  base.addColorStop(0,iron?'#3b231e':lot?'#51323b':fossil?'#213241':'#262938');
-  base.addColorStop(1,iron?'#241614':lot?'#302332':fossil?'#182732':'#26262e');
+  base.addColorStop(0,suburbs?'#202638':iron?'#3b231e':lot?'#51323b':fossil?'#213241':'#262938');
+  base.addColorStop(1,suburbs?'#151b2a':iron?'#241614':lot?'#302332':fossil?'#182732':'#26262e');
   ctx.fillStyle=base;ctx.fillRect(0,edge,w,Math.max(0,h-edge));
  }
- if(!fossil&&!lot&&!iron)overhead();
+ if(!fossil&&!lot&&!iron&&!suburbs)overhead();
  const {left=0,right=1540,top=0,bottom=930}=s.bounds||{};
  // Anchor tiles to the same grid at the outer wall and in the interior.
  const T=55,xx=left+Math.floor((cam.x-left)/T)*T,yy=top+Math.floor((cam.y-top)/T)*T;
@@ -2158,7 +2164,7 @@ function draw(g,s,o){
  const core=!s.full||visible(770,465,1090);
  if(s.full&&!gpu)root.LCRStreets.pavement({s,face,visible});
  if(core){
-  if(lot)lotGround(s.full);else if(fossil)fossilPaint();else if(!iron)dockPaint();
+  if(lot)lotGround(s.full);else if(fossil)fossilPaint();else if(!iron&&!suburbs)dockPaint();
   if(admission)wetRoad();
  }
  for(const pad of s.pads||[])if(!s.full||visible(pad.x,pad.y,180))jumpLane(pad,o.reduce?0:s.time,s.props);
@@ -2262,7 +2268,7 @@ function draw(g,s,o){
  }
  drawArcs(s,s.time,o.reduce);
  combatEffects(o.flashes||[],s.time,o.reduce);
- if(!fossil&&!lot&&!iron)sign(s.full?'CLOCK COURT':'FOOD COURT',765,375,67,'#a8cde7',1.05,s.props);
+ if(!fossil&&!lot&&!iron&&!suburbs)sign(s.full?'CLOCK COURT':'FOOD COURT',765,375,67,'#a8cde7',1.05,s.props);
  if(gpu)gpu.finish();
  else faces.sort((a,b)=>b.d-a.d).forEach(paint);
  if(isGarage){

@@ -1,7 +1,7 @@
 (function(root){
 'use strict';
 // The portable HTML carries the same opt-in samples as data URLs.
-const trackUrl=key=>root.LCRTracks?.[key]||'audio/'+key+'.mp3?v=25';
+const trackUrl=key=>root.LCRTracks?.[key]||'audio/'+key+'.mp3?v=26';
 // Start Hz, end Hz, length, waveform, level. Mechanical transients use
 // the same short filtered noise buffer, created only after Sound is pressed.
 const cues={
@@ -34,11 +34,11 @@ const texture={
  napalmFire:[2400,320,.38,.23],mortarFire:[1400,190,.42,.29],blast:[1250,120,.68,.36],ko:[1900,180,.55,.26],
  railFire:[5600,640,.34,.24],emp:[3800,320,.44,.28],afterburn:[2200,260,.45,.24],lightning:[6200,480,.36,.28],slag:[1100,220,.36,.22]
 };
-const sampleMap={blast:'sfx-explode',wreck:'sfx-explode',ram:'sfx-ram',railFire:'sfx-rail',emp:'sfx-emp',freezeHit:'sfx-freeze'};
-const voList=['start','wreck','double','overdrive','frozen','win'];
+const sampleMap={blast:'sfx-explode',wreck:'sfx-explode',ram:'sfx-ram',railFire:'sfx-rail',emp:'sfx-emp',freezeHit:'sfx-freeze',smash:'sfx-smash',land:'sfx-drop',landed:'sfx-drop'};
+const voList=['start','wreck','double','overdrive','frozen','win','hillcrest','airtime'];
 function create(Context){
  let ac,mix,gain,motor,tread,filter,noise,on=false,ticket=0,last=Object.create(null),lastEngine=-1;
- let buffers=Object.create(null),samplesRequested=false,lastVoice=-10,bgm=null,musicOn=false;
+ let buffers=Object.create(null),samplesRequested=false,lastVoice=-10,bgm=null,musicOn=false,bgmTrack='bgm';
  function loadSamples(){
   if(samplesRequested||!ac||typeof fetch!=='function'||typeof ac.decodeAudioData!=='function')return;
   samplesRequested=true;
@@ -159,10 +159,22 @@ function create(Context){
   }
   return playBuffer('vo-'+name,mix,.92);
  }
+ function setArena(id){
+  const next=id==='suburbs'?'bgm-suburbs':'bgm';
+  if(next===bgmTrack)return;
+  bgmTrack=next;
+  if(!bgm)return;
+  const playing=musicOn;
+  try{bgm.pause();}catch(_){}
+  bgm=null;
+  if(playing&&typeof root.Audio==='function'){
+   try{bgm=new root.Audio(trackUrl(bgmTrack));bgm.loop=true;bgm.volume=.28;const p=bgm.play();if(p?.catch)p.catch(()=>{musicOn=false;});}catch(_){musicOn=false;}
+  }
+ }
  function toggleMusic(){
   if(typeof root.Audio!=='function')return false;
   if(!bgm){
-   try{bgm=new root.Audio(trackUrl('bgm'));bgm.loop=true;bgm.volume=.28;}
+   try{bgm=new root.Audio(trackUrl(bgmTrack));bgm.loop=true;bgm.volume=.28;}
    catch(_){return false;}
   }
   musicOn=!musicOn;
@@ -170,7 +182,7 @@ function create(Context){
   else{try{bgm.pause();}catch(_){}}
   return musicOn;
  }
- return {toggle,toggleMusic,voice,engine,effect,get enabled(){return on;},get musicEnabled(){return musicOn;}};
+ return {toggle,toggleMusic,setArena,voice,engine,effect,get enabled(){return on;},get musicEnabled(){return musicOn;}};
 }
 const api={create};
 if(typeof module==='object')module.exports=api;else root.LCRAudio=api;

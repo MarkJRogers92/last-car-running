@@ -9,15 +9,24 @@ const layouts={
  fossil:{title:'Fossil Falls',bounds:[-3400,-2800,5000,3800],build:park},
  drivein:{title:'Dead Air Drive-In',bounds:[-4400,-2100,6000,3100],build:lot},
  mall:{title:'Mall After Midnight',bounds:[-2700,-2500,4300,3500],build:mall},
- ironworks:{title:'Ironworks Scrapyard',bounds:[-3400,-2500,5400,3500],build:ironworks}
+ ironworks:{title:'Ironworks Scrapyard',bounds:[-3400,-2500,5400,3500],build:ironworks},
+ suburbs:{title:'Hillcrest Suburbs',bounds:[-3400,-2600,5000,3400],build:suburbs}
 };
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const boxDistance=(x,y,p)=>Math.hypot(x-clamp(x,p.x,p.x+p.w),y-clamp(y,p.y,p.y+p.h));
 function setup(s,arena,round=0){
  const cfg=layouts[arena], [left,top,right,bottom]=cfg.bounds;
  s.bounds={left,top,right,bottom,width:right-left,height:bottom-top};
- s.districts=[];s.roads=[];s.structures=[];s.bridges=[];s.portals=[];s.hazards=[];
+ s.districts=[];s.roads=[];s.structures=[];s.bridges=[];s.portals=[];s.hazards=[];s.hills=[];
  s.pads??=[];s.starts=[];s.full=true;s.mapName=cfg.title;
+ const plateau=(x,y,w,h,z,style='terrace',name='')=>{
+  const p={kind:'plateau',x,y,w,h,z,style,name};
+  s.hills.push(p);return p;
+ };
+ const slope=(x,y,w,h,axis,z0,z1,style='hillroad')=>{
+  const p={kind:'slope',x,y,w,h,axis,z0,z1,style};
+  s.hills.push(p);return p;
+ };
  const wall=(x,y,w,h,style,name='',height=0)=>{
   const p={x,y,w,h,kind:'wall',style,name,height,broken:false};
   s.props.push(p);return p;
@@ -61,13 +70,19 @@ function setup(s,arena,round=0){
  const link=(x,y,a,b)=>{s.portals.push({x,y,other:1},{x:a,y:b,other:0});};
  const start=(...spots)=>s.starts.push(spots);
  const hazard=(h)=>s.hazards.push(h);
- cfg.build({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard});
+ cfg.build({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,plateau,slope});
  // Low roadside structures are separate from the permanent buildings. Each
  // footprint is also used for shots, rams, navigation and the pause map.
  for(const [visual,x,y,w,h] of breakables[arena]){
   const pump=visual==='pump';
   s.props.push({x,y,w,h,kind:pump?'crate':'gate',feature:pump?'pump':'breakable',
    visual,hp:pump?12:visual==='fence'?24:visual==='sign'?20:38,broken:false});
+ }
+ if(s.hills.length){
+  for(const p of s.props)if(p.bridge===undefined)p.baseZ=terrainAt(s,p.x+p.w/2,p.y+p.h/2).z;
+  for(const q of s.pickups)if(q.deck===undefined)q.z=terrainAt(s,q.x,q.y).z;
+  for(const p of s.pads)p.z=terrainAt(s,p.x,p.y).z;
+  for(const p of s.portals)p.z=terrainAt(s,p.x,p.y).z;
  }
  // Known routes also appear as destinations on the paused map.
  const feature=s.hazards.find(h=>h.route);
@@ -80,7 +95,8 @@ function setup(s,arena,round=0){
  const line=s.starts[round%s.starts.length];
  for(let i=0;i<s.cars.length;i++){
   const c=s.cars[i],[x,y,a]=line[i];
-  Object.assign(c,{x,y,a,vx:0,vy:0,deck:-1,roadZ:0,grade:0,warp:0});
+  const tz=s.hills.length?terrainAt(s,x,y).z:0;
+  Object.assign(c,{x,y,a,vx:0,vy:0,deck:-1,z:tz,roadZ:tz,grade:0,airVz:0,warp:0});
   if(c.rivalName){c.vx=72*Math.cos(a);c.vy=72*Math.sin(a);}
  }
 }
@@ -106,7 +122,13 @@ const breakables={
   ['sign',-1500,604,160,30],['pump',3280,820,30,30],['machine',-730,1153,180,30],
   ['barrier',-1900,587,65,30],['barrier',-1816,587,65,30],['barrier',4100,587,65,30],
   ['fence',4230,587,200,30],['barrier',-1822,1050,65,30],['barrier',-1548,1050,65,30],
-  ['store',100,-982,150,30],['fence',4100,2094,200,30],['sign',900,2852,100,30]]
+  ['store',100,-982,150,30],['fence',4100,2094,200,30],['sign',900,2852,100,30]],
+ suburbs:[['fence',-1350,620,220,30],['fence',120,620,200,30],
+  ['sign',2480,618,120,30],['pump',-760,640,30,30],['pump',-690,640,30,30],
+  ['store',940,635,160,30],['barrier',1920,608,65,30],['barrier',2040,608,65,30],
+  ['fence',-1880,-1080,200,30],['fence',2180,-1220,200,30],['sign',1880,-1230,110,30],
+  ['barrier',620,1625,65,30],['barrier',740,1625,65,30],['store',1080,1630,150,30],
+  ['fence',-2300,1920,180,30],['sign',1280,2455,110,30]]
 };
 function park({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard}){
  // The bluff road runs around the lake, crosses the gorge and joins the
@@ -390,6 +412,104 @@ function ironworks({wall,marker,road,landmark,shortcut,bridge,supply,caches,barr
  start([4200,465,Math.PI],[2500,465,0],[200,-2100,0],[-1650,1950,0]);
  start([-1650,2600,-1.57],[-1650,1050,1.57],[4200,3000,Math.PI],[450,-1100,0]);
 }
+function suburbs({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,plateau,slope}){
+ // Asymmetrical multi-tier neighborhood valley carved out of wooded ridges and ravines.
+ marker(-1650,-1350,'ELMWOOD TERRACE');marker(2550,-1500,'HILLCREST OVERLOOK');marker(1620,-1850,'CHAPEL RIDGE');
+ marker(-1950,465,'MAPLE STRIP');marker(650,465,'GAS ROW');marker(3150,465,'EAST VALLEY');
+ marker(-2050,2250,'CARNIVAL BLUFF');marker(900,1480,'SUNKEN BELTWAY');marker(2950,1480,'STORM RAVINE');
+ marker(1850,2480,'CULVERT RUN');
+ // Multi-tier elevation plateaus + wide graded hill roads (grade <= 0.19 so every ramp drives smoothly).
+ plateau(-2750,-2050,2350,1450,95,'terrace','ELMWOOD TERRACE');
+ slope(-2150,-620,400,600,'y',95,0,'hillroad');
+ slope(-420,-1550,620,400,'x',95,0,'hillroad');
+ plateau(1100,-2200,3000,1450,185,'terrace','HILLCREST OVERLOOK');
+ slope(140,-1550,980,400,'x',0,185,'hillroad');
+ slope(3450,-770,400,1000,'y',185,0,'hillroad');
+ plateau(-2850,1650,1700,1200,110,'terrace','CARNIVAL BLUFF');
+ slope(-2550,950,400,720,'y',0,110,'hillroad');
+ slope(-1170,2150,670,400,'x',110,0,'hillroad');
+ // Valley road network (z=0), clear of compact pads (310,148) & (1230,782) and both bridge spans.
+ road(260,-2550,465,240,465);road(260,1290,465,4200,465);
+ road(118,240,465,585,465,630,320,910,320,955,465,1290,465);
+ road(118,585,465,630,610,910,610,955,465);
+ road(118,250,148,1100,148);
+ road(118,620,782,1400,782);
+ road(250,-2550,1480,4150,1480);
+ road(240,-500,2550,3250,2550);
+ road(240,-2350,465,-2350,1650);
+ road(240,-200,465,-200,2550);
+ road(240,1700,465,1700,2550);
+ road(240,3200,465,3200,2550);
+ road(240,4150,-750,4150,1480);
+ road(240,200,-1350,200,465);
+ road(240,3650,-750,3650,465);
+ // Upper-tier neighborhood loops (drawn on top of plateaus at their respective heights).
+ road(220,-2450,-1850,-700,-1850,-700,-900,-2450,-900,-2450,-1850);
+ road(220,1350,-1950,3750,-1950,3750,-980,1350,-980,1350,-1950);
+ road(210,-2600,1850,-1380,1850,-1380,2620,-2600,2620,-2600,1850);
+ // Two z=0 viaduct bridges with clear ramps both ways and open cross-roads underneath.
+ bridge(-200,1480,true,'Beltway Overpass');
+ bridge(3200,1480,false,'Ravine Span');
+ // Asymmetrical outer ridge/ravine cliffs carving the square bounds into an organic valley.
+ wall(-3380,-2580,580,1620,'forest');wall(-3380,-2580,1750,460,'pine');
+ wall(4220,-2580,760,1150,'cliff');wall(4350,-1430,630,3150,'forest');
+ wall(3450,1750,1530,1630,'cliff','STORM RAVINE');wall(2400,2760,2580,620,'pine');
+ wall(-3380,1750,480,1630,'forest');wall(-3380,2950,2750,430,'cliff');
+ wall(-1100,2750,1400,630,'forest');
+ // Elmwood Terrace suburban houses & yards (z=95)
+ wall(-1690,-1670,480,440,'plinth','ELMWOOD HOUSE',16);landmark('subhouse',-1450,-1450,111,480,0,'Elmwood House');
+ wall(-2320,-1620,420,420,'suburb','PORCH LOT');
+ wall(-1140,-1620,310,360,'lawn','OAK YARD');
+ // Hillcrest Overlook summit landmarks (z=185)
+ wall(2310,-1790,480,480,'plinth','WATER TOWER',16);landmark('watertower',2550,-1550,201,460,0,'Water Tower');
+ wall(1520,-1800,380,340,'plinth','CHAPEL RIDGE',16);landmark('steeple',1710,-1630,201,420,0,'Chapel Ridge');
+ wall(2950,-1720,450,430,'suburb','CUL-DE-SAC');
+ // Carnival Bluff abandoned Ferris wheel (z=110)
+ wall(-2290,2020,480,460,'plinth','CARNIVAL BLUFF',16);landmark('ferris',-2050,2250,126,470,.2,'Carnival Bluff');
+ // Valley strip buildings (z=0), carefully kept clear of roads, pads & bridge approaches.
+ wall(340,940,420,360,'suburb','STAR MART');
+ wall(1900,820,420,440,'suburb','MAPLE SHOPS');
+ wall(3460,690,480,520,'suburb','EAST GARAGE');
+ wall(-1950,690,420,480,'suburb','WEST YARD');
+ wall(-1420,860,360,380,'lawn');
+ wall(350,1740,560,520,'suburb','BELTWAY MOTEL');
+ wall(1020,1740,480,490,'depot','BUS BARN');
+ wall(1940,1760,460,520,'suburb','SOUTH BLOCK');
+ wall(1950,-420,460,460,'suburb','RIDGE STORE');
+ wall(2520,-420,500,460,'lawn');
+ wall(-1050,-380,540,480,'suburb','CREEK LOT');
+ wall(600,-450,460,450,'depot','SERVICE BAY');
+ // Three ram-through destructible shutter shortcuts with one-time weapon drops.
+ shortcut(-1050,110,72,220,'suburb','SUBURB GARAGE',false,'rail');
+ shortcut(1440,1740,72,220,'depot','CULVERT BAY',false,'mortar');
+ shortcut(2460,-200,72,220,'suburb','MIDWAY SHED',false,'overdrive');
+ // Deliberate supply rows across all elevation tiers (z=0, 95, 110, 185).
+ supply('SFBNHR',-2200,465,-1450,465,-700,465,650,465,1650,465,2850,465);
+ supply('LOMHBS',3600,465,4050,465,4150,100,4150,950,4150,1380,3200,900);
+ supply('RFBSHN',-2350,1480,-1650,1480,-950,1480,550,1480,1250,1480,2100,1480);
+ supply('HBSMFR',200,2550,950,2550,1700,2550,2550,2550,1700,2050,-200,2350);
+ supply('ORHFMN',-2450,-1350,-1950,-1850,-1150,-1850,-700,-1350,-1150,-900,-1950,-900);
+ supply('LOMSHR',1350,-1350,1850,-1950,2600,-1950,3550,-1950,3750,-1350,3200,-980);
+ supply('BFLSRH',2200,-980,1450,-980,2880,-1180,2550,-1100,1950,-1500,3650,-320);
+ supply('HBSFNR',-2600,2220,-2050,2620,-1380,2220,-1750,1850,-2350,1850,-1450,2620);
+ supply('FRMBSH',200,-220,200,180,200,-780,680,-1350,-120,-1350,-1950,-320);
+ supply('NSBRHF',-2350,1150,-850,2350,1250,180,520,782,980,782,3650,240);
+ caches(-2480,310,-1200,610,1080,600,2650,600,1150,1620,2550,1620,-2220,-1050,-820,-1050,1520,-1150,3550,-1150,-2450,2460,-1550,2020);
+ barrels(-1020,380,-1020,550,620,380,680,380,740,380,2080,550,1620,1640,3120,2460);
+ // 6 full-map jump pads (+ 2 from lanes['hillcrest'] = 8 total).
+ pad(-1580,465,1);pad(1950,465,1);pad(850,1480,1);pad(2450,2550,-1);pad(-1450,-900,1);pad(2600,-1950,-1);
+ // Paired storm-drain portal linking SW Ravine (z=0) <-> NE Hillcrest Overlook (z=185).
+ link(-920,1480,3720,-1820);
+ // Route hazard + ridge lightning.
+ hazard({kind:'spotlight',x:650,y:1480,r:82,orbit:220,speed:.52,phase:.4,route:'Beltway Sweep',tip:'Slip past the sweeping spotlight across the Sunken Beltway.',color:'#ffe080'});
+ hazard({kind:'lightning',x:2550,y:-1250,r:74,period:8.0,phase:0});
+ hazard({kind:'lightning',x:-1450,y:-1080,r:72,period:8.5,phase:2.4});
+ hazard({kind:'lightning',x:-1750,y:2100,r:72,period:8.5,phase:4.8});
+ // Three rotating start grids — starts[0][0] faces east with long clear Maple Strip runway.
+ start([-1900,465,0],[1200,465,Math.PI],[2250,1480,Math.PI],[200,2550,0]);
+ start([3500,465,Math.PI],[-1400,1480,0],[2600,-1950,Math.PI],[-2050,-1850,0]);
+ start([-1950,-900,0],[3650,-1950,Math.PI],[-1380,2620,-1.57],[1700,2350,-1.57]);
+}
 
 // The ramps are part of the street. Cars entering from either end climb,
 // while cross traffic in the middle remains on the road underneath.
@@ -399,7 +519,26 @@ function bridgeUV(p,b){
 function elevation(b,u){
  return clamp((b.reach-Math.abs(u))/(b.reach-b.half),0,1)*b.rise;
 }
-function roadHeight(s,c,ox,oy){
+function terrainAt(s,x,y){
+ if(!s.hills?.length)return {z:0,gx:0,gy:0,hill:null};
+ let bestZ=0,bestGx=0,bestGy=0,bestHill=null;
+ for(const h of s.hills){
+  if(x<h.x||x>h.x+h.w||y<h.y||y>h.y+h.h)continue;
+  let z=0,gx=0,gy=0;
+  if(h.kind==='plateau'){z=h.z;}
+  else if(h.kind==='slope'){
+   const t=clamp(h.axis==='x'?(x-h.x)/h.w:(y-h.y)/h.h,0,1);
+   z=h.z0+(h.z1-h.z0)*t;
+   gx=h.axis==='x'?(h.z1-h.z0)/h.w:0;
+   gy=h.axis==='y'?(h.z1-h.z0)/h.h:0;
+  }
+  if(z>bestZ||(z===bestZ&&h.kind==='slope'&&bestHill?.kind!=='slope')){
+   bestZ=z;bestGx=gx;bestGy=gy;bestHill=h;
+  }
+ }
+ return {z:bestZ,gx:bestGx,gy:bestGy,hill:bestHill};
+}
+function roadHeight(s,c,ox,oy,dt=1/60){
  if(c.flight)return;
  if(c.deck<0)for(let i=0;i<s.bridges.length;i++){
   const b=s.bridges[i],[u,v]=bridgeUV(c,b);
@@ -409,18 +548,51 @@ function roadHeight(s,c,ox,oy){
    c.deck=i;break;
   }
  }
- if(c.deck<0)return;
- const b=s.bridges[c.deck],[u,v]=bridgeUV(c,b);
- if(Math.abs(u)>b.reach+24){
-  c.deck=-1;c.z=c.roadZ=c.grade=0;return;
+ if(c.deck>=0){
+  const b=s.bridges[c.deck],[u,v]=bridgeUV(c,b);
+  if(Math.abs(u)>b.reach+24){
+   c.deck=-1;
+   const tz=s.hills?.length?terrainAt(s,c.x,c.y).z:0;
+   c.z=c.roadZ=tz;c.grade=0;return;
+  }
+  const side=clamp(v,21-b.r,b.r-21);
+  if(side!==v){
+   if(b.vertical){c.x=b.x+side;c.vx*=-.18;}
+   else{c.y=b.y+side;c.vy*=-.18;}
+  }
+  c.z=c.roadZ=elevation(b,u);
+  c.grade=c.z>0&&c.z<b.rise?-Math.sign(u)*b.rise/(b.reach-b.half)*(b.vertical?Math.sin(c.a):Math.cos(c.a)):0;
+  return;
  }
- const side=clamp(v,21-b.r,b.r-21);
- if(side!==v){
-  if(b.vertical){c.x=b.x+side;c.vx*=-.18;}
-  else{c.y=b.y+side;c.vy*=-.18;}
+ if(!s.hills?.length)return;
+ const prev=terrainAt(s,ox,oy);
+ let curr=terrainAt(s,c.x,c.y);
+ if(curr.z>(c.z||0)+22){
+  const tx=terrainAt(s,c.x,oy).z<=(c.z||0)+22;
+  const ty=terrainAt(s,ox,c.y).z<=(c.z||0)+22;
+  if(tx&&!ty){c.y=oy;c.vy*=-.22;curr=terrainAt(s,c.x,c.y);}
+  else if(ty&&!tx){c.x=ox;c.vx*=-.22;curr=terrainAt(s,c.x,c.y);}
+  else{c.x=ox;c.y=oy;c.vx*=-.22;c.vy*=-.22;curr=prev;}
  }
- c.z=c.roadZ=elevation(b,u);
- c.grade=c.z>0&&c.z<b.rise?-Math.sign(u)*b.rise/(b.reach-b.half)*(b.vertical?Math.sin(c.a):Math.cos(c.a)):0;
+ if((c.airVz||0)!==0||(c.z||0)>curr.z+12){
+  if(!(c.airVz)){
+   c.airVz=Math.max(45,(prev.gx*c.vx+prev.gy*c.vy)*.45);
+   if(prev.z-curr.z>20)s.events.push({type:'launch',car:c.id,x:c.x,y:c.y});
+  }
+  c.airVz-=520*dt;
+  c.z=(c.z||0)+c.airVz*dt;
+  c.roadZ=curr.z;c.grade=0;
+  if(c.z<=curr.z){
+   const impactVz=c.airVz;
+   c.z=c.roadZ=curr.z;c.airVz=0;
+   if(impactVz<-160)s.events.push({type:'land',car:c.id,x:c.x,y:c.y});
+   if(impactVz<-245)c.bigAir=true;
+  }
+ }else{
+  c.z=c.roadZ=curr.z;
+  c.grade=curr.gx*Math.cos(c.a)+curr.gy*Math.sin(c.a);
+  if(c.hp>0){c.vx-=curr.gx*165*dt;c.vy-=curr.gy*165*dt;}
+ }
 }
 // Rounds fired along a grade follow the deck. A round fired sideways
 // can leave the railing and descend, without hitting a car underneath it.
@@ -431,19 +603,28 @@ function trackShot(s,q,ox,oy){
    q.deck=i;break;
   }
  }
- if(!(q.deck>=0))return;
- const b=s.bridges[q.deck],[u,v]=bridgeUV(q,b);
- if(Math.abs(u)>b.reach+3||Math.abs(v)>b.r){delete q.deck;return;}
- q.z=elevation(b,u);
+ if(q.deck>=0){
+  const b=s.bridges[q.deck],[u,v]=bridgeUV(q,b);
+  if(Math.abs(u)>b.reach+3||Math.abs(v)>b.r){delete q.deck;return;}
+  q.z=elevation(b,u);
+  return;
+ }
+ if(!s.hills?.length)return;
+ const tz=terrainAt(s,q.x,q.y).z,oz=terrainAt(s,ox,oy).z,qz=q.z||0;
+ if(tz>qz+24){q.life=0;return;}
+ if(Math.abs(tz-oz)<=22&&Math.abs(qz-oz)<=18)q.z=tz;
 }
 function linkRide(s,c){
  if(c.hp<=0||c.flight||c.deck>=0||c.warp>s.time)return;
  for(const p of s.portals){
+  if(Math.abs((c.z||0)-(p.z||0))>24)continue;
   if(Math.abs(p.x-c.x)>48||Math.hypot(p.x-c.x,p.y-c.y)>48)continue;
   const to=s.portals[p.other];
   const angle=Math.atan2(465-to.y,770-to.x),speed=Math.max(165,Math.hypot(c.vx,c.vy));
   c.a=angle;c.vx=speed*Math.cos(angle);c.vy=speed*Math.sin(angle);
   c.x=to.x+Math.cos(angle)*58;c.y=to.y+Math.sin(angle)*58;c.warp=s.time+1.6;
+  const tz=s.hills?.length?terrainAt(s,c.x,c.y).z:0;
+  c.z=c.roadZ=tz;c.airVz=0;
   c.stuck=0;c.way=null;c.exit=null;c.tow=null;c.windup=null;
   s.events.push({type:'transfer',car:c.id,x:c.x,y:c.y});
   return;
@@ -460,9 +641,20 @@ function district(s,x,y){
 // A short-range visibility query for the driving graph. Gates and crates
 // are intentional shortcuts. Test a clearance box against the whole line.
 function passable(s,a,b,r=31){
- const dx=b.x-a.x,dy=b.y-a.y;
+ const dx=b.x-a.x,dy=b.y-a.y,hasHills=!!s.hills?.length;
+ if(hasHills){
+  const len=Math.hypot(dx,dy),steps=Math.max(1,Math.ceil(len/45));
+  let prevZ=terrainAt(s,a.x,a.y).z;
+  for(let k=1;k<=steps;k++){
+   const t=k/steps,z=terrainAt(s,a.x+dx*t,a.y+dy*t).z;
+   if(Math.abs(z-prevZ)>22)return false;
+   prevZ=z;
+  }
+ }
+ const sampleZ=hasHills?terrainAt(s,(a.x+b.x)*.5,(a.y+b.y)*.5).z:0;
  for(const p of grid(s).obstacles){
   if(a.deck===p.bridge&&a.deck>=0)continue;
+  if(hasHills&&Math.abs((p.baseZ||0)-sampleZ)>60)continue;
   const l=p.x-r,t=p.y-r,u=p.x+p.w+r,v=p.y+p.h+r;
   if((a.x<=l&&b.x<=l)||(a.x>=u&&b.x>=u)||(a.y<=t&&b.y<=t)||(a.y>=v&&b.y>=v))continue;
   let lo=0,hi=1;
@@ -480,14 +672,21 @@ function grid(s){
  const {left,top,width,height}=s.bounds,step=70;
  const cols=Math.floor(width/step),rows=Math.floor(height/step),n=cols*rows;
  const ox=left+(width-(cols-1)*step)/2,oy=top+(height-(rows-1)*step)/2;
+ const pos=i=>({x:ox+i%cols*step,y:oy+Math.floor(i/cols)*step});
+ const hasHills=!!s.hills?.length;
+ const zGrid=hasHills?new Float32Array(n):null;
+ if(hasHills)for(let i=0;i<n;i++){const pt=pos(i);zGrid[i]=terrainAt(s,pt.x,pt.y).z;}
  const obstacles=s.props.filter(p=>p.kind==='wall'||p.kind==='fountain');
  const open=new Uint8Array(n);open.fill(1);
  for(const p of obstacles){
   const l=Math.max(0,Math.ceil((p.x-43-ox)/step)),r=Math.min(cols-1,Math.floor((p.x+p.w+43-ox)/step));
   const t=Math.max(0,Math.ceil((p.y-43-oy)/step)),b=Math.min(rows-1,Math.floor((p.y+p.h+43-oy)/step));
-  for(let y=t;y<=b;y++)open.fill(0,y*cols+l,y*cols+r+1);
+  if(!hasHills)for(let y=t;y<=b;y++)open.fill(0,y*cols+l,y*cols+r+1);
+  else for(let y=t;y<=b;y++)for(let x=l;x<=r;x++){
+   const k=y*cols+x;
+   if(Math.abs(zGrid[k]-(p.baseZ||0))<=45)open[k]=0;
+  }
  }
- const pos=i=>({x:ox+i%cols*step,y:oy+Math.floor(i/cols)*step});
  const nearest=p=>{
   const x=clamp(Math.round((p.x-ox)/step),0,cols-1),y=clamp(Math.round((p.y-oy)/step),0,rows-1);
   if(open[x+y*cols])return x+y*cols;
@@ -501,7 +700,7 @@ function grid(s){
   return result;
  };
  const links=new Map(),hops=[];
- g={open,obstacles,cols,rows,n,pos,nearest,links,hops,cost:new Float64Array(n),previous:new Int32Array(n),closed:new Uint8Array(n)};
+ g={open,zGrid,obstacles,cols,rows,n,pos,nearest,links,hops,cost:new Float64Array(n),previous:new Int32Array(n),closed:new Uint8Array(n)};
  grids.set(s,g);
  function connect(a,b,travel,portal){
   const from=nearest(a),to=nearest(b);
@@ -543,7 +742,7 @@ function path(s,from,to){
   return Math.hypot(from.x-q.x,from.y-q.y)+Math.hypot(end.x-to.x,end.y-to.y)+180<direct;
  });
  if(!canWarp&&passable(s,from,to,30))return [to];
- const {open,cols,rows,pos,nearest,links,hops,cost,previous,closed}=grid(s);
+ const {open,zGrid,cols,rows,pos,nearest,links,hops,cost,previous,closed}=grid(s);
  const source=nearest(from),goal=nearest(to);
  if(source<0||goal<0)return [];
  // Lower bound includes the paired shortcut when it could save a trip.
@@ -593,6 +792,10 @@ function path(s,from,to){
    const u=x+dx,v=y+dy,j=i+dy*cols+dx;
    if(u<0||u>=cols||v<0||v>=rows||!open[j]||closed[j])continue;
    if(dx&&dy&&(!open[i+dx]||!open[i+dy*cols]))continue;
+   if(zGrid){
+    if(Math.abs(zGrid[j]-zGrid[i])>22)continue;
+    if(dx&&dy&&(Math.abs(zGrid[i+dx]-zGrid[i])>22||Math.abs(zGrid[i+dy*cols]-zGrid[i])>22))continue;
+   }
    const d=cost[i]+(dx&&dy?Math.SQRT2:1);
    if(d>=cost[j])continue;
    cost[j]=d;previous[j]=i;
@@ -641,5 +844,5 @@ function route(s,c,target){
  c.way={x:p.x,y:p.y,approach:p.approach};c.wayId=target.id;c.routeUntil=s.time+.42;
  return c.way;
 }
-return {setup,layouts,roadHeight,trackShot,linkRide,district,path,route,passable,boxDistance,bridgeUV,elevation};
+return {setup,layouts,terrainAt,roadHeight,trackShot,linkRide,district,path,route,passable,boxDistance,bridgeUV,elevation};
 });

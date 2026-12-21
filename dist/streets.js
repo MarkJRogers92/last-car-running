@@ -12,16 +12,21 @@ const styles={
  depot:['#605465','#ffc679','#32263c'],diner:['#863d55','#f996e3','#371c36'],gas:['#953e48','#ffb441','#45212d'],
  containers:['#574650','#f5bf62','#282636'],quarry:['#6a6563','#ffcc64','#312e31'],
  foundry:['#623c35','#ff8a3d','#2b1d1c'],smelter:['#553a3a','#ffbe4a','#291a1c'],
- slag:['#6a3220','#ff732e','#26120c'],scrap:['#564946','#ffb457','#2b211f']
+ slag:['#6a3220','#ff732e','#26120c'],scrap:['#564946','#ffb457','#2b211f'],
+ suburb:['#5c5864','#ffd584','#2d2a38'],porch:['#70594d','#ffbe68','#382c26'],
+ lawn:['#344f42','#88e2b2','#1f3028'],cliff:['#474b57','#8fa6c2','#272b36'],
+ terrace:['#3b4252','#86b8e0','#202533'],hillroad:['#434959','#ffd278','#242936']
 };
-const heights={lodge:118,camp:78,midway:114,garage:143,shop:128,bowling:132,station:148,cinema:156,record:106,arcade:142,rink:131,food:113,radio:117,motel:128,service:101,depot:110,diner:87,gas:86,quarry:105,foundry:138,smelter:156,slag:22,scrap:90};
+const heights={lodge:118,camp:78,midway:114,garage:143,shop:128,bowling:132,station:148,cinema:156,record:106,arcade:142,rink:131,food:113,radio:117,motel:128,service:101,depot:110,diner:87,gas:86,quarry:105,foundry:138,smelter:156,slag:22,scrap:90,suburb:112,porch:84,lawn:18,cliff:165};
 const extras=[
  ['REX GATE','#ffe396','#442627'],['DEAD AIR','#ffd482','#183053'],['ROUTE 87','#9cf6fa','#22314d'],
  ['MOTEL','#ff84b3','#222039'],['TRANSIT','#f5fdff','#253b4c'],['RAM THROUGH','#fff6c0','#8e3530'],
  ['LOON LAKE','#dbf7fc','#1c4546'],['SHORTCUT','#ffe4fb','#552c89'],['STAR FLYER','#ffdeb1','#a73545'],
  ['BONE RUN','#eaffdc','#105453'],['INVASION','#91fff2','#412051'],['ORBIT GALLERY','#ffd1ee','#341d55'],
  ['TRAM LINE','#ffdc78','#351a3b'],['RAILGUN','#83fdff','#17384a'],['OVERDRIVE','#ffdf64','#51391d'],['MORTAR','#eeff79','#304126'],
- ['IRONWORKS','#ffba63','#351d1a'],['BLAST FURNACE','#ff823d','#2c1310'],['CRUSHER','#ffd77a','#3b251c'],['SLAG PIT','#ff6a2e','#28100a']
+ ['IRONWORKS','#ffba63','#351d1a'],['BLAST FURNACE','#ff823d','#2c1310'],['CRUSHER','#ffd77a','#3b251c'],['SLAG PIT','#ff6a2e','#28100a'],
+ ['HILLCREST','#ffd878','#232b42'],['ELMWOOD','#88e2b2','#1f3028'],['CARNIVAL BLUFF','#ff9b48','#382032'],
+ ['STAR MART','#72e8ff','#1d2a3f'],['CHAPEL RIDGE','#fff0c2','#2d2536'],['BELTWAY','#ffbe68','#262838']
 ];
 function signs(s){
  const list=extras.slice();
@@ -50,7 +55,7 @@ function lamps(s){
    const axis=(seed+i)%2;
    const u=axis?d:0,v=axis?0:d;
    const a=x+w/2+d*(w/2-(u?8:29)),b=y+h/2+d*(h/2-(v?8:29));
-   list.push({x:a,y:b,u,v,height:tall,color,base:trees?0:heights[style]||75,owner:p});
+   list.push({x:a,y:b,u,v,height:(p.baseZ||0)+tall,color,base:(p.baseZ||0)+(trees?0:heights[style]||75),owner:p});
   }
  }
  lampCache.set(s,list);return list;
@@ -103,7 +108,10 @@ function lanes(s){
   });
   for(let k=0;k<len;k+=88){
    const w=Math.min(len-k,88),a=x+u*(k+w/2),b=y+v*(k+w/2);
-   const point=(i,j,h)=>[a+u*i-v*j,b+v*i+u*j,h];
+   const hInfo=s.hills?.length&&root.LCRArenas?.terrainAt?root.LCRArenas.terrainAt(s,a,b):null;
+   if(hInfo?.hill?.kind==='slope')continue;
+   const hz=hInfo?hInfo.z:0;
+   const point=(i,j,h)=>[a+u*i-v*j,b+v*i+u*j,h+hz];
    const line=(i,j,l,d,z)=>[point(i,j,z),point(i+l,j,z),point(i+l,j+d,z),point(i,j+d,z)];
    const strip=[];
    for(const d of [-1,1]){
@@ -151,14 +159,14 @@ function prepare(s){
  }
 }
 function pavement({s,face,visible,group}){
- const lot=s.arena==='drivein',park=s.arena==='fossil',iron=s.arena==='ironworks',trim=iron?'#e89c5e':lot?'#ffb66a':park?'#cbc598':'#c49eb9';
+ const lot=s.arena==='drivein',park=s.arena==='fossil',iron=s.arena==='ironworks',sub=s.arena==='suburbs',trim=sub?'#d9be8c':iron?'#e89c5e':lot?'#ffb66a':park?'#cbc598':'#c49eb9';
  const runs=lanes(s);
  function paint({r,strip,dash}){
   for(let j=0;j<strip.length;j++){
    const edge=j%(r>128?3:2)===1;
    face(strip[j],edge?'#101925':trim,1,true,edge?.38:.47);
   }
-  if(dash)face(dash,iron?'#ff9c42':lot?'#ffcb6a':park?'#bac6b5':'#8dcddd',1,true,.56);
+  if(dash)face(dash,sub?'#ffcf70':iron?'#ff9c42':lot?'#ffcb6a':park?'#bac6b5':'#8dcddd',1,true,.56);
  }
  if(!group){
   for(const run of runs)if(visible(run.a,run.b,run.r+48))paint(run);
@@ -179,7 +187,7 @@ function pavement({s,face,visible,group}){
 const pieces=new WeakMap();
 function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,quiet=false,obstructs=()=>false}){
  const fixed=!!group;
- const park=s.arena==='fossil',lot=s.arena==='drivein',iron=s.arena==='ironworks',mall=!park&&!lot&&!iron;
+ const park=s.arena==='fossil',lot=s.arena==='drivein',iron=s.arena==='ironworks',sub=s.arena==='suburbs',mall=!park&&!lot&&!iron&&!sub;
  const rand=(n)=>((Math.imul(n,1664525)+1013904223)>>>0)/4294967296;
  function stroke(a,b,r,c,lit=false){
   const u=b[0]-a[0],v=b[1]-a[1],w=b[2]-a[2];
@@ -265,6 +273,10 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   if(mesh==='crusher')for(const d of [-1,1])halo([x+d*90,y,item.z+size*.45],34,'#ff7035',.52+.26*Math.sin(time*5+d));
   if(mesh==='stacks')halo([x,y,item.z+size*.92],42,'#ff4438',.5+.35*Math.sin(time*3.6));
   if(mesh==='monument')halo([x,y,item.z+size*.72],66,'#ffa03d',.58+.25*Math.sin(time*3.8));
+ if(mesh==='watertower'){halo([x,y,item.z+size*.98],42,'#ff4438',.55+.3*Math.sin(time*4));halo([x,y,item.z+size*.62],78,'#68f0ff',.38);}
+ if(mesh==='ferris'){halo([x,y,item.z+size*.56],110,'#ff9b48',.42+.18*Math.sin(time*2.6));halo([x,y,item.z+size*.56],66,'#ff4b72',.35);}
+ if(mesh==='steeple'){halo([x-size*.12,y,item.z+size*.52],48,'#fff0c2',.48);halo([x,y,item.z+size*.18],64,'#ffbe58',.34);}
+ if(mesh==='subhouse')halo([x,y-size*.12,item.z+size*.14],62,'#ffd878',.36);
  }
  function bridge(b){
   if(!visible(b.x,b.y,b.reach+150))return;
@@ -385,24 +397,26 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    return;
   }
   if(trees){
-   box(x,y,w,h,0,19,'#36413f');
+   const bz=p.baseZ||0;
+   box(x,y,w,h,bz,19,'#36413f');
    const cols=Math.max(1,Math.floor(w/99)),rows=Math.max(1,Math.floor(h/91));
    for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
     const n=Math.abs(3*x-y+i*3907+j*5011);
     if(i*j&&i<cols-1&&j<rows-1&&n%3)continue;
-    tree(x+w/cols*(i+.31+rand(n)*.35),y+h/rows*(j+.32+rand(137*n)*.36),16,100+rand(9*n)*149,n,true);
+    tree(x+w/cols*(i+.31+rand(n)*.35),y+h/rows*(j+.32+rand(137*n)*.36),bz+16,100+rand(9*n)*149,n,true);
    }
    return;
   }
-  const rock=lot?'#874736':'#596271',cap=lot?'#cd7051':'#788792';
+  const bz=p.baseZ||0;
+  const rock=lot?'#874736':sub?'#474b5a':'#596271',cap=lot?'#cd7051':sub?'#6a7489':'#788792';
   const scale=Math.min(1,Math.min(w,h)/300);
-  box(x,y,w,h,0,41,rock);
+  box(x,y,w,h,bz,41,rock);
   for(let j=0;j<3;j++){
    const count=4+Math.floor(Math.max(w,h)/215);
    for(let i=0;i<count;i++){
     const seed=i+j*729+x*7;
     const a=rand(427*seed),b=rand(913*seed+12),r=(.21+.36*rand(72*seed+1))*(1-j*.14);
-    const z=30+j*53*scale,d=43+scale*(26+rand(seed*381)*74);
+    const z=bz+30+j*53*scale,d=43+scale*(26+rand(seed*381)*74);
     const X=x+w*(a*(1-r)+r/2),Y=y+h*(b*(1-r)+r/2);
     const point=(i,k)=>[X+w*r*(k?.39:.5)*Math.cos(i*TAU/6+a),Y+h*r*(k?.39:.5)*Math.sin(i*TAU/6+a),z+(k?d:-30)];
     const roof=[];
@@ -461,58 +475,64 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   }
  }
  function building(p){
-  const {style,x,y,w,h,name}=p;
+  const {style,x,y,w,h,name}=p,bz=p.baseZ||0;
   if(style==='ramp'||style==='wheel'||style==='foot')return;
-  if(['lake','pool','slag','stone','forest','pine'].includes(style))return bluffs(p);
+  if(['lake','pool','slag','stone','forest','pine','cliff'].includes(style))return bluffs(p);
   if(style==='yard'||style==='scrap'||style==='containers')return freight(p);
   const height=p.height||heights[style]||108;
   if(style==='plinth'){
-   box(x,y,w,h,0,height,'#424254');
-   box(x+5,y+5,w-10,h-10,height,2,'#847267');
-   if(name)for(const d of [-1,1])board(facade(x+w*.5,y+(d+1)*h/2,0,d),0,height*.53,Math.min(129,w),height-2,name,1);
+   box(x,y,w,h,bz,height,'#424254');
+   box(x+5,y+5,w-10,h-10,bz+height,2,'#847267');
+   if(name)for(const d of [-1,1])board(facade(x+w*.5,y+(d+1)*h/2,0,d),0,bz+height*.53,Math.min(129,w),height-2,name,1);
+   return;
+  }
+  if(style==='lawn'){
+   box(x,y,w,h,bz,16,'#2f4a3d');
+   box(x+8,y+8,w-16,h-16,bz+16,3,'#3e624f');
+   for(let i=0;i<2;i++)tree(x+w*(.28+.44*i),y+h*.5,bz+16,105+((x+i*57)%60),Math.abs(x+y+i*31),true);
    return;
   }
   const [paint,accent,base]=styles[style]||styles.depot;
   const shop=['shop','record','bowling','station','diner','cinema','arcade','rink','food','midway'].includes(style);
-  const cabin=style==='camp'||style==='lodge',garage=['depot','garage','quarry','service','radio','gas','foundry','smelter'].includes(style);
+  const cabin=style==='camp'||style==='lodge'||style==='suburb'||style==='porch',garage=['depot','garage','quarry','service','radio','gas','foundry','smelter'].includes(style);
   const motel=style==='motel';
-  box(x,y,w,h,0,height,paint);
-  box(x-3,y-3,w+6,h+6,height-4,8,base);
+  box(x,y,w,h,bz,height,paint);
+  box(x-3,y-3,w+6,h+6,bz+height-4,8,base);
   if(style==='smelter'||style==='foundry'){
    const count=style==='smelter'?3:1;
    for(let i=0;i<count;i++){
     const u=x+w*.62+51*(i-1),v=y+h*.36,top=height+118+Math.abs(x+3*y+59*i)%143;
-    box(u-23,v-23,46,46,height,42,base);
-    box(u-15,v-15,30,30,height+42,top-height-42,'#503a39');
-    for(const z of [top-54,top-25,top-7])box(u-16,v-16,32,32,z,7,z===top-7?base:'#c56539');
-    light(u,v,top+2,'#ff4a23',31);
+    box(u-23,v-23,46,46,bz+height,42,base);
+    box(u-15,v-15,30,30,bz+height+42,top-height-42,'#503a39');
+    for(const z of [top-54,top-25,top-7])box(u-16,v-16,32,32,bz+z,7,z===top-7?base:'#c56539');
+    light(u,v,bz+top+2,'#ff4a23',31);
    }
   }
   if(cabin){
-   const roof=height+Math.min(79,h*.28),a=[x,y+h/2,roof],b=[x+w,y+h/2,roof];
+   const roof=bz+height+Math.min(79,h*.28),a=[x,y+h/2,roof],b=[x+w,y+h/2,roof];
    for(const d of [-1,1]){
     const v=y+h*.5+d*(h*.5+10);
-    face([[x-7,v,height],[x+w+7,v,height],b,a],base,d<0?1:.85);
+    face([[x-7,v,bz+height],[x+w+7,v,bz+height],b,a],base,d<0?1:.85);
     const q=d===1?x+w:x;
-    face([[q,y,height],[q,y+h,height],d===1?b:a],paint);
-    stroke([x-6,v,height],[x+w+6,v,height],2.4,'#dfaf64');
+    face([[q,y,bz+height],[q,y+h,bz+height],d===1?b:a],paint);
+    stroke([x-6,v,bz+height],[x+w+6,v,bz+height],2.4,'#dfaf64');
    }
    box(x+w*.75,y+h*.42,32,31,roof-24,57,'#665154');
   }else if(!['bowling','radio','gas'].includes(style)){
-   box(x+w*.25,y+h*.44,Math.min(w*.43,113),Math.min(h*.36,75),height+4,23,'#505265');
+   box(x+w*.25,y+h*.44,Math.min(w*.43,113),Math.min(h*.36,75),bz+height+4,23,'#505265');
    if(motel||style==='cinema'){
-    for(const n of [0,13,24])box(x+12,y+8,w-24,h-16,height+n,5,n===13?accent:paint);
+    for(const n of [0,13,24])box(x+12,y+8,w-24,h-16,bz+height+n,5,n===13?accent:paint);
    }
   }
   for(const [X,Y,u,v,width] of [[x,y+h/2,-1,0,h],[x+w,y+h/2,1,0,h],[x+w/2,y,0,-1,w],[x+w/2,y+h,0,1,w]]){
    if(!fixed&&((cam.x-X)*u+(cam.y-Y)*v<0||!visible(X,Y,width*.57)))continue;
    const at=facade(X,Y,u,v),L=-width*.5;
-   rect(at,L,0,width,13,base,1);
-   rect(at,L,height-11,width,4,accent,2,true);
+   rect(at,L,bz,width,13,base,1);
+   rect(at,L,bz+height-11,width,4,accent,2,true);
    if(width>=84&&name){
     const size=Math.min(201,width-17);
-    board(at,0,height-30,size,Math.min(size*.25,32),name,5,accent);
-    halo(at(0,height-33,8),size*.57,accent,.12);
+    board(at,0,bz+height-30,size,Math.min(size*.25,32),name,5,accent);
+    halo(at(0,bz+height-33,8),size*.57,accent,.12);
    }
    const count=Math.max(1,Math.round(width/(shop?67:garage?128:88))),dx=width/count;
    for(let j=0;j<count;j++){
@@ -673,7 +693,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   for(const args of mesh.lights)halo(...args);
  }
  function shape(p,fall,face,halo){
-  const {x,y,w,h,visual}=p;
+  const {x,y,w,h,visual}=p,bz=p.baseZ||0;
   const X=x+w/2,Y=y+h/2,half=w/2,depth=h/2;
   const ease=fall*fall*(3-2*fall);
   let tilt=0;
@@ -681,7 +701,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   // pavement. Separate sections settle at slightly different angles.
   function pt(u,v,z){
    const c=Math.cos(tilt),t=Math.sin(tilt);
-   return [X+u,Y+v*c-z*t,Math.max(.7,v*t+z*c)];
+   return [X+u,Y+v*c-z*t,bz+Math.max(.7,v*t+z*c)];
   }
   function slab(u,v,z,a,b,c,color){
    const A=pt(u,v,z),B=pt(u+a,v,z),C=pt(u+a,v+b,z),D=pt(u,v+b,z);
@@ -813,9 +833,9 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
 
  }
  function shortcut(p){
-  const {x,y}=p;
+  const {x,y}=p,bz=p.z||0;
   if(!visible(x,y,110))return;
-  const t=time*1.6,pt=(i,r,z)=>[x+r*Math.cos(i),y+r*Math.sin(i),z];
+  const t=time*1.6,pt=(i,r,z)=>[x+r*Math.cos(i),y+r*Math.sin(i),bz+z];
   const pulse=.6+.37*Math.sin(t*2);
   for(let i=0;i<24;i++){
    const a=i*TAU/24,b=a+TAU/24;
@@ -826,8 +846,8 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    stroke(pt(a+t*.44,41,z),pt(b+t*.44,39,z+24),1.45,'#b879ff',true);
    face([pt(a,52,1),pt(b,52,1),pt(b,43,82),pt(a,43,82)],'#9762ff',1,false,.13*pulse);
   }
-  halo([x,y,25],68,'#9e49ff',.55);
-  sign('SHORTCUT',x,y,118,'#dcacff',1.02,s.props,710);
+  halo([x,y,bz+25],68,'#9e49ff',.55);
+  sign('SHORTCUT',x,y,bz+118,'#dcacff',1.02,s.props,710);
  }
  function fixture({x,y,u,v,height:z,color,base}){
    const pt=(k,h,side=0)=>[x+k*u-v*side,y+k*v+u*side,h];
@@ -943,9 +963,54 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    }
   }
  }
+ function drawHill(h){
+  if(!visible(h.x+h.w/2,h.y+h.h/2,Math.hypot(h.w,h.h)/2+120))return;
+  const {x,y,w,h:dh}=h;
+  if(h.kind==='plateau'){
+   const z=h.z,topCol=z>=150?'#3b4254':z>=105?'#343d4d':'#2f3948';
+   const wallCol='#282e3d',bandCol='#3d4559',trimCol=z>=150?'#ffbe58':'#79d4e8';
+   // Top terrace deck
+   face([[x,y,z],[x+w,y,z],[x+w,y+dh,z],[x,y+dh,z]],topCol,.98,false,1,0);
+   // Four retaining walls with concrete banding down to z=0
+   const sides=[
+    [[x,y],[x+w,y],.84],[[x+w,y],[x+w,y+dh],.74],
+    [[x+w,y+dh],[x,y+dh],.92],[[x,y+dh],[x,y],.78]
+   ];
+   for(const [a,b,sh] of sides){
+    face([[a[0],a[1],0],[b[0],b[1],0],[b[0],b[1],z],[a[0],a[1],z]],wallCol,sh);
+    face([[a[0],a[1],z-6],[b[0],b[1],z-6],[b[0],b[1],z],[a[0],a[1],z]],bandCol,sh);
+    stroke([a[0],a[1],z+1],[b[0],b[1],z+1],2.4,trimCol,true);
+   }
+  }else if(h.kind==='slope'){
+   const segs=8;
+   for(let i=0;i<segs;i++){
+    const t0=i/segs,t1=(i+1)/segs,za=h.z0+(h.z1-h.z0)*t0,zb=h.z0+(h.z1-h.z0)*t1;
+    let p0,p1,p2,p3;
+    if(h.axis==='x'){
+     const x0=x+w*t0,x1=x+w*t1;
+     p0=[x0,y,za];p1=[x1,y,zb];p2=[x1,y+dh,zb];p3=[x0,y+dh,za];
+     face([p0,p1,[x1,y,0],[x0,y,0]],'#2c3342',.8);
+     face([p3,p2,[x1,y+dh,0],[x0,y+dh,0]],'#2c3342',.9);
+     stroke([x0,y,za+1.5],[x1,y,zb+1.5],2.2,'#ffcf70',true);
+     stroke([x0,y+dh,za+1.5],[x1,y+dh,zb+1.5],2.2,'#ffcf70',true);
+     if(i%2===0)face([[x0+w*.02,y+dh*.5-3,za+(zb-za)*.16+.4],[x1-w*.02,y+dh*.5-3,zb-(zb-za)*.16+.4],[x1-w*.02,y+dh*.5+3,zb-(zb-za)*.16+.4],[x0+w*.02,y+dh*.5+3,za+(zb-za)*.16+.4]],'#ffe29a',1,false,1,0,true);
+    }else{
+     const y0=y+dh*t0,y1=y+dh*t1;
+     p0=[x,y0,za];p1=[x+w,y0,za];p2=[x+w,y1,zb];p3=[x,y1,zb];
+     face([p0,p3,[x,y1,0],[x,y0,0]],'#2c3342',.78);
+     face([p1,p2,[x+w,y1,0],[x+w,y0,0]],'#2c3342',.88);
+     stroke([x,y0,za+1.5],[x,y1,zb+1.5],2.2,'#ffcf70',true);
+     stroke([x+w,y0,za+1.5],[x+w,y1,zb+1.5],2.2,'#ffcf70',true);
+     if(i%2===0)face([[x+w*.5-3,y0+dh*.02,za+(zb-za)*.16+.4],[x+w*.5+3,y0+dh*.02,za+(zb-za)*.16+.4],[x+w*.5+3,y1-dh*.02,zb-(zb-za)*.16+.4],[x+w*.5-3,y1-dh*.02,zb-(zb-za)*.16+.4]],'#ffe29a',1,false,1,0,true);
+    }
+    face([p0,p1,p2,p3],'#384052',.95);
+   }
+  }
+ }
  // Compile immutable blocks once. Canvas draws those same silhouettes in
  // view. Water, animated lights and destructible shutters stay live.
  if(fixed){
+  for(const h of s.hills||[])group(h.x+h.w/2,h.y+h.h/2,Math.hypot(h.w,h.h)/2+160,()=>drawHill(h));
   pavement({s,face,visible,group});
   for(const p of s.props){
    if(!p.style||p.style==='lake'||p.style==='pool'||p.style==='slag'||p.feature==='shutter')continue;
@@ -963,6 +1028,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   return;
  }
  if(!hardware){
+  for(const h of s.hills||[])drawHill(h);
   if(mall)for(const h of s.hazards)if(h.kind==='tram')tramRails(h);
   if(iron&&visible(-1180,460,330))trestle();
   if(lot&&visible(2235,160,214))marquee();

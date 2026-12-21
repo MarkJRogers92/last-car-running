@@ -23,8 +23,9 @@ function newBoard(racing=false,exploring=false){
  if(full)window.LCR3D?.prepare?.(s);
  if(full&&!racing){
   // Pose the selected car by the real entrance, before the countdown.
-  const [x,y,a]={mall:[-1790,491,.37],fossil:[-1820,451,.36],drivein:[-1720,449,.45],ironworks:[-1920,465,.38]}[id];
-  Object.assign(s.cars[0],{x,y,a});
+  const [x,y,a]={mall:[-1790,491,.37],fossil:[-1820,451,.36],drivein:[-1720,449,.45],ironworks:[-1920,465,.38],suburbs:[-1850,465,.35]}[id];
+  const tz=s.hills?.length&&window.LCRArenas?.terrainAt?window.LCRArenas.terrainAt(s,x,y).z:0;
+  Object.assign(s.cars[0],{x,y,a,z:tz,roadZ:tz});
  }
  return s;
 }
@@ -49,6 +50,7 @@ function refreshRival(){
  rivalBrief.hidden=!rivalMatch;
  $('driveBrief').hidden=arena!==2;
  if($('ironBrief'))$('ironBrief').hidden=arena!==3;
+ if($('suburbsBrief'))$('suburbsBrief').hidden=arena!==4;
 }
 function toggleRival(){
  if(mode!=='garage'||arena!==1)return;
@@ -56,11 +58,11 @@ function toggleRival(){
 }
 rivalButton.onclick=toggleRival;refreshRival();
 function setArena(index){
- if(mode!=='garage')return;arena=index;if(arena!==1)rivalMatch=false;state=newBoard();dirty=true;refreshRival();
- for(const [i,id] of ['mallArena','fossilArena','driveArena','ironArena'].entries())if($(id))$(id).setAttribute('aria-pressed',String(arena===i));
+ if(mode!=='garage')return;arena=index;if(arena!==1)rivalMatch=false;audio?.setArena?.(arenaMeta().id);state=newBoard();dirty=true;refreshRival();
+ for(const [i,id] of ['mallArena','fossilArena','driveArena','ironArena','suburbsArena'].entries())if($(id))$(id).setAttribute('aria-pressed',String(arena===i));
  $('arenaName').textContent=arenaMeta().name;labelArena();
 }
-$('mallArena').onclick=()=>setArena(0);$('fossilArena').onclick=()=>setArena(1);$('driveArena').onclick=()=>setArena(2);if($('ironArena'))$('ironArena').onclick=()=>setArena(3);
+$('mallArena').onclick=()=>setArena(0);$('fossilArena').onclick=()=>setArena(1);$('driveArena').onclick=()=>setArena(2);if($('ironArena'))$('ironArena').onclick=()=>setArena(3);if($('suburbsArena'))$('suburbsArena').onclick=()=>setArena(4);
 function pick(i){choice=i;dirty=true; for(const b of garage.children)b.setAttribute('aria-pressed',String(+b.dataset.car===i));const car=W.GARAGE[i];$('circuitCar').textContent=car.name;$('rideName').textContent=car.name;
  $('rideHP').textContent=car.hp+' HP';
  for(const [id,stat] of [['speedBar','max'],['turnBar','turn']]){
@@ -98,6 +100,13 @@ const chapters={
   win:'The foundry cools. Beneath the blast core sits a stamped brass manifest bearing every missing driver’s name.',
   loss:'Kiln shoves your chassis into the slag chute. Nothing leaves Ironworks unmelted.',
   route:'BLAST DOOR OPEN',special:'AFTERBURNER SPENT  /  7s'
+ },
+ 'hillcrest':{
+  speaker:'MARROW  /  HILLCREST SUBURBS',
+  line:'“Every porch light on the ridge goes dark at midnight. Take the high road if you want to keep your headlights.”',
+  win:'Silence settles over Carnival Bluff. Under the water tower you find a rusted route map pinned to a child’s rain jacket.',
+  loss:'Marrow coasts past your burning wreck down Maple Strip. Another quiet night in Hillcrest.',
+  route:'SUBURB GARAGE OPEN',special:'EMP SPENT  /  7s'
  }
 };
 const evidence=[
@@ -140,7 +149,8 @@ const tips={
  'last-admission':'Veer left for Seekers or right for Scatter. Hit blue arrows at speed to jump.',
  'dead-air':'Take the Seeker by the booth. Orange brackets mean it can track a rival.',
  'lost-property':'Hold Drift through a fast turn. A charged Breaker blasts through shutters.',
- 'meltdown':'Watch for erupting slag vents. Chain a Railgun bolt or trigger Overdrive when Kiln charges.'
+ 'meltdown':'Watch for erupting slag vents. Chain a Railgun bolt or trigger Overdrive when Kiln charges.',
+ 'hillcrest':'Climb the winding ramps to Hillcrest Overlook. Launch off cliff edges for big air and a charged Breaker.'
 };
 function changeWeapon(){
  if(mode!=='playing'||intro||arsenal.disabled)return;
@@ -379,7 +389,7 @@ function start(explore=false){
   $('tip').textContent=state.attraction?'✦ '+state.attraction.title+'  /  '+state.attraction.tip+' '+(touchMode()?'Pin it on the map.':'Press V to pin it.'):tips[state.chapter];
   $('speaker').textContent=(bout<0?'':(bout+1)+'/4  ·  ')+story.speaker;$('line').textContent=story.line;
  }
- tell.textContent='';$('toast').textContent='';protectedUntil=0;toastUntil=0;match=blankMatch();impact={out:null,in:null};incomingSectors.length=0;flashes=[];feed=[];shake=0;lastKoTime=-99;renderFeed();cx=state.cars[0].x;cy=state.cars[0].y;show('playing');clearInput();$('view').focus();if(!intro)toast(state.explore?'FREE DRIVE  /  EXPLORE '+state.districts.length+' DISTRICTS':'LAST CAR RUNNING WINS',2.8);audio?.voice?.('start');}
+ tell.textContent='';$('toast').textContent='';protectedUntil=0;toastUntil=0;match=blankMatch();impact={out:null,in:null};incomingSectors.length=0;flashes=[];feed=[];shake=0;lastKoTime=-99;renderFeed();cx=state.cars[0].x;cy=state.cars[0].y;audio?.setArena?.(arenaMeta().id);show('playing');clearInput();$('view').focus();if(!intro)toast(state.explore?'FREE DRIVE  /  EXPLORE '+state.districts.length+' DISTRICTS':'LAST CAR RUNNING WINS',2.8);audio?.voice?.(arenaMeta().id==='suburbs'?'hillcrest':'start');}
 function result(which){
  won=which==='win';
  const stage=circuit[bout],draw=which==='draw',final=won&&stage&&!stage.next;
@@ -948,6 +958,7 @@ function frame(t){const dt=Math.min(.065,Math.max(0,(t-last)/1000));last=t;const
     toast('TRAM DRAFT  /  BREAKER + BOOST',1.8);
    }
    if(k.car===0&&k.type==='launch')toast('AIRBORNE',.64);
+   if(k.car===0&&k.type==='bigair'){toast('BIG AIR  /  BREAKER CHARGED',1.7);pushFeed('BIG AIR! BREAKER CHARGED','gold',2.6);audio?.voice?.('airtime');}
    if(k.car===0&&k.type==='seeker')toast('SEEKER  /  TRACK A RIVAL');
    if(k.car===0&&k.type==='scatter')toast('SCATTER  /  GET CLOSE');
    if(k.car===0&&k.type==='napalm')toast('NAPALM  /  LEAVE FIRE');
