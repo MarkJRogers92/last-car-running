@@ -88,11 +88,20 @@ function pickup(g,kind,x,y,r){
   g.fillStyle=c;g.beginPath();g.moveTo(x,y-r);g.quadraticCurveTo(x+r,y+r*.1,x,y+r);g.quadraticCurveTo(x-r,y+r*.1,x,y-r);g.fill();
  }else if(kind==='mortar'){
   g.strokeStyle=c;g.lineWidth=Math.max(1,.35*r);g.beginPath();g.arc(x,y,r*.78,0,TAU);g.stroke();dot(g,x,y,r*.32,c);
+ }else if(kind==='rail'){
+  track(g,[x+r*.3,y-r,x-r*.35,y-.05*r,x+r*.2,y+.05*r,x-r*.3,y+r],c,Math.max(1.2,.44*r));
+ }else if(kind==='overdrive'){
+  g.fillStyle=c;g.beginPath();
+  for(let i=0;i<5;i++){const a=-Math.PI/2+i*TAU/5,b=a+TAU/10;g.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r);g.lineTo(x+Math.cos(b)*r*.45,y+Math.sin(b)*r*.45);}
+  g.closePath();g.fill();
  }else for(const d of [-1,0,1])track(g,[x+d*r,y-r*.79,x+d*r*.24,y+r*.89],c,Math.max(1,.36*r));
 }
 function streetColor(style){
  if(style==='forest'||style==='pine')return '#345549';
  if(style==='lake'||style==='pool')return '#237092';
+ if(style==='slag')return '#a93a1f';
+ if(style==='foundry'||style==='smelter')return '#5a3f3a';
+ if(style==='scrap')return '#4d413d';
  if(style==='ramp')return '#505a71';
  if(style==='plinth'||style==='wheel')return '#826088';
  return '#555e70';
@@ -102,7 +111,7 @@ function streetColor(style){
 function tactical(g,s){
  const {left,top,width,height}=s.bounds;
  g.save();
- g.fillStyle=s.arena==='drivein'?'#49333c':s.arena==='fossil'?'#233943':'#2a2d3e';
+ g.fillStyle=s.arena==='ironworks'?'#2d1c1d':s.arena==='drivein'?'#49333c':s.arena==='fossil'?'#233943':'#2a2d3e';
  g.fillRect(left,top,width,height);
  g.lineJoin='round';
  for(const r of s.roads){
@@ -136,6 +145,12 @@ function tactical(g,s){
  for(const q of s.portals){
   dot(g,q.x,q.y,64,'#b87bff99');dot(g,q.x,q.y,48,'#291543');dot(g,q.x,q.y,29,'#bd7dff');
   g.fillStyle='#ead0ff';g.textAlign='center';g.font='bold 17px monospace';g.fillText('SHORTCUT',q.x,q.y-76);
+ }
+ for(const h of s.hazards||[]){
+  if(h.kind==='slagVent'){dot(g,h.x,h.y,h.r||68,h.state==='active'?'#ff5a22bb':h.state==='warn'?'#ffae4299':'#6b281c77');dot(g,h.x,h.y,24,'#ffdf55');}
+  else if(h.kind==='lightning'){dot(g,h.x,h.y,h.r||72,h.state==='active'?'#8ceeffbb':h.state==='warn'?'#66d8ff88':'#284b6866');}
+  else if(h.kind==='spotlight'&&h.cx!==undefined){dot(g,h.cx,h.cy,h.r||82,'#fff2a655');}
+  else if(h.kind==='tram'&&h.cx!==undefined){g.fillStyle='#ffb642';g.fillRect(h.cx-58,h.y-24,116,48);}
  }
  const v=navigate(s);
  if(v.target)guidance(g,s,v,1,0,0,5);
@@ -216,6 +231,12 @@ function map(g,s,v,ox,oy,k,width,height,big){
  }
  for(const q of s.portals){
   dot(g,X(q.x),Y(q.y),6.1,violet);dot(g,X(q.x),Y(q.y),3.6,'#342055');dot(g,X(q.x),Y(q.y),1.65,violet);
+ }
+ for(const h of s.hazards||[]){
+  if(h.kind==='slagVent')dot(g,X(h.x),Y(h.y),Math.max(4,(h.r||68)*k),'#ff6628aa');
+  else if(h.kind==='lightning')dot(g,X(h.x),Y(h.y),Math.max(4,(h.r||72)*k),'#66e3ffaa');
+  else if(h.kind==='spotlight'&&h.cx!==undefined)dot(g,X(h.cx),Y(h.cy),Math.max(4,(h.r||82)*k),'#ffe58f88');
+  else if(h.kind==='tram'&&h.cx!==undefined){g.fillStyle='#ffb84d';g.fillRect(X(h.cx-58),Y(h.y-24),Math.max(6,116*k),Math.max(3,48*k));}
  }
  if(v.target||!big)guidance(g,s,v,k,ox,oy,big?2.3:1.6);
  if(v.target){

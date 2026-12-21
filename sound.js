@@ -15,7 +15,11 @@ const cues={
  shield:[210,560,.26,'sine',.12],shieldHit:[510,280,.14,'triangle',.11],
  napalmFire:[220,62,.34,'sawtooth',.09],burn:[165,95,.22,'sawtooth',.05],
  mortarFire:[142,38,.40,'triangle',.19],blast:[84,22,.56,'triangle',.27],
- mineDrop:[260,115,.16,'triangle',.11],ko:[180,46,.52,'triangle',.22]
+ mineDrop:[260,115,.16,'triangle',.11],ko:[180,46,.52,'triangle',.22],
+ rail:[420,1080,.2,'sine',.12],railFire:[1480,190,.3,'sawtooth',.14],
+ overdrive:[310,980,.42,'triangle',.15],emp:[680,82,.38,'sine',.18],
+ afterburn:[120,380,.44,'sawtooth',.14],slag:[155,48,.34,'sawtooth',.1],
+ lightning:[2100,120,.32,'sawtooth',.16],doubleKill:[440,880,.36,'sine',.15]
 };
 const texture={
  fire:[1850,480,.093,.155],scatterFire:[3250,450,.22,.235],seekerFire:[5200,750,.39,.157],
@@ -23,10 +27,32 @@ const texture={
  cover:[3340,671,.24,.21],route:[5620,530,.41,.27],backdrop:[4210,890,.31,.19],
  supply:[2980,975,.15,.15],incoming:[1660,328,.17,.125],launch:[145,1700,.29,.125],special:[2410,465,.26,.093],
  freezeFire:[4200,1100,.24,.15],freezeHit:[5400,1600,.34,.18],shield:[2600,900,.28,.12],
- napalmFire:[2400,320,.38,.23],mortarFire:[1400,190,.42,.29],blast:[1250,120,.68,.36],ko:[1900,180,.55,.26]
+ napalmFire:[2400,320,.38,.23],mortarFire:[1400,190,.42,.29],blast:[1250,120,.68,.36],ko:[1900,180,.55,.26],
+ railFire:[5600,640,.34,.24],emp:[3800,320,.44,.28],afterburn:[2200,260,.45,.24],lightning:[6200,480,.36,.28],slag:[1100,220,.36,.22]
 };
+const sampleMap={blast:'sfx-explode',wreck:'sfx-explode',ram:'sfx-ram',railFire:'sfx-rail',emp:'sfx-emp',freezeHit:'sfx-freeze'};
+const voList=['start','wreck','double','overdrive','frozen','win'];
 function create(Context){
  let ac,mix,gain,motor,tread,filter,noise,on=false,ticket=0,last=Object.create(null),lastEngine=-1;
+ let buffers=Object.create(null),samplesRequested=false,lastVoice=-10,bgm=null,musicOn=false;
+ function loadSamples(){
+  if(samplesRequested||!ac||typeof fetch!=='function'||typeof ac.decodeAudioData!=='function')return;
+  samplesRequested=true;
+  const all=[...new Set([...Object.values(sampleMap),...voList.map(k=>'vo-'+k)])];
+  for(const key of all){
+   fetch('audio/'+key+'.mp3').then(r=>r.ok?r.arrayBuffer():null).then(buf=>buf&&ac.decodeAudioData(buf)).then(decoded=>{if(decoded)buffers[key]=decoded;}).catch(()=>{});
+  }
+ }
+ function playBuffer(key,output,vol=.75){
+  const buf=buffers[key];
+  if(!buf||!ac||ac.state!=='running')return false;
+  try{
+   const src=ac.createBufferSource(),g=ac.createGain();
+   src.buffer=buf;g.gain.value=vol;
+   src.connect(g);g.connect(output);src.start(ac.currentTime);
+   return true;
+  }catch(_){return false;}
+ }
  function flush(){
   if(!gain)return;
   for(const channel of [gain,tread])if(channel){
@@ -71,6 +97,7 @@ function create(Context){
    }
    mix.gain.setTargetAtTime(.52,ac.currentTime,.015);
    await ac.resume();
+   loadSamples();
   }catch(_){if(id===ticket){on=false;flush();}}
   return on;
  }
@@ -81,7 +108,7 @@ function create(Context){
   const t=ac.currentTime,v=Math.min(1,Math.max(0,speed/380));
   const gear=Number(v>.34)+Number(v>.67)+Number(v>.92);
   lastEngine=t;
-  motor.frequency.setTargetAtTime(([43,31,36,49][type]??40)+v*110-gear*13+(boost?21:air?14:0),t,.058);
+  motor.frequency.setTargetAtTime(([43,31,36,49,34,26][type]??40)+v*110-gear*13+(boost?21:air?14:0),t,.058);
   gain.gain.setTargetAtTime(.05+v*.087+(boost?.033:0),t,.049);
   if(tread){
    const slip=air?0:Math.min(1,Math.max(0,(Math.abs(slide)-52)/108));
@@ -108,6 +135,7 @@ function create(Context){
   const [from,to,time,wave,vol]=cues[name],o=ac.createOscillator();
   o.type=wave;o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(to,t+time);
   envelope(o,t,time,vol);o.start(t);o.stop(t+time);
+  if(sampleMap[name])playBuffer(sampleMap[name],output,.68*level);
   if(noise&&texture[name]){
    const [hz,end,duration,volume]=texture[name],burst=ac.createBufferSource(),band=ac.createBiquadFilter();
    burst.buffer=noise;band.type='lowpass';band.Q.value=.7;
@@ -115,7 +143,30 @@ function create(Context){
    burst.connect(band);envelope(band,t,duration,volume);burst.start(t);burst.stop(t+duration);
   }
  }
- return {toggle,engine,effect,get enabled(){return on;}};
+ function voice(name){
+  if(!on||ac?.state!=='running')return false;
+  const t=ac.currentTime;
+  if(t-lastVoice<1.1)return false;
+  if(!buffers['vo-'+name])return false;
+  lastVoice=t;
+  if(bgm&&musicOn){
+   bgm.volume=.10;
+   if(typeof setTimeout==='function')setTimeout(()=>{if(bgm&&musicOn)bgm.volume=.28;},1400);
+  }
+  return playBuffer('vo-'+name,mix,.92);
+ }
+ function toggleMusic(){
+  if(typeof root.Audio!=='function')return false;
+  if(!bgm){
+   try{bgm=new root.Audio('audio/bgm.mp3');bgm.loop=true;bgm.volume=.28;}
+   catch(_){return false;}
+  }
+  musicOn=!musicOn;
+  if(musicOn){try{const p=bgm.play();if(p?.catch)p.catch(()=>{musicOn=false;});}catch(_){musicOn=false;}}
+  else{try{bgm.pause();}catch(_){}}
+  return musicOn;
+ }
+ return {toggle,toggleMusic,voice,engine,effect,get enabled(){return on;},get musicEnabled(){return musicOn;}};
 }
 const api={create};
 if(typeof module==='object')module.exports=api;else root.LCRAudio=api;

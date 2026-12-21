@@ -8,14 +8,15 @@
 const layouts={
  fossil:{title:'Fossil Falls',bounds:[-3400,-2800,5000,3800],build:park},
  drivein:{title:'Dead Air Drive-In',bounds:[-4400,-2100,6000,3100],build:lot},
- mall:{title:'Mall After Midnight',bounds:[-2700,-2500,4300,3500],build:mall}
+ mall:{title:'Mall After Midnight',bounds:[-2700,-2500,4300,3500],build:mall},
+ ironworks:{title:'Ironworks Scrapyard',bounds:[-3400,-2500,5400,3500],build:ironworks}
 };
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const boxDistance=(x,y,p)=>Math.hypot(x-clamp(x,p.x,p.x+p.w),y-clamp(y,p.y,p.y+p.h));
 function setup(s,arena,round=0){
  const cfg=layouts[arena], [left,top,right,bottom]=cfg.bounds;
  s.bounds={left,top,right,bottom,width:right-left,height:bottom-top};
- s.districts=[];s.roads=[];s.structures=[];s.bridges=[];s.portals=[];
+ s.districts=[];s.roads=[];s.structures=[];s.bridges=[];s.portals=[];s.hazards=[];
  s.pads??=[];s.starts=[];s.full=true;s.mapName=cfg.title;
  const wall=(x,y,w,h,style,name='',height=0)=>{
   const p={x,y,w,h,kind:'wall',style,name,height,broken:false};
@@ -46,7 +47,7 @@ function setup(s,arena,round=0){
  }
  // A layout's supply rows are deliberate strings of pickups along a run.
  // The letter determines the contents. These are never random spawns.
- const kinds={S:'seeker',F:'scatter',R:'weapon',N:'napalm',M:'mortar',H:'repair',B:'boost'};
+ const kinds={S:'seeker',F:'scatter',R:'weapon',N:'napalm',M:'mortar',L:'rail',O:'overdrive',H:'repair',B:'boost'};
  const supply=(pattern,...positions)=>{
   for(let i=0;i<positions.length;i+=2)s.pickups.push({kind:kinds[pattern[i/2]],x:positions[i],y:positions[i+1],ready:0,permanent:true});
  };
@@ -59,7 +60,8 @@ function setup(s,arena,round=0){
  const pad=(x,y,dir)=>s.pads.push({x,y,dir});
  const link=(x,y,a,b)=>{s.portals.push({x,y,other:1},{x:a,y:b,other:0});};
  const start=(...spots)=>s.starts.push(spots);
- cfg.build({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start});
+ const hazard=(h)=>s.hazards.push(h);
+ cfg.build({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard});
  const line=s.starts[round%s.starts.length];
  for(let i=0;i<s.cars.length;i++){
   const c=s.cars[i],[x,y,a]=line[i];
@@ -67,7 +69,7 @@ function setup(s,arena,round=0){
   if(c.rivalName){c.vx=72*Math.cos(a);c.vy=72*Math.sin(a);}
  }
 }
-function park({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start}){
+function park({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard}){
  // The bluff road runs around the lake, crosses the gorge and joins the
  // midway. The two barn doors cut across the winding outer routes.
  marker(-2280,-1780,'PINE RIDGE');marker(740,-1670,'BONE QUARRY');marker(3650,-1470,'RAPTOR CAMP');
@@ -110,11 +112,11 @@ function park({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,p
  // Feet of the entrance arch stand outside the marked roadway.
  for(const y of [229,665])wall(-761,y,56,36,'foot');
  supply('SFBNH',-1620,465,-1495,594,-425,465,-2820,430,-3130,-2140);
- supply('HRBFRS',-2400,-2420,-2930,-1610,-2680,-1170,-3050,-310,-1770,-2140,-1790,-510);
+ supply('HRBFLS',-2400,-2420,-2930,-1610,-2680,-1170,-3050,-310,-1770,-2140,-1790,-510);
  supply('FMSHBS',-370,-1880,520,-2030,1145,-1500,1920,-2310,1930,-880,1260,-674);
  supply('RHSFNB',2710,-2350,4450,-2130,3440,-1530,2920,-1210,4630,-915,3370,-1920);
  supply('SBFRHR',2180,312,2970,466,3540,620,4370,330,4700,1330,3420,1240);
- supply('HBSFMR',4460,3090,4150,2010,3370,2840,2990,3340,2370,2010,2160,2690);
+ supply('HBSFMO',4460,3090,4150,2010,3370,2840,2990,3340,2370,2010,2160,2690);
  supply('RFHBSN',1368,1790,632,2010,1570,2820,715,2930,159,1690,-225,2330);
  supply('BRHSMF',-1760,2130,-2940,2470,-2830,3100,-2100,3380,-949,3180,-1740,2930);
  supply('FRHSB',-1760,1177,-1410,1510,-299,1100,1920,1480,2400,466);
@@ -122,11 +124,14 @@ function park({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,p
  barrels(-1720,380,-1720,550,2120,550,2120,380,410,1730,1960,-1080,3350,550,-2840,-220);
  pad(-885,465,1);pad(-2113,-2400,1);pad(2810,-1250,-1);pad(3930,466,-1);pad(1260,2920,-1);pad(-2310,3350,1);
  link(-3120,3270,4620,-2370);
+ hazard({kind:'lightning',x:1150,y:-1350,r:72,period:8.5,phase:0});
+ hazard({kind:'lightning',x:3420,y:1050,r:72,period:8.5,phase:2.5});
+ hazard({kind:'lightning',x:-1760,y:2100,r:72,period:8.5,phase:5.0});
  start([-1935,465,0],[-260,470,Math.PI],[3250,-1170,Math.PI],[1280,2800,-1.9]);
  start([4340,465,Math.PI],[2770,350,0],[190,-1710,1.57],[-1680,1830,-1.57]);
  start([-1740,2560,-1.57],[-1790,785,1.57],[3840,1990,Math.PI],[320,-1810,1.57]);
 }
-function lot({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start}){
+function lot({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard}){
  // One long sunset strip between two fast bypasses. The base of the old
  // screen and three different garages are destructible through-routes.
  marker(-3100,380,'SUNSET MOTEL');marker(-1090,460,'ROCKET FUEL');marker(810,460,'DEAD AIR');
@@ -175,9 +180,9 @@ function lot({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pa
  supply('HSFNBS',-2940,1434,-2080,565,-1650,467,-1260,592,-324,393,54,395);
  supply('RFHSRB',-1275,1158,-2180,1777,-3400,2325,-3780,2580,-2290,2380,-1940,2570);
  supply('SBFRHF',-1280,2360,-315,1910,-347,-816,-829,-1570,647,-1657,1150,-1270);
- supply('NFSHBM',214,-473,880,-365,1610,-1010,2140,-1490,2940,-1350,3840,-1410);
+ supply('NFSHBO',214,-473,880,-365,1610,-1010,2140,-1490,2940,-1350,3840,-1410);
  supply('SFBRRH',4420,-1580,5510,-1400,5580,-770,5180,-460,3740,-597,4180,-463);
- supply('BFRSHN',1820,351,2110,555,2710,398,3280,561,3730,322,4290,532);
+ supply('BFLSHN',1820,351,2110,555,2710,398,3280,561,3730,322,4290,532);
  supply('RSBFRH',2630,-268,3350,1360,3750,1270,4790,1320,5378,438,5600,1940);
  supply('RSHFBM',5220,2490,4680,2610,3760,2070,4260,1780,2880,2510,2250,2720);
  supply('BHFRSF',1990,2530,1190,2290,580,2450,290,1877,1680,1340,2110,1590);
@@ -185,11 +190,13 @@ function lot({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pa
  barrels(-1560,355,-1560,575,-2000,660,1760,560,3620,560,400,-1380,-447,-1380,4740,1700);
  pad(-3380,464,1);pad(-257,463,1);pad(-928,2530,-1);pad(1478,-1450,1);pad(2990,465,-1);pad(4860,1750,1);
  link(-4110,-1780,5640,2710);
+ hazard({kind:'spotlight',x:-1350,y:-480,r:82,orbit:240,speed:.55,phase:0});
+ hazard({kind:'spotlight',x:2650,y:1760,r:82,orbit:240,speed:.48,phase:2.1});
  start([-1875,467,0],[-1060,468,0],[2380,498,Math.PI],[1380,-1560,Math.PI]);
  start([4490,465,Math.PI],[3315,460,Math.PI],[260,2420,0],[-1220,-1450,3.14]);
  start([1500,-1450,Math.PI],[160,-1460,Math.PI],[-2700,460,0],[3680,1300,-1.57]);
 }
-function mall({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start}){
+function mall({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard}){
  marker(-1590,-1500,'PARKING A');marker(750,-1675,'NORTH ARCADE');marker(3120,-1730,'PARKING B');
  marker(-1500,480,'STAR LANES');marker(777,461,'CLOCK COURT');marker(3180,462,'TRANSIT HALL');
  marker(-1400,2400,'THE RINK');marker(768,2290,'FOOD COURT');marker(3190,2450,'LOADING DOCKS');
@@ -238,15 +245,88 @@ function mall({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,p
  supply('BFSRFS',2030,335,2540,599,2930,328,3680,517,3950,750,3050,1070);
  supply('SBRHFR',1830,1337,2450,1410,3710,1450,3890,2570,3260,2890,2870,3190);
  supply('BMHSFR',3900,2125,2260,2310,1880,2420,1560,2177,977,3030,437,2550);
- supply('RSFBHN',1410,1430,765,1290,295,1352,27,2122,-452,2720,-916,2170);
- supply('BFHRSB',-1510,2745,-2220,1990,-2030,3080,-1500,1380,-484,1060,-2320,1040);
+ supply('RSFBHO',1410,1430,765,1290,295,1352,27,2122,-452,2720,-916,2170);
+ supply('BFLRSB',-1510,2745,-2220,1990,-2030,3080,-1500,1380,-484,1060,-2320,1040);
  caches(-1930,640,-640,-270,170,-681,-1790,-1457,1980,-648,890,-1560,1850,854,-1860,2377,2450,740,3660,310,2660,2350,1280,2880,-12,2310,-1730,1560);
  barrels(-1560,385,-1560,545,-720,465,1980,465,2040,-1300,3150,2240,760,2140,-1820,2060);
  pad(-1250,465,1);pad(250,-1250,1);pad(3040,-1250,-1);pad(3700,465,-1);pad(-1060,2150,-1);pad(1630,1390,-1);
  link(-2470,3210,3950,-2150);
+ hazard({kind:'tram',x1:-1850,x2:3350,y:-350,cx:750,dir:1,speed:220});
  start([-1760,465,0],[-270,465,Math.PI],[2980,447,3.14],[895,2270,-1.57]);
  start([3370,-1240,Math.PI],[1660,-1230,0],[-1610,510,0],[1630,2180,Math.PI]);
  start([3010,3100,-1.57],[3040,1410,1.57],[800,-1150,1.57],[-1970,1310,0]);
+}
+function ironworks({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard}){
+ marker(-2320,-1600,'SLAG BASIN');marker(800,-1600,'BLAST FURNACE');marker(3450,-1600,'SMOKESTACK ROW');
+ marker(-1000,0,'CRUSHER YARD');marker(770,465,'THE FOUNDRY');marker(3450,-340,'GANTRY BAY');
+ marker(-2320,1200,'SCRAP PILES');marker(820,1400,'IRON MONUMENT');marker(820,2470,'RAIL SPUR');
+ // Orthogonal wide industrial grid + core bypasses around the central blast furnace.
+ road(240,-3000,465,200,465);road(240,1340,465,5000,465);
+ road(118,200,465,585,465,630,320,910,320,955,465,1340,465);
+ road(118,585,465,630,610,910,610,955,465);
+ road(134,-350,142,1950,142);road(134,-350,788,1950,788);
+ road(240,-3000,-2100,5000,-2100);road(240,-3000,-1100,5000,-1100);
+ road(240,-3000,1950,5000,1950);road(240,-3000,3000,5000,3000);
+ road(240,-3000,-2100,-3000,3000);road(240,-1650,-2100,-1650,3000);
+ road(240,-350,-2100,-350,3000);road(240,1950,-2100,1950,3000);
+ road(240,3450,-2100,3450,3000);road(240,5000,-2100,5000,3000);
+ bridge(-1650,-1100,true,'Slag Overpass');bridge(3450,1950,false,'Gantry Span');
+ // Row A: north industrial strip
+ wall(-2810,-1910,970,620,'slag','SLAG BASIN');
+ wall(-1460,-1910,460,620,'foundry','FOUNDRY A');wall(-940,-1910,400,620,'scrap');
+ wall(-160,-1900,590,600,'scrap');
+ wall(520,-1840,560,480,'plinth','BLAST FURNACE',22);landmark('furnace',800,-1600,22,420,0,'Blast Furnace');
+ wall(1180,-1900,580,600,'smelter','SMELTER 2');
+ wall(2130,-1900,210,600,'scrap');
+ wall(2400,-1840,540,480,'plinth','SMOKESTACKS',22);landmark('stacks',2670,-1600,22,420,0,'Smokestacks');
+ wall(3000,-1900,270,600,'foundry');
+ wall(3640,-1900,560,600,'smelter','SMELTER 4');wall(4270,-1900,380,600,'slag');
+ // Row B: central north yards
+ wall(-2810,-900,970,500,'foundry','PLANT 1');wall(-2810,-280,970,560,'scrap');
+ wall(-1460,-880,920,480,'smelter','FORGE NORTH');
+ wall(-1250,-260,500,520,'plinth','CRUSHER YARD',22);landmark('crusher',-1000,0,22,430,0,'Hydraulic Crusher');
+ wall(-160,-880,660,540,'foundry','CORE LAB');wall(620,-880,500,540,'scrap');wall(1240,-880,520,540,'smelter');
+ wall(2130,-900,210,820,'scrap');
+ wall(2400,-620,560,560,'plinth','GANTRY BAY',22);landmark('crane',2680,-340,22,460,.4,'Gantry Crane');
+ wall(3640,-900,1160,520,'foundry','GANTRY BAY');wall(3640,-240,1160,520,'scrap');
+ // Row C: central south yards + 3 ram-through shutters between blocks
+ wall(-2810,660,970,480,'scrap');wall(-2810,1260,970,500,'foundry','SHRED YARD');
+ shortcut(-2810,1150,970,80,'foundry','SHRED BAY',true);
+ wall(-1460,660,920,480,'smelter','MILL 3');wall(-1460,1260,920,500,'slag');
+ wall(-160,1040,620,720,'foundry','PRESS HALL');
+ wall(580,1160,480,480,'plinth','IRON MONUMENT',22);landmark('monument',820,1400,22,420,0,'Iron Monument');
+ wall(1180,1040,580,720,'scrap');
+ wall(2140,660,1120,480,'smelter','ROLLING MILL');wall(2140,1260,1120,500,'foundry');
+ shortcut(2140,1150,1120,80,'smelter','MILL BAY',true);
+ wall(3640,660,1160,480,'slag');wall(3640,1260,1160,500,'scrap');
+ shortcut(3640,1150,1160,80,'foundry','SLAG BAY',true);
+ // Row D: south rail spur
+ wall(-2810,2140,970,560,'foundry','SCRAP GATE');
+ wall(-1460,2140,920,670,'scrap');
+ wall(-160,2140,860,670,'smelter','RAIL SPUR');wall(860,2140,900,670,'foundry');
+ wall(2140,2140,1120,670,'scrap');
+ wall(3640,2140,1160,670,'smelter','SLAG DOCK');
+ // Supply rows across all districts (including Railgun L and Overdrive O)
+ supply('LBFSHN',-2980,-1580,-1500,-2100,250,-2100,1550,-2100,3200,-2100,4650,-2100);
+ supply('SRBMHO',-2450,-1100,-850,-1100,300,-1100,1450,-1100,2650,-1100,4250,-1100);
+ supply('FNRLBH',-2500,465,-1150,465,-350,1000,-350,1500,1950,980,1950,1500);
+ supply('HBSMLR',2100,465,3050,465,3800,465,4650,465,3450,120,3450,-1550);
+ supply('ROFHBS',-3000,1200,-3000,2350,-2600,1950,-950,1950,400,1950,1300,1950);
+ supply('BFLHMO',-2500,3000,-1050,3000,200,3000,1950,3000,2900,3000,3950,3000);
+ supply('SHRFBN',5000,-1550,5000,-350,5000,1150,5000,2450,3450,-700,-1650,1250);
+ supply('LRMHSB',-1650,2450,-350,-1550,-350,2450,1950,-1550,1950,2450,3450,950);
+ supply('BFNOH',-3000,-350,-3000,150,5000,-1100,5000,1950,5000,465);
+ caches(-2960,-1820,-1600,1520,-310,-620,1910,-620,3490,-450,4960,-620,-1690,2240,1990,2240,4960,1580,-2960,1620,150,-1100,4400,-2100);
+ barrels(-1820,380,-1820,550,2220,380,2220,550,350,1870,1550,1870,-350,-1000,4550,2900);
+ pad(-2500,-2100,1);pad(1000,-2100,-1);pad(4100,-2100,-1);pad(-1050,465,1);pad(2700,465,-1);pad(850,3000,1);
+ link(-3050,2950,5050,-2150);
+ hazard({kind:'slagVent',x:-350,y:1950,r:68,period:7.5,phase:0});
+ hazard({kind:'slagVent',x:1950,y:-1100,r:68,period:7.5,phase:1.8});
+ hazard({kind:'slagVent',x:-2300,y:1950,r:68,period:7.5,phase:3.2});
+ hazard({kind:'slagVent',x:4250,y:3000,r:68,period:7.5,phase:4.4});
+ start([-1980,465,0],[-250,465,Math.PI],[2950,-1100,Math.PI],[1200,3000,-1.57]);
+ start([4200,465,Math.PI],[2500,465,0],[200,-2100,0],[-1650,1950,0]);
+ start([-1650,2600,-1.57],[-1650,1050,1.57],[4200,3000,Math.PI],[450,-1100,0]);
 }
 
 // The ramps are part of the street. Cars entering from either end climb,
