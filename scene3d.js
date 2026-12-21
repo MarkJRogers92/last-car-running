@@ -2084,7 +2084,7 @@ function draw(g,s,o){
  const env={s,cam,face,deckFace,box,ground,sign,visible,halo,obstructs,hideScreen,time:o.reduce?0:s.time,quiet:o.reduce};
  if(s.full){
   const streets={...env,panel:(pts,name)=>gpu.panel(pts,name,NEAR),hardware:!!gpu};
-  gpu?.scenery(visible,obstructs);
+  gpu?.scenery(visible,obstructs,o.dt);
   root.LCRStreets.draw(streets);
  }
  root.LCRPlaces?.draw(env);
