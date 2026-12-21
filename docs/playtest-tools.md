@@ -31,7 +31,10 @@ node tools/playtest.cjs bench dist playtest/mall finale
 ```
 
 The ladder replay selects Free Sample and presses the circuit button. The driver steers, accelerates and fires with keyboard events. It adjusts its heading ten times per second to lead moving targets. It checks three elimination wins and returns to the garage without setting health, moving cars or forcing results. For timing only, the finale benchmark selects the third encounter directly. Park, drive-in and mall seeds are 9617, 8730 and 413 respectively. This harness requires no game-side test switches. Results and limitations are in [the circuit notes](after-hours-circuit.md).
-## Build 16
+
+## Full maps and scenery
+
+Run `node --test tests/scenery.test.cjs` to check that all placements are ready on arena selection and reused on retry. The tests also compare signs, trees and facades across approach distances and check floor tiles near the expanded map edges. In WebGL the Chrome pass below counts fixed geometry and texture uploads before the first frame, on map selection, during a drive, on camera switches and on retry.
 
 Run `node --test tests/expanded.test.cjs` for the spatial checks. These exercise the road widths, routes, three starting grids, pickups, jump landings, two-way bridges and the transfers. The earlier scripts select Compact to retain their original driving lines.
 

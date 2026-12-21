@@ -4,7 +4,9 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
-## Build 16 · Full-size arenas
+## Build 17 · Scenery ready before you drive
+
+Selecting a full map prepares the roads, signs and landmarks for all its districts. Trees and buildings keep their shapes as you approach, and distant scenery fades into view. Retrying a match reuses the same scenery.
 
 Pick a car and choose **After Hours Circuit** to go from Fossil Falls through Dead Air Drive-In to Mall After Midnight. You can retry the current bout after a loss. Your driver determines the ending.
 

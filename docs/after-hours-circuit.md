@@ -1,10 +1,10 @@
-# After Hours Circuit · Build 16
+# After Hours Circuit · Build 17
 
 Open the [game](https://markjrogers92.github.io/last-car-running/) or unzip the offline copy and open **index.html**. Choose a car first, then select **After Hours Circuit** for three bouts. The button shows your current car. Choose an arena and **Start match** for a single fight. The game runs locally with no sign-in or network services.
 
 ## Find your way
 
-The full-size maps are selected by default. Choose **Explore** to scout a location safely. The counter shows how many districts you have entered. Return to the garage through Pause to choose a fight. The **Full map ⇄** switch changes both the circuit and single matches. A rematch or retry rotates the starting grid. The next circuit bout starts at its own entrance.
+The full-size maps are selected by default. The game prepares the selected arena before the drive, including both ends of each transfer route. Choose **Explore** to scout a location safely. The counter shows how many districts you have entered. Return to the garage through Pause to choose a fight. The **Full map ⇄** switch changes both the circuit and single matches. A rematch or retry rotates the starting grid. The next circuit bout starts at its own entrance.
 
 The local radar stays north-up. Its mint arrow is your heading, red triangles at the edge indicate distant rivals, and the small mint route helps you close the gap. The name above the radar shows your district until you pin a destination.
 

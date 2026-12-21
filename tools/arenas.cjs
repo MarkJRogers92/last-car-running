@@ -12,6 +12,21 @@ async function check(browser,width,height){
  page.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('External request');});
  // Drive the game's ordinary frame callback in deterministic time.
  await page.addInitScript(()=>{
+  // Count scenery uploads separately from animated geometry and the
+  // resizable reflection target. No asset should first arrive mid-drive.
+  window.uploads={geometry:0,textures:0};
+  if(window.WebGL2RenderingContext){
+   const proto=WebGL2RenderingContext.prototype;
+   const buffer=proto.bufferData,texture=proto.texImage2D;
+   proto.bufferData=function(...args){
+    if(args[2]===this.STATIC_DRAW)uploads.geometry++;
+    return buffer.apply(this,args);
+   };
+   proto.texImage2D=function(...args){
+    if(args.length===6)uploads.textures++;
+    return texture.apply(this,args);
+   };
+  }
   window.requestAnimationFrame=fn=>window.nextFrame=fn;
   window.framesRun=0;
   window.advance=(n=1)=>{while(n--)window.nextFrame(++window.framesRun*1000/60);};
@@ -36,11 +51,22 @@ async function check(browser,width,height){
  },index);
  try{
   await page.goto(pathToFileURL(path.resolve(src)).href);
+  const counts=()=>page.evaluate(()=>window.uploads);
+  const initial=await counts();
   await go();
+  if(await page.isVisible('#road')){
+   assert.ok(initial.geometry&&initial.textures,'garage must load scenery before the first frame');
+   assert.deepEqual(await counts(),initial);
+  }
   assert.equal(await page.getAttribute('#sizeButton','aria-pressed'),'true');
   assert.equal(await page.evaluate(()=>Object.keys(LCRMeshes).length),12);
   await snap('garage');
-  await click('#fossilArena');await click('#explore');
+  await click('#fossilArena');
+  const selected=await counts();
+  if(await page.isVisible('#road')){
+   assert.ok(selected.geometry>initial.geometry&&selected.textures>initial.textures,'preload on arena selection');
+  }
+  await click('#explore');
   assert.deepEqual(await page.evaluate(()=>[state.full,state.explore,state.cars.length,!!intro]),[true,true,1,false]);
   await validate(['#pause','#openMap']);
   await page.keyboard.down('w');await go(59);await page.keyboard.up('w');
@@ -63,6 +89,7 @@ async function check(browser,width,height){
   await snap('tactical');await press('c');
   await press('m');await press('ArrowRight');await press('Escape');
   assert.equal(await page.evaluate(()=>mode),'playing');
+  assert.deepEqual(await counts(),selected,'no scenery uploads while exploring or switching cameras');
   await click('#pause');await click('#back');await click('#driveArena');await click('#start');
   await click('#radio');
   assert.equal(await page.evaluate(()=>state.mapName),'Dead Air Drive-In');
@@ -84,7 +111,9 @@ async function check(browser,width,height){
   // Inspect the actual retry flow after a knockout.
   await page.evaluate(()=>{W.damage(state,state.cars[0],1000);advance(2);});
   assert.equal(await page.evaluate(()=>mode),'ended');
+  const beforeRetry=await counts();
   await click('#again');assert.ok(await page.evaluate(()=>state.cars[0].x===state.starts[1][0][0]));
+  assert.deepEqual(await counts(),beforeRetry,'retry uses the same scenery');
   await click('#radio');
   for(const next of ['dead-air','lost-property']){
    await page.evaluate(()=>{for(const c of state.cars.slice(1))W.damage(state,c,500);advance(2);});

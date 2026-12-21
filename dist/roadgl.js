@@ -53,12 +53,7 @@ void main(){
  uv=vec2(gl_VertexID==1?2.:0.,gl_VertexID==2?2.:0.);
  gl_Position=vec4(2.*uv-1.,0.,1.);
 }`;
-const background=common+`
-uniform sampler2D mirror,street;
-uniform vec4 limits;
-in vec2 uv;
-out vec4 frag;
-vec3 sky(vec3 ray){
+const skyline=`vec3 sky(vec3 ray){
  bool dusk=venue==2;
  vec3 top=dusk?vec3(.09,.038,.22):vec3(.021,.044,.116);
  vec3 day=dusk?vec3(1.,.47,.29):vec3(.33,.62,.77);
@@ -102,6 +97,15 @@ vec3 sky(vec3 ray){
  }
  return col;
 }
+vec3 horizonColor(vec3 ray){
+ return wide?mix(haze,sky(ray),smoothstep(-.005,.09,ray.z)):sky(ray);
+}
+`;
+const background=common+skyline+`
+uniform sampler2D mirror,street;
+uniform vec4 limits;
+in vec2 uv;
+out vec4 frag;
 vec3 surface(vec2 p,float depth,float incidence){
  // Fine aggregate, larger repairs, drainage joints and broken pools of rain.
  float stone=noiseAt(p*1.74),grit=noiseAt(p*.62);
@@ -156,14 +160,14 @@ vec3 surface(vec2 p,float depth,float incidence){
   float contact=1.-smoothstep(0.,14.+lamps[i].y*.3,length(offset));
   color*=1.-(.19+.56*strength)*contact;
  }
- return mix(color,haze,wide?smoothstep(610.,2330.,depth):.88*smoothstep(335.,1260.,depth));
+ return mix(color,haze,wide?smoothstep(640.,2770.,depth):.88*smoothstep(335.,1260.,depth));
 }
 void main(){
  vec2 axis=(uv*2.-1.-lens.xy)/lens.zw;
  vec3 ray=normalize(vec3(forward*(tilt.y+axis.y*tilt.x)+vec2(-forward.y,forward.x)*axis.x,axis.y*tilt.y-tilt.x));
  float t=eye.z/max(.001,-ray.z);
  vec3 c;
- if(ray.z>-.001||t>(wide?2380.:1390.))c=wide?mix(haze,sky(ray),smoothstep(-.005,.09,ray.z)):sky(ray);
+ if(ray.z>-.001||t>(wide?2840.:1390.))c=horizonColor(ray);
  else c=surface(eye.xy+ray.xy*t,t,-ray.z);
  frag=vec4(c,1.);
 }`;
@@ -171,25 +175,30 @@ const geomVS=common+`
 layout(location=0) in vec3 pos;
 layout(location=1) in vec4 rgba;
 layout(location=2) in vec3 info; // cutaway, panel layer, material
-uniform float flip;
+uniform float flip,cutaway;
 out vec3 world;
 out vec4 paint;
 out vec2 uvLight;
 flat out vec2 attr;
 void main(){
- world=pos;paint=rgba;attr=info.xz;
+ world=pos;paint=rgba;
+ // Static facades use the current chase cutaway even when the camera moves
+ // between the garage, the road and a ramp. Decks keep their own near plane.
+ attr=vec2(info.x<0.?cutaway:info.x,info.z);
  vec3 d=vec3(pos.xy,pos.z*flip)-eye;
  float a=dot(d.xy,forward),side=dot(d.xy,vec2(-forward.y,forward.x));
  float up=a*tilt.x+d.z*tilt.y,depth=a*tilt.y-d.z*tilt.x;
- gl_Position=vec4(lens.xy*depth+vec2(side,up)*lens.zw,((wide?1.0046:1.009)+clamp(info.y,-160.,32.)*.000002)*depth-12.,depth);
+ gl_Position=vec4(lens.xy*depth+vec2(side,up)*lens.zw,((wide?1.0034:1.009)+clamp(info.y,-160.,32.)*.000002)*depth-12.,depth);
  uvLight=vec2(0.);
  if(info.z==3.){
   uvLight=vec2(info.y==1.||info.y==2.?1.:-1.,info.y>1.?1.:-1.);
-  gl_Position.xy+=uvLight*lens.zw*info.x;
+  gl_Position.xy+=uvLight*lens.zw*abs(info.x);
+  attr.x=info.x<0.?cutaway:0.;
   gl_Position.z-=.00032*depth;
  }
 }`;
-const geomFS=common+`
+const geomFS=common+skyline+`
+uniform float flip;
 uniform sampler2D signs;
 in vec3 world;
 in vec4 paint;
@@ -199,12 +208,15 @@ out vec4 frag;
 void main(){
  vec3 n=normalize(cross(dFdx(world),dFdy(world)));
  float d=1./gl_FragCoord.w;
+ if(d<attr.x)discard;
+ float rangeXY=wide?length(world.xy-eye.xy):d;
+ if(wide&&rangeXY>=2820.)discard;
  if(attr.y==3.){
   float t=max(0.,1.-length(uvLight));
-  frag=vec4(paint.rgb,paint.a*t*t);
+  float falloff=wide?1.-smoothstep(800.,2040.,rangeXY):1.;
+  frag=vec4(paint.rgb,paint.a*t*t*falloff);
   return;
  }
- if(d<attr.x)discard;
  vec3 col=attr.y==4.?texture(signs,paint.xy).rgb:paint.rgb;
  bool lit=attr.y==2.||attr.y==4.;
  if(!lit){
@@ -241,8 +253,17 @@ void main(){
    }else col*=.72+.28*smoothstep(0.,11.,world.z);
   }
  }else col*=1.12;
- float fog=wide?smoothstep(275.,2240.,d)*(lit?.82:.98):smoothstep(145.,1100.,d)*(lit?.44:.91);
- frag=vec4(mix(col,haze,fog),paint.a);
+ // Use radial distance so a turn cannot brighten the edges of a block.
+ // The last band converges on the exact sky behind it before culling.
+ float fog=wide?smoothstep(345.,2630.,rangeXY)*(lit?.83:.97):smoothstep(145.,1100.,d)*(lit?.44:.91);
+ col=mix(col,haze,fog);
+ float opacity=paint.a;
+ if(wide&&rangeXY>1970.){
+  float fade=smoothstep(1970.,2820.,rangeXY);
+  if(flip<0.)opacity*=1.-fade;
+  else col=mix(col,horizonColor(normalize(world-eye)),fade);
+ }
+ frag=vec4(col,opacity);
 }`;
 
 
@@ -291,7 +312,7 @@ function pipeline(gl){
   gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
   const u={p};
-  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','grain','mirror','flip','signs','wide','street','limits'])u[name]=gl.getUniformLocation(p,name);
+  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','grain','mirror','flip','cutaway','signs','wide','street','limits'])u[name]=gl.getUniformLocation(p,name);
   gl.useProgram(p);gl.uniform1i(u.grain,0);gl.uniform1i(u.mirror,1);gl.uniform1i(u.signs,2);gl.uniform1i(u.street,3);
   return u;
  }
@@ -307,6 +328,7 @@ function pipeline(gl){
  // face in the world, so it can reflect on the floor and disappear behind cover.
  const signs=gl.createTexture(),panels=new Map();
  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,signs);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
@@ -315,7 +337,6 @@ function pipeline(gl){
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
- let signSet;
  function printSigns(s){
   panels.clear();
   const sheet=document.createElement('canvas'),list=root.LCRStreets.signs(s);
@@ -338,7 +359,6 @@ function pipeline(gl){
   gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,street);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,root.LCRStreets.surface(s));
   gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE1);
-  signSet=s.mapName;
  }
  const mirror=gl.createTexture(),fb=gl.createFramebuffer(),depth=gl.createRenderbuffer();
  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,mirror);
@@ -369,6 +389,51 @@ function pipeline(gl){
   return {vao,buffer,n:0,verts:new Float32Array(stride*12288)};
  }
  const solids=batch(),glass=batch(),cars=new Float32Array(16),lamps=new Float32Array(16);
+ // One resident arena. Each range is a whole block or landmark. Keep the
+ // original order in both passes and reuse GPU storage on a change of map.
+ const blocks=batch(),glows=batch();
+ let recording=false,resident=null,active=false;
+ const ranges=[];
+ function prepare(s,build){
+  if(resident===s.mapName)return;
+  printSigns(s);
+  ranges.length=0;material=0;recording=true;
+  for(const b of [blocks,glows]){b.n=0;b.verts??=new Float32Array(stride*12288);}
+  const group=(x,y,r,emit)=>{
+   const a=blocks.n/stride,b=glows.n/stride;
+   emit();
+   const count=blocks.n/stride-a,lights=glows.n/stride-b;
+   if(count||lights)ranges.push({x,y,r,a,b,count,lights});
+  };
+  try{build(group);}finally{recording=false;}
+  for(const b of [blocks,glows]){
+   gl.bindBuffer(gl.ARRAY_BUFFER,b.buffer);
+   if(b.n)gl.bufferData(gl.ARRAY_BUFFER,b.verts,gl.STATIC_DRAW,0,b.n);
+   b.verts=null;
+  }
+  resident=s.mapName;
+ }
+ function scenery(clip,visible){
+  gl.uniform1f(scene.cutaway,clip);
+  active=true;
+  for(const q of ranges)q.show=visible(q.x,q.y,q.r);
+ }
+ function sceneryPass(lights){
+  if(!active)return;
+  gl.bindVertexArray((lights?glows:blocks).vao);
+  let start=0,n=0;
+  for(const q of ranges){
+   const size=lights?q.lights:q.count;
+   if(!size)continue;
+   if(q.show){
+    if(!n)start=lights?q.b:q.a;
+    n+=size;
+   }else if(n){
+    gl.drawArrays(gl.TRIANGLES,start,n);n=0;
+   }
+  }
+  if(n)gl.drawArrays(gl.TRIANGLES,start,n);
+ }
  const fog=[[.106,.098,.172],[.149,.255,.347],[.317,.15,.215]];
  let material=0;
  function begin({ctx,w,h,f,cx,cy,F,sp,cp,cam,s,boosting}){
@@ -376,9 +441,8 @@ function pipeline(gl){
   if(!smallW||canvas.width!==output.width||canvas.height!==output.height)size(output.width,output.height);
   if(canvas.hidden)canvas.hidden=false;
   ctx.clearRect(0,0,w+1,h+1);
-  solids.n=glass.n=material=0;
+  solids.n=glass.n=material=0;active=false;
   const venue=s.arena==='drivein'?2:s.arena==='fossil'?1:0;
-  if(s.full&&signSet!==s.mapName&&root.LCRStreets)printSigns(s);
   for(let i=0;i<4;i++){
    const c=s.cars[i],j=i*4;
    cars[j]=c?c.x:-1e4;cars[j+1]=c?c.y:-1e4;
@@ -395,14 +459,15 @@ function pipeline(gl){
    gl.uniform4fv(u.car,cars);gl.uniform4fv(u.lamps,lamps);
   }
  }
- function face(pts,color,light,opacity,bias,emissive,clip,halo=false,deck=false){
+ function face(pts,color,light,opacity,bias,emissive,clip,halo=false,deck=false,ground=false){
   if(opacity<=0||pts.length<3)return;
   let rgb=colors.get(color);
   if(!rgb){
    const s=color.slice(1),int=parseInt(s.length===3?s.split('').map(x=>x+x).join(''):s,16);
    rgb=[(int>>16)/255,((int>>8)&255)/255,(int&255)/255];colors.set(color,rgb);
   }
-  const b=opacity<1?glass:solids;
+  const b=recording?(opacity<1?glows:blocks):(opacity<1?glass:solids);
+  if(recording&&!deck)clip=ground?7:halo?-clip:-1;
   let k=b.n;
   if(k+(pts.length-2)*3*stride>b.verts.length){
    const large=new Float32Array(b.verts.length*2);large.set(b.verts);b.verts=large;
@@ -428,26 +493,26 @@ function pipeline(gl){
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
   gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,smallW,smallH);
   gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  gl.useProgram(scene.p);gl.uniform1f(scene.flip,-1);submit(solids);
+  gl.useProgram(scene.p);gl.uniform1f(scene.flip,-1);sceneryPass(false);submit(solids);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,canvas.width,canvas.height);
   gl.clear(gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);
   gl.useProgram(road.p);gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);
   gl.enable(gl.DEPTH_TEST);
-  gl.useProgram(scene.p);gl.uniform1f(scene.flip,1);submit(solids);
+  gl.useProgram(scene.p);gl.uniform1f(scene.flip,1);sceneryPass(false);submit(solids);
   gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-  submit(glass);gl.depthMask(true);gl.disable(gl.BLEND);gl.bindVertexArray(null);
+  sceneryPass(true);submit(glass);gl.depthMask(true);gl.disable(gl.BLEND);gl.bindVertexArray(null);
  }
  function panel(pts,name,clip){
   const uv=panels.get(name);
   if(!uv)return;
-  const offset=solids.n;
+  const b=recording?blocks:solids,offset=b.n;
   face(pts,'#ffffff',1,1,-2,false,clip);
   for(let i=0;i<6;i++){
    const j=offset+i*stride,q=uv[[0,1,2,0,2,3][i]];
-   solids.verts[j+3]=q[0];solids.verts[j+4]=q[1];solids.verts[j+9]=4;
+   b.verts[j+3]=q[0];b.verts[j+4]=q[1];b.verts[j+9]=4;
   }
  }
- return {begin,face,finish,panel,body(on){material=on?1:0;},
+ return {begin,prepare,face,finish,panel,scenery,body(on){material=on?1:0;},
   halo(pos,radius,color,alpha){face([pos,pos,pos,pos],color,1,Math.min(.99,alpha),0,false,radius,true);}
  };
 }
@@ -457,22 +522,27 @@ canvas.addEventListener('webglcontextlost',event=>{
  event.preventDefault();lost=true;renderer=null;canvas.hidden=true;redraw();
 });
 canvas.addEventListener('webglcontextrestored',()=>{lost=false;renderer=null;redraw();});
-root.LCRRoad={
- begin(options){
-  if(lost)return null;
-  try{
-   if(!renderer){
-    const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,depth:true});
-    if(!gl){lost=true;return null;}
-    renderer=pipeline(gl);
-   }
-   renderer.begin(options);
-   return renderer;
-  }catch(e){
-   lost=true;canvas.hidden=true;
-   console.warn('Canvas graphics enabled.',e.message);
-   return null;
+// Map selection and context restoration use the same preparation path.
+// A normal frame just reuses the selected map's buffers and textures.
+function ready(s,build,frame){
+ if(lost)return null;
+ try{
+  if(!renderer){
+   const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,depth:true});
+   if(!gl){lost=true;return null;}
+   renderer=pipeline(gl);
   }
+  if(s.full)renderer.prepare(s,group=>build(s,renderer,group));
+  if(frame)renderer.begin(frame);
+  return renderer;
+ }catch(e){
+  lost=true;canvas.hidden=true;
+  console.warn('Canvas graphics enabled.',e.message);
+  return null;
  }
+}
+root.LCRRoad={
+ prepare(s,build){ready(s,build);},
+ begin(options,build){return ready(options.s,build,options);}
 };
 })(window);
