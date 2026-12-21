@@ -646,6 +646,16 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   const reward=p.drop&&root.Wreck?.supplies[p.drop];
   const color=broken?'#5dfbd7':reward?.color||'#ffac55';
   box(x,y,w,h,87,11,'#363341');
+  // Guide drivers through the longer bays from either end.
+  const length=across?h:w;
+  if(broken&&length>200){
+   const lane=(u,v,z)=>across?[x+u,y+v,z]:[x+v,y+u,z];
+   for(let i=0;i<5;i++){
+    const t=length*(i+.5)/5;
+    for(const side of [13,179])stroke(lane(side,t-18,1),lane(side,t+18,1),2,color,true);
+    stroke(lane(58,t,85),lane(134,t,85),2,'#fff3ce',true);
+   }
+  }
   if(!broken)box(x,y,w,h,0,87,park?'#67422e':mall?'#453452':lot?'#89443a':'#6e4552');
   for(const d of [-1,1]){
    const at=across?facade(x+w*.5,y+h*(1+d)*.5,0,d):facade(x+w*(1+d)*.5,y+h*.5,d,0);
@@ -676,7 +686,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   if(!p.broken&&Math.hypot(cam.x-X,cam.y-Y)<600){
    const text={screen:'DEAD AIR',store:'OPEN 24H',doors:'MALL ENTRANCE',
     sign:'SERVICE',machine:'PRESS LINE',bone:'BONE QUARRY'}[visual];
-   if(text)sign(text,X,Y,visual==='screen'?126:visual==='bone'?111:visual==='sign'?68:76,
+   if(text)sign(text,X,Y,(p.baseZ||0)+(visual==='screen'?126:visual==='bone'?111:visual==='sign'?68:76),
     visual==='bone'?'#ffe4b1':'#ffd18a',.9,s.props,600);
   }
   const fall=p.broken?(quiet?1:clamp((s.time-(p.brokenAt??s.time-2))/.84,0,1)):0;

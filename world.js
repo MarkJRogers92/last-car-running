@@ -3,6 +3,7 @@
 const WIDTH=1540,HEIGHT=930,TAU=2*Math.PI,HAIRPIN=1.92,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),gap=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b)),dir=a=>[Math.cos(a),Math.sin(a)];
 const block={left:0,top:0,right:WIDTH,bottom:HEIGHT,width:WIDTH,height:HEIGHT};
 const bounds=s=>s.bounds||block, advanced=s=>!!(s.chapter||s.full);
+const floorAt=(s,x,y)=>s.hills?.length?Arenas.terrainAt(s,x,y).z:0;
 const onDeck=(c,p)=>c.deck>=0&&c.deck===p.bridge;
 const sameStreet=(a,b)=>a.deck===b.deck||Math.abs((a.roadZ||0)-(b.roadZ||0))<18;
 const GARAGE=[
@@ -306,7 +307,7 @@ function coverBetween(s,source,target){
    }
   }
   if(lo>hi)continue;
-  if((p.kind==='kiosk'||p.kind==='crate')&&source.z-180*Math.max(0,hi*Math.hypot(dx,dy)-31)/445>20)continue;
+  if((p.kind==='kiosk'||p.kind==='crate')&&source.z-(p.baseZ||0)-180*Math.max(0,hi*Math.hypot(dx,dy)-31)/445>20)continue;
   return true;
  }
  return false;
@@ -389,7 +390,7 @@ function salvage(s,c){
     if(Math.abs(across)>bridge.r-24||Math.abs(along)>bridge.reach)continue;
     z=Arenas.elevation(bridge,along);
    }else if(s.props.some(p=>!p.broken&&intersects(u,v,p,24)))continue;
-   x=u;y=v;break;
+   x=u;y=v;if(!bridge)z=floorAt(s,x,y);break;
   }
   const item=supplies[kind],amount=item.field?Math.min(item.pack,Math.ceil(c[item.field]/2)):18;
   s.pickups.push({x,y,z,deck:c.deck,kind,amount,salvage:true,permanent:false,ready:s.time+.45,expires:s.time+24});
@@ -422,7 +423,7 @@ function dispatch(s){
  if(!site)return;
  const kind=['rail','overdrive','mortar'][s.delivery%3];
  s.lastSite=site;
- s.drop={...site,id:'cargo'+s.delivery,kind,cargo:true,permanent:false,ready:s.time+6,expires:s.time+31,
+ s.drop={...site,z:floorAt(s,site.x,site.y),id:'cargo'+s.delivery,kind,cargo:true,permanent:false,ready:s.time+6,expires:s.time+31,
   title:'Drop · '+supplies[kind].label};
  s.pickups.push(s.drop);
  event(s,'airdrop',site.x,site.y);
@@ -451,7 +452,7 @@ function damage(s,c,n){if(s.explore||c.hp<=0||n<=0)return; c.hp=Math.max(0,c.hp-
 function hitProp(s,p,n,vx,vy,onDetonate){if(p.broken||p.kind==='wall'||p.kind==='fountain')return;p.hp-=n;if(p.hp>0)return;p.broken=true;p.brokenAt=s.time;const x=p.x+p.w/2,y=p.y+p.h/2;
  if(p.feature==='barrel'||p.feature==='pump'){burst(s,x,y,'#ff6d30',24);event(s,'blast',x,y);if(onDetonate)onDetonate(x,y,p);return;}
  burst(s,x,y,p.kind==='gate'?'#df638a':'#e0b46a',p.kind==='gate'?24:13);
- if(p.drop)s.pickups.push({x,y,kind:p.drop,permanent:false,ready:0});
+ if(p.drop)s.pickups.push({x,y,kind:p.drop,permanent:false,ready:0,...(p.baseZ?{z:p.baseZ}:{})});
  if(p.kind==='kiosk'){const {left,right,top,bottom}=bounds(s),m=Math.max(1,Math.hypot(vx,vy));s.zones.push({x:clamp(x+46*vx/m,left+65,right-65),y:clamp(y+46*vy/m,top+65,bottom-65),r:35});}
  event(s,p.feature==='breakable'?'smash':p.kind==='gate'?'route':p.feature==='backdrop'?'backdrop':p.drop?'supply':'cover',x,y);
 }
@@ -760,10 +761,11 @@ function stepHazards(s,dt,strike){
    h.state=phase>period-.45?'active':phase>period-1.55?'warn':'idle';
    if(h.state==='active'&&prev!=='active'){
     if(!s.arcs)s.arcs=[];
-    s.arcs.push({x1:h.x,y1:h.y,z1:290,x2:h.x,y2:h.y,z2:2,color:'#8ceeff',life:.38});
+    const floor=h.baseZ||0;
+    s.arcs.push({x1:h.x,y1:h.y,z1:floor+290,x2:h.x,y2:h.y,z2:floor+2,color:'#8ceeff',life:.38});
     event(s,'lightning',h.x,h.y);
     if(!s.explore)for(const c of s.cars){
-     if(!c.hp||(c.z||0)>=45||Math.hypot(c.x-h.x,c.y-h.y)>(h.r||72))continue;
+     if(!c.hp||Math.abs((c.z||0)-floor)>=45||Math.hypot(c.x-h.x,c.y-h.y)>(h.r||72))continue;
      strike(c,14,-1,h.x,h.y,'lightning',false);
      if(!(c.shield>0))c.empStall=Math.max(c.empStall||0,.9);
     }
@@ -772,7 +774,7 @@ function stepHazards(s,dt,strike){
    const orbit=h.orbit||220,spd=h.speed||.55,ang=s.time*spd+(h.phase||0);
    h.cx=h.x+Math.cos(ang)*orbit;h.cy=h.y+Math.sin(ang)*orbit;
    if(!s.explore)for(const c of s.cars){
-    if(!c.hp||(c.z||0)>=35||Math.hypot(c.x-h.cx,c.y-h.cy)>(h.r||82))continue;
+    if(!c.hp||Math.abs((c.z||0)-(h.baseZ||0))>=35||Math.hypot(c.x-h.cx,c.y-h.cy)>(h.r||82))continue;
     c.spotted=.4;
    }
   }else if(h.kind==='tram'){
@@ -797,6 +799,10 @@ function stepHazards(s,dt,strike){
   if(h.route)routeBonus(s,h,dt);
  }
 }
+function layMine(s,c,ux,uy,offset,life,kind){
+ const x=c.x-ux*offset,y=c.y-uy*offset,z=c.deck>=0?c.z:floorAt(s,x,y);
+ s.mines.push({x,y,owner:c.id,life,...(kind?{kind}:{}),...(z?{z}:{})});
+}
 function step(s,inputs,dt,onImpact){
  const {left,right,top,bottom}=bounds(s);
  // An optional observer, never part of simulation state. Take actual armor
@@ -813,7 +819,7 @@ function step(s,inputs,dt,onImpact){
   onImpact({target:victim.id,by,kind,credited,x:victim.x,y:victim.y,dx:sx-victim.x,dy:sy-victim.y,amount:hp-victim.hp,ko:victim.hp===0});
  };
  const blasts=[];
- const queueBlast=by=>(x,y)=>blasts.push({x,y,z:0,r:115,maxDmg:22,owner:by,kind:'barrel',ignite:true});
+ const queueBlast=by=>(x,y)=>blasts.push({x,y,z:floorAt(s,x,y),r:115,maxDmg:22,owner:by,kind:'barrel',ignite:true});
  const explode=(x,y,z,radius,maxDmg,owner,kind,ignite)=>{
   event(s,'blast',x,y,owner);
   burst(s,x,y,ignite?'#ff6430':'#ffcf56',24);
@@ -890,12 +896,18 @@ function step(s,inputs,dt,onImpact){
    if(p.broken||onDeck(c,p)||!intersects(c.x,c.y,p))continue;
    if(s.hills?.length&&Math.abs((c.z||0)-(p.baseZ||0))>(p.height||80))continue;
    if(p.kind==='kiosk'||p.kind==='crate'){
-    if(c.z>34)continue;
+    if(c.z-(p.baseZ||0)>34)continue;
     // If an impact changed an airborne car's trajectory, crush low
     // cover on landing instead of leaving the car embedded in it.
     if(air&&c.flight<hangTime*.5&&intersects(ox,oy,p))hitProp(s,p,p.hp,c.vx,c.vy,det);
    }
-   if(speed>95)hitProp(s,p,(speed-75)*.24*spec.mass*(ramb?2.2:1),c.vx,c.vy,det);
+   // A square hit at 50 mph opens a marked shutter for any chassis.
+   const shutter=p.feature==='shutter';
+   if(shutter&&Math.abs(p.across?c.vy:c.vx)>=178)hitProp(s,p,p.hp,c.vx,c.vy,det);
+   else if(speed>95)hitProp(s,p,(speed-75)*.24*spec.mass*(ramb?2.2:1),c.vx,c.vy,det);
+   if(shutter&&!p.broken&&!c.id&&!(p.hintUntil>s.time)){
+    event(s,'shutterHint',c.x,c.y,0);p.hintUntil=s.time+4;
+   }
    if(!p.broken){blocked=true;wallResponse(s,c,p,ox,oy,speed,dt);break;}
    c.vx*=.79;c.vy*=.79;
   }
@@ -931,7 +943,7 @@ function step(s,inputs,dt,onImpact){
    c.alt=7;
    if(c.type===0){c.x=ox;c.y=oy;c.a+=(q.steer<0?-1:1)*.52;c.vx+=-uy*(q.steer<0?-205:205);c.vy+=ux*(q.steer<0?-205:205);}
    if(c.type===1){const rivals=s.cars.filter(r=>(q.towId===undefined||q.towId===r.id)&&r.id!==c.id&&r.hp>0&&sameStreet(c,r)&&Math.hypot(r.x-c.x,r.y-c.y)<205&&!lineBlocked(s,c.x,c.y,r.x,r.y));const t=rivals.sort((a,b)=>Math.hypot(a.x-c.x,a.y-c.y)-Math.hypot(b.x-c.x,b.y-c.y))[0];if(t){const g=Math.max(1,Math.hypot(t.x-c.x,t.y-c.y));t.vx+=(c.x-t.x)/g*350;t.vy+=(c.y-t.y)/g*350;strike(t,12,c.id,c.x,c.y,'special');}}
-   if(c.type===2)s.mines.push({x:c.x-ux*48,y:c.y-uy*48,owner:c.id,life:8,...(c.deck>=0?{z:c.z}:{})});
+   if(c.type===2)layMine(s,c,ux,uy,48,8);
    if(c.type===4){
     for(const b of s.shots)if(b.owner!==c.id&&Math.hypot(b.x-c.x,b.y-c.y)<=220)b.life=0;
     for(const m of s.mines)if(m.owner!==c.id&&Math.hypot(m.x-c.x,m.y-c.y)<=220)m.life=0;
@@ -969,7 +981,7 @@ function step(s,inputs,dt,onImpact){
     burst(s,c.x,c.y,'#88f7ff',10);event(s,'shield',c.x,c.y,c.id);
    }else if(!frozen&&q.mine&&c.boost>=30){
     c.boost=clamp(c.boost-30,0,100);c.energyCool=2.8;
-    s.mines.push({x:c.x-ux*46,y:c.y-uy*46,owner:c.id,life:12,kind:'mine',...(c.deck>=0?{z:c.z}:{})});
+    layMine(s,c,ux,uy,46,12,'mine');
     event(s,'mineDrop',c.x,c.y,c.id);
    }
   }
@@ -1027,7 +1039,7 @@ function step(s,inputs,dt,onImpact){
   if(shot.x<left+3||shot.x>right-3||shot.y<top+3||shot.y>bottom-3){if(shot.bounces-->0){if(shot.x<left+3||shot.x>right-3)shot.vx*=-1;if(shot.y<top+3||shot.y>bottom-3)shot.vy*=-1;shot.x=x;shot.y=y;}else shot.life=0;}
   for(const p of s.props){
    if(shot.life<=0||p.broken||onDeck(shot,p)||!intersects(shot.x,shot.y,p,3))continue;
-   if(shot.z>20&&(p.kind==='kiosk'||p.kind==='crate'))continue;
+   if(shot.z-(p.baseZ||0)>20&&(p.kind==='kiosk'||p.kind==='crate'))continue;
    hitProp(s,p,shot.breaker||shot.kind==='mortar'||shot.kind==='rail'?40:shot.kind==='seeker'?18:shot.kind==='napalm'?14:shot.power?15:5,shot.vx,shot.vy,det);
    if((shot.breaker||shot.kind==='mortar'||shot.kind==='rail')&&p.broken){if(shot.kind==='mortar')shot.life=0;continue;}
    if(shot.bounces-->0&&!p.broken){
