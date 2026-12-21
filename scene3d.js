@@ -1043,11 +1043,18 @@ function roadMotion(s,reduce){
   const ca=Math.cos(c.a),sa=Math.sin(c.a),v=c.vx*ca+c.vy*sa,slide=c.vy*ca-c.vx*sa,z=(c.z||0)-(c.roadZ||0);
   let m=chassis.get(c);
   if(!m||s.time-m.time>.16||s.time<m.time){
-   m={time:s.time,travel:v,spin:0,pitch:0,lean:0,z,bob:0,land:-1,axle:null,brakes:false};
+   m={time:s.time,stage:damageStage(c.hp/c.maxHp),travel:v,spin:0,pitch:0,lean:0,z,bob:0,land:-1,axle:null,brakes:false};
    chassis.set(c,m);continue;
   }
   const dt=s.time-m.time;
   if(!dt)continue;
+  const stage=damageStage(c.hp/c.maxHp);
+  if(!reduce&&m.stage<2&&stage>=2){
+   // Release the side skirt once, with the car's velocity at impact.
+   m.panel={at:s.time,x:c.x+sa*18,y:c.y-ca*18,z:c.z||0,floor:c.roadZ||0,
+    vx:c.vx*.73+sa*81,vy:c.vy*.73-ca*81,a:c.a};
+  }
+  m.stage=stage;
   const acceleration=(v-m.travel)/dt,k=1-Math.exp(-12*dt);
   m.brakes=!z&&v>30&&acceleration<-255;
   if(m.z>0&&!z)m.land=s.time;
@@ -1090,9 +1097,42 @@ function roadMotion(s,reduce){
 }
 // Supply shapes carry the same meaning on the road and on the radar.
 // Their faces turn toward the driver so they never disappear edge-on.
+// The amber landing circle remains readable under the descending crate.
+// The parachute and its lines disappear on touchdown, revealing the weapon.
+function cargoBeacon(q,s,reduce){
+ const {x,y}=q,left=Math.max(0,q.ready-s.time),gold='#ffbc42';
+ const tick=reduce?0:s.time*2;
+ const pt=(i,r,z)=>[x+Math.cos(i*TAU/12)*r,y+Math.sin(i*TAU/12)*r,z];
+ for(let i=0;i<12;i++){
+  const j=i+tick*.33;
+  face([pt(j,34,.55),pt(j+.8,34,.55),pt(j+.8,39,.55),pt(j,39,.55)],i%3?'#ffad27':'#fff2b9',1,true,.93,0,true);
+ }
+ gpu?.halo([x,y,3],68,gold,.68);
+ if(left){
+  const z=reduce?47:6+left*40;
+  box(x-17,y-17,34,34,z,26,'#573b30');
+  for(const d of [-1,1]){
+   box(x+d*10-2,y-18,4,36,z-1,28,gold);
+   box(x-18,y+d*10-2,36,4,z-1,28,gold);
+  }
+  for(let i=0;i<12;i++){
+   const edge=pt(i,59,z+93),tip=pt(i,17,z+121);
+   face([edge,pt(i+1,59,z+93),pt(i+1,17,z+121),tip],i%2?'#ef5832':'#fff0ba',1);
+   if(!(i%2))face([edge,pt(i+.065,59,z+93),pt(i+.2,17,z+23),pt(i,17,z+23)],'#ffedd1',1);
+  }
+  face(Array.from({length:12},(_,i)=>pt(i,17,z+121)),gold);
+  sign('DROP  /  '+Math.ceil(left)+'s',x,y,z+40,gold,1,s.props,1050);
+ }else{
+  for(let i=0;i<4;i++){
+   const j=i*3+tick*.33;
+   face([pt(j,36,1),pt(j+.35,36,1),pt(j+.26,36,76),pt(j+.09,36,76)],gold,1,false,.36,0,true);
+  }
+ }
+}
 function supplyStand(q,s,reduce){
  const {time,props}=s;
  const {x,y,kind}=q,active=q.ready<=time,rise=q.z||0;
+ if(q.cargo&&q.ready!==Infinity)cargoBeacon(q,s,reduce);
  if(!active&&!q.permanent)return;
  const pos=view([x,y,18+rise]);
  if(pos[2]<cam.back-13||pos[2]>(s.full?horizon:990)||Math.abs(pos[0])>pos[2]*w/(2*f)+80)return;
@@ -1165,7 +1205,8 @@ function supplyStand(q,s,reduce){
   emblem([[-6,-1],[1,-4],[0,1],[3,2],[3,0],[7,5],[0,6],[1,4],[-4,3],[-2,0]],'#fff5ae',.55);
  }
  const name=kind==='repair'?'+ ARMOR':kind==='boost'?'» BOOST':kind==='weapon'?'◇ RICOCHET':item?.label.toUpperCase();
- sign(name,x,y,36+rise,color,.7,props,465);
+ const label=q.cargo?'DROP  /  '+name:q.salvage?name+'  +'+q.amount:name;
+ sign(label,x,y,36+rise,q.cargo?'#ffcf64':color,.7,props,q.cargo?870:465);
 }
 function jumpLane(pad,time,props){
  const {x,y,dir}=pad;
@@ -1536,6 +1577,63 @@ function model(c,time,props,admission,chapter,boosting,quiet){
    face([tr(-L+3,y,12.2),tr(-L+11,y,13.2),tr(-L+16,y,10.2),tr(-L+11,y,11.7)],'#b2a2a0',1,false,.83,-2.1);
   }
  }
+ // Cracks follow the sloping glass surface in local vehicle coordinates.
+ // The exposed door edge and loose rear bumper make heavy damage readable
+ // from the chase camera as well as from the side.
+ if(near&&stage>0&&stage<3){
+  const glass=(u,v)=>tr(ease(center,rear,v)-.18,u*ease(base,roof,v),ease(bottom,top,v));
+  const crack=(u,v,U,V,width)=>{
+   face([glass(u,v),glass(U,V),glass(U+width,V-.012)],'#b6c8cf',1.08,false,.83,-3);
+  };
+  for(const [u,v,U,V] of [[-.44,.54,-.76,.27],[-.44,.54,-.69,.86],[-.44,.54,.03,.76],[-.44,.54,-.06,.31],[-.44,.54,-.38,.89],[-.08,.69,.22,.83]]){
+   crack(u,v,U,V,.025);
+  }
+  if(stage===2){
+   face([glass(-.72,.32),glass(-.48,.54),glass(-.17,.47),glass(-.34,.30)],'#222333',1,false,.86,-4);
+   // One end stays on the body while the other scrapes the pavement.
+   const wobble=quiet?0:Math.sin(time*17+c.id)*.7;
+   const tip=2.0+Math.max(0,wobble);
+   const loose=(u,d,z)=>tr(-L-8+u*6-d,-W+2+u*(2*W-4),tip+7*u+z);
+   face([loose(0,0,2),loose(1,0,2),loose(1,3,2),loose(0,3,2)],'#51434a',.92,false,1,-3);
+   face([loose(0,3,2),loose(1,3,2),loose(1,3,-1.8),loose(0,3,-1.8)],'#827378',1,false,1,-4);
+   face([loose(0,3.1,1),loose(1,3.1,1),loose(1,3.1,.3),loose(0,3.1,.3)],'#d4b797',1,false,1,-5);
+   const speed=Math.hypot(c.vx,c.vy);
+   if(!quiet&&speed>42){
+    // Small grounded sparks, fixed phase per car and simulation time.
+    for(let i=0;i<4;i++){
+     const t=(time*2.8+i/4+c.id*.13)%1,y=-W+3+i*1.22;
+     additiveFace([tr(-L-9-t*16,y,tip+2+t*4),tr(-L-9-t*16,y+.65,tip+2+t*4),tr(-L-12-t*22,y-1,tip+3+t*6)],'#ffc466',.83*(1-t));
+    }
+   }
+  }
+ }
+ if(m.panel&&!quiet&&time-m.panel.at<1.4){
+  const p=m.panel,t=time-p.at,d=(1-Math.exp(-2*t))*.5;
+  const x=p.x+p.vx*d,y=p.y+p.vy*d,z=Math.max(p.floor+1,p.z+11+68*t-155*t*t);
+  const a=p.a+d*12,spin=Math.min(t,.58)*13.5;
+  const point=(u,v)=>[x+Math.cos(a)*u-Math.sin(a)*v*Math.sin(spin),y+Math.sin(a)*u+Math.cos(a)*v*Math.sin(spin),Math.max(p.floor+.75,z+v*Math.cos(spin))];
+  const opacity=limit((1.4-t)*3,0,1);
+  face([point(-10,-4),point(9,-4),point(11,4),point(-8,4)],paintwork[c.type],1,false,opacity);
+  face([point(-10,-4),point(9,-4),point(10,-5),point(-9,-5)],'#dfc68d',1,false,opacity);
+ }
+ if(near&&stage===2&&!quiet&&Math.hypot(c.vx,c.vy)>65){
+  // Short lived fragments use a local ballistic approximation and never
+  // modify the car or simulation. Cap the count independently of frame rate.
+  for(let i=0;i<3;i++){
+   const t=(time*1.45+i/3+c.id*.17)%1,side=i%2?1:-1;
+   const x=-L-3-t*21,y=side*(W+3+t*8),z=10+t*12-16*t*t;
+   const spin=time*7+i*2,dx=Math.cos(spin)*3,dy=Math.sin(spin)*3;
+   face([tr(x-dx,y-dy,z),tr(x+dx,y+dy,z+1),tr(x+dy,y-dx,z+3)],i===1?'#96b4bd':paint,.94,false,1,-2);
+  }
+ }
+ if(near&&stage===1){
+  // A light trail precedes the dark smoke of a critically damaged car.
+  for(let i=0;i<2;i++){
+   const t=((quiet?0:time)*.67+i/2+c.id*.13)%1,p=tr(-L*.30-t*11,0,22+t*30),r=2+t*5;
+   const puff=Array.from({length:6},(_,j)=>{const a=j*TAU/6;return [p[0]+R[0]*r*Math.cos(a),p[1]+R[1]*r*Math.cos(a),p[2]+r*Math.sin(a)];});
+   face(puff,'#727071',1,false,.17*(1-t));
+  }
+ }
  if(stage>=2){
   // Visible torn lip and its raw metal edge, not extra collision or another HP bar.
   const end=c.type===2?-L+2:L-2, y=c.type===0?-W+2:W-3, z=c.type===2?36:c.type===1?17:18, dir=c.type===2?-1:1;
@@ -1583,7 +1681,8 @@ function model(c,time,props,admission,chapter,boosting,quiet){
     b(end-5,Math.min(y,y+3.1*side),4,3.1,19,1.7,'#242333');
     b(end-5.5,Math.min(y,y+3.1*side),1,3.1,19.3,.9,'#8ea6b6');
    }
-   b(-L*.30,side*(W+1.45)-.34,L*.6,.68,8.1,1.1,'#a58e7b');
+   if(side>0||stage<2)b(-L*.30,side*(W+1.45)-.34,L*.6,.68,8.1,1.1,'#a58e7b');
+   else b(-L*.30,-W-1.4,L*.6,.68,8.1,5.8,'#241f29');
   }
   if(c.type===0){
    // Offset pit stripes continue over the roof, rear deck and ducktail.
@@ -1854,6 +1953,14 @@ function combatEffects(flashes,time,quiet){
   gpu?.halo([x,y,z+2],wreck?108:blast?86:46,color,Math.min(.95,end*1.5),true);
   if(quiet)continue;
   if(wreck||blast){
+   if(t<.68){
+    // Two expanding fronts separate the hot core from the ground pressure wave.
+    const r=radius*(1.05+t*.35),thick=2.5+4*end;
+    const ring=(i,d)=>[x+d*Math.cos(i*TAU/12),y+d*Math.sin(i*TAU/12),Math.max(.8,z-14)];
+    for(let i=0;i<12;i++){
+     additiveFace([ring(i,r),ring(i+.8,r),ring(i+.8,r+thick),ring(i,r+thick)],'#ffe8b1',end*.55);
+    }
+   }
    const count=wreck?10:8;
    for(let i=0;i<count;i++){
     const a=i*2.406,u=x+Math.cos(a)*(6+t*(wreck?38:30)),v=y+Math.sin(a)*(6+t*(wreck?38:30));
@@ -1864,6 +1971,13 @@ function combatEffects(flashes,time,quiet){
     if(t<.56)additiveFace(ball,c,Math.min(.9,end*1.5));
     else face(ball,c,1,false,Math.min(.76,end*1.35),0,false);
     gpu?.halo(pos,2.1*r,c,end*.92,t<.56);
+   }
+   if(wreck)for(let i=0;i<7;i++){
+    // Sheet metal and glass tumble away from an eliminated vehicle.
+    const a=i*2.399+x*.03,dx=Math.cos(a),dy=Math.sin(a),r=12+t*(46+i*5);
+    const u=x+dx*r,v=y+dy*r,h=Math.max(1,z+(32+i*4)*Math.sin(t*Math.PI)-z*t*t);
+    const spin=a+t*13,ax=Math.cos(spin)*4,ay=Math.sin(spin)*4;
+    face([[u-ax,v-ay,h],[u+ax,v+ay,h+2],[u+ay*.6,v-ax*.6,h+4]],i%3?'#a79483':'#9bc4ce',1,false,end,-2);
    }
   }
   if(loot||dust)continue;
@@ -2060,7 +2174,7 @@ function draw(g,s,o){
   for(let i=0;i<12;i++)face([link(i/12,-2),link(i/12,2),link((i+.7)/12,2),link((i+.7)/12,-2)],'#ffc45e',1.2);
  }
  // Amber arcade and mint service chevrons make the routes readable in first gear.
- for(const gate of s.props)if(gate.kind==='gate'&&gate.feature!=='shutter'&&core){
+ for(const gate of s.props)if(gate.kind==='gate'&&gate.feature!=='shutter'&&gate.feature!=='breakable'&&core){
   const mid=gate.y+gate.h*.5, left=gate.x+gate.w*.5<770, col=lot?'#ffda75':left?'#e29b58':'#75c5b4';
   if(!fossil&&!lot)gateLights(gate,iron?(gate.broken?'#76ffc1':'#ff9237'):left?'#ff5082':'#49f1df');
   for(const d of [-1,1])for(const offset of [22,44,66]){
@@ -2080,7 +2194,7 @@ function draw(g,s,o){
   if(lot)movieScreen(s.props.find(q=>q.feature==='screen-door'),o.reduce?0:s.time);
   else if(fossil)fossilFixtures(admission,s.full);else if(!iron)fixtures(s.full);
  }
- for(const p of s.props)if(!p.style&&p.feature!=='shutter'&&!obstructs(p)&&(!s.full||visible(p.x+p.w/2,p.y+p.h/2,Math.max(p.w,p.h)+58)))drawProp(p,s.props,admission,s.time,o.reduce);
+ for(const p of s.props)if(!p.style&&p.feature!=='shutter'&&p.feature!=='breakable'&&p.feature!=='pump'&&!obstructs(p)&&(!s.full||visible(p.x+p.w/2,p.y+p.h/2,Math.max(p.w,p.h)+58)))drawProp(p,s.props,admission,s.time,o.reduce);
  const env={s,cam,face,deckFace,box,ground,sign,visible,halo,obstructs,hideScreen,time:o.reduce?0:s.time,quiet:o.reduce};
  if(s.full){
   const streets={...env,panel:(pts,name)=>gpu.panel(pts,name,NEAR),hardware:!!gpu};
@@ -2121,6 +2235,7 @@ function draw(g,s,o){
    face([[c.x-dx,c.y-dy,z+2],[c.x-q,c.y,z],[c.x+q,c.y+q,z+q]],c.color,1.45,false,limit(c.life*3,0,1));}
  }
  for(const q of s.shots){
+  if(!visible(q.x,q.y,105))continue;
   const angle=Math.atan2(q.vy,q.vx),dx=Math.cos(angle),dy=Math.sin(angle);
   const length=q.breaker?44:q.kind==='rail'?66:q.kind==='seeker'?42:q.kind==='freeze'?34:q.kind==='napalm'?30:q.kind==='mortar'?26:q.kind==='scatter'?12:q.power?28:18;
   const ss=q.breaker?3.9:q.kind==='rail'?4.1:q.kind==='seeker'?3.2:q.kind==='mortar'?4.2:q.kind==='napalm'?3.8:q.kind==='freeze'?2.9:q.power?2.2:1.3;
@@ -2128,6 +2243,13 @@ function draw(g,s,o){
   if(q.kind==='seeker'||q.kind==='napalm'||q.kind==='mortar'){
    box(q.x-2.5,q.y-2.5,5,5,z-2.5,5,q.kind==='napalm'?'#ffe066':q.kind==='mortar'?'#ffffff':'#fff3c9');
    gpu?.halo([q.x-dx*8,q.y-dy*8,z],q.kind==='mortar'?28:25,q.kind==='napalm'?'#ff4d1a':q.kind==='mortar'?'#e3ff52':'#ff5923',.88,true);
+   if(!o.reduce){
+    // Connected exhaust gives a clear direction even between smoke puffs.
+    const tail=q.kind==='napalm'?'#ff6728':q.kind==='mortar'?'#baca48':'#ff8b3b';
+    const at=(d,side,h)=>[q.x-dx*d-dy*side,q.y-dy*d+dx*side,z+h];
+    additiveFace([at(8,-2,0),at(38,-4,0),at(55,0,0),at(12,2,0)],tail,.68);
+    additiveFace([at(8,0,-2),at(38,0,-3),at(55,0,0),at(12,0,2)],tail,.56);
+   }
    if(!o.reduce)for(let k=1;k<=3;k++){
     const tx=q.x-dx*(14+k*13),ty=q.y-dy*(14+k*13),r=3.5+k*2.6;
     const puff=Array.from({length:6},(_,j)=>{const a=j*TAU/6;return [tx+R[0]*r*Math.cos(a),ty+R[1]*r*Math.cos(a),z+r*Math.sin(a)];});

@@ -1,10 +1,11 @@
 (function(root){
 'use strict';
 // The portable HTML carries the same opt-in samples as data URLs.
-const trackUrl=key=>root.LCRTracks?.[key]||'audio/'+key+'.mp3?v=24';
+const trackUrl=key=>root.LCRTracks?.[key]||'audio/'+key+'.mp3?v=25';
 // Start Hz, end Hz, length, waveform, level. Mechanical transients use
 // the same short filtered noise buffer, created only after Sound is pressed.
 const cues={
+ airdrop:[510,1050,.48,'sine',.16],smash:[168,39,.28,'triangle',.17],landed:[170,64,.3,'triangle',.16],
  fire:[167,55,.105,'triangle',.105],ram:[106,28,.25,'triangle',.22],wreck:[94,27,.61,'triangle',.26],
  hit:[487,172,.105,'triangle',.095],finish:[232,512,.185,'sine',.12],incoming:[131,58,.16,'triangle',.105],
  route:[132,33,.33,'triangle',.175],cover:[142,55,.21,'triangle',.15],supply:[192,67,.16,'triangle',.1],
@@ -24,6 +25,7 @@ const cues={
  lightning:[2100,120,.32,'sawtooth',.16],doubleKill:[440,880,.36,'sine',.15]
 };
 const texture={
+ smash:[4100,520,.33,.25],landed:[1200,145,.27,.17],
  fire:[1850,480,.093,.155],scatterFire:[3250,450,.22,.235],seekerFire:[5200,750,.39,.157],
  breaker:[3290,164,.34,.21],wreck:[1680,165,.83,.35],ram:[2390,234,.28,.30],land:[935,180,.19,.21],
  cover:[3340,671,.24,.21],route:[5620,530,.41,.27],backdrop:[4210,890,.31,.19],

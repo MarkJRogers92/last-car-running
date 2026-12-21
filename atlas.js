@@ -52,7 +52,7 @@ function mark(s,x,y){
  const v=view(s),b=s.bounds;
  if(x<v.ox+b.left*v.k||x>v.ox+b.right*v.k||y<v.oy+b.top*v.k||y>v.oy+b.bottom*v.k)return;
  const q={x:clamp((x-v.ox)/v.k,b.left+32,b.right-32),y:clamp((y-v.oy)/v.k,b.top+32,b.bottom-32)};
- const options=[...(s.attraction?[s.attraction]:[]),...s.cars.filter(c=>c.id&&c.hp>0),...s.pickups.filter(p=>p.ready<=s.time),...s.portals,...v.gates.filter(t=>!t.gate.broken)];
+ const options=[...(s.attraction?[s.attraction]:[]),...s.cars.filter(c=>c.id&&c.hp>0),...s.pickups.filter(p=>p.ready<=s.time||p===s.drop),...s.portals,...v.gates.filter(t=>!t.gate.broken)];
  const close=options.sort((a,b)=>distance(a,q)-distance(b,q))[0];
  if(close&&distance(close,q)<Math.min(310,14/v.k))v.target=close;
  else{
@@ -71,7 +71,7 @@ function mark(s,x,y){
 function navigate(s){
  const p=s.cars[0],v=view(s);
  const t=v.target;
- if(t&&(t.spec?t.hp<=0:t.gate?.broken||t.ready>s.time||!t.moving&&distance(p,t)<41&&(!(t.deck>=0)||t.deck===p.deck)))clear(s);
+ if(t&&(t.spec?t.hp<=0:t.cargo?t!==s.drop:t.gate?.broken||t.ready>s.time||!t.moving&&distance(p,t)<41&&(!(t.deck>=0)||t.deck===p.deck)))clear(s);
  if(s.time<v.updated)return v;
  const near=v.target?null:nearest(s);
  const target=v.target||(near&&distance(near,p)>656?near:null);
@@ -158,7 +158,7 @@ function tactical(g,s){
   g.setLineDash([31,29]);track(g,r.pts,'#ac965b',2);g.setLineDash([]);
  }
  for(const p of s.props){
-  if(p.feature==='barrel'&&!p.broken){dot(g,p.x+p.w/2,p.y+p.h/2,16,'#ff5d38');dot(g,p.x+p.w/2,p.y+p.h/2,8,'#ffdf55');continue;}
+  if((p.feature==='barrel'||p.feature==='pump')&&!p.broken){dot(g,p.x+p.w/2,p.y+p.h/2,16,'#ff5d38');dot(g,p.x+p.w/2,p.y+p.h/2,8,'#ffdf55');continue;}
   if(!p.style||p.style==='ramp')continue;
   g.fillStyle='#101b28';g.fillRect(p.x+8,p.y+6,p.w,p.h);
   g.fillStyle=streetColor(p.style);g.fillRect(p.x,p.y,p.w,p.h);
@@ -292,6 +292,14 @@ function map(g,s,v,ox,oy,k,width,height,big){
   g.strokeRect(x-r,y-r,2*r,2*r);
   track(g,[x-r+1,y+r-1,x+r-1,y-r+1],g.strokeStyle,1.4);
  }
+ if(s.drop){
+  const q=s.drop,x=X(q.x),y=Y(q.y),r=big?8:5;
+  const tx=big?x:clamp(x,r+2,width-r-2),ty=big?y:clamp(y,r+2,height-r-2);
+  g.fillStyle='#1c1311';g.fillRect(tx-r-2,ty-r-2,2*r+4,2*r+4);
+  g.strokeStyle='#ffbc42';g.lineWidth=2;g.strokeRect(tx-r,ty-r,r*2,r*2);
+  if(q.landed)pickup(g,q.kind,tx,ty,r*.67);
+  else track(g,[tx-r*.65,ty-r*.33,tx,ty+r*.35,tx+r*.65,ty-r*.33],'#ffe390',2);
+ }
  if(s.attraction){
   const q=s.attraction;
   routeMark(g,X(q.x),Y(q.y),big?7:5,q.color);
@@ -379,7 +387,7 @@ function chart(s){
  $('mapHunt').setAttribute('aria-pressed',String(!!v.target?.spec));
  $('mapHunt').textContent=v.target?.spec?'Tracking':'Hunt rival';
  const area=v.target&&A.district(s,v.target.x,v.target.y);
- $('mapStatus').textContent=v.target?.tip|| (v.target?.spec?'Tracking  /  '+name(s,v.target)+'  ·  '+area:v.target?'Pinned  /  '+(v.target.kind||v.target.other!==undefined?name(s,v.target)+'  ·  ':'')+area:v.zoom?'Drag to pan. Tap a road to pin it.':v.gates.length?'Tap a striped gate to see its reward.':'Tap a road, rival or supply to set a route.');
+ $('mapStatus').textContent=v.target===s.drop&&s.drop?s.drop.title+'  /  '+area+(s.drop.landed?'  ·  Landed':'  ·  '+Math.ceil(s.drop.ready-s.time)+'s'):s.drop&&!v.target?'Tap the gold crate to track the '+W.supplies[s.drop.kind].label+' drop.':v.target?.tip|| (v.target?.spec?'Tracking  /  '+name(s,v.target)+'  ·  '+area:v.target?'Pinned  /  '+(v.target.kind||v.target.other!==undefined?name(s,v.target)+'  ·  ':'')+area:v.zoom?'Drag to pan. Tap a road to pin it.':v.gates.length?'Tap a striped gate to see its reward.':'Tap a road, rival or supply to set a route.');
  for(const btn of $('mapKey').children){
   const kind=btn.dataset.kind;
   btn.style.setProperty('--supply',W.supplies[kind].color);

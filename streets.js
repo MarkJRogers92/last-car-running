@@ -176,7 +176,8 @@ function pavement({s,face,visible,group}){
   group(a,b,radius,()=>{for(let j=start;j<i;j++)paint(runs[j]);});
  }
 }
-function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,obstructs=()=>false}){
+const pieces=new WeakMap();
+function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,quiet=false,obstructs=()=>false}){
  const fixed=!!group;
  const park=s.arena==='fossil',lot=s.arena==='drivein',iron=s.arena==='ironworks',mall=!park&&!lot&&!iron;
  const rand=(n)=>((Math.imul(n,1664525)+1013904223)>>>0)/4294967296;
@@ -646,6 +647,171 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    }
   }
  }
+ // These pieces stay out of the baked scenery. Their collision footprint and
+ // their animation clock come from the simulation, so a restart resets both.
+ function breakable(p){
+  const {x,y,w,h,visual}=p;
+  if(!visible(x+w/2,y+h/2,Math.hypot(w,h)/2+190)||obstructs(p))return;
+  const X=x+w/2,Y=y+h/2;
+  if(!p.broken&&Math.hypot(cam.x-X,cam.y-Y)<600){
+   const text={screen:'DEAD AIR',store:'OPEN 24H',doors:'MALL ENTRANCE',
+    sign:'SERVICE',machine:'PRESS LINE',bone:'BONE QUARRY'}[visual];
+   if(text)sign(text,X,Y,visual==='screen'?126:visual==='bone'?111:visual==='sign'?68:76,
+    visual==='bone'?'#ffe4b1':'#ffd18a',.9,s.props,600);
+  }
+  const fall=p.broken?(quiet?1:clamp((s.time-(p.brokenAt??s.time-2))/.84,0,1)):0;
+  // Cache world-space vertices for the two stable poses. Always resubmit
+  // through the dynamic pass, so broken pieces never reappear on rematch.
+  if(p.broken&&fall<1)return shape(p,fall,face,halo);
+  let mesh=pieces.get(p);
+  if(!mesh||mesh.broken!==p.broken){
+   mesh={broken:p.broken,faces:[],lights:[]};
+   shape(p,fall,(...args)=>mesh.faces.push(args),(...args)=>mesh.lights.push(args));
+   pieces.set(p,mesh);
+  }
+  for(const args of mesh.faces)face(...args);
+  for(const args of mesh.lights)halo(...args);
+ }
+ function shape(p,fall,face,halo){
+  const {x,y,w,h,visual}=p;
+  const X=x+w/2,Y=y+h/2,half=w/2,depth=h/2;
+  const ease=fall*fall*(3-2*fall);
+  let tilt=0;
+  // Rotate the panels around the base, leaving their fallen pieces on the
+  // pavement. Separate sections settle at slightly different angles.
+  function pt(u,v,z){
+   const c=Math.cos(tilt),t=Math.sin(tilt);
+   return [X+u,Y+v*c-z*t,Math.max(.7,v*t+z*c)];
+  }
+  function slab(u,v,z,a,b,c,color){
+   const A=pt(u,v,z),B=pt(u+a,v,z),C=pt(u+a,v+b,z),D=pt(u,v+b,z);
+   const E=pt(u,v,z+c),F=pt(u+a,v,z+c),G=pt(u+a,v+b,z+c),H=pt(u,v+b,z+c);
+   face([A,B,F,E],color,.94);face([B,C,G,F],color,.74);
+   face([C,D,H,G],color,.84);face([D,A,E,H],color,.79);
+   face([E,F,G,H],color,1.08);
+  }
+  function plate(a,b,c,d,color,lit=false){
+   face([pt(...a),pt(...b),pt(...c),pt(...d)],color,1,false,1,0,lit);
+  }
+  function panelAt(u,v,z,a,c,col,lit=false){
+   plate([u,v,z],[u+a,v,z],[u+a,v,z+c],[u,v,z+c],col,lit);
+  }
+  function bone(a,b,r,color){
+   const dv=b[1]-a[1],dz=b[2]-a[2],len=Math.max(1,Math.hypot(dv,dz));
+   const end=p=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>
+    [p[0]+u*r,p[1]-v*r*dz/len,p[2]+v*r*dv/len]);
+   const A=end(a),B=end(b);
+   for(let j=0;j<4;j++){const k=(j+1)%4;plate(A[j],A[k],B[k],B[j],color);}
+   plate(...A,color);plate(...B,color);
+  }
+  function angle(n=0){tilt=ease*Math.PI*.5*(.95+(n%3)*.025);}
+  if(visual==='pump'){
+   if(!p.broken){
+    slab(-14,-14,0,28,28,5,'#454551');
+    slab(-10,-9,5,20,18,37,'#a85842');
+    slab(-12,-10,42,24,20,6,'#f4ab55');
+    for(const v of [-10.4,10.4]){
+     panelAt(-7,v,27,14,12,'#233745');
+     panelAt(-5,v*1.06,31,10,4,'#9dffc4',true);
+     panelAt(-7,v,13,14,4,'#ffd478',true);
+    }
+    slab(10,-3,17,4,6,23,'#30313c');
+    slab(8,-3,15,5,6,7,'#f6bc6b');
+    halo([X,Y,45],21,'#ffbe62',.35);
+   }else{
+    angle();slab(-14,-14,0,28,28,5,'#454551');
+    slab(-9,-8,7,18,16,31,'#693f39');slab(6,-5,3,7,10,8,'#e9a655');
+   }
+   return;
+  }
+  if(visual==='barrier'){
+   angle();
+   slab(-half,-8,0,8,16,5,'#44424b');
+   slab(half-8,-8,0,8,16,5,'#44424b');
+   slab(-half+5,-5,5,5,10,35,'#5f5352');
+   slab(half-10,-5,5,5,10,35,'#5f5352');
+   slab(-half,-5,23,w,10,14,'#e99447');
+   for(const q of [-5.3,5.3])for(let u=-half+4;u<half-7;u+=14){
+    plate([u,q,24],[u+5,q,24],[u+11,q,36],[u+6,q,36],'#eee0a1',true);
+   }
+   return;
+  }
+  const bays=visual==='fence'?4:visual==='bone'?5:visual==='screen'?3:visual==='doors'?3:2;
+  const width=w/bays;
+  for(let i=0;i<bays;i++){
+   angle(i);
+   const u=-half+i*width,v=-Math.min(depth,5);
+   if(visual==='fence'){
+    slab(u,v,0,5,10,52,'#78696a');
+    for(const z of [12,30,48])slab(u,v+2,z,width,5,3,'#9b8980');
+    // Diagonal braces remain visible from either side.
+    plate([u,v,12],[u+2,v,12],[u+width,v,48],[u+width-2,v,48],'#635d60');
+   }else if(visual==='bone'){
+    // Curved ribs meet the spine above the road. Each rib falls with its
+    // own section of the frame.
+    const mid=u+width/2,z=76+Math.sin((i+.5)/bays*Math.PI)*35;
+    const rib=[[mid,-29,2],[mid-4,-27,z*.56],[mid-8,-14,z*.88],
+     [mid-8,0,z],[mid-8,14,z*.88],[mid-4,27,z*.56],[mid,29,2]];
+    for(let j=0;j<rib.length-1;j++)bone(rib[j],rib[j+1],3.6,j%2?'#dfc595':'#bca178');
+    slab(u,-5,z-3,width,10,7,'#dfc595');
+    slab(mid-14,-8,z-5,13,16,11,'#d5bc87');
+   }else if(visual==='screen'){
+    slab(u+5,v,0,7,10,149,'#5a4653');
+    slab(u,v,49,width,10,98,'#574955');
+    for(const side of [-1,1]){
+     const q=side<0?v-.2:v+10.2;
+     panelAt(u+4,q,56,width-8,84,'#988782');
+     if(!p.broken){
+      panelAt(u+8,q+side*.55,63,width-16,69,'#27303e');
+      panelAt(u+12,q+side*1.1,72,width-24,3,'#f2bd76',true);
+     }
+    }
+    slab(u,v,145,width,10,5,'#b59675');
+   }else if(visual==='doors'||visual==='store'){
+    const z=visual==='store'?72:60;
+    slab(u,v,0,5,10,z+7,'#685268');
+    slab(u,v+1,2,width,8,5,'#8e6b64');
+    for(const side of [-1,1]){
+     const q=side<0?v-.3:v+10.3;
+     panelAt(u+5,q,8,width-10,z-11,'#345362');
+     panelAt(u+7,q+side*.6,12,width-14,3,'#e5a96b',true);
+     panelAt(u+width*.76,q+side*.6,20,2,13,'#b8b5a1');
+     if(p.broken){
+      const edge=q+side*.8;
+      plate([u+8,edge,18],[u+width*.35,edge,23],[u+width*.20,edge,z-5],
+       [u+8,edge,z-8],'#7b9fa3');
+      plate([u+width*.52,edge,25],[u+width*.68,edge,20],[u+width*.75,edge,z-5],
+       [u+width*.61,edge,z-4],'#638b93');
+     }
+    }
+    slab(u,v-2,z,width,14,6,visual==='store'?'#c16659':'#a7688d');
+    if(visual==='store')slab(u,v-8,z-5,width,20,4,'#e7a55e');
+   }else if(visual==='machine'){
+    slab(u,v,0,width,10,9,'#3a3435');
+    slab(u+4,v,8,8,10,65,'#796459');
+    slab(u+width-12,v,8,8,10,65,'#796459');
+    slab(u,v,57,width,10,15,'#b27646');
+    for(const side of [-1,1]){
+     const q=side<0?v-.4:v+10.4,mid=u+width/2;
+     for(let j=0;j<8;j++){
+      const a=j*TAU/8,b=(j+1)*TAU/8;
+      plate([mid,q,35],[mid+Math.cos(a)*19,q,35+Math.sin(a)*19],
+       [mid+Math.cos(b)*19,q,35+Math.sin(b)*19],[mid,q,35],j%2?'#a37950':'#6d5343');
+     }
+     panelAt(u+5,q,62,width-10,3,'#ffd36c',true);
+    }
+   }else if(visual==='sign'){
+    slab(u+width*.45,v,0,5,10,75,'#655561');
+    slab(u,v,40,width,10,35,'#864755');
+    for(const q of [v-.3,v+10.3]){
+     panelAt(u+4,q,45,width-8,4,'#ffbd6f',true);
+     panelAt(u+8,q,55,width-16,4,'#ffda9b',true);
+     panelAt(u+8,q,64,width-16,3,'#ffda9b',true);
+    }
+   }
+  }
+
+ }
  function shortcut(p){
   const {x,y}=p;
   if(!visible(x,y,110))return;
@@ -812,6 +978,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   if(p.feature==='shutter')shutter(p);
   else{building(p);frontage(p);}
  }
+ for(const p of s.props)if(p.feature==='breakable'||p.feature==='pump')breakable(p);
  chaseLights();
  for(const q of s.structures)tower(q);
  for(const p of s.portals)shortcut(p);
