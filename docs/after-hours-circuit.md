@@ -1,4 +1,4 @@
-# After Hours Circuit · Build 17
+# After Hours Circuit · Build 18
 
 Open the [game](https://markjrogers92.github.io/last-car-running/) or unzip the offline copy and open **index.html**. Choose a car first, then select **After Hours Circuit** for three bouts. The button shows your current car. Choose an arena and **Start match** for a single fight. The game runs locally with no sign-in or network services.
 
@@ -26,9 +26,9 @@ One car must survive. The same driver continues with a fresh vehicle and board e
 
 ## Controls
 
-Use WASD or arrows, Space to shoot, Shift with gas to boost, X to drift and E for Special. C changes camera. Escape or P pauses. Tab and Enter operate menu buttons. Press Enter, tap the caption, drive or use LB to skip radio. Continue from the recap right away.
+Use WASD or arrows, Space to shoot, Shift with gas to boost, X to drift and E for Special. Spend boost energy with **F** (Freeze bolt, 45 boost), **R** (Energy shield, 40 boost — cuts weapon damage 75% and puts out fire) or **G** (Rear mine, 30 boost). C changes camera. Escape or P pauses. Tab and Enter operate menu buttons. Press Enter, tap the caption, drive or use LB to skip radio. Continue from the recap right away.
 
-On a standard pad, choose a car with D-pad left or right. In the garage, X toggles map size and Y starts Explore on a full map. LB starts the circuit. Menu starts a single fight, pauses, resumes or accepts the recap. View returns to the garage from pause or results. Drive with the left stick and triggers. A fires, B boosts, X drifts and Y uses Special. On touch, Cruise frees a thumb for steering and Fire. Brake cancels Cruise.
+On a standard pad, choose a car with D-pad left or right. In the garage, X toggles map size and Y starts Explore on a full map. LB starts the circuit (during play, LB fires Freeze, D-pad ↑ raises Shield, D-pad ↓ drops a Mine). Menu starts a single fight, pauses, resumes or accepts the recap. View returns to the garage from pause or results. Drive with the left stick and triggers. A fires, B boosts, X drifts and Y uses Special. On touch, Cruise frees a thumb for steering and Fire. Brake cancels Cruise.
 
 ## Four ways out
 
@@ -43,8 +43,12 @@ Drive through a lit ring. Your newest weapon equips immediately. Press Q, use RB
 | Yellow Ricochet | Bank one shot around a corner by bouncing it off a wall. | 5 | 12 | 11 s |
 | Orange Seeker | Get orange brackets around a rival before firing. A hard turn or cover can shake a missile. | 3 | 6 | 14 s |
 | Blue Scatter | Close the gap so several of the five pellets connect. | 4 | 8 | 10 s |
+| Red-Orange Napalm | Leaves a burning pool that scorches rivals over time (full maps). | 3 | 6 | 13 s |
+| Lime Mortar | Heavy splash shell that damages an area and shatters cover (full maps). | 2 | 4 | 16 s |
 | Cyan Boost | Refill your boost tank. Nearly full tanks leave it available. | Full tank | 100 | 12 s |
 | Green armor | Patch up to 36 HP. A nearly intact car leaves the pickup for later. | 36 HP | Car maximum | 22 s |
+
+Red/yellow **FUEL** barrels on full maps explode when shot or rammed and chain-detonate adjacent barrels, igniting and knocking back nearby cars.
 
 An empty ring fills in segments. Its final five seconds count down when you’re close. Rivals can take it first. Breaking a supply crate releases a one-time drop.
 

@@ -116,7 +116,7 @@ function create(choice=0,arena='mall',match='classic',size='compact',round=0){co
  ],pickups:[
  {x:768,y:115,kind:'repair',ready:0,permanent:true},{x:768,y:808,kind:'weapon',ready:0,permanent:true},
  {x:115,y:465,kind:'weapon',ready:0,permanent:true},{x:1410,y:465,kind:'repair',ready:0,permanent:true}
- ],mines:[],events:[],zones:[],seed:413}; let spots=[[170,435,0],[1345,500,Math.PI],[767,750,-Math.PI/2],[767,175,Math.PI/2]];
+ ],mines:[],fires:[],events:[],zones:[],seed:413}; let spots=[[170,435,0],[1345,500,Math.PI],[767,750,-Math.PI/2],[767,175,Math.PI/2]];
  const drive=arena==='drivein';
  if(drive||arena==='fossil'){
   const f=drive?driveFields():fossilFields();
@@ -144,7 +144,7 @@ function create(choice=0,arena='mall',match='classic',size='compact',round=0){co
   const set=s.chapter||(arena==='mall'?'lost-property':'last-admission');
   s.pads=lanes[set].map(([x,y,dir])=>({x,y,dir}));
   for(const [x,y,kind] of caches[set])s.pickups.push({x,y,kind,ready:0,permanent:true});
-  for(const c of s.cars)Object.assign(c,{z:0,flight:0,charge:0,breaker:false,seeker:0,scatter:0});
+  for(const c of s.cars)Object.assign(c,{z:0,flight:0,charge:0,breaker:false,seeker:0,scatter:0,napalm:0,mortar:0,burning:0,frozen:0,shield:0,burnTick:0,energyCool:0});
  }
  if(finale)s.cars[1].rivalName='Calder Vale';
  if(drive)Object.assign(s.cars[1],{rivalName:'June Static',vx:115});
@@ -168,6 +168,8 @@ const supplies={
  weapon:{label:'Ricochet',color:'#ffd16a',field:'ammo',pack:5,cap:12,refill:11},
  seeker:{label:'Seeker',color:'#ff8956',field:'seeker',pack:3,cap:6,refill:14},
  scatter:{label:'Scatter',color:'#79acff',field:'scatter',pack:4,cap:8,refill:10},
+ napalm:{label:'Napalm',color:'#ff5d38',field:'napalm',pack:3,cap:6,refill:13},
+ mortar:{label:'Mortar',color:'#e3ff52',field:'mortar',pack:2,cap:4,refill:16},
  repair:{label:'Armor',color:'#63ffc1',refill:22},
  boost:{label:'Boost',color:'#63efff',refill:12}
 };
@@ -177,7 +179,7 @@ const caches={
  'lost-property':[[245,280,'seeker'],[472,482,'scatter'],[1040,752,'seeker'],[1270,417,'scatter']]
 };
 function refillTime(s,kind){return advanced(s)?supplies[kind].refill:19;}
-const rack=['standard','weapon','seeker','scatter'];
+const rack=['standard','weapon','seeker','scatter','napalm','mortar'];
 function loaded(c,key){return key==='standard'||c[supplies[key].field]>0;}
 function equipped(c){
  if(c.equipped&&loaded(c,c.equipped))return c.equipped;
@@ -241,14 +243,15 @@ function lockOn(s,c){
  return best;
 }
 function firePack(s,c,key){
- const spread=key==='scatter',lock=spread?null:lockOn(s,c);
+ const spread=key==='scatter',seeker=key==='seeker',napalm=key==='napalm',mortar=key==='mortar';
+ const lock=seeker?lockOn(s,c):null;
  c[key]--;
  if(!c[key])delete c.equipped;
- c.cool=(spread?.49:.62)+(c.id?.19:0);
+ c.cool=(spread?.49:napalm?.58:mortar?.78:.62)+(c.id?(mortar?.25:napalm?.22:.19):0);
  for(let i=spread?-2:0;i<=(spread?2:0);i++){
-  const a=c.a+i*spreadStep,v=spread?610:445;
+  const a=c.a+i*spreadStep,v=spread?610:napalm?510:mortar?480:445;
   const shot={x:c.x+Math.cos(c.a)*31,y:c.y+Math.sin(c.a)*31,vx:Math.cos(a)*v,vy:Math.sin(a)*v,
-   life:spread?.395:1.55,owner:c.id,power:false,bounces:0,kind:key,z:c.z};
+   life:spread?.395:napalm?.92:mortar?1.05:1.55,owner:c.id,power:false,bounces:0,kind:key,z:c.z||0};
   if(c.deck>=0)shot.deck=c.deck;
   if(lock)shot.lock=lock.id;
   s.shots.push(shot);
@@ -261,8 +264,14 @@ function guide(s,shot,dt){
  const heading=Math.atan2(shot.vy,shot.vx);
  const delta=gap(Math.atan2(t.y-shot.y,t.x-shot.x),heading);
  if(Math.abs(delta)>1.32){delete shot.lock;return;}
- const a=heading+clamp(delta,-dt*2.55,dt*2.55);
- shot.vx=Math.cos(a)*445;shot.vy=Math.sin(a)*445;
+ const rate=shot.freezeGuide?1.15:2.55,spd=shot.freezeGuide?740:445;
+ const a=heading+clamp(delta,-dt*rate,dt*rate);
+ shot.vx=Math.cos(a)*spd;shot.vy=Math.sin(a)*spd;
+}
+function spawnFire(s,x,y,z,owner){
+ if(!s.fires)s.fires=[];
+ s.fires.push({x,y,z:z||0,r:52,life:5.5,owner});
+ if(s.fires.length>12)s.fires.shift();
 }
 function nearbySupply(s,c,d){
  if(d<165||c.flight||c.exit||c.stuck>.17||equipped(c)!=='standard')return null;
@@ -281,7 +290,9 @@ function burst(s,x,y,color,count=12){for(let i=0;i<count;i++){const a=rand(s)*TA
  if(advanced(s))Object.assign(bit,{z:9,vz:v*.67+16,spin:a});
  s.crumbs.push(bit);}if(s.crumbs.length>220)s.crumbs.splice(0,s.crumbs.length-220);}
 function damage(s,c,n){if(s.explore||c.hp<=0||n<=0)return; c.hp=Math.max(0,c.hp-n);c.hit=.15;if(c.hp===0){burst(s,c.x,c.y,'#ff8a44',32);event(s,'wreck',c.x,c.y,c.id);}}
-function hitProp(s,p,n,vx,vy){if(p.broken||p.kind==='wall'||p.kind==='fountain')return;p.hp-=n;if(p.hp>0)return;p.broken=true;const x=p.x+p.w/2,y=p.y+p.h/2;burst(s,x,y,p.kind==='gate'?'#df638a':'#e0b46a',p.kind==='gate'?24:13);
+function hitProp(s,p,n,vx,vy,onDetonate){if(p.broken||p.kind==='wall'||p.kind==='fountain')return;p.hp-=n;if(p.hp>0)return;p.broken=true;const x=p.x+p.w/2,y=p.y+p.h/2;
+ if(p.feature==='barrel'){burst(s,x,y,'#ff6d30',24);event(s,'blast',x,y);if(onDetonate)onDetonate(x,y,p);return;}
+ burst(s,x,y,p.kind==='gate'?'#df638a':'#e0b46a',p.kind==='gate'?24:13);
  if(p.drop)s.pickups.push({x,y,kind:p.drop,permanent:false,ready:0});
  if(p.kind==='kiosk'){const {left,right,top,bottom}=bounds(s),m=Math.max(1,Math.hypot(vx,vy));s.zones.push({x:clamp(x+46*vx/m,left+65,right-65),y:clamp(y+46*vy/m,top+65,bottom-65),r:35});}
  event(s,p.kind==='gate'?'route':p.feature==='backdrop'?'backdrop':p.drop?'supply':'cover',x,y);
@@ -472,9 +483,13 @@ function ai(s,c){
  const backing=gas<-.1&&c.vx*Math.cos(c.a)+c.vy*Math.sin(c.a)<22;
  const laneProp=s.props.find(p=>!p.broken&&p.kind!=='wall'&&p.kind!=='fountain'&&
   intersects(c.x+Math.cos(c.a)*54,c.y+Math.sin(c.a)*54,p,13));
- const gun=advanced(s)?equipped(c):'standard',range=gun==='scatter'?242:515;
+ const gun=advanced(s)?equipped(c):'standard',range=gun==='scatter'?242:gun==='napalm'?430:gun==='mortar'?470:515;
  const trigger=!!laneProp||(d<range&&Math.abs(gap(face,c.a))<(gun==='seeker'?.50:.31));
- return {gas,steer:(backing?-1:1)*clamp(aim*1.8,-1,1),fire:trigger,boost:(d>150&&d<345&&Math.abs(aim)<.19&&c.boost>55||s.full&&d>620&&Math.abs(aim)<.095&&c.boost>36&&Math.hypot(goal.x-c.x,goal.y-c.y)>455),drift:Math.abs(aim)>1&&d>175,special:!c.rivalName&&d<170&&Math.abs(aim)<.58&&Math.sin(s.time*3+c.id*5)>.94};
+ const canEnergy=s.full&&c.hp>0&&!(c.frozen>0)&&!(c.energyCool>0);
+ const wantShield=canEnergy&&c.boost>=45&&!(c.shield>0)&&(s.shots.some(b=>b.lock===c.id)||(c.hit>0&&c.hp<c.maxHp*.55));
+ const wantFreeze=canEnergy&&!wantShield&&c.boost>=60&&d>110&&d<390&&Math.abs(gap(face,c.a))<.22&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y)&&!(nearest.frozen>0)&&Math.sin(s.time*2.3+c.id*4)>.92;
+ const wantMine=canEnergy&&!wantShield&&!wantFreeze&&c.boost>=45&&!(c.rivalName&&c.type===2&&!c.alt)&&d<175&&Math.abs(gap(face,c.a))>2.65&&Math.sin(s.time*1.9+c.id*3)>.9;
+ return {gas,steer:(backing?-1:1)*clamp(aim*1.8,-1,1),fire:trigger,boost:(d>150&&d<345&&Math.abs(aim)<.19&&c.boost>55||s.full&&d>620&&Math.abs(aim)<.095&&c.boost>36&&Math.hypot(goal.x-c.x,goal.y-c.y)>455),drift:Math.abs(aim)>1&&d>175,special:!c.rivalName&&d<170&&Math.abs(aim)<.58&&Math.sin(s.time*3+c.id*5)>.94,shield:wantShield,freeze:wantFreeze,mine:wantMine};
 }
 function step(s,inputs,dt,onImpact){
  const {left,right,top,bottom}=bounds(s);
@@ -482,10 +497,35 @@ function step(s,inputs,dt,onImpact){
  // loss, so overkill cannot inflate a result. The three arena damage paths
  // below retain their original numeric inputs and ordering.
  const strike=(victim,amount,by,sx,sy,kind,credited=true)=>{
+  if(advanced(s)&&victim.shield>0&&kind!=='burn'&&amount>0){
+   amount*=.25;
+   event(s,'shieldHit',victim.x,victim.y,victim.id);
+  }
   const hp=victim.hp;
   damage(s,victim,amount);
   if(!onImpact||victim.hp>=hp)return;
   onImpact({target:victim.id,by,kind,credited,x:victim.x,y:victim.y,dx:sx-victim.x,dy:sy-victim.y,amount:hp-victim.hp,ko:victim.hp===0});
+ };
+ const blasts=[];
+ const queueBlast=by=>(x,y)=>blasts.push({x,y,z:0,r:115,maxDmg:22,owner:by,kind:'barrel',ignite:true});
+ const explode=(x,y,z,radius,maxDmg,owner,kind,ignite)=>{
+  event(s,'blast',x,y,owner);
+  burst(s,x,y,ignite?'#ff6430':'#ffcf56',24);
+  const onDet=queueBlast(owner);
+  for(const c of s.cars){
+   if(!c.hp||Math.abs((c.z||0)-(z||0))>28)continue;
+   const dx=c.x-x,dy=c.y-y,d=Math.hypot(dx,dy);
+   if(d>radius)continue;
+   const amt=Math.max(4,maxDmg*(1-d/(radius*1.25)));
+   const push=(1-d/radius)*210/c.spec.mass,nx=d>1e-3?dx/d:1,ny=d>1e-3?dy/d:0;
+   if(c.id!==owner||kind==='barrel'){c.vx+=nx*push;c.vy+=ny*push;}
+   if(c.id!==owner||kind==='barrel')strike(c,amt,owner,x,y,kind,c.id!==owner);
+   if(ignite&&advanced(s)&&!(c.shield>0)&&c.id!==owner){c.burning=3.2;c.burnBy=owner;event(s,'burn',c.x,c.y,c.id);}
+  }
+  for(const p of s.props){
+   if(p.broken||p.kind==='wall'||p.kind==='fountain')continue;
+   if(intersects(x,y,p,radius*.72))hitProp(s,p,maxDmg*1.4,p.x+p.w/2-x,p.y+p.h/2-y,onDet);
+  }
  };
  dt=clamp(dt,0,.04);s.time+=dt;
  if(s.full&&!s.explore)assignChase(s);
@@ -496,32 +536,50 @@ function step(s,inputs,dt,onImpact){
   }
   const q=c.id?ai(s,c):inputs,spec=c.spec; const speed=Math.hypot(c.vx,c.vy);
   c.cool=Math.max(0,c.cool-dt);c.alt=Math.max(0,c.alt-dt);c.hit=Math.max(0,c.hit-dt);c.ram=Math.max(0,c.ram-dt);
+  if(advanced(s)){
+   c.shield=Math.max(0,(c.shield||0)-dt);
+   c.frozen=Math.max(0,(c.frozen||0)-dt);
+   c.energyCool=Math.max(0,(c.energyCool||0)-dt);
+   if(c.burning>0){
+    c.burning=Math.max(0,c.burning-dt);
+    c.burnTick=(c.burnTick||0)+dt;
+    if(c.burnTick>=.4){
+     c.burnTick-=.4;
+     strike(c,1.4,c.burnBy??c.id,c.x,c.y,'burn',c.burnBy!==undefined&&c.burnBy!==c.id);
+    }
+   }else c.burnTick=0;
+  }
+  if(c.hp<=0)continue;
+  const frozen=advanced(s)&&c.frozen>0;
+  const mq=frozen?{...q,gas:0,steer:0,boost:false,drift:false}:q;
   const air=c.flight>0;
-  const boosting=!air&&q.boost&&c.boost>2&&q.gas>0;
+  const boosting=!air&&mq.boost&&c.boost>2&&mq.gas>0;
   c.boost=clamp(c.boost+dt*(boosting?-43:17),0,100);
-  const reverse=q.gas<-.1 && c.vx*Math.cos(c.a)+c.vy*Math.sin(c.a)<22?-1:1;
-  c.a+= (q.steer||0)*spec.turn*(q.drift?1.22:1)*(.46+Math.min(speed/160,.54))*dt*reverse*(air?.33:1);
+  const reverse=mq.gas<-.1 && c.vx*Math.cos(c.a)+c.vy*Math.sin(c.a)<22?-1:1;
+  c.a+= (mq.steer||0)*spec.turn*(mq.drift?1.22:1)*(.46+Math.min(speed/160,.54))*dt*reverse*(air?.33:1);
   const [ux,uy]=dir(c.a),forward=c.vx*ux+c.vy*uy;
-  const hardBrake=c.type===3&&q.gas<0&&forward>22;
-  const f=forward+(q.gas||0)*spec.acc*dt*(boosting?1.68:hardBrake?1.82:1);
-  const lateral=(-c.vx*uy+c.vy*ux)*Math.pow(q.drift?(advanced(s)?driftGrip[c.type]:.22):.004,dt);
-  const fw=clamp(f*Math.pow(q.gas?.52:.10,dt),-spec.max*.39,spec.max*(boosting?1.48:1));
+  const hardBrake=c.type===3&&mq.gas<0&&forward>22;
+  const f=forward+(mq.gas||0)*spec.acc*dt*(boosting?1.68:hardBrake?1.82:1);
+  const lateral=(-c.vx*uy+c.vy*ux)*Math.pow(mq.drift?(advanced(s)?driftGrip[c.type]:.22):.004,dt);
+  const fw=clamp(f*Math.pow(mq.gas?.52:.10,dt),-spec.max*.39,spec.max*(boosting?1.48:1));
   if(!air){
    c.vx=fw*ux-lateral*uy;c.vy=fw*uy+lateral*ux;
+   if(frozen&&!(c.deck>=0)){c.vx*=Math.pow(.08,dt);c.vy*=Math.pow(.08,dt);}
   }
   if(!air&&!(c.deck>=0))for(const z of s.zones)if(Math.hypot(c.x-z.x,c.y-z.y)<z.r+18){c.vx*=Math.pow(.14,dt);c.vy*=Math.pow(.14,dt);}
   const ox=c.x,oy=c.y; c.x=clamp(c.x+c.vx*dt,left+22,right-22);c.y=clamp(c.y+c.vy*dt,top+22,bottom-22);
   if(s.full)Arenas.roadHeight(s,c,ox,oy);
   let blocked=false;
+  const det=queueBlast(c.id);
   for(const p of s.props){
    if(p.broken||onDeck(c,p)||!intersects(c.x,c.y,p))continue;
    if(p.kind==='kiosk'||p.kind==='crate'){
     if(c.z>34)continue;
     // If an impact changed an airborne car's trajectory, crush low
     // cover on landing instead of leaving the car embedded in it.
-    if(air&&c.flight<hangTime*.5&&intersects(ox,oy,p))hitProp(s,p,p.hp,c.vx,c.vy);
+    if(air&&c.flight<hangTime*.5&&intersects(ox,oy,p))hitProp(s,p,p.hp,c.vx,c.vy,det);
    }
-   if(speed>95)hitProp(s,p,(speed-75)*.24*spec.mass,c.vx,c.vy);
+   if(speed>95)hitProp(s,p,(speed-75)*.24*spec.mass,c.vx,c.vy,det);
    if(!p.broken){blocked=true;wallResponse(s,c,p,ox,oy,speed,dt);break;}
    c.vx*=.79;c.vy*=.79;
   }
@@ -529,14 +587,14 @@ function step(s,inputs,dt,onImpact){
   if((c.x===left+22&&c.vx<0)||(c.x===right-22&&c.vx>0)){edgeHit=Math.abs(c.vx);c.vx*=-.26;}
   if((c.y===top+22&&c.vy<0)||(c.y===bottom-22&&c.vy>0)){edgeHit=Math.max(edgeHit,Math.abs(c.vy));c.vy*=-.26;}
   if(edgeHit>200&&!c.ram){damage(s,c,(edgeHit-180)*.026);c.ram=.25;}
-  if(advanced(s)&&c.hp&&!(c.deck>=0))stunt(s,c,q,ox,dt);
-  c.stuck=(blocked||speed<25)&&q.gas>.2?c.stuck+dt:Math.max(0,c.stuck-dt);
+  if(advanced(s)&&c.hp&&!(c.deck>=0))stunt(s,c,mq,ox,dt);
+  c.stuck=(blocked||speed<25)&&mq.gas>.2?c.stuck+dt:Math.max(0,c.stuck-dt);
   // A same-frame shot follows the hatch's new nose; other specials keep their existing order.
-  const hairpin=c.type===3&&q.special&&!c.alt&&c.hp;
+  const hairpin=c.type===3&&q.special&&!c.alt&&c.hp&&!frozen;
   if(hairpin){c.a+=(q.steer<0?-1:1)*HAIRPIN;c.vx*=.17;c.vy*=.17;}
-  if(q.fire&&!c.cool&&s.shots.length<130&&c.hp){
+  if(q.fire&&!c.cool&&s.shots.length<130&&c.hp&&!frozen){
    const gun=equipped(c),breaker=!!c.breaker;
-   if(!breaker&&(gun==='scatter'||gun==='seeker'))firePack(s,c,gun);
+   if(!breaker&&(gun==='scatter'||gun==='seeker'||gun==='napalm'||gun==='mortar'))firePack(s,c,gun);
    else{
    const power=!breaker&&gun==='weapon';if(power)c.ammo--;
    c.cool=advanced(s)?(power?.37:gunDelay[c.type])+(c.id?.4:0):power?.32:.26+(c.id?.23:0);
@@ -552,12 +610,30 @@ function step(s,inputs,dt,onImpact){
    event(s,'fire',c.x,c.y,c.id);
    }
   }
-  if(q.special&&!c.alt&&c.hp){
+  if(q.special&&!c.alt&&c.hp&&!frozen){
    c.alt=7;
    if(c.type===0){c.x=ox;c.y=oy;c.a+=(q.steer<0?-1:1)*.52;c.vx+=-uy*(q.steer<0?-205:205);c.vy+=ux*(q.steer<0?-205:205);}
    if(c.type===1){const rivals=s.cars.filter(r=>(q.towId===undefined||q.towId===r.id)&&r.id!==c.id&&r.hp>0&&sameStreet(c,r)&&Math.hypot(r.x-c.x,r.y-c.y)<205&&!lineBlocked(s,c.x,c.y,r.x,r.y));const t=rivals.sort((a,b)=>Math.hypot(a.x-c.x,a.y-c.y)-Math.hypot(b.x-c.x,b.y-c.y))[0];if(t){const g=Math.max(1,Math.hypot(t.x-c.x,t.y-c.y));t.vx+=(c.x-t.x)/g*350;t.vy+=(c.y-t.y)/g*350;strike(t,12,c.id,c.x,c.y,'special');}}
    if(c.type===2)s.mines.push({x:c.x-ux*48,y:c.y-uy*48,owner:c.id,life:8,...(c.deck>=0?{z:c.z}:{})});
    burst(s,c.x,c.y,c.spec.accent,8);event(s,'special',c.x,c.y,c.id);
+  }
+  if(advanced(s)&&c.hp&&!frozen&&!(c.energyCool>0)){
+   if(q.freeze&&c.boost>=45){
+    c.boost=clamp(c.boost-45,0,100);c.energyCool=3.2;
+    const t=lockOn(s,c);
+    const guideTarget=t&&Math.abs(gap(Math.atan2(t.y-c.y,t.x-c.x),c.a))<.28?t:null;
+    const bolt={x:c.x+ux*31,y:c.y+uy*31,vx:ux*740,vy:uy*740,life:.95,owner:c.id,power:false,bounces:0,kind:'freeze',z:c.z||0};
+    if(c.deck>=0)bolt.deck=c.deck;
+    if(guideTarget){bolt.lock=guideTarget.id;bolt.freezeGuide=true;}
+    s.shots.push(bolt);event(s,'freezeFire',c.x,c.y,c.id);
+   }else if(q.shield&&c.boost>=40&&!(c.shield>0)){
+    c.boost=clamp(c.boost-40,0,100);c.shield=2.3;c.energyCool=4.5;c.burning=0;
+    burst(s,c.x,c.y,'#88f7ff',10);event(s,'shield',c.x,c.y,c.id);
+   }else if(q.mine&&c.boost>=30){
+    c.boost=clamp(c.boost-30,0,100);c.energyCool=2.8;
+    s.mines.push({x:c.x-ux*46,y:c.y-uy*46,owner:c.id,life:12,kind:'mine',...(c.deck>=0?{z:c.z}:{})});
+    event(s,'mineDrop',c.x,c.y,c.id);
+   }
   }
   for(const p of s.pickups){
    if(Math.abs((c.z||0)-(p.z||0))>16||p.ready>s.time||Math.hypot(c.x-p.x,c.y-p.y)>35||c.hp<=0)continue;
@@ -584,19 +660,30 @@ function step(s,inputs,dt,onImpact){
    strike(b,share*hit(a,b)+(1-share)*cost(b,a),a.id,a.x,a.y,'ram',share>=.5);
    strike(a,(1-share)*hit(b,a)+share*cost(a,b),b.id,b.x,b.y,'ram',share<.5);a.ram=b.ram=advanced(s)?.55:.3;burst(s,(a.x+b.x)*.5,(a.y+b.y)*.5,'#faca70',12);event(s,'ram',(a.x+b.x)*.5,(a.y+b.y)*.5,share>=.5?a.id:b.id);}
  }
- for(const m of s.mines){m.life-=dt;for(const c of s.cars)if(c.hp&&Math.abs((c.z||0)-(m.z||0))<=14&&c.id!==m.owner&&m.life>0&&Math.hypot(c.x-m.x,c.y-m.y)<39){strike(c,17,m.owner,m.x,m.y,'decoy');c.vx*=.28;c.vy*=.28;m.life=0;burst(s,m.x,m.y,'#b082f8',20);}}
+ for(const m of s.mines){m.life-=dt;for(const c of s.cars)if(c.hp&&Math.abs((c.z||0)-(m.z||0))<=14&&c.id!==m.owner&&m.life>0&&Math.hypot(c.x-m.x,c.y-m.y)<39){
+  if(m.kind==='mine'){
+   const dx=c.x-m.x,dy=c.y-m.y,d=Math.max(1,Math.hypot(dx,dy));
+   c.vx+=dx/d*180/c.spec.mass;c.vy+=dy/d*180/c.spec.mass;
+   strike(c,16,m.owner,m.x,m.y,'mine');
+   burst(s,m.x,m.y,'#ff7d47',22);event(s,'blast',m.x,m.y,m.owner);
+  }else{
+   strike(c,17,m.owner,m.x,m.y,'decoy');c.vx*=.28;c.vy*=.28;burst(s,m.x,m.y,'#b082f8',20);
+  }
+  m.life=0;
+ }}
  s.mines=s.mines.filter(m=>m.life>0);
  for(const shot of s.shots){
   if(shot.lock!==undefined)guide(s,shot,dt);
   if(shot.z&&!(shot.deck>=0))shot.z=Math.max(0,shot.z-180*dt);
   shot.life-=dt;const x=shot.x,y=shot.y;shot.x+=shot.vx*dt;shot.y+=shot.vy*dt;
   if(s.full)Arenas.trackShot(s,shot,x,y);
+  const det=queueBlast(shot.owner);
   if(shot.x<left+3||shot.x>right-3||shot.y<top+3||shot.y>bottom-3){if(shot.bounces-->0){if(shot.x<left+3||shot.x>right-3)shot.vx*=-1;if(shot.y<top+3||shot.y>bottom-3)shot.vy*=-1;shot.x=x;shot.y=y;}else shot.life=0;}
   for(const p of s.props){
    if(shot.life<=0||p.broken||onDeck(shot,p)||!intersects(shot.x,shot.y,p,3))continue;
    if(shot.z>20&&(p.kind==='kiosk'||p.kind==='crate'))continue;
-   hitProp(s,p,shot.breaker?40:shot.kind==='seeker'?18:shot.power?15:5,shot.vx,shot.vy);
-   if(shot.breaker&&p.broken)continue;
+   hitProp(s,p,shot.breaker||shot.kind==='mortar'?40:shot.kind==='seeker'?18:shot.kind==='napalm'?14:shot.power?15:5,shot.vx,shot.vy,det);
+   if((shot.breaker||shot.kind==='mortar')&&p.broken){if(shot.kind==='mortar')shot.life=0;continue;}
    if(shot.bounces-->0&&!p.broken){
     if(x<p.x||x>p.x+p.w)shot.vx*=-1;else shot.vy*=-1;
     shot.x=x;shot.y=y;
@@ -605,13 +692,42 @@ function step(s,inputs,dt,onImpact){
   }
   for(const c of s.cars){
    if(shot.life<=0||c.hp<=0||c.id===shot.owner||Math.abs((shot.z||0)-(c.z||0))>18||Math.hypot(c.x-shot.x,c.y-shot.y)>=21)continue;
+   if(shot.kind==='freeze'){
+    if(!(c.shield>0)){c.frozen=2.2;event(s,'freezeHit',c.x,c.y,c.id);}
+    strike(c,4,shot.owner,c.x-shot.vx,c.y-shot.vy,'freeze');
+    shot.life=0;burst(s,shot.x,shot.y,'#72efff',10);continue;
+   }
+   if(shot.kind==='napalm'){
+    strike(c,10,shot.owner,c.x-shot.vx,c.y-shot.vy,'napalm');
+    if(!(c.shield>0)){c.burning=3.2;c.burnBy=shot.owner;event(s,'burn',c.x,c.y,c.id);}
+    shot.life=0;burst(s,shot.x,shot.y,'#ff5d30',14);continue;
+   }
+   if(shot.kind==='mortar'){shot.life=0;break;}
    const amount=shot.breaker?20:shot.kind==='seeker'?14:shot.kind==='scatter'?3.5:shot.power?(advanced(s)?11:15):advanced(s)?4.0:6.5;
    strike(c,amount,shot.owner,c.x-shot.vx,c.y-shot.vy,shot.kind||(shot.breaker?'breaker':shot.power?'ricochet':'shot'));
    shot.life=0;
    burst(s,shot.x,shot.y,shot.breaker?'#60f5ff':shot.power?'#f95db2':'#ffd997',shot.breaker?14:5);
   }
+  if(shot.life<=0){
+   if(shot.kind==='napalm')spawnFire(s,shot.x,shot.y,shot.z,shot.owner);
+   if(shot.kind==='mortar')explode(shot.x,shot.y,shot.z||0,96,22,shot.owner,'mortar',false);
+  }
  }
- s.shots=s.shots.filter(b=>b.life>0);for(const c of s.crumbs){c.life-=dt;c.x+=c.vx*dt;c.y+=c.vy*dt;c.vx*=Math.pow(.05,dt);c.vy*=Math.pow(.05,dt);
+ while(blasts.length){const b=blasts.shift();explode(b.x,b.y,b.z,b.r,b.maxDmg,b.owner,b.kind,b.ignite);}
+ s.shots=s.shots.filter(b=>b.life>0);
+ if(s.fires?.length){
+  for(const f of s.fires){
+   f.life-=dt;
+   if(f.life<=0)continue;
+   for(const c of s.cars){
+    if(!c.hp||Math.abs((c.z||0)-(f.z||0))>16||Math.hypot(c.x-f.x,c.y-f.y)>f.r+14)continue;
+    if(c.id===f.owner&&f.life>4.9)continue;
+    if(!(c.shield>0)){c.burning=Math.max(c.burning||0,2.4);c.burnBy=f.owner;}
+   }
+  }
+  s.fires=s.fires.filter(f=>f.life>0);
+ }
+ for(const c of s.crumbs){c.life-=dt;c.x+=c.vx*dt;c.y+=c.vy*dt;c.vx*=Math.pow(.05,dt);c.vy*=Math.pow(.05,dt);
   if(c.z!==undefined){
    c.vz-=480*dt;c.z+=c.vz*dt;c.spin+=c.k*dt*2.8;
    if(c.z<1){c.z=1;c.vz=Math.abs(c.vz)*.31;c.vx*=.64;c.vy*=.64;}

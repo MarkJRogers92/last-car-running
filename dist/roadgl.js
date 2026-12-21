@@ -15,7 +15,19 @@ uniform bool wide;
 uniform int venue;  // mall, park, drive-in
 uniform vec3 haze;
 uniform vec4 car[4],lamps[4]; // position, direction / half-length, height, alive, boost
+uniform vec4 flashPos[8],flashCol[8]; // xyz, radius; rgb, intensity
+uniform float storm;
 uniform sampler2D grain;
+vec3 combatLight(vec2 p,float z){
+ vec3 sum=vec3(0.);
+ for(int i=0;i<8;i++){
+  float r=flashPos[i].w;
+  if(r<=0.)continue;
+  float t=max(0.,1.-length(vec3(p,z)-flashPos[i].xyz)/r);
+  sum+=flashCol[i].rgb*flashCol[i].a*t*t;
+ }
+ return sum;
+}
 float noiseAt(vec2 p){return texture(grain,p/256.).r;}
 vec2 vehicleSpace(vec2 p,int i){
  vec2 d=p-car[i].xy;
@@ -72,7 +84,7 @@ const skyline=`vec3 sky(vec3 ray){
     night=mix(vec3(.132,.123,.24),vec3(.069,.068,.15),i)+lamp*vec3(.32,.165,.14);
    }
   }
-  return night;
+  return night+storm*vec3(.24,.28,.44);
  }
  vec3 sunDir=normalize(dusk?vec3(.7,-.58,.12):vec3(.96,.30,.21));
  float a=length(ray-sunDir);
@@ -95,7 +107,7 @@ const skyline=`vec3 sky(vec3 ray){
   vec3 rock=mix(dusk?vec3(.42,.17,.25):vec3(.135,.31,.43),vec3(.044,.051,.108),j*.42);
   col=mix(col,rock,1.-smoothstep(z-.001,z+.001,ray.z));
  }
- return col;
+ return col+storm*vec3(.38,.44,.65)*smoothstep(-.02,.35,alt);
 }
 vec3 horizonColor(vec3 ray){
  return wide?mix(haze,sky(ray),smoothstep(-.005,.09,ray.z)):sky(ray);
@@ -143,6 +155,8 @@ vec3 surface(vec2 p,float depth,float incidence){
  float gloss=wet*(.24+water*.48+.41*fresnel);
  vec3 color=mix(base,reflected,gloss);
  color+=localLight(p)*(.27+.26*water);
+ color+=combatLight(p,0.)*(.55+.65*water+.35*fresnel);
+ color+=vec3(.22,.28,.42)*storm*(.25+.65*water);
  if(wide){
   vec3 glow=mark.g*vec3(.34,.156,.05)+mark.b*vec3(.024,.174,.276);
   color+=glow*(.64+water*.36);
@@ -224,7 +238,7 @@ void main(){
   vec3 pools=localLight(world.xy);
   float light=0.;
   for(int i=0;i<4;i++)light+=headlights(world.xy,world.z,i);
-  vec3 bounce=vec3(.65,.56,.41)*light+pools;
+  vec3 bounce=vec3(.65,.56,.41)*light+pools+combatLight(world.xy,world.z);
   vec3 side=abs(n);
   vec2 plane=side.z>max(side.x,side.y)?world.xy:side.x>side.y?world.yz:world.xz;
   float dust=noiseAt(plane*.87);
@@ -251,6 +265,7 @@ void main(){
      col+=vec3(.37,.035,.02)*h*exp(-dot(back,back))*lamps[i].z;
     }
    }else col*=.72+.28*smoothstep(0.,11.,world.z);
+   col+=vec3(.14,.18,.28)*storm*(.4+.6*max(0.,n.z));
   }
  }else col*=1.12;
  // Use radial distance so a turn cannot brighten the edges of a block.
@@ -312,7 +327,7 @@ function pipeline(gl){
   gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
   const u={p};
-  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','grain','mirror','flip','cutaway','signs','wide','street','limits'])u[name]=gl.getUniformLocation(p,name);
+  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','flashPos','flashCol','storm','grain','mirror','flip','cutaway','signs','wide','street','limits'])u[name]=gl.getUniformLocation(p,name);
   gl.useProgram(p);gl.uniform1i(u.grain,0);gl.uniform1i(u.mirror,1);gl.uniform1i(u.signs,2);gl.uniform1i(u.street,3);
   return u;
  }
@@ -388,7 +403,7 @@ function pipeline(gl){
   gl.bindVertexArray(null);
   return {vao,buffer,n:0,verts:new Float32Array(stride*12288)};
  }
- const solids=batch(),glass=batch(),cars=new Float32Array(16),lamps=new Float32Array(16);
+ const solids=batch(),glass=batch(),adds=batch(),cars=new Float32Array(16),lamps=new Float32Array(16),flashPos=new Float32Array(32),flashCol=new Float32Array(32);
  // One resident arena. Each range is a whole block or landmark. Keep the
  // original order in both passes and reuse GPU storage on a change of map.
  const blocks=batch(),glows=batch();
@@ -436,12 +451,18 @@ function pipeline(gl){
  }
  const fog=[[.106,.098,.172],[.149,.255,.347],[.317,.15,.215]];
  let material=0;
- function begin({ctx,w,h,f,cx,cy,F,sp,cp,cam,s,boosting}){
+ function begin({ctx,w,h,f,cx,cy,F,sp,cp,cam,s,boosting,lights,storm}){
   const output=ctx.canvas;
   if(!smallW||canvas.width!==output.width||canvas.height!==output.height)size(output.width,output.height);
   if(canvas.hidden)canvas.hidden=false;
   ctx.clearRect(0,0,w+1,h+1);
-  solids.n=glass.n=material=0;active=false;
+  solids.n=glass.n=adds.n=material=0;active=false;
+  flashPos.fill(0);flashCol.fill(0);
+  if(lights?.length)for(let i=0;i<Math.min(8,lights.length);i++){
+   const L=lights[i],j=i*4;
+   flashPos[j]=L.x;flashPos[j+1]=L.y;flashPos[j+2]=L.z||0;flashPos[j+3]=L.r||0;
+   flashCol[j]=L.rgb[0];flashCol[j+1]=L.rgb[1];flashCol[j+2]=L.rgb[2];flashCol[j+3]=L.intensity||0;
+  }
   const venue=s.arena==='drivein'?2:s.arena==='fossil'?1:0;
   for(let i=0;i<4;i++){
    const c=s.cars[i],j=i*4;
@@ -457,16 +478,17 @@ function pipeline(gl){
    if(s.full)gl.uniform4f(u.limits,s.bounds.left,s.bounds.top,s.bounds.width,s.bounds.height);
    gl.uniform1i(u.venue,venue);gl.uniform1i(u.wide,s.full?1:0);gl.uniform3fv(u.haze,fog[venue]);
    gl.uniform4fv(u.car,cars);gl.uniform4fv(u.lamps,lamps);
+   gl.uniform4fv(u.flashPos,flashPos);gl.uniform4fv(u.flashCol,flashCol);gl.uniform1f(u.storm,storm||0);
   }
  }
- function face(pts,color,light,opacity,bias,emissive,clip,halo=false,deck=false,ground=false){
+ function face(pts,color,light,opacity,bias,emissive,clip,halo=false,deck=false,ground=false,additive=false){
   if(opacity<=0||pts.length<3)return;
   let rgb=colors.get(color);
   if(!rgb){
    const s=color.slice(1),int=parseInt(s.length===3?s.split('').map(x=>x+x).join(''):s,16);
    rgb=[(int>>16)/255,((int>>8)&255)/255,(int&255)/255];colors.set(color,rgb);
   }
-  const b=recording?(opacity<1?glows:blocks):(opacity<1?glass:solids);
+  const b=recording?(opacity<1?glows:blocks):(additive?adds:opacity<1?glass:solids);
   if(recording&&!deck)clip=ground?7:halo?-clip:-1;
   let k=b.n;
   if(k+(pts.length-2)*3*stride>b.verts.length){
@@ -486,7 +508,7 @@ function pipeline(gl){
   gl.bindVertexArray(b.vao);gl.drawArrays(gl.TRIANGLES,0,b.n/stride);
  }
  function finish(){
-  for(const b of [solids,glass]){
+  for(const b of [solids,glass,adds]){
    gl.bindBuffer(gl.ARRAY_BUFFER,b.buffer);
    if(b.n)gl.bufferData(gl.ARRAY_BUFFER,b.verts,gl.STREAM_DRAW,0,b.n);
   }
@@ -500,7 +522,9 @@ function pipeline(gl){
   gl.enable(gl.DEPTH_TEST);
   gl.useProgram(scene.p);gl.uniform1f(scene.flip,1);sceneryPass(false);submit(solids);
   gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-  sceneryPass(true);submit(glass);gl.depthMask(true);gl.disable(gl.BLEND);gl.bindVertexArray(null);
+  sceneryPass(true);submit(glass);
+  if(adds.n){gl.blendFunc(gl.SRC_ALPHA,gl.ONE);submit(adds);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);}
+  gl.depthMask(true);gl.disable(gl.BLEND);gl.bindVertexArray(null);
  }
  function panel(pts,name,clip){
   const uv=panels.get(name);
@@ -513,7 +537,8 @@ function pipeline(gl){
   }
  }
  return {begin,prepare,face,finish,panel,scenery,body(on){material=on?1:0;},
-  halo(pos,radius,color,alpha){face([pos,pos,pos,pos],color,1,Math.min(.99,alpha),0,false,radius,true);}
+  add(pts,color,alpha,clip=7){face(pts,color,1,Math.min(.99,alpha),0,true,clip,false,false,false,true);},
+  halo(pos,radius,color,alpha,additive=false){face([pos,pos,pos,pos],color,1,Math.min(.99,alpha),0,false,radius,true,false,false,additive);}
  };
 }
 let renderer,lost=false;

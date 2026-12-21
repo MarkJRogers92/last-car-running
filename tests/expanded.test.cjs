@@ -165,7 +165,7 @@ test('every supply can be collected on its own road surface and only there',()=>
  for(const id of Object.keys(stages)){
   const s=race(id),p=solo(s);
   for(const q of s.pickups){
-   Object.assign(p,{x:q.x,y:q.y,hp:38,boost:5,vx:0,vy:0,deck:-1,grade:0,roadZ:0,z:0,seeker:0,ammo:0,scatter:0,breaker:false});
+   Object.assign(p,{x:q.x,y:q.y,hp:38,boost:5,vx:0,vy:0,deck:-1,grade:0,roadZ:0,z:0,seeker:0,ammo:0,scatter:0,napalm:0,mortar:0,breaker:false});
    if(q.deck>=0){
     drive(s,1,{});assert.equal(q.ready,0);
     Object.assign(p,{deck:q.deck,z:q.z,roadZ:q.z});

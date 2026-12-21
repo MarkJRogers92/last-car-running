@@ -84,6 +84,10 @@ function pickup(g,kind,x,y,r){
  else if(kind==='weapon')track(g,[x,y-r,x+r,y,x,y+r,x-r,y,x,y-r],c,Math.max(1,.38*r));
  else if(kind==='boost'){
   for(const d of [-.68,.11])track(g,[x+d*r,y-r*.84,x+(d+.68)*r,y,x+d*r,y+r*.84],c,Math.max(1,.35*r));
+ }else if(kind==='napalm'){
+  g.fillStyle=c;g.beginPath();g.moveTo(x,y-r);g.quadraticCurveTo(x+r,y+r*.1,x,y+r);g.quadraticCurveTo(x-r,y+r*.1,x,y-r);g.fill();
+ }else if(kind==='mortar'){
+  g.strokeStyle=c;g.lineWidth=Math.max(1,.35*r);g.beginPath();g.arc(x,y,r*.78,0,TAU);g.stroke();dot(g,x,y,r*.32,c);
  }else for(const d of [-1,0,1])track(g,[x+d*r,y-r*.79,x+d*r*.24,y+r*.89],c,Math.max(1,.36*r));
 }
 function streetColor(style){
@@ -106,6 +110,7 @@ function tactical(g,s){
   g.setLineDash([31,29]);track(g,r.pts,'#ac965b',2);g.setLineDash([]);
  }
  for(const p of s.props){
+  if(p.feature==='barrel'&&!p.broken){dot(g,p.x+p.w/2,p.y+p.h/2,16,'#ff5d38');dot(g,p.x+p.w/2,p.y+p.h/2,8,'#ffdf55');continue;}
   if(!p.style||p.style==='ramp')continue;
   g.fillStyle='#101b28';g.fillRect(p.x+8,p.y+6,p.w,p.h);
   g.fillStyle=streetColor(p.style);g.fillRect(p.x,p.y,p.w,p.h);

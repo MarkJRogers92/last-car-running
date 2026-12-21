@@ -1,0 +1,75 @@
+# AGENTS.md — Last Car Running
+
+Guide for any coding agent or AI harness editing, testing, or publishing this repository.
+
+## Architecture & Layout
+
+Plain HTML, CSS, and vanilla JavaScript. **No bundler, no package install, no build step required.**
+
+| Path | Responsibility |
+| --- | --- |
+| `dist/index.html`, `dist/style.css` | Garage, HUD, kill feed, tactics bar, help manual, responsive layout, build label, and `?v=N` cache keys |
+| `dist/game.js` | Input (keyboard/touch/gamepad), loop, HUD, kill feed, screen shake accumulator, pause, results, tactical renderer |
+| `dist/world.js` | Pure simulation: vehicles, weapons (`standard`, `weapon`, `seeker`, `scatter`, `napalm`, `mortar`), Breaker, energy attacks (`freeze`, `shield`, `mine`), statuses (`burning`, `frozen`, `shield`), AI, barrels, collisions |
+| `dist/arenas.js` | Full-map bounds, districts, roads, bridges, jumps, portals, breakable shutters, pickups, and explosive FUEL barrels |
+| `dist/atlas.js` | North-up radar, interactive pause map, route pins, and pickup/barrel icons |
+| `dist/scene3d.js` | Chase camera, 3D geometry, dynamic combat lights, scorch decals, fire/smoke/ice/shield FX, weather, reticle telemetry, Canvas 2D fallback |
+| `dist/roadgl.js` | WebGL 2 pipeline: road/puddle reflections, `flashPos[8]`/`flashCol[8]` dynamic point lights, `storm` flash, preloaded static scenery buffers, additive `adds` blend pass |
+| `dist/streets.js`, `dist/landmarks.js`, `dist/landmark-meshes.js` | Full-map blocks, animated landmarks, and exported Blender geometry |
+| `dist/sound.js` | Opt-in procedural Web Audio synthesizer (single continuous engine oscillator + one-shot SFX) |
+| `tests/` | Node test runner suite (`node --test`), 138 tests in Build 18 |
+| `tools/` | Blender exporter and optional browser/playtest helpers |
+| `docs/` | Driver guide (`after-hours-circuit.md`) and playtest docs |
+
+Script load order in `dist/index.html` must remain:
+`arenas.js` → `world.js` → `roadgl.js` → `landmarks.js` → `landmark-meshes.js` → `streets.js` → `scene3d.js` → `sound.js` → `atlas.js` → `game.js`.
+
+## Run & Test
+
+```sh
+# Local server (works offline; no dependencies)
+python3 -m http.server 4189 --bind 127.0.0.1 --directory dist
+
+# Automated checks (Node.js 24)
+node --test
+git diff --check
+```
+
+## Critical Test Invariants to Preserve
+
+1. **Source-patched exports / functions**:
+   - Keep `root.LCR3D={draw};` verbatim near the end of `dist/scene3d.js` (matched by `tests/scene.test.cjs` and `tests/supplies.test.cjs`).
+   - Keep top-level `damageStage`, `floorLight`, `bendPanel`, `linedUp`, and `cam` in `dist/scene3d.js`.
+   - Keep `function ground(x,y,a,b,z,...){` and the 55-unit `z===.007` tile grid anchored to `bounds.left+1` (`tests/scenery.test.cjs`).
+   - Keep `function drawImpactOverlay(...)` as the **very last function** in `dist/game.js`, self-contained with no outer variable references (`tests/impact-overlay.test.cjs`).
+2. **Purity & camera contract**:
+   - `LCR3D.draw()` must **never** mutate simulation state `s` (`JSON.stringify(s)` identical before/after). Keep render-side decals/trails in `WeakMap`s.
+   - Keep `if(mode==='playing'||dirty)` verbatim in `dist/game.js` so idle/garage/pause frames do not redraw.
+   - Apply screen shake and boost FOV punch only to `cx`, `cy`, `f` — never to `cam.x`, `cam.y`, `cam.z`, `cam.back`, `cam.a`.
+3. **Minimal test DOM / Canvas / Audio shims**:
+   - Guard optional globals (`root.LCRRoad?.`, `root.LCRStreets?.`, `root.LCRPlaces?.`, `root.Wreck?.`, `gpu?.`) in `dist/scene3d.js`.
+   - Every numeric argument passed to Canvas 2D context methods must be finite.
+   - In `dist/game.js`, fetch elements via `$(id)` and stick to `textContent`, `hidden`, `setAttribute`, `style.setProperty`, `classList.add/remove/contains` (avoid `innerHTML`, `querySelector`, `classList.toggle`).
+   - In `dist/sound.js`: allocate no `AudioContext` before explicit opt-in, keep **exactly one** continuous oscillator `.start()` for the engine voice, and feature-guard `createBuffer`, `createBiquadFilter`, `createStereoPanner`, and `createPeriodicWave`.
+4. **Compact vs Full rules**:
+   - Compact circuit caches keep exact pickup kinds `['repair','scatter','seeker','weapon']`. New pickup kinds (`napalm`, `mortar`) and explosive barrels live on full maps (`dist/arenas.js`).
+   - Append new weapons at the **end** of `rack` in `dist/world.js` so existing cycling order tests stay intact.
+   - Keep static scenery preloaded per map in `dist/roadgl.js` (`prepare()`); breakable props (shutters, crates, barrels) stay dynamic.
+
+## Publishing to GitHub & GitHub Pages
+
+`gh-pages` serves the contents of `dist/` at the branch root:
+<https://markjrogers92.github.io/last-car-running/>
+
+Always update the build label (`BUILD N`) and `?v=N` query strings in `dist/index.html` and `dist/style.css` on a new release, then:
+
+```sh
+node --test && git diff --check
+git ls-remote origin refs/heads/main refs/heads/gh-pages
+# Commit on your branch, then split dist/
+SPLIT=$(git subtree split --prefix dist HEAD)
+test "$(git rev-parse "${SPLIT}^{tree}")" = "$(git rev-parse HEAD:dist)"
+git merge-base --is-ancestor origin/gh-pages "$SPLIT"
+# Atomic fast-forward push (never force-push)
+git push --atomic origin HEAD:refs/heads/main "${SPLIT}:refs/heads/gh-pages"
+```
