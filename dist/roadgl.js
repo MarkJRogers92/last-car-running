@@ -235,7 +235,7 @@ void main(){
  }
 }`;
 const geomFS=common+skyline+`
-uniform float flip;
+uniform float flip,presence;
 uniform sampler2D signs;
 in vec3 world;
 in vec4 paint;
@@ -251,7 +251,7 @@ void main(){
  if(attr.y==3.){
   float t=max(0.,1.-length(uvLight));
   float falloff=wide?1.-smoothstep(800.,2040.,rangeXY):1.;
-  frag=vec4(paint.rgb,paint.a*t*t*falloff);
+  frag=vec4(paint.rgb,paint.a*t*t*falloff*presence);
   return;
  }
  vec3 col=attr.y==4.?texture(signs,paint.xy).rgb:paint.rgb;
@@ -301,7 +301,7 @@ void main(){
   if(flip<0.)opacity*=1.-fade;
   else col=mix(col,horizonColor(normalize(world-eye)),fade);
  }
- frag=vec4(col,opacity);
+ frag=vec4(col,opacity*presence);
 }`;
 
 
@@ -350,8 +350,8 @@ function pipeline(gl){
   gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
   const u={p};
-  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','flashPos','flashCol','storm','grain','mirror','flip','signs','wide','street','limits'])u[name]=gl.getUniformLocation(p,name);
-  gl.useProgram(p);gl.uniform1i(u.grain,0);gl.uniform1i(u.mirror,1);gl.uniform1i(u.signs,2);gl.uniform1i(u.street,3);
+  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','flashPos','flashCol','storm','grain','mirror','flip','signs','wide','street','limits','presence'])u[name]=gl.getUniformLocation(p,name);
+  gl.useProgram(p);gl.uniform1i(u.grain,0);gl.uniform1i(u.mirror,1);gl.uniform1i(u.signs,2);gl.uniform1i(u.street,3);gl.uniform1f(u.presence,1);
   return u;
  }
  const scene=program(geomVS,geomFS),road=program(screenVS,background);
@@ -451,9 +451,17 @@ function pipeline(gl){
   }
   resident=s.mapName;
  }
- function scenery(visible,obstructs){
+ // A block that comes between the lens and the driver fades out over a few
+ // frames instead of vanishing at once, and fades back in once the line of
+ // sight is clear. Off-screen blocks take their new state immediately.
+ function scenery(visible,obstructs,dt=1){
   active=true;
-  for(const q of ranges)q.show=visible(q.x,q.y,q.r)&&!(q.footprint&&obstructs(q.footprint));
+  for(const q of ranges){
+   q.show=visible(q.x,q.y,q.r);
+   if(!q.show){q.fade=undefined;continue;}
+   const clear=!(q.footprint&&obstructs(q.footprint));
+   q.fade=q.fade===undefined?+clear:clear?Math.min(1,q.fade+dt/.3):Math.max(0,q.fade-dt/.15);
+  }
  }
  function sceneryPass(lights){
   if(!active)return;
@@ -462,7 +470,7 @@ function pipeline(gl){
   for(const q of ranges){
    const size=lights?q.lights:q.count;
    if(!size)continue;
-   if(q.show){
+   if(q.show&&q.fade===1){
     if(!n)start=lights?q.b:q.a;
     n+=size;
    }else if(n){
@@ -470,6 +478,25 @@ function pipeline(gl){
    }
   }
   if(n)gl.drawArrays(gl.TRIANGLES,start,n);
+ }
+ // Blocks part-way through a fade draw after the opaque scene, so the street
+ // and cars behind them show through. A depth-only pass first keeps the far
+ // walls of a fading block from showing through its near walls.
+ function fadePass(){
+  if(!active)return;
+  for(const q of ranges){
+   if(!q.show||!(q.fade>0&&q.fade<1))continue;
+   gl.uniform1f(scene.presence,q.fade);
+   if(q.count){
+    gl.bindVertexArray(blocks.vao);
+    gl.colorMask(false,false,false,false);gl.depthMask(true);
+    gl.drawArrays(gl.TRIANGLES,q.a,q.count);
+    gl.colorMask(true,true,true,true);gl.depthMask(false);
+    gl.drawArrays(gl.TRIANGLES,q.a,q.count);
+   }
+   if(q.lights){gl.bindVertexArray(glows.vao);gl.drawArrays(gl.TRIANGLES,q.b,q.lights);}
+  }
+  gl.uniform1f(scene.presence,1);
  }
  const fog=[[.106,.098,.172],[.149,.255,.347],[.317,.15,.215],[.25,.105,.095]];
  let material=0;
@@ -543,7 +570,7 @@ function pipeline(gl){
   gl.enable(gl.DEPTH_TEST);
   gl.useProgram(scene.p);gl.uniform1f(scene.flip,1);sceneryPass(false);submit(solids);
   gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-  sceneryPass(true);submit(glass);
+  sceneryPass(true);submit(glass);fadePass();
   if(adds.n){gl.blendFunc(gl.SRC_ALPHA,gl.ONE);submit(adds);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);}
   gl.depthMask(true);gl.disable(gl.BLEND);gl.bindVertexArray(null);
  }
