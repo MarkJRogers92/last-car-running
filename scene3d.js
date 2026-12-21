@@ -611,6 +611,7 @@ function gatherLights(s,flashes,time,quiet){
   if(dist>2200)return;
   out.push({x,y,z,r,rgb:hexRgb(hex),intensity,score:prio-dist*.001});
  };
+ if(s.arena==='ironworks')push(770,465,56,320,'#ff681d',quiet?1.4:1.4+.12*Math.sin(time*6),3);
  if(flashes)for(const e of flashes){
   const age=time-e.time;
   if(age<0||age>=e.life)continue;
@@ -745,27 +746,90 @@ function drawHazards(s,time,quiet){
   }
  }
 }
-function ironFixtures(p,props){
- const {x,y,w:a,h:b}=p;
- if(p.feature==='furnace-core'){
-  box(x,y,a,b,0,18,'#3a2724');
-  box(x+14,y+14,a-28,b-28,18,62,'#4d312c');
-  box(x+24,y+24,a-48,b-48,80,44,'#38211f');
-  box(x+32,y+32,a-64,b-64,124,6,'#ff6b26');
-  gpu?.halo([x+a/2,y+b/2,90],95,'#ff6a22',.52,true);
-  sign('BLAST CORE',x+a/2,y+b/2,138,'#ffaa55',1.0,props,540);
+function ironFixtures(p,props,time,quiet){
+ const {x,y,w:a,h:b,feature}=p,X=x+a/2,Y=y+b/2;
+ if(feature==='furnace-core'){
+  // Tapered crucible with two exposed bands of metal inside the jacket.
+  box(x,y,a,b,0,14,'#433536');
+  const rim=(i,r,z)=>[X+r*Math.cos(i*TAU/12),Y+r*Math.sin(i*TAU/12),z];
+  const rings=[[14,54],[24,54],[31,47],[43,47],[49,55],[83,46],[88,50],[97,50],[103,42],[138,26],[147,31],[154,31]];
+  for(let j=1;j<rings.length;j++){
+   const [z,r]=rings[j-1],[Z,R]=rings[j],lit=j===3||j===7;
+   for(let i=0;i<12;i++){
+    const color=lit?'#ff922b':j===5?'#93432a':j===9?'#553338':'#393337';
+    face([rim(i,r,z),rim(i+1,r,z),rim(i+1,R,Z),rim(i,R,Z)],color,lit?1.4:.87+.23*Math.cos(i*TAU/12),false,1,0,lit);
+   }
+  }
+  for(let i=0;i<12;i+=2){
+   const [u,v]=rim(i,51,0);
+   box(u-4,v-4,8,8,14,86,'#382f32');
+   box(u-5,v-5,10,10,68,5,'#d67c39');
+  }
+  face(Array.from({length:12},(_,i)=>rim(i,31,154)),'#ffb440',1.5,false,1,0,true);
+  for(const z of [36,93,157])gpu?.halo([X,Y,z],99,'#ff6a22',quiet?.45:.48+.06*Math.sin(time*6+z),true);
+  for(let i=0;i<17;i++){
+   const t=(i*.37+(quiet?0:time*(.5+.1*(i%4))))%1;
+   const [u,v,z]=rim(i,14+t*23,156+t*63);
+   additiveFace([[u-1,v-1,z],[u+1,v+1,z],[u+1,v,z+6]],'#ffb343',1-t);
+  }
+  return true;
+ }
+ if(feature==='slag-desk'&&!p.broken){
+  box(x,y,a,b,0,23,'#403e43');box(x-1,y-1,a+2,b+2,22,4,'#d07b39');
+  for(let j=0;j<3;j++){
+   box(x+5+j*30,Y-6,24,12,26,15,'#292632');
+   box(x+7+j*30,Y-6.5,20,13,30,8,j===1?'#ff7745':'#6ad4c5');
+  }
+  return true;
+ }
+ const side=cam.x<X?-1:1,u=X+side*a/2;
+ if(feature?.startsWith('smelter-')){
+  box(x,y,a,b,0,103,'#664239');
+  box(x-2,y-2,a+4,b+4,99,9,'#302931');
+  box(x-3,y,a+6,b,0,15,'#3c3335');
+  for(let j=0;j<6;j++){
+   const v=y+10+j*25;
+   box(u-2,v,4,20,41,36,'#2a2228');
+   for(let z=45;z<74;z+=10){
+    const q=u+side*2.4;
+    face([[q,v+2,z],[q,v+18,z],[q,v+18,z+6],[q,v+2,z+6]],j%3?'#ff8836':'#cf4622',1.25,false,1,0,true);
+   }
+  }
+  for(const v of [y+3,Y-4,y+b-11])box(u-5,v,10,8,0,101,'#44383a');
+  box(x-4,y,a+8,b,83,5,'#d47b36');
+  const v=Y+(y<400?47:-47);
+  box(X-13,v-13,26,26,108,67,'#35282c');
+  for(const z of [123,142,169])box(X-14,v-14,28,28,z,5,'#b75635');
+  box(X-3,v-3,6,6,175,4,'#ff4933');gpu?.halo([X,v,178],20,'#ff3017',.7,true);
+  return true;
+ }
+ if(feature?.startsWith('blast-door-')){
+  box(x,y,a,b,87,20,'#352b30');
+  box(x-2,y,a+4,b,104,4,'#e59439');
+  sign(x<770?'MELT SHOP  01':'CASTING  02',u+side*3,Y,96,'#ffcd7c',1.25,props,790);
+  if(p.broken)return false;
+  box(x,y,a,b,0,69,'#332f35');
+  for(let z=3;z<67;z+=8)box(x-1,y+4,a+2,b-8,z,3,'#776159');
+  for(const z of [6,55]){
+   box(x-2,y+10,a+4,b-20,z,9,'#241f27');
+   const q=u+side*2.5;
+   for(let v=y+12;v<y+b-20;v+=16)
+    face([[q,v,z],[q,v+8,z],[q,v+14,z+9],[q,v+6,z+9]],'#ffb438',1,false,1,0,true);
+  }
+  box(x-3,Y-51,a+6,102,26,18,'#211e23');
+  sign('RAM THROUGH',u+side*4,Y,35,'#ffe58c',1.07,props,620);
   return true;
  }
  return false;
 }
-function drawProp(p,props,admission){
+function drawProp(p,props,admission,time,quiet){
  if(p.feature?.startsWith('screen-'))return;
  if(p.feature==='projector')return tower(p);
  if(p.feature==='speakers')return speakers(p);
  if(admission&&p.feature?.startsWith('shop-'))return parkFront(p);
  if(p.feature==='barrel')return barrel(p,props);
  if(p.feature==='backdrop')return photoSet(p,props);
- if(ironFixtures(p,props))return;
+ if(p.feature&&ironFixtures(p,props,time,quiet))return;
  const {x,y,w:a,h:b}=p;if(p.broken){if(p.kind==='gate'){
   for(let i=0;i<7;i++)box(x+((i*19)%a),y+((i*23)%b),8+i%3,14,0,2,'#614551');
   const side=cam.x<x?x-1:x+a+1;
@@ -1580,10 +1644,10 @@ function linedUp(s){
 function onRay(s,gun,angle){
  const p=s.cars[0],ux=Math.cos(angle),uy=Math.sin(angle);
  const x=p.x+Math.cos(p.a)*31,y=p.y+Math.sin(p.a)*31;
- const speed=gun==='rail'?1250:gun==='weapon'?620:gun==='scatter'?610:680;
+ const speed=gun==='rail'?1250:gun==='weapon'?620:gun==='scatter'?610:gun==='napalm'?510:gun==='mortar'?480:680;
  const span=s.bridges?.[p.deck];
  const height=d=>span?root.LCRArenas.elevation(span,span.vertical?y+uy*d-span.y:x+ux*d-span.x):Math.max(0,(p.z||0)-Math.max(0,d)*180/speed);
- let reach=speed*(gun==='rail'?.65:gun==='weapon'?1.45:gun==='scatter'?.395:.85),target=null;
+ let reach=speed*(gun==='rail'?.65:gun==='weapon'?1.45:gun==='scatter'?.395:gun==='napalm'?.92:gun==='mortar'?1.05:.85),target=null;
  for(const car of s.cars){
   if(!car.id||!car.hp)continue;
   const dx=car.x-x,dy=car.y-y,along=dx*ux+dy*uy,across=dx*uy-dy*ux;
@@ -1632,6 +1696,35 @@ function drawLabel(t){
   ctx.fillStyle=t.armor<.35?'#ff5e68':'#ffbc75';ctx.fillRect(x,y,width*t.armor,3);
  }
  ctx.globalAlpha=1;
+}
+// Place guidance on the actual street or bridge. Never join the two portal ends.
+function routeArrows(s){
+ if(!root.LCRAtlas?.view(s).target)return;
+ const v=root.LCRAtlas.navigate(s),p=s.cars[0];
+ if(!v.target||v.target.spec&&Math.hypot(v.target.x-p.x,v.target.y-p.y)<175)return;
+ let a=p,travel=0;
+ for(const b of v.path){
+  if(b.transfer||travel>=530)break;
+  const len=Math.hypot(b.x-a.x,b.y-a.y);
+  if(len<1){a=b;continue;}
+  const dx=(b.x-a.x)/len,dy=(b.y-a.y)/len;
+  const bridge=s.bridges[b.crossing??(a.deck>=0?a.deck:b.deck)];
+  const at=(d,r)=>{
+   const x=a.x+dx*d-dy*r,y=a.y+dy*d+dx*r;
+   return [x,y,1.1+(bridge?root.LCRArenas.elevation(bridge,bridge.vertical?y-bridge.y:x-bridge.x):0)];
+  };
+  // Start at the far end so the marks stay fixed as the car approaches.
+  for(let d=(len-26)%77;d<len&&travel+d<530;d+=77){
+   const dist=travel+d;
+   if(d<13||dist<53)continue;
+   const alpha=limit(Math.min((530-dist)/125,(dist-53)/67),0,.94);
+   for(const side of [-1,1]){
+    face([at(d+13,0),at(d-2,side*20),at(d-14,side*20),at(d+1,0)],'#4a2a13',1,true,alpha);
+    face([at(d+11,0),at(d-2,side*17),at(d-10,side*17),at(d+3,0)],'#ffdb55',1,true,alpha,-1,true);
+   }
+  }
+  travel+=len;a=b;
+ }
 }
 // Low, broken reflections from the shutter jambs and their neon strips.
 function gateLights(gate,col){
@@ -1861,13 +1954,14 @@ function draw(g,s,o){
  // Amber arcade and mint service chevrons make the routes readable in first gear.
  for(const gate of s.props)if(gate.kind==='gate'&&gate.feature!=='shutter'&&core){
   const mid=gate.y+gate.h*.5, left=gate.x+gate.w*.5<770, col=lot?'#ffda75':left?'#e29b58':'#75c5b4';
-  if(!fossil&&!lot)gateLights(gate,left?'#ff5082':'#49f1df');
+  if(!fossil&&!lot)gateLights(gate,iron?(gate.broken?'#76ffc1':'#ff9237'):left?'#ff5082':'#49f1df');
   for(const d of [-1,1])for(const offset of [22,44,66]){
    const x=(d<0?gate.x:gate.x+gate.w)+d*offset;
    const arrow=[[0,-19],[-11,0],[0,19],[5,19],[-6,0],[5,-19]];
    face(arrow.map(([a,b])=>[x+d*a,mid+b,.075]),col,.86,true,gate.broken?.39:.75);
   }
  }
+ if(!isGarage&&s.full)routeArrows(s);
  if(!isGarage)for(const q of s.pickups)if(!s.full||visible(q.x,q.y,45))supplyStand(q,s,o.reduce);
  gpu?.body(true);
  for(const c of s.cars)if(!c.id||!isGarage&&(!s.full||visible(c.x,c.y,105)))model(c,s.time,s.props,admission,s.chapter||s.full,!c.id&&o.boosting,o.reduce);
@@ -1879,7 +1973,7 @@ function draw(g,s,o){
   if(lot)movieScreen(s.props.find(q=>q.feature==='screen-door'),o.reduce?0:s.time);
   else if(fossil)fossilFixtures(admission,s.full);else if(!iron)fixtures(s.full);
  }
- for(const p of s.props)if(!p.style&&p.feature!=='shutter'&&(!s.full||visible(p.x+p.w/2,p.y+p.h/2,Math.max(p.w,p.h)+58)))drawProp(p,s.props,admission);
+ for(const p of s.props)if(!p.style&&p.feature!=='shutter'&&(!s.full||visible(p.x+p.w/2,p.y+p.h/2,Math.max(p.w,p.h)+58)))drawProp(p,s.props,admission,s.time,o.reduce);
  const env={s,cam,face,deckFace,box,ground,sign,visible,halo,time:o.reduce?0:s.time,quiet:o.reduce};
  if(s.full){
   const streets={...env,panel:(pts,name)=>gpu.panel(pts,name,nearPlane),hardware:!!gpu};

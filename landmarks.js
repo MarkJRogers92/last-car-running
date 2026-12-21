@@ -248,7 +248,7 @@ function draw({s,cam,face,box,ground,sign,visible,halo,time,quiet}){
  }
  if(park){if(!s.full)conifers();wheel();falls();parkTrim();}
  else if(lot){if(!s.full){powerLines();marquee();}projection();}
- else if(!s.full){mallWindows();impound();}
+ else if(!s.full&&s.arena!=='ironworks'){mallWindows();impound();}
  aftermath();
 }
 root.LCRPlaces={draw};

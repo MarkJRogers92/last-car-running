@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0e14"><title>Last Car Running • After Hours</title>
-<link rel="icon" type="image/png" sizes="32x32" href="icon.png?v=19">
-<link rel="stylesheet" href="style.css?v=19"></head>
+<link rel="icon" type="image/png" sizes="32x32" href="icon.png?v=20">
+<link rel="stylesheet" href="style.css?v=20"></head>
 <body>
 <main id="shell">
-<header class="top"><div><span class="tag"><span>AFTER HOURS &nbsp; / &nbsp; </span>BUILD 19</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="camera" type="button" aria-pressed="false">Tactical cam</button><button id="controls" type="button">Controls</button><button id="music" type="button" aria-label="Toggle music" aria-pressed="false">Music off</button><button id="mute" type="button" aria-label="Toggle sound" aria-pressed="false">Sound off</button></div></header>
+<header class="top"><div><span class="tag"><span>AFTER HOURS &nbsp; / &nbsp; </span>BUILD 20</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="camera" type="button" aria-pressed="false">Tactical cam</button><button id="controls" type="button">Controls</button><button id="music" type="button" aria-label="Toggle music" aria-pressed="false">Music off</button><button id="mute" type="button" aria-label="Toggle sound" aria-pressed="false">Sound off</button></div></header>
 <section id="stage" aria-label="Mall After Midnight arena">
 <canvas id="road" aria-hidden="true" hidden></canvas>
 <canvas id="view" tabindex="-1" aria-label="Car combat arena"></canvas>
@@ -16,9 +16,9 @@
 </div>
 <div id="killfeed" aria-live="polite" hidden><span id="kf0" hidden></span><span id="kf1" hidden></span><span id="kf2" hidden></span></div>
 <div id="tactics" role="group" aria-label="Energy attacks" hidden>
- <button type="button" id="actFreeze" data-energy="freeze"><b>F</b> FREEZE</button>
- <button type="button" id="actShield" data-energy="shield"><b>R</b> SHIELD</button>
- <button type="button" id="actMine" data-energy="mine"><b>G</b> MINE</button>
+ <button type="button" id="actFreeze" data-energy="freeze"><b id="keyFreeze">F</b> FREEZE <small id="costFreeze">45</small></button>
+ <button type="button" id="actShield" data-energy="shield"><b id="keyShield">R</b> SHIELD <small id="costShield">40</small></button>
+ <button type="button" id="actMine" data-energy="mine"><b id="keyMine">G</b> MINE <small id="costMine">30</small></button>
 </div>
 <button type="button" id="arsenal" aria-label="Cycle weapons" hidden>
  <span id="ammo">STANDARD</span><small id="reserve"></small>
@@ -29,8 +29,8 @@
 <button id="openMap" hidden type="button" aria-label="Open arena map and pause" title="Arena map · M" aria-controls="mapPanel"></button>
 <section id="mapPanel" aria-labelledby="mapTitle" hidden>
  <div class="mapHead"><div><small id="mapPlace">ARENA MAP</small><h2 id="mapTitle">Mall After Midnight</h2></div>
- <button type="button" id="mapZoom" aria-pressed="false" aria-label="Zoom map">Zoom</button><button type="button" id="mapClear" disabled>Clear pin</button><button type="button" id="mapClose">Resume <kbd>M</kbd></button></div>
- <canvas id="chart" aria-label="Full arena. Select a road or pickup to mark a route."></canvas>
+ <button type="button" id="mapHunt" aria-pressed="false" title="Track the closest rival · H">Hunt rival</button><button type="button" id="mapZoom" aria-pressed="false" aria-label="Zoom map">Zoom</button><button type="button" id="mapClear" disabled>Clear pin</button><button type="button" id="mapClose">Resume <kbd>M</kbd></button></div>
+ <canvas id="chart" aria-label="Full arena. Select a rival, road or pickup to mark a route."></canvas>
  <div class="mapKey" id="mapKey" role="group" aria-label="Mark the closest available pickup">
  <button type="button" data-kind="repair"><b>✚</b> Armor</button><button type="button" data-kind="seeker"><b>▲</b> Seeker</button>
  <button type="button" data-kind="scatter"><b>⋁</b> Scatter</button><button type="button" data-kind="weapon"><b>◇</b> Ricochet</button>
@@ -65,7 +65,7 @@
  <aside class="quick" aria-label="Quick controls">
   <div class="keyQuick"><b>Drive</b> <kbd>WASD</kbd> / <kbd>Arrows</kbd> <b>Fire</b> <kbd>Space</kbd></div>
   <div class="touchQuick"><b>Drive</b> Cruise + steer <b>Fire</b> Hold Fire</div>
-  <div id="padHint" hidden><b>Controller</b> D-pad ← → car / ↑ Mall / Park · ↓ Drive-In · X map size · Y explore · Menu starts or continues · LB Circuit · RB Fossil rival · View opens map or leaves pause/results</div>
+  <div id="padHint" hidden><b>Controller</b> D-pad ← → car / ↑ Mall / Park · ↓ Drive-In / Ironworks · X map size · Y explore · Menu starts or continues · LB Circuit · RB Fossil rival · View opens map or leaves pause/results</div>
   <p>Starter shots fire straight ahead. Last car wins.</p>
  </aside>
 
@@ -90,6 +90,7 @@
    <tr><th scope="row">Rear mine</th><td><kbd>G</kbd></td><td>D-pad ↓</td><td>Tap Mine</td></tr>
    <tr><th scope="row">Pause</th><td><kbd>Esc</kbd> / <kbd>P</kbd></td><td>Menu / Options</td><td>Ⅱ</td></tr>
    <tr><th scope="row">Full map</th><td><kbd>M</kbd></td><td>View / Share</td><td>Tap radar</td></tr>
+   <tr><th scope="row">Hunt rival</th><td><kbd>H</kbd></td><td>Press right stick</td><td>Map → Hunt rival</td></tr>
    <tr><th scope="row">Camera</th><td><kbd>C</kbd></td><td colspan="2">Tactical cam button</td></tr>
   </tbody></table>
   <p class="touchQuick guideTip"><strong>Two thumbs:</strong> Tap Cruise for automatic gas, then steer left-handed and hold Fire with your right. Brake cancels cruise.</p>
@@ -101,8 +102,9 @@
    <p>Drive through a ring to equip its weapon. A ring lights back up as it refills. The circuit, Drive-In and Last Admission let you switch weapons and save ammo for later.</p>
    <p><b class="jump">» Breaker</b> punches through breakable cover. Earn one by driving fast along blue arrows or holding Drift through a fast turn. Your next shot uses it automatically.</p>
   </div>
+  <p class="guideTip"><strong>Energy attacks</strong> spend boost and share a cooldown. Freeze costs 45, Shield costs 40 and Mine costs 30. Use Shield to break out of ice or put out a fire. The number changes to seconds while they recharge.</p>
   <p class="guideTip"><strong>Explore</strong> lets you drive the full map without damage, rivals or a time limit. Use the garage button or Y on a controller. Pause to leave.</p>
-  <p class="guideTip"><strong>Full map</strong> pauses the fight. Select a road to pin it, or choose a weapon or armor to trace a route. With a controller, use D-pad left/right for supplies and B to clear. Purple rings link opposite ends. Follow the double lines onto a bridge or cross beneath it.</p>
+  <p class="guideTip"><strong>Full map</strong> pauses the fight. Tap a rival, road or pickup to follow gold arrows. Hunt tracks the closest opponent until you clear the pin or they wreck. With a controller, use D-pad left/right for supplies and B to clear. Purple rings link opposite ends. Follow the double lines onto a bridge or cross beneath it.</p>
   <p class="guideTip">Hold Brake to reverse. Ram marked shutters to open routes. Violet reels are decoys. Break a tow lock with distance or cover. An X confirms a hit. An edge arrow points toward incoming damage.</p>
   <button id="helpClose" class="start" type="button">Back</button>
  </section>
@@ -112,5 +114,5 @@
  <div class="steering"><button data-input="left" aria-label="Steer left">◀</button><button data-input="right" aria-label="Steer right">▶</button><button data-input="drift">Drift</button><button id="cruise" type="button" aria-label="Cruise throttle" aria-pressed="false">Cruise</button></div>
  <div class="actions"><button data-input="gas">Gas</button><button data-input="fire">Fire</button><button data-input="boost">Boost</button><button data-input="reverse" aria-label="Brake and reverse">Brake</button><button data-input="special" aria-label="Use special move">Special</button></div>
 </section>
-<footer><span><b>DRIVE</b> WASD / Arrows</span><span><b>FIRE</b> Space</span><span><b>SWAP</b> Q</span><span><b>BOOST</b> Shift</span><span><b>DRIFT</b> X</span><span><b>SPECIAL</b> E</span><span><b>FREEZE</b> F</span><span><b>SHIELD</b> R</span><span><b>MINE</b> G</span><span><b>CAMERA</b> C</span><span><b>MAP</b> M</span><span class="pad"><b>GAMEPAD</b> Stick · RT/LT · A Fire · B Boost · X Drift · Y Special · RB Swap</span></footer>
-</main><script src="arenas.js?v=19"></script><script src="world.js?v=19"></script><script src="roadgl.js?v=19"></script><script src="landmarks.js?v=19"></script><script src="landmark-meshes.js?v=19"></script><script src="streets.js?v=19"></script><script src="scene3d.js?v=19"></script><script src="sound.js?v=19"></script><script src="atlas.js?v=19"></script><script src="game.js?v=19"></script></body></html>
+<footer><span><b>DRIVE</b> WASD / Arrows</span><span><b>FIRE</b> Space</span><span><b>SWAP</b> Q</span><span><b>BOOST</b> Shift</span><span><b>DRIFT</b> X</span><span><b>SPECIAL</b> E</span><span><b>FREEZE</b> F</span><span><b>SHIELD</b> R</span><span><b>MINE</b> G</span><span><b>CAMERA</b> C</span><span><b>MAP</b> M</span><span><b>HUNT</b> H</span><span class="pad"><b>GAMEPAD</b> Stick · RT/LT · A Fire · B Boost · X Drift · Y Special · RB Swap</span></footer>
+</main><script src="arenas.js?v=20"></script><script src="world.js?v=20"></script><script src="roadgl.js?v=20"></script><script src="landmarks.js?v=20"></script><script src="landmark-meshes.js?v=20"></script><script src="streets.js?v=20"></script><script src="scene3d.js?v=20"></script><script src="sound.js?v=20"></script><script src="atlas.js?v=20"></script><script src="game.js?v=20"></script></body></html>

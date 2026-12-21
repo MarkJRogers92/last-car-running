@@ -13,6 +13,20 @@ function view(s){
 function clear(s){
  const v=view(s);v.target=null;v.path=[];v.updated=-1;
 }
+function nearest(s){
+ const p=s.cars[0];
+ return s.cars.filter(c=>c.id&&c.hp>0).sort((a,b)=>distance(a,p)-distance(b,p))[0];
+}
+function hunt(s){
+ if(s.explore)return;
+ const v=view(s);
+ if(v.target?.spec){clear(s);return;}
+ const car=nearest(s);
+ if(!car)return;
+ v.target=car;v.updated=-1;
+ if(v.zoom)v.center={x:car.x,y:car.y};
+ return car;
+}
 function choose(s,kind){
  const p=s.cars[0],v=view(s);
  const q=s.pickups.filter(q=>q.kind===kind&&q.ready<=s.time).sort((a,b)=>distance(p,a)-distance(p,b))[0];
@@ -25,7 +39,7 @@ function mark(s,x,y){
  const v=view(s),b=s.bounds;
  if(x<v.ox+b.left*v.k||x>v.ox+b.right*v.k||y<v.oy+b.top*v.k||y>v.oy+b.bottom*v.k)return;
  const q={x:clamp((x-v.ox)/v.k,b.left+32,b.right-32),y:clamp((y-v.oy)/v.k,b.top+32,b.bottom-32)};
- const options=[...s.pickups.filter(p=>p.ready<=s.time),...s.portals];
+ const options=[...s.cars.filter(c=>c.id&&c.hp>0),...s.pickups.filter(p=>p.ready<=s.time),...s.portals];
  const close=options.sort((a,b)=>distance(a,q)-distance(b,q))[0];
  if(close&&distance(close,q)<Math.min(310,14/v.k))v.target=close;
  else{
@@ -43,11 +57,12 @@ function mark(s,x,y){
 }
 function navigate(s){
  const p=s.cars[0],v=view(s);
- if(v.target&&(distance(p,v.target)<41&&(!(v.target.deck>=0)||v.target.deck===p.deck)||v.target.ready>s.time))clear(s);
+ const t=v.target;
+ if(t&&(t.spec?t.hp<=0:t.ready>s.time||distance(p,t)<41&&(!(t.deck>=0)||t.deck===p.deck)))clear(s);
  if(s.time<v.updated)return v;
- const near=s.cars.filter(c=>c.id&&c.hp).sort((a,b)=>distance(a,p)-distance(b,p))[0];
+ const near=v.target?null:nearest(s);
  const target=v.target||(near&&distance(near,p)>656?near:null);
- v.updated=s.time+.38;
+ v.updated=s.time+(v.target?.spec ? .18 : .38);
  if(!target){v.path=[];return v;}
  let start=p;v.path=[];
  if(p.deck>=0&&p.deck!==target.deck){
@@ -58,6 +73,7 @@ function navigate(s){
  return v;
 }
 function name(s,t){
+ if(t.spec)return t.rivalName||t.spec.name;
  if(t.kind)return W.supplies[t.kind].label+(t.deck>=0?' ↑':'');
  if(t.other!==undefined)return 'Shortcut';
  return A.district(s,t.x,t.y);
@@ -269,8 +285,8 @@ function radar(g,s,w,h,device,tactical){
  g.font='800 '+(tiny?9:11)+'px monospace';g.textAlign='left';g.textBaseline='middle';
  g.fillStyle=v.target?pin:aqua;
  const caption=v.target?name(s,v.target).toUpperCase():A.district(s,p.x,p.y);
- g.fillText(caption,6,-cap*.5+.5,width-(tiny?32:62));
- g.fillStyle='#c2d4dd';g.textAlign='right';g.fillText(device,width-5,-cap*.5+.5);
+ g.fillText(caption,6,-cap*.5+.5,width-(tiny?(v.target?39:32):62));
+ g.fillStyle='#c2d4dd';g.textAlign='right';g.fillText(v.target?Math.round(distance(p,v.target)/10)+'m':device,width-5,-cap*.5+.5);
  g.restore();
  const hot=$('openMap');
  const dim=width+'×'+(height+cap);
@@ -310,8 +326,11 @@ function chart(s){
  $('mapTitle').textContent=s.mapName;
  $('mapPlace').textContent='PAUSED  /  '+A.district(s,p.x,p.y);
  $('mapClear').disabled=!v.target;
+ $('mapHunt').hidden=!!s.explore;
+ $('mapHunt').setAttribute('aria-pressed',String(!!v.target?.spec));
+ $('mapHunt').textContent=v.target?.spec?'Tracking':'Hunt rival';
  const area=v.target&&A.district(s,v.target.x,v.target.y);
- $('mapStatus').textContent=v.target?'Pinned  /  '+(v.target.kind||v.target.other!==undefined?name(s,v.target)+'  ·  ':'')+area:v.zoom?'Drag to pan. Tap a road to pin it.':'Pin a road or choose the nearest supply.';
+ $('mapStatus').textContent=v.target?.spec?'Tracking  /  '+name(s,v.target)+'  ·  '+area:v.target?'Pinned  /  '+(v.target.kind||v.target.other!==undefined?name(s,v.target)+'  ·  ':'')+area:v.zoom?'Drag to pan. Tap a road to pin it.':'Tap a road, rival or supply to set a route.';
  for(const btn of $('mapKey').children){
   const kind=btn.dataset.kind;
   btn.style.setProperty('--supply',W.supplies[kind].color);
@@ -319,5 +338,5 @@ function chart(s){
   btn.setAttribute('aria-pressed',String(v.target?.kind===kind));
  }
 }
-root.LCRAtlas={radar,tactical,chart,mark,choose,clear,view};
+root.LCRAtlas={radar,tactical,chart,mark,choose,clear,view,navigate,hunt};
 })(globalThis);

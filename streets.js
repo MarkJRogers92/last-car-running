@@ -1,4 +1,4 @@
-// Streets, elevations and original Blender scenery for the three full maps.
+// Streets, elevations and original Blender scenery for the four full maps.
 // Draw from the same footprints used by the world and the navigation map.
 (function(root){
 'use strict';
@@ -413,6 +413,25 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    }
   }
  }
+ // Pipe bridge between the crusher and Mill 3. Both legs are inside solid lots.
+ function trestle(){
+  const x=-1180;
+  for(const y of [235,684]){
+   box(x-23,y-21,46,42,22,178,'#483539');
+   for(const z of [67,127,191])box(x-24,y-22,48,44,z,7,'#e39641');
+  }
+  for(const z of [143,181])box(x-17,220,34,480,z,8,'#5e4240');
+  for(const d of [-1,1]){
+   const u=x+d*18;
+   for(let i=0;i<10;i++){
+    const v=220+i*48;
+    stroke([u,v,i%2?182:149],[u,v+48,i%2?149:182],3,'#c27a3c');
+   }
+   box(x+d*8-6,219,12,482,190,12,d<0?'#a14a2e':'#686065');
+   board(facade(u,460,d,0),0,165,185,42,'IRONWORKS',4);
+   for(const y of [350,570])light(u,y,143,'#ffc14d',42);
+  }
+ }
  function building(p){
   const {style,x,y,w,h,name}=p;
   if(style==='ramp'||style==='wheel'||style==='foot')return;
@@ -431,6 +450,16 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   const motel=style==='motel';
   box(x,y,w,h,0,height,paint);
   box(x-3,y-3,w+6,h+6,height-4,8,base);
+  if(style==='smelter'||style==='foundry'){
+   const count=style==='smelter'?3:1;
+   for(let i=0;i<count;i++){
+    const u=x+w*.62+51*(i-1),v=y+h*.36,top=height+118+Math.abs(x+3*y+59*i)%143;
+    box(u-23,v-23,46,46,height,42,base);
+    box(u-15,v-15,30,30,height+42,top-height-42,'#503a39');
+    for(const z of [top-54,top-25,top-7])box(u-16,v-16,32,32,z,7,z===top-7?base:'#c56539');
+    light(u,v,top+2,'#ff4a23',31);
+   }
+  }
   if(cabin){
    const roof=height+Math.min(79,h*.28),a=[x,y+h/2,roof],b=[x+w,y+h/2,roof];
    for(const d of [-1,1]){
@@ -465,6 +494,11 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
      rect(at,a,0,b,height-47,base,1);
      for(let z=4;z<height-50;z+=10)rect(at,a+2,z,b-4,2,'#777381',1.5);
      rect(at,a+6,32,b-12,11,'#181e32',2);
+     if(iron){
+      for(let k=0;k<5;k++)if((seed+k)%6)rect(at,a+9+k*(b-16)/5,34,(b-16)/5-4,7,seed%3?'#ff8c3c':'#edce83',2.6,true);
+      rect(at,a-6,0,8,height-12,'#694536',3);
+      for(const z of [15,65])rect(at,a-7,z,10,4,'#aa7856',3.5);
+     }
      for(const t of [0,b-5])for(let k=0;k<3;k++)rect(at,a+t,9*k+3,5,5,'#edb761',3);
     }else if(shop){
      rect(at,a-2,10,b+4,height-57,base,1);
@@ -668,11 +702,13 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   for(const b of s.bridges)group(b.x,b.y,b.reach+220,()=>bridge(b));
   for(const item of s.structures)group(item.x,item.y,item.size+20,()=>statue(item));
   for(const t of lamps(s))group(t.x,t.y,125,()=>fixture(t));
+  if(iron)group(-1180,460,330,trestle);
   if(lot)group(670,860,4380,powerLines);
   perimeter();
   return;
  }
  if(!hardware){
+  if(iron&&visible(-1180,460,330))trestle();
   powerLines();perimeter();
   for(const b of s.bridges)bridge(b);
   for(const t of lamps(s))if(visible(t.x,t.y,125))fixture(t);

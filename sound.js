@@ -1,5 +1,7 @@
 (function(root){
 'use strict';
+// The portable HTML carries the same opt-in samples as data URLs.
+const trackUrl=key=>root.LCRTracks?.[key]||'audio/'+key+'.mp3?v=20';
 // Start Hz, end Hz, length, waveform, level. Mechanical transients use
 // the same short filtered noise buffer, created only after Sound is pressed.
 const cues={
@@ -40,7 +42,7 @@ function create(Context){
   samplesRequested=true;
   const all=[...new Set([...Object.values(sampleMap),...voList.map(k=>'vo-'+k)])];
   for(const key of all){
-   fetch('audio/'+key+'.mp3').then(r=>r.ok?r.arrayBuffer():null).then(buf=>buf&&ac.decodeAudioData(buf)).then(decoded=>{if(decoded)buffers[key]=decoded;}).catch(()=>{});
+   fetch(trackUrl(key)).then(r=>r.ok?r.arrayBuffer():null).then(buf=>buf&&ac.decodeAudioData(buf)).then(decoded=>{if(decoded)buffers[key]=decoded;}).catch(()=>{});
   }
  }
  function playBuffer(key,output,vol=.75){
@@ -158,7 +160,7 @@ function create(Context){
  function toggleMusic(){
   if(typeof root.Audio!=='function')return false;
   if(!bgm){
-   try{bgm=new root.Audio('audio/bgm.mp3');bgm.loop=true;bgm.volume=.28;}
+   try{bgm=new root.Audio(trackUrl('bgm'));bgm.loop=true;bgm.volume=.28;}
    catch(_){return false;}
   }
   musicOn=!musicOn;

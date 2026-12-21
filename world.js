@@ -7,7 +7,7 @@ const onDeck=(c,p)=>c.deck>=0&&c.deck===p.bridge;
 const sameStreet=(a,b)=>a.deck===b.deck||Math.abs((a.roadZ||0)-(b.roadZ||0))<18;
 const GARAGE=[
  {name:'Tape Deck',shape:'COUPE',color:'#e15568',accent:'#6bf9f3',turn:3.65,max:355,mass:.78,hp:92,acc:530,special:'Sidecut',desc:'Highest top speed. Snap sideways to dodge a hit.'},
- {name:'Repo Truck',shape:'TOW TRUCK',color:'#efb851',accent:'#edfa93',turn:2.76,max:290,mass:1.55,hp:135,acc:430,special:'Tow Line',desc:'Heaviest hit. Tug a nearby rival off their line.'},
+ {name:'Repo Truck',shape:'TOW TRUCK',color:'#efb851',accent:'#edfa93',turn:2.76,max:290,mass:1.55,hp:135,acc:430,special:'Tow Line',desc:'Heavy hitter. Tug a nearby rival off their line.'},
  {name:'Free Sample',shape:'DELIVERY VAN',color:'#79a1f4',accent:'#f1a7f8',turn:3.08,max:329,mass:1.15,hp:112,acc:470,special:'Confetti',desc:'Stable at speed. Drop a disruptive decoy.'},
  {name:'Switchback',shape:'RALLY HATCH',color:'#83bc78',accent:'#ffce79',turn:3.38,max:315,mass:.93,hp:101,acc:489,special:'Hairpin',desc:'Hard brakes. Steer + Special to pivot sharply and shed speed. Defaults right.'},
  {name:'Flatliner',shape:'HEARSE',color:'#9d5cf6',accent:'#64f6ff',turn:2.96,max:324,mass:1.24,hp:118,acc:462,special:'EMP Pulse',desc:'Long chassis. Blast a shockwave that wipes incoming missiles and stalls nearby rivals.'},
@@ -168,7 +168,15 @@ function create(choice=0,arena='mall',match='classic',size='compact',round=0){co
  }
  if(!Number.isInteger(choice)||choice<0||choice>=GARAGE.length)choice=0;
  const featured=finale?1:drive?2:namedRival?3:iron?5:null;
- const lineup=featured===null?(full?[choice,...[0,1,2,3,4,5].filter(k=>k!==choice).slice(0,3)]:choice>=4?[choice,0,1,2]:null):[choice,featured,...[0,1,2,3,4,5].filter(k=>k!==choice&&k!==featured).slice(0,2)];
+ // Rotate guest drivers with the starting grid. The story rival keeps
+ // their own car, even if the player has chosen that same model.
+ const guests=GARAGE.map((_,i)=>i).filter(k=>k!==choice&&k!==featured);
+ if(full){
+  const offset=({mall:0,fossil:1,drivein:2,ironworks:3}[arena]+2*round)%guests.length;
+  guests.push(...guests.splice(0,offset));
+ }
+ const lineup=featured!==null?[choice,featured,...guests.slice(0,2)]:
+  full||choice>=4?[choice,...guests.slice(0,3)]:null;
  s.cars=spots.map(([x,y,a],i)=>{const k=lineup?lineup[i]:i===0?choice:(choice+i-Number(choice===3))%3,spec=GARAGE[k];return {id:i,x,y,a,vx:0,vy:0,hp:spec.hp,maxHp:spec.hp,spec,type:k,boost:100,cool:0,alt:0,ammo:0,hit:0,ram:0,stuck:0,route:0,lap:0};});
  if(s.chapter||full){
   const set=s.chapter||(arena==='mall'?'lost-property':arena==='ironworks'?'meltdown':arena==='drivein'?'dead-air':'last-admission');
@@ -494,12 +502,17 @@ function ai(s,c){
   c.retry=s.time+.6;
  }
  if(c.chargeUp){
-  if(s.time<c.chargeUp.until)return {gas:.45,steer:clamp(gap(face,c.a)*1.4,-1,1)};
+  const marked=s.cars[c.chargeUp.id];
+  if(!marked?.hp||!sameStreet(c,marked)||c.empStall>0||c.frozen>0||lineBlocked(s,c.x,c.y,marked.x,marked.y)){
+   c.chargeUp=null;c.retry=s.time+.9;return {};
+  }
+  const heading=Math.atan2(marked.y-c.y,marked.x-c.x);
+  if(s.time<c.chargeUp.until)return {gas:.45,steer:clamp(gap(heading,c.a)*1.4,-1,1)};
   c.chargeUp=null;
   return {gas:1,boost:true,special:true};
  }
  if(c.rivalName&&c.type===5&&!c.alt&&!(c.empStall>0)&&!(s.time<c.retry)&&d>90&&d<340&&Math.abs(gap(face,c.a))<.32&&sameStreet(c,nearest)&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y)){
-  c.chargeUp={until:s.time+.62};
+  c.chargeUp={id:nearest.id,until:s.time+.62};
   return {gas:.35};
  }
  let goal=nearest;
@@ -639,12 +652,13 @@ function step(s,inputs,dt,onImpact){
   }
   const q=c.id?ai(s,c):inputs,spec=c.spec; const speed=Math.hypot(c.vx,c.vy);
   c.cool=Math.max(0,c.cool-dt);c.alt=Math.max(0,c.alt-dt);c.hit=Math.max(0,c.hit-dt);c.ram=Math.max(0,c.ram-dt);
+  // The new car specials are also available in compact classic fights.
+  c.empStall=Math.max(0,(c.empStall||0)-dt);
+  c.ramBoost=Math.max(0,(c.ramBoost||0)-dt);
   if(advanced(s)){
    c.shield=Math.max(0,(c.shield||0)-dt);
    c.frozen=Math.max(0,(c.frozen||0)-dt);
    c.overdrive=Math.max(0,(c.overdrive||0)-dt);
-   c.empStall=Math.max(0,(c.empStall||0)-dt);
-   c.ramBoost=Math.max(0,(c.ramBoost||0)-dt);
    c.spotted=Math.max(0,(c.spotted||0)-dt);
    c.energyCool=Math.max(0,(c.energyCool||0)-dt);
    if(c.burning>0){
@@ -657,7 +671,7 @@ function step(s,inputs,dt,onImpact){
    }else c.burnTick=0;
   }
   if(c.hp<=0)continue;
-  const frozen=advanced(s)&&c.frozen>0,stalled=advanced(s)&&c.empStall>0,od=advanced(s)&&c.overdrive>0,ramb=advanced(s)&&c.ramBoost>0;
+  const frozen=advanced(s)&&c.frozen>0,stalled=c.empStall>0,od=advanced(s)&&c.overdrive>0,ramb=c.ramBoost>0;
   const mq=frozen?{...q,gas:0,steer:0,boost:false,drift:false}:stalled?{...q,boost:false,special:false,freeze:false,shield:false,mine:false}:q;
   const air=c.flight>0;
   const boosting=!air&&mq.boost&&(od||c.boost>2)&&mq.gas>0;
@@ -700,7 +714,7 @@ function step(s,inputs,dt,onImpact){
   if(advanced(s)&&c.hp&&!(c.deck>=0))stunt(s,c,mq,ox,dt);
   c.stuck=(blocked||speed<25)&&mq.gas>.2?c.stuck+dt:Math.max(0,c.stuck-dt);
   // A same-frame shot follows the hatch's new nose; other specials keep their existing order.
-  const hairpin=c.type===3&&q.special&&!c.alt&&c.hp&&!frozen;
+  const hairpin=c.type===3&&mq.special&&!c.alt&&c.hp&&!frozen;
   if(hairpin){c.a+=(q.steer<0?-1:1)*HAIRPIN;c.vx*=.17;c.vy*=.17;}
   if(q.fire&&!c.cool&&s.shots.length<130&&c.hp&&!frozen){
    const gun=equipped(c),breaker=!!c.breaker;
@@ -719,6 +733,7 @@ function step(s,inputs,dt,onImpact){
    }
    event(s,'fire',c.x,c.y,c.id);
    }
+   c.reload=c.cool;
   }
   if(q.special&&!c.alt&&c.hp&&!frozen&&!stalled){
    c.alt=7;
@@ -734,7 +749,7 @@ function step(s,inputs,dt,onImpact){
      const dx=r.x-c.x,dy=r.y-c.y,dist=Math.hypot(dx,dy);
      if(dist>220)continue;
      const n=Math.max(1,dist);
-     r.shield=0;r.empStall=1.1;
+     r.shield=0;r.empStall=1.1;r.chargeUp=null;r.tow=null;r.windup=null;
      r.vx+=dx/n*175/r.spec.mass;r.vy+=dy/n*175/r.spec.mass;
      strike(r,10,c.id,c.x,c.y,'special');
      s.arcs.push({x1:c.x,y1:c.y,z1:18+(c.z||0),x2:r.x,y2:r.y,z2:18+(r.z||0),color:'#70f0ff',life:.35});
@@ -747,8 +762,9 @@ function step(s,inputs,dt,onImpact){
    }
    burst(s,c.x,c.y,c.spec.accent,8);event(s,'special',c.x,c.y,c.id);
   }
-  if(advanced(s)&&c.hp&&!frozen&&!stalled&&!(c.energyCool>0)){
-   if(q.freeze&&c.boost>=45){
+  // Shield is the defensive escape from ice. EMP still blocks every energy move.
+  if(advanced(s)&&c.hp&&!stalled&&!(c.energyCool>0)){
+   if(!frozen&&q.freeze&&c.boost>=45){
     c.boost=clamp(c.boost-45,0,100);c.energyCool=3.2;
     const t=lockOn(s,c);
     const guideTarget=t&&Math.abs(gap(Math.atan2(t.y-c.y,t.x-c.x),c.a))<.28?t:null;
@@ -757,9 +773,9 @@ function step(s,inputs,dt,onImpact){
     if(guideTarget){bolt.lock=guideTarget.id;bolt.freezeGuide=true;}
     s.shots.push(bolt);event(s,'freezeFire',c.x,c.y,c.id);
    }else if(q.shield&&c.boost>=40&&!(c.shield>0)){
-    c.boost=clamp(c.boost-40,0,100);c.shield=2.3;c.energyCool=4.5;c.burning=0;
+    c.boost=clamp(c.boost-40,0,100);c.shield=2.3;c.energyCool=4.5;c.burning=0;c.frozen=0;
     burst(s,c.x,c.y,'#88f7ff',10);event(s,'shield',c.x,c.y,c.id);
-   }else if(q.mine&&c.boost>=30){
+   }else if(!frozen&&q.mine&&c.boost>=30){
     c.boost=clamp(c.boost-30,0,100);c.energyCool=2.8;
     s.mines.push({x:c.x-ux*46,y:c.y-uy*46,owner:c.id,life:12,kind:'mine',...(c.deck>=0?{z:c.z}:{})});
     event(s,'mineDrop',c.x,c.y,c.id);
@@ -804,6 +820,8 @@ function step(s,inputs,dt,onImpact){
  }}
  s.mines=s.mines.filter(m=>m.life>0);
  for(const shot of s.shots){
+  // EMP neutralizes explosives before they move or detonate.
+  if(shot.life<=0)continue;
   if(shot.lock!==undefined)guide(s,shot,dt);
   if(shot.z&&!(shot.deck>=0))shot.z=Math.max(0,shot.z-180*dt);
   shot.life-=dt;const x=shot.x,y=shot.y;shot.x+=shot.vx*dt;shot.y+=shot.vy*dt;
@@ -834,7 +852,7 @@ function step(s,inputs,dt,onImpact){
     for(const n of s.cars){
      if(n.id===shot.owner||n.id===c.id||!n.hp||Math.abs((n.z||0)-(c.z||0))>28)continue;
      const nd=Math.hypot(n.x-c.x,n.y-c.y);
-     if(nd<=bestD){bestD=nd;chain=n;}
+     if(nd<=bestD&&!coverBetween(s,c,n)){bestD=nd;chain=n;}
     }
     if(chain){
      strike(chain,10,shot.owner,c.x,c.y,'rail');
