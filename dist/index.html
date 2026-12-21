@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0e14"><title>Last Car Running • After Hours</title>
-<link rel="icon" type="image/png" sizes="32x32" href="icon.png?v=18">
-<link rel="stylesheet" href="style.css?v=18"></head>
+<link rel="icon" type="image/png" sizes="32x32" href="icon.png?v=19">
+<link rel="stylesheet" href="style.css?v=19"></head>
 <body>
 <main id="shell">
-<header class="top"><div><span class="tag"><span>AFTER HOURS &nbsp; / &nbsp; </span>BUILD 18</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="camera" type="button" aria-pressed="false">Tactical cam</button><button id="controls" type="button">Controls</button><button id="mute" type="button" aria-label="Toggle sound" aria-pressed="false">Sound off</button></div></header>
+<header class="top"><div><span class="tag"><span>AFTER HOURS &nbsp; / &nbsp; </span>BUILD 19</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="camera" type="button" aria-pressed="false">Tactical cam</button><button id="controls" type="button">Controls</button><button id="music" type="button" aria-label="Toggle music" aria-pressed="false">Music off</button><button id="mute" type="button" aria-label="Toggle sound" aria-pressed="false">Sound off</button></div></header>
 <section id="stage" aria-label="Mall After Midnight arena">
 <canvas id="road" aria-hidden="true" hidden></canvas>
 <canvas id="view" tabindex="-1" aria-label="Car combat arena"></canvas>
@@ -35,6 +35,7 @@
  <button type="button" data-kind="repair"><b>✚</b> Armor</button><button type="button" data-kind="seeker"><b>▲</b> Seeker</button>
  <button type="button" data-kind="scatter"><b>⋁</b> Scatter</button><button type="button" data-kind="weapon"><b>◇</b> Ricochet</button>
  <button type="button" data-kind="napalm"><b>◆</b> Napalm</button><button type="button" data-kind="mortar"><b>◎</b> Mortar</button>
+ <button type="button" data-kind="rail"><b>⚡</b> Railgun</button><button type="button" data-kind="overdrive"><b>★</b> Overdrive</button>
  <button type="button" data-kind="boost"><b>»</b> Boost</button></div>
  <div class="mapFoot"><span id="mapStatus" role="status"></span><span><i>➤ You</i>　<strong>● Rival</strong>　<em>◎ Shortcut</em></span></div>
 </section>
@@ -52,9 +53,10 @@
  </div>
  <div class="events">
   <div class="runHead"><p class="tag">02 &nbsp; / &nbsp; CHOOSE YOUR RUN</p><button type="button" id="sizeButton" aria-pressed="true" aria-label="Full-size arenas" title="Switch between full-size and compact arenas">Full map ⇄</button></div>
-  <button type="button" id="circuit"><strong>After Hours Circuit</strong><span>3 BOUTS &nbsp; ›</span><small>Park → Drive-In → Mall &nbsp; · &nbsp; <b id="circuitCar"></b></small></button>
+  <button type="button" id="circuit"><strong>After Hours Circuit</strong><span>4 BOUTS &nbsp; ›</span><small>Park → Drive-In → Mall → Ironworks &nbsp; · &nbsp; <b id="circuitCar"></b></small></button>
   <div class="solo"><span>Single match</span><strong id="arenaName">Mall After Midnight</strong></div>
-  <div class="arena-picker" role="group" aria-label="Choose an arena"><button id="mallArena" type="button" aria-pressed="true" aria-label="Mall After Midnight">Mall</button><button id="fossilArena" type="button" aria-pressed="false">Fossil Falls</button><button id="driveArena" type="button" aria-pressed="false">Drive-In</button></div>
+  <div class="arena-picker" role="group" aria-label="Choose an arena"><button id="mallArena" type="button" aria-pressed="true" aria-label="Mall After Midnight">Mall</button><button id="fossilArena" type="button" aria-pressed="false">Fossil Falls</button><button id="driveArena" type="button" aria-pressed="false">Drive-In</button><button id="ironArena" type="button" aria-pressed="false">Ironworks</button></div>
+  <p id="ironBrief" class="rival-brief" hidden>Watch for Kiln’s afterburner charge and erupting slag vents. Grab Railgun or Overdrive to break the foundry open.</p>
   <p id="driveBrief" class="rival-brief" hidden>Dodge June Static’s violet decoys. Tear through the screen for boost or take the outside rows.</p>
   <button id="fossilRival" class="rival-toggle" type="button" aria-pressed="false" aria-describedby="rivalBrief" hidden>Last Admission · The Surveyor</button>
   <p id="rivalBrief" class="rival-brief" hidden>Dodge the Surveyor’s turn. Ram the shop for repairs. Left for cover, right for speed.</p>
@@ -95,6 +97,7 @@
    <strong>Supply rings</strong>
    <p><b class="bank">◇ Ricochet</b> bounces once. <b class="seek">▲ Seeker</b> curves toward a car in orange brackets. Duck behind cover to beat it. <b class="spread">⋔ Scatter</b> fires a close-range fan.</p>
    <p><b class="napalm">● Napalm</b> splashes burning pools that scorch rivals over time. <b class="mortar">◎ Mortar</b> blasts an area and shatters cover. Shoot red <strong>FUEL</strong> barrels for chain explosions.</p>
+   <p><b class="rail">⚡ Railgun</b> fires a piercing bolt that chains lightning to a nearby rival. <b class="overdrive">★ Overdrive</b> boosts speed, fire rate, ram damage, and removes boost drain for 7s.</p>
    <p>Drive through a ring to equip its weapon. A ring lights back up as it refills. The circuit, Drive-In and Last Admission let you switch weapons and save ammo for later.</p>
    <p><b class="jump">» Breaker</b> punches through breakable cover. Earn one by driving fast along blue arrows or holding Drift through a fast turn. Your next shot uses it automatically.</p>
   </div>
@@ -110,4 +113,4 @@
  <div class="actions"><button data-input="gas">Gas</button><button data-input="fire">Fire</button><button data-input="boost">Boost</button><button data-input="reverse" aria-label="Brake and reverse">Brake</button><button data-input="special" aria-label="Use special move">Special</button></div>
 </section>
 <footer><span><b>DRIVE</b> WASD / Arrows</span><span><b>FIRE</b> Space</span><span><b>SWAP</b> Q</span><span><b>BOOST</b> Shift</span><span><b>DRIFT</b> X</span><span><b>SPECIAL</b> E</span><span><b>FREEZE</b> F</span><span><b>SHIELD</b> R</span><span><b>MINE</b> G</span><span><b>CAMERA</b> C</span><span><b>MAP</b> M</span><span class="pad"><b>GAMEPAD</b> Stick · RT/LT · A Fire · B Boost · X Drift · Y Special · RB Swap</span></footer>
-</main><script src="arenas.js?v=18"></script><script src="world.js?v=18"></script><script src="roadgl.js?v=18"></script><script src="landmarks.js?v=18"></script><script src="landmark-meshes.js?v=18"></script><script src="streets.js?v=18"></script><script src="scene3d.js?v=18"></script><script src="sound.js?v=18"></script><script src="atlas.js?v=18"></script><script src="game.js?v=18"></script></body></html>
+</main><script src="arenas.js?v=19"></script><script src="world.js?v=19"></script><script src="roadgl.js?v=19"></script><script src="landmarks.js?v=19"></script><script src="landmark-meshes.js?v=19"></script><script src="streets.js?v=19"></script><script src="scene3d.js?v=19"></script><script src="sound.js?v=19"></script><script src="atlas.js?v=19"></script><script src="game.js?v=19"></script></body></html>

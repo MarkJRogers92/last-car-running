@@ -24,7 +24,7 @@ function capture(s,cam,group){
   sign:name=>output.panels.push(name)}};
 }
 
-for(const id of ['fossil','drivein','mall']){
+for(const id of ['fossil','drivein','mall','ironworks']){
  test(id+' · preparing the layout decodes every landmark before a drive, including distant exits',()=>{
   const root=library(),streets=root.LCRStreets,s=W.create(0,id,'explore','full');
   const original=JSON.stringify(s),decoded=[];

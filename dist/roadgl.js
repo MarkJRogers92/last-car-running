@@ -12,7 +12,7 @@ uniform vec3 eye;
 uniform vec2 forward,tilt;
 uniform vec4 lens;  // clip-space principal point, 2f / viewport
 uniform bool wide;
-uniform int venue;  // mall, park, drive-in
+uniform int venue;  // mall, park, drive-in, ironworks
 uniform vec3 haze;
 uniform vec4 car[4],lamps[4]; // position, direction / half-length, height, alive, boost
 uniform vec4 flashPos[8],flashCol[8]; // xyz, radius; rgb, intensity
@@ -55,6 +55,9 @@ vec3 localLight(vec2 p){
  }
  if(venue==1)return lightPool(p,vec2(490,449),vec3(.34,.135,.033),260.)+
   lightPool(p,vec2(875,490),vec3(.24,.055,.04),193.);
+ if(venue==3)return lightPool(p,vec2(770,465),vec3(.48,.16,.04),340.)+
+  lightPool(p,vec2(461,465),vec3(.32,.09,.03),210.)+
+  lightPool(p,vec2(1081,465),vec3(.32,.09,.03),210.);
  return lightPool(p,vec2(920,465),vec3(.42,.105,.05),420.)+
   lightPool(p,vec2(395,390),vec3(.23,.06,.1),230.);
 }
@@ -66,6 +69,19 @@ void main(){
  gl_Position=vec4(2.*uv-1.,0.,1.);
 }`;
 const skyline=`vec3 sky(vec3 ray){
+ if(venue==3){
+  float alt=max(0.,ray.z);
+  vec3 top=vec3(.07,.028,.03),hor=vec3(.58,.20,.08);
+  vec3 col=mix(hor,top,smoothstep(0.,.55,alt));
+  vec2 cloud=ray.xy/(.18+alt)*vec2(2.1,3.2);
+  float smoke=noiseAt(cloud)*.55+noiseAt(cloud*2.9)*.3+noiseAt(cloud*7.3)*.15;
+  col+=smoothstep(.35,.78,smoke)*vec3(.34,.10,.04)*(1.-alt*.55);
+  float az=atan(ray.x,ray.y)*24.;
+  float stack=step(.84,fract(az*.5))*step(ray.z,.18+.11*noiseAt(vec2(floor(az),12.)));
+  float mill=.05+noiseAt(vec2(floor(az*1.3),31.))*0.11;
+  if(ray.z<mill||stack>0.)col=mix(vec3(.06,.035,.04),vec3(.26,.09,.05),smoothstep(.02,.18,ray.z)*.5);
+  return col+storm*vec3(.45,.26,.14)*smoothstep(-.02,.35,alt);
+ }
  bool dusk=venue==2;
  vec3 top=dusk?vec3(.09,.038,.22):vec3(.021,.044,.116);
  vec3 day=dusk?vec3(1.,.47,.29):vec3(.33,.62,.77);
@@ -125,7 +141,7 @@ vec3 surface(vec2 p,float depth,float incidence){
  float water=smoothstep(.4,.66,wear);
  vec2 tile=abs(fract(p/(venue==0?56.:156.))-.5);
  float seam=smoothstep(.491,.5,max(tile.x,tile.y));
- vec3 base=venue==0?vec3(.144,.142,.181):venue==1?vec3(.107,.166,.214):vec3(.25,.152,.177);
+ vec3 base=venue==0?vec3(.144,.142,.181):venue==1?vec3(.107,.166,.214):venue==3?vec3(.135,.12,.125):vec3(.25,.152,.177);
  float variation=.98+(stone-.5)*.37+(grit-.5)*.34+(wear-.5)*.54;
  if(venue==0){
   variation+=.13*noiseAt(floor(p/56.)+.5);
@@ -137,7 +153,7 @@ vec3 surface(vec2 p,float depth,float incidence){
  vec3 mark=wide?texture(street,(p-limits.xy)/limits.zw).rgb:vec3(1.,0.,0.);
  float lane=smoothstep(.32,.82,mark.r+.09*(wear-.5));
  if(wide){
-  vec3 apron=venue==0?vec3(.132,.116,.172):venue==1?vec3(.119,.202,.188):vec3(.324,.184,.153);
+  vec3 apron=venue==0?vec3(.132,.116,.172):venue==1?vec3(.119,.202,.188):venue==3?vec3(.19,.125,.105):vec3(.324,.184,.153);
   base=mix(apron,base,lane)*mix(.54,1.,smoothstep(.06,.26,mark.r));
   variation+=.42*(1.-lane)*(noiseAt(p*.142)-.5);
  }
@@ -148,7 +164,7 @@ vec3 surface(vec2 p,float depth,float incidence){
   warp*=vec2(.51,.27);
   water=.53+(water-.5)*.44;
  }
- float wet=(venue==0?.47:venue==1?.56:.28)*mix(.56,1.,lane);
+ float wet=(venue==0?.47:venue==1?.56:venue==3?.44:.28)*mix(.56,1.,lane);
  vec4 reflection=texture(mirror,uv+warp*vec2(.008,.041)*(1.24-.73*water));
  vec3 reflected=mix(haze*1.19,reflection.rgb,reflection.a);
  float fresnel=pow(max(0.,1.-incidence),3.);
@@ -247,7 +263,7 @@ void main(){
    vec3 r=reflect(-viewDir,n);
    float stripe=smoothstep(.87,1.,dot(r,normalize(vec3(-.34,.63,.57))));
    float clearcoat=smoothstep(.91,.99,abs(r.z));
-   vec3 rim=venue==2?vec3(.9,.37,.28):vec3(.23,.6,.85);
+   vec3 rim=venue==2?vec3(.9,.37,.28):venue==3?vec3(.98,.46,.16):vec3(.23,.6,.85);
    col=col*(1.04+.29*max(0.,n.z)+.13*(dust-.5)+bounce)+rim*(.48*edge+.21*stripe+.115*clearcoat);
    col+=.28*stripe*stripe+.11*pools;
   }else{
@@ -449,7 +465,7 @@ function pipeline(gl){
   }
   if(n)gl.drawArrays(gl.TRIANGLES,start,n);
  }
- const fog=[[.106,.098,.172],[.149,.255,.347],[.317,.15,.215]];
+ const fog=[[.106,.098,.172],[.149,.255,.347],[.317,.15,.215],[.25,.105,.095]];
  let material=0;
  function begin({ctx,w,h,f,cx,cy,F,sp,cp,cam,s,boosting,lights,storm}){
   const output=ctx.canvas;
@@ -463,12 +479,12 @@ function pipeline(gl){
    flashPos[j]=L.x;flashPos[j+1]=L.y;flashPos[j+2]=L.z||0;flashPos[j+3]=L.r||0;
    flashCol[j]=L.rgb[0];flashCol[j+1]=L.rgb[1];flashCol[j+2]=L.rgb[2];flashCol[j+3]=L.intensity||0;
   }
-  const venue=s.arena==='drivein'?2:s.arena==='fossil'?1:0;
+  const venue=s.arena==='ironworks'?3:s.arena==='drivein'?2:s.arena==='fossil'?1:0;
   for(let i=0;i<4;i++){
    const c=s.cars[i],j=i*4;
    cars[j]=c?c.x:-1e4;cars[j+1]=c?c.y:-1e4;
    cars[j+2]=Math.cos(c?.a||0);cars[j+3]=Math.sin(c?.a||0);
-   lamps[j]=[29,37,33,25][c?.type]||29;
+   lamps[j]=[29,37,33,25,35,38][c?.type]||29;
    lamps[j+1]=c?.z||0;lamps[j+2]=c?.hp>0?1:0;lamps[j+3]=i===0&&boosting?1:0;
   }
   for(const u of [road,scene]){

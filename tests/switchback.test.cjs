@@ -39,6 +39,6 @@ test('firing as Hairpin activates uses the new heading, not the direction left b
  a.ok(Math.abs(shot.vy/680-Math.sin(c.a))<1e-9);
 });
 test('invalid garage indices fall back to the original default',()=>{
- for(const value of ['length','constructor','toString',-1,1.2,NaN,4])
+ for(const value of ['length','constructor','toString',-1,1.2,NaN,W.GARAGE.length])
   a.equal(W.create(value).cars[0].spec,W.GARAGE[0]);
 });

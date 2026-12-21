@@ -159,22 +159,22 @@ test('controller D-pad Down selects the drive-in once and Menu starts it',()=>{
 });
 test('circuit wins advance, retry stays, pausing preserves the bout, and final recaps vary by driver',()=>{
  const endings=new Set();
- for(let i=0;i<4;i++){
+ for(let i=0;i<6;i++){
   const q=setup(360,530);q.id('garage').children[i].onclick();q.id('circuit').onclick();q.go();
-  for(const [index,chapter] of ['last-admission','dead-air','lost-property'].entries()){
+  for(const [index,chapter] of ['last-admission','dead-air','lost-property','meltdown'].entries()){
    assert.equal(q.run('state.chapter'),chapter);assert.equal(q.run('state.cars[0].type'),i);
-   assert.ok(!q.id('radio').hidden);assert.match(q.id('speaker').textContent,new RegExp((index+1)+'/3'));
+   assert.ok(!q.id('radio').hidden);assert.match(q.id('speaker').textContent,new RegExp((index+1)+'/4'));
    q.id('radio').onclick();q.go();q.key('Escape');q.go();q.id('again').onclick();q.go();assert.equal(q.run('mode'),'playing');
    q.run('state.cars[0].hp=0');q.go(2);assert.match(q.id('again').textContent,/Retry/);q.id('again').onclick();
    assert.equal(q.run('state.chapter'),chapter);
    q.run('state.cars.forEach(c=>c.hp=0)');q.id('radio').onclick();q.go(2);assert.match(q.id('again').textContent,/Retry/);q.id('again').onclick();
    q.id('radio').onclick();q.run('state.cars.slice(1).forEach(c=>c.hp=0)');q.go(2);assert.equal(q.run('mode'),'ended');
-   if(index===2)endings.add(q.id('endText').textContent);
+   if(index===3)endings.add(q.id('endText').textContent);
    q.id('again').onclick();q.go();
   }
   assert.equal(q.run('mode'),'garage');q.id('start').onclick();q.go();assert.equal(q.run('state.chapter'),undefined);
  }
- assert.equal(endings.size,4);
+ assert.equal(endings.size,6);
 });
 test('controller can play the circuit, skip, pause and return to the previous solo selection',()=>{
  const q=setup(),pad={buttons:Array.from({length:17},()=>({pressed:false,value:0})),axes:[0]};

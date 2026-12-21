@@ -10,13 +10,16 @@ const styles={
  arcade:['#564379','#fb5af0','#221537'],rink:['#377293','#8dfff0','#203c5c'],food:['#a6535a','#ffcd6b','#50213c'],
  radio:['#8b4845','#ff7248','#35213c'],motel:['#a75258','#ff9e66','#3d2033'],service:['#825354','#ffdf70','#372838'],
  depot:['#605465','#ffc679','#32263c'],diner:['#863d55','#f996e3','#371c36'],gas:['#953e48','#ffb441','#45212d'],
- containers:['#574650','#f5bf62','#282636'],quarry:['#6a6563','#ffcc64','#312e31']
+ containers:['#574650','#f5bf62','#282636'],quarry:['#6a6563','#ffcc64','#312e31'],
+ foundry:['#623c35','#ff8a3d','#2b1d1c'],smelter:['#553a3a','#ffbe4a','#291a1c'],
+ slag:['#6a3220','#ff732e','#26120c'],scrap:['#564946','#ffb457','#2b211f']
 };
-const heights={lodge:118,camp:78,midway:114,garage:143,shop:128,bowling:132,station:148,cinema:156,record:106,arcade:142,rink:131,food:113,radio:117,motel:128,service:101,depot:110,diner:87,gas:86,quarry:105};
+const heights={lodge:118,camp:78,midway:114,garage:143,shop:128,bowling:132,station:148,cinema:156,record:106,arcade:142,rink:131,food:113,radio:117,motel:128,service:101,depot:110,diner:87,gas:86,quarry:105,foundry:138,smelter:156,slag:22,scrap:90};
 const extras=[
  ['REX GATE','#ffe396','#442627'],['DEAD AIR','#ffd482','#183053'],['ROUTE 87','#9cf6fa','#22314d'],
  ['MOTEL','#ff84b3','#222039'],['TRANSIT','#f5fdff','#253b4c'],['RAM THROUGH','#fff6c0','#8e3530'],
- ['LOON LAKE','#dbf7fc','#1c4546'],['SHORTCUT','#ffe4fb','#552c89'],['STAR FLYER','#ffdeb1','#a73545']
+ ['LOON LAKE','#dbf7fc','#1c4546'],['SHORTCUT','#ffe4fb','#552c89'],['STAR FLYER','#ffdeb1','#a73545'],
+ ['IRONWORKS','#ffba63','#351d1a'],['BLAST FURNACE','#ff823d','#2c1310'],['CRUSHER','#ffd77a','#3b251c'],['SLAG PIT','#ff6a2e','#28100a']
 ];
 function signs(s){
  const list=extras.slice();
@@ -35,10 +38,10 @@ function lamps(s){
  const list=[];
  for(const p of s.props){
   if(!p.style||p.style==='ramp'||p.style==='foot'||p.style==='wheel'||p.w+p.h<330)continue;
-  const {x,y,w,h,style}=p,trees=['pine','forest','lake','pool','stone','plinth','yard','containers'].includes(style);
+  const {x,y,w,h,style}=p,trees=['pine','forest','lake','pool','slag','stone','plinth','yard','scrap','containers'].includes(style);
   const tall=(heights[style]||85)+(trees?56:38);
   const seed=Math.abs(Math.round(x*3+y*5));
-  const color=style==='plinth'||style==='arcade'||style==='diner'?'#fc86ac':s.arena==='drivein'||style==='lodge'||seed%3===1?'#ffc172':'#87eaff';
+  const color=style==='plinth'||style==='arcade'||style==='diner'?'#fc86ac':s.arena==='ironworks'||s.arena==='drivein'||style==='lodge'||seed%3===1?'#ffc172':'#87eaff';
   const sides=trees||w+h>751?2:1;
   for(let i=0;i<sides;i++){
    const d=i===0?-1:1;
@@ -146,14 +149,14 @@ function prepare(s){
  }
 }
 function pavement({s,face,visible,group}){
- const lot=s.arena==='drivein',park=s.arena==='fossil',trim=lot?'#ffb66a':park?'#cbc598':'#c49eb9';
+ const lot=s.arena==='drivein',park=s.arena==='fossil',iron=s.arena==='ironworks',trim=iron?'#e89c5e':lot?'#ffb66a':park?'#cbc598':'#c49eb9';
  const runs=lanes(s);
  function paint({r,strip,dash}){
   for(let j=0;j<strip.length;j++){
    const edge=j%(r>128?3:2)===1;
    face(strip[j],edge?'#101925':trim,1,true,edge?.38:.47);
   }
-  if(dash)face(dash,lot?'#ffcb6a':park?'#bac6b5':'#8dcddd',1,true,.56);
+  if(dash)face(dash,iron?'#ff9c42':lot?'#ffcb6a':park?'#bac6b5':'#8dcddd',1,true,.56);
  }
  if(!group){
   for(const run of runs)if(visible(run.a,run.b,run.r+48))paint(run);
@@ -173,7 +176,7 @@ function pavement({s,face,visible,group}){
 }
 function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group}){
  const fixed=!!group;
- const park=s.arena==='fossil',lot=s.arena==='drivein',mall=!park&&!lot;
+ const park=s.arena==='fossil',lot=s.arena==='drivein',iron=s.arena==='ironworks',mall=!park&&!lot&&!iron;
  const rand=(n)=>((Math.imul(n,1664525)+1013904223)>>>0)/4294967296;
  function stroke(a,b,r,c,lit=false){
   const u=b[0]-a[0],v=b[1]-a[1],w=b[2]-a[2];
@@ -235,6 +238,11 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   if(mesh==='motel')board(at,0,204,154,61,'MOTEL',21);
   if(mesh==='arch')for(const d of [-1,1])halo([x,y+d*221,207],43,'#ff5a9c',.39);
   if(mesh==='tank'||mesh==='dish')halo([x,y,item.z+size*.98],36,'#ff654e',.56+.29*Math.sin(time*4));
+  if(mesh==='furnace')halo([x,y,item.z+size*.35],96,'#ff6a24',.52+.22*Math.sin(time*3.2));
+  if(mesh==='crane')halo([x,y,item.z+size*.58],58,'#55efff',.46+.22*Math.sin(time*4.5));
+  if(mesh==='crusher')for(const d of [-1,1])halo([x+d*90,y,item.z+size*.45],34,'#ff7035',.52+.26*Math.sin(time*5+d));
+  if(mesh==='stacks')halo([x,y,item.z+size*.92],42,'#ff4438',.5+.35*Math.sin(time*3.6));
+  if(mesh==='monument')halo([x,y,item.z+size*.72],66,'#ffa03d',.58+.25*Math.sin(time*3.8));
  }
  function bridge(b){
   if(!visible(b.x,b.y,b.reach+150))return;
@@ -301,7 +309,24 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   }
  }
  function bluffs(p){
-  const {x,y,w,h,style}=p,lake=style==='lake'||style==='pool',trees=style==='forest'||style==='pine';
+  const {x,y,w,h,style}=p,slag=style==='slag',lake=style==='lake'||style==='pool',trees=style==='forest'||style==='pine';
+  if(slag){
+   box(x,y,w,h,0,16,'#3a2520');
+   ground(x+8,y+8,w-16,h-16,12,'#822414',1,false);
+   ground(x+22,y+22,w-44,h-44,12.5,'#e05822',1,false,.85);
+   for(let i=0;i<22;i++){
+    const off=Math.sin(i*5+time*1.8)*12;
+    ground(x+32+rand(i*5113+29)*(w-120)+off,y+28+rand(i*4321)*(h-76),22+(i%5)*10,3.5,13,'#ffd45c',1,false,.72);
+   }
+   for(const d of [-1,1]){
+    const a=x+w*(d+1)/2,b=y+h*(d+1)/2;
+    box(a-5,y,10,h,0,22,'#463532');box(x,b-5,w,10,0,22,'#463532');
+    for(let yy=y+20;yy<y+h-12;yy+=96)box(a-6,yy-6,12,12,22,8,'#ff9642');
+    for(let xx=x+20;xx<x+w-12;xx+=96)box(xx-6,b-6,12,12,22,8,'#ff9642');
+   }
+   if(p.name)for(const d of [-1,1])board(facade(x+w/2,y+(d+1)*h/2,0,d),0,36,138,30,p.name,4,'#ff9944');
+   return;
+  }
   if(lake){
    const shade=style==='lake'?'#48839d':'#2e9290';
    box(x,y,w,h,0,5,'#47606a');
@@ -366,12 +391,12 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
    const n=Math.abs(x+y+i*23+j*85),a=w/cols,b=h/rows,X=x+a*i,Y=y+b*j;
    if(i&&j&&i<cols-1&&j<rows-1)continue;
-   const stacks=p.style==='yard'?1+n%5:1+n%2;
+   const stacks=p.style==='yard'||p.style==='scrap'?1+n%5:1+n%2;
    for(let k=0;k<stacks;k++){
-    const height=p.style==='yard'?21:51,z=k*height;
-    const color=['#854442','#495773','#846a3c','#396366','#714557'][(n+k*3)%5];
+    const height=p.style==='yard'||p.style==='scrap'?21:51,z=k*height;
+    const color=(p.style==='scrap'?['#6e3b2e','#4d403d','#7a5233','#5c382c','#3e3537']:['#854442','#495773','#846a3c','#396366','#714557'])[(n+k*3)%5];
     box(X+1,Y+1,a-2,b-2,z,height-1,color);
-    if(p.style==='yard'){
+    if(p.style==='yard'||p.style==='scrap'){
      box(X+a*.21,Y+4,a*.6,b-8,z+height-4,8,'#354151');
      for(const side of [1,-1])for(const t of [.15,.84]){
       const xx=X+t*a,yy=Y+(side>0?b:0);
@@ -391,8 +416,8 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
  function building(p){
   const {style,x,y,w,h,name}=p;
   if(style==='ramp'||style==='wheel'||style==='foot')return;
-  if(['lake','pool','stone','forest','pine'].includes(style))return bluffs(p);
-  if(style==='yard'||style==='containers')return freight(p);
+  if(['lake','pool','slag','stone','forest','pine'].includes(style))return bluffs(p);
+  if(style==='yard'||style==='scrap'||style==='containers')return freight(p);
   const height=p.height||heights[style]||108;
   if(style==='plinth'){
    box(x,y,w,h,0,height,'#424254');
@@ -402,7 +427,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   }
   const [paint,accent,base]=styles[style]||styles.depot;
   const shop=['shop','record','bowling','station','diner','cinema','arcade','rink','food','midway'].includes(style);
-  const cabin=style==='camp'||style==='lodge',garage=['depot','garage','quarry','service','radio','gas'].includes(style);
+  const cabin=style==='camp'||style==='lodge',garage=['depot','garage','quarry','service','radio','gas','foundry','smelter'].includes(style);
   const motel=style==='motel';
   box(x,y,w,h,0,height,paint);
   box(x-3,y-3,w+6,h+6,height-4,8,base);
@@ -603,9 +628,9 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
     const start=l+172*i,end=Math.min(h,start+172),mid=(start+end)/2;
     const pt=(u,z,d=0)=>swap?[a+outward*d,u,z]:[u,a+outward*d,z];
     if(!visible(...pt(mid,0).slice(0,2),260))return;
-    const high=mall?114:39;
-    face([pt(start,0),pt(end,0),pt(end,high),pt(start,high)],mall?'#473955':'#605457');
-    stroke(pt(start,high),pt(end,high),4,mall?'#69d5dd':'#fa9a5d',true);
+    const high=mall?114:iron?64:39;
+    face([pt(start,0),pt(end,0),pt(end,high),pt(start,high)],mall?'#473955':iron?'#463330':'#605457');
+    stroke(pt(start,high),pt(end,high),4,mall?'#69d5dd':iron?'#ff8636':'#fa9a5d',true);
     stroke(pt(start,0),pt(start,high),5,'#342e40');
     for(let j=0;j<5;j++){
      const t=start+j*33;
@@ -637,7 +662,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
  if(fixed){
   pavement({s,face,visible,group});
   for(const p of s.props){
-   if(!p.style||p.style==='lake'||p.style==='pool'||p.feature==='shutter')continue;
+   if(!p.style||p.style==='lake'||p.style==='pool'||p.style==='slag'||p.feature==='shutter')continue;
    group(p.x+p.w/2,p.y+p.h/2,Math.hypot(p.w,p.h)/2+145,()=>{building(p);frontage(p);});
   }
   for(const b of s.bridges)group(b.x,b.y,b.reach+220,()=>bridge(b));
@@ -653,7 +678,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   for(const t of lamps(s))if(visible(t.x,t.y,125))fixture(t);
  }
  for(const p of s.props){
-  if(p.feature!=='shutter'&&(!p.style||hardware&&p.style!=='lake'&&p.style!=='pool'))continue;
+  if(p.feature!=='shutter'&&(!p.style||hardware&&p.style!=='lake'&&p.style!=='pool'&&p.style!=='slag'))continue;
   if(!visible(p.x+p.w/2,p.y+p.h/2,Math.hypot(p.w,p.h)/2+65))continue;
   if(p.feature==='shutter')shutter(p);
   else{building(p);frontage(p);}

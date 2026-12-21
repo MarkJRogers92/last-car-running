@@ -9,13 +9,16 @@ const GARAGE=[
  {name:'Tape Deck',shape:'COUPE',color:'#e15568',accent:'#6bf9f3',turn:3.65,max:355,mass:.78,hp:92,acc:530,special:'Sidecut',desc:'Highest top speed. Snap sideways to dodge a hit.'},
  {name:'Repo Truck',shape:'TOW TRUCK',color:'#efb851',accent:'#edfa93',turn:2.76,max:290,mass:1.55,hp:135,acc:430,special:'Tow Line',desc:'Heaviest hit. Tug a nearby rival off their line.'},
  {name:'Free Sample',shape:'DELIVERY VAN',color:'#79a1f4',accent:'#f1a7f8',turn:3.08,max:329,mass:1.15,hp:112,acc:470,special:'Confetti',desc:'Stable at speed. Drop a disruptive decoy.'},
- {name:'Switchback',shape:'RALLY HATCH',color:'#83bc78',accent:'#ffce79',turn:3.38,max:315,mass:.93,hp:101,acc:489,special:'Hairpin',desc:'Hard brakes. Steer + Special to pivot sharply and shed speed. Defaults right.'}
+ {name:'Switchback',shape:'RALLY HATCH',color:'#83bc78',accent:'#ffce79',turn:3.38,max:315,mass:.93,hp:101,acc:489,special:'Hairpin',desc:'Hard brakes. Steer + Special to pivot sharply and shed speed. Defaults right.'},
+ {name:'Flatliner',shape:'HEARSE',color:'#9d5cf6',accent:'#64f6ff',turn:2.96,max:324,mass:1.24,hp:118,acc:462,special:'EMP Pulse',desc:'Long chassis. Blast a shockwave that wipes incoming missiles and stalls nearby rivals.'},
+ {name:'Ironclad',shape:'WAR RIG',color:'#d96b38',accent:'#ffe169',turn:2.58,max:298,mass:1.82,hp:154,acc:420,special:'Afterburner Ram',desc:'Armored bruiser. Ignite a heavy jet surge that crushes cover and slams rivals.'}
 ];
 const rect=(x,y,w,h,kind,drop)=>({x,y,w,h,kind,drop,hp:kind==='gate'?32:kind==='kiosk'?26:14,broken:false});
 const ARENAS=[
  {id:'mall',name:'Mall After Midnight'},
  {id:'fossil',name:'Exit 96: Fossil Falls'},
- {id:'drivein',name:'Dead Air Drive-In'}
+ {id:'drivein',name:'Dead Air Drive-In'},
+ {id:'ironworks',name:'Ironworks Scrapyard'}
 ];
 const fossilRoad=[[220,165],[480,165],[755,165],[1070,165],[1320,165],
  [1320,755],[1030,755],[750,755],[460,755],[220,755],
@@ -59,15 +62,41 @@ function driveFields(){
   pickups:[[240,742,'repair'],[839,82,'weapon'],[1090,848,'repair'],[1400,144,'weapon']].map(([x,y,kind])=>({x,y,kind,ready:0,permanent:true}))
  };
 }
+const ironRoad=[[200,142],[530,142],[770,142],[1010,142],[1340,142],
+ [1340,788],[1010,788],[770,788],[530,788],[200,788],
+ [240,465],[585,465],[955,465],[1300,465],[770,320],[770,610]];
+function ironFields(){
+ const prop=(feature,...args)=>({...rect(...args),feature});
+ return {
+  spots:[[190,465,0],[1330,465,Math.PI],[770,765,-Math.PI/2],[770,165,Math.PI/2]],
+  props:[
+   prop('smelter-west',435,215,52,165,'wall'),
+   prop('smelter-west-s',435,550,52,165,'wall'),
+   prop('blast-door-w',435,380,52,170,'gate','boost'),
+   prop('smelter-east',1055,215,52,165,'wall'),
+   prop('smelter-east-s',1055,550,52,165,'wall'),
+   prop('blast-door-e',1055,380,52,170,'gate','weapon'),
+   prop('furnace-core',712,395,116,140,'fountain'),
+   prop('slag-desk',588,242,96,42,'kiosk'),
+   prop('slag-desk',856,646,96,42,'kiosk'),
+   prop('scrap-crate',590,545,36,36,'crate','repair'),
+   prop('scrap-crate',920,340,36,36,'crate','weapon'),
+   prop('scrap-crate',240,215,36,36,'crate','repair'),
+   prop('scrap-crate',1270,695,36,36,'crate','weapon')
+  ],
+  pickups:[[770,118,'repair'],[770,812,'weapon'],[125,465,'weapon'],[1415,465,'repair']].map(([x,y,kind])=>({x,y,kind,ready:0,permanent:true}))
+ };
+}
 // Arrows point along X. The launch lip is at x, the painted approach
 // extends back 78 units. Classic variants keep their original road.
 const lanes={
  'last-admission':[[492,744,1],[1008,146,-1]],
  'dead-air':[[320,646,1],[1240,84,-1]],
- 'lost-property':[[340,136,1],[1200,790,-1]]
+ 'lost-property':[[340,136,1],[1200,790,-1]],
+ 'meltdown':[[310,142,1],[1230,788,-1]]
 };
 // Lighter vehicles have faster standard guns. Heavy cars still win a ram.
-const hangTime=.86,driftGrip=[.32,.13,.17,.26],gunDelay=[.155,.36,.235,.2];
+const hangTime=.86,driftGrip=[.32,.13,.17,.26,.20,.11],gunDelay=[.155,.36,.235,.2,.24,.32];
 function charge(s,c){
  c.charge=0;
  if(!c.breaker){
@@ -116,12 +145,13 @@ function create(choice=0,arena='mall',match='classic',size='compact',round=0){co
  ],pickups:[
  {x:768,y:115,kind:'repair',ready:0,permanent:true},{x:768,y:808,kind:'weapon',ready:0,permanent:true},
  {x:115,y:465,kind:'weapon',ready:0,permanent:true},{x:1410,y:465,kind:'repair',ready:0,permanent:true}
- ],mines:[],fires:[],events:[],zones:[],seed:413}; let spots=[[170,435,0],[1345,500,Math.PI],[767,750,-Math.PI/2],[767,175,Math.PI/2]];
- const drive=arena==='drivein';
- if(drive||arena==='fossil'){
-  const f=drive?driveFields():fossilFields();
-  s.arena=arena;s.props=f.props;s.pickups=f.pickups;s.seed=drive?8730:9617;spots=f.spots;
+ ],mines:[],fires:[],arcs:[],hazards:[],events:[],zones:[],seed:413}; let spots=[[170,435,0],[1345,500,Math.PI],[767,750,-Math.PI/2],[767,175,Math.PI/2]];
+ const drive=arena==='drivein',iron=arena==='ironworks';
+ if(drive||iron||arena==='fossil'){
+  const f=iron?ironFields():drive?driveFields():fossilFields();
+  s.arena=arena;s.props=f.props;s.pickups=f.pickups;s.seed=iron?1907:drive?8730:9617;spots=f.spots;
   if(drive)s.chapter='dead-air';
+  if(iron)s.chapter='meltdown';
  }
  // Keep the original matchups intact. Switchback runs against all three originals.
  const admission=arena==='fossil'&&match==='last-admission';
@@ -137,17 +167,18 @@ function create(choice=0,arena='mall',match='classic',size='compact',round=0){co
   s.props.push({...rect(773,210,24,144,'scenery'),feature:'backdrop'});
  }
  if(!Number.isInteger(choice)||choice<0||choice>=GARAGE.length)choice=0;
- const featured=finale?1:drive?2:namedRival?3:null;
- const lineup=featured===null?(full?[choice,...[0,1,2,3].filter(k=>k!==choice)]:null):[choice,featured,...[0,1,2,3].filter(k=>k!==choice&&k!==featured).slice(0,2)];
+ const featured=finale?1:drive?2:namedRival?3:iron?5:null;
+ const lineup=featured===null?(full?[choice,...[0,1,2,3,4,5].filter(k=>k!==choice).slice(0,3)]:choice>=4?[choice,0,1,2]:null):[choice,featured,...[0,1,2,3,4,5].filter(k=>k!==choice&&k!==featured).slice(0,2)];
  s.cars=spots.map(([x,y,a],i)=>{const k=lineup?lineup[i]:i===0?choice:(choice+i-Number(choice===3))%3,spec=GARAGE[k];return {id:i,x,y,a,vx:0,vy:0,hp:spec.hp,maxHp:spec.hp,spec,type:k,boost:100,cool:0,alt:0,ammo:0,hit:0,ram:0,stuck:0,route:0,lap:0};});
  if(s.chapter||full){
-  const set=s.chapter||(arena==='mall'?'lost-property':'last-admission');
+  const set=s.chapter||(arena==='mall'?'lost-property':arena==='ironworks'?'meltdown':arena==='drivein'?'dead-air':'last-admission');
   s.pads=lanes[set].map(([x,y,dir])=>({x,y,dir}));
   for(const [x,y,kind] of caches[set])s.pickups.push({x,y,kind,ready:0,permanent:true});
-  for(const c of s.cars)Object.assign(c,{z:0,flight:0,charge:0,breaker:false,seeker:0,scatter:0,napalm:0,mortar:0,burning:0,frozen:0,shield:0,burnTick:0,energyCool:0});
+  for(const c of s.cars)Object.assign(c,{z:0,flight:0,charge:0,breaker:false,seeker:0,scatter:0,napalm:0,mortar:0,rail:0,overdrive:0,empStall:0,ramBoost:0,spotted:0,burning:0,frozen:0,shield:0,burnTick:0,energyCool:0});
  }
  if(finale)s.cars[1].rivalName='Calder Vale';
  if(drive)Object.assign(s.cars[1],{rivalName:'June Static',vx:115});
+ if(iron)s.cars[1].rivalName='Kiln';
  if(namedRival)s.cars[1].rivalName='The Surveyor';
  if(admission){
   const rival=s.cars[1];
@@ -170,16 +201,19 @@ const supplies={
  scatter:{label:'Scatter',color:'#79acff',field:'scatter',pack:4,cap:8,refill:10},
  napalm:{label:'Napalm',color:'#ff5d38',field:'napalm',pack:3,cap:6,refill:13},
  mortar:{label:'Mortar',color:'#e3ff52',field:'mortar',pack:2,cap:4,refill:16},
+ rail:{label:'Railgun',color:'#66e3ff',field:'rail',pack:2,cap:4,refill:16},
+ overdrive:{label:'Overdrive',color:'#ffd84d',refill:24},
  repair:{label:'Armor',color:'#63ffc1',refill:22},
  boost:{label:'Boost',color:'#63efff',refill:12}
 };
 const caches={
  'last-admission':[[361,304,'seeker'],[391,591,'scatter'],[1082,464,'scatter'],[1275,681,'seeker']],
  'dead-air':[[404,343,'seeker'],[528,521,'scatter'],[1210,752,'seeker'],[1094,464,'scatter']],
- 'lost-property':[[245,280,'seeker'],[472,482,'scatter'],[1040,752,'seeker'],[1270,417,'scatter']]
+ 'lost-property':[[245,280,'seeker'],[472,482,'scatter'],[1040,752,'seeker'],[1270,417,'scatter']],
+ 'meltdown':[[250,300,'seeker'],[545,660,'scatter'],[1000,260,'scatter'],[1280,620,'seeker']]
 };
 function refillTime(s,kind){return advanced(s)?supplies[kind].refill:19;}
-const rack=['standard','weapon','seeker','scatter','napalm','mortar'];
+const rack=['standard','weapon','seeker','scatter','napalm','mortar','rail'];
 function loaded(c,key){return key==='standard'||c[supplies[key].field]>0;}
 function equipped(c){
  if(c.equipped&&loaded(c,c.equipped))return c.equipped;
@@ -202,6 +236,7 @@ function cycle(c){
 function pickup(c,key){
  if(key==='boost')c.boost=100;
  else if(key==='repair')c.hp=Math.min(c.maxHp,c.hp+36);
+ else if(key==='overdrive'){c.overdrive=7;c.boost=100;}
  else{
   const {field,pack,cap}=supplies[key];
   c[field]=Math.min(cap,(c[field]||0)+pack);
@@ -243,15 +278,17 @@ function lockOn(s,c){
  return best;
 }
 function firePack(s,c,key){
- const spread=key==='scatter',seeker=key==='seeker',napalm=key==='napalm',mortar=key==='mortar';
+ const spread=key==='scatter',seeker=key==='seeker',napalm=key==='napalm',mortar=key==='mortar',rail=key==='rail';
  const lock=seeker?lockOn(s,c):null;
+ const od=c.overdrive>0?.68:1;
  c[key]--;
  if(!c[key])delete c.equipped;
- c.cool=(spread?.49:napalm?.58:mortar?.78:.62)+(c.id?(mortar?.25:napalm?.22:.19):0);
+ c.cool=((spread?.49:napalm?.58:mortar?.78:rail?.86:.62)+(c.id?(rail?.28:mortar?.25:napalm?.22:.19):0))*od;
  for(let i=spread?-2:0;i<=(spread?2:0);i++){
-  const a=c.a+i*spreadStep,v=spread?610:napalm?510:mortar?480:445;
+  const a=c.a+i*spreadStep,v=rail?1250:spread?610:napalm?510:mortar?480:445;
   const shot={x:c.x+Math.cos(c.a)*31,y:c.y+Math.sin(c.a)*31,vx:Math.cos(a)*v,vy:Math.sin(a)*v,
-   life:spread?.395:napalm?.92:mortar?1.05:1.55,owner:c.id,power:false,bounces:0,kind:key,z:c.z||0};
+   life:rail?.65:spread?.395:napalm?.92:mortar?1.05:1.55,owner:c.id,power:false,bounces:0,kind:key,z:c.z||0};
+  if(rail){shot.pierce=true;shot.hitIds=[];}
   if(c.deck>=0)shot.deck=c.deck;
   if(lock)shot.lock=lock.id;
   s.shots.push(shot);
@@ -327,7 +364,7 @@ function waypoint(s,c,target){
  if(s.full)return Arenas.route(s,c,target);
  if(clearLane(s,c.x,c.y,target.x,target.y)){c.way=null;return target;}
  if(c.way&&c.wayId===target.id&&s.time<c.routeUntil&&Math.hypot(c.way.x-c.x,c.way.y-c.y)>48)return c.way;
- const paths=s.arena==='drivein'?driveRoad:s.chapter==='last-admission'?admissionRoad:s.arena==='fossil'?fossilRoad:mallRoad;
+ const paths=s.arena==='ironworks'?ironRoad:s.arena==='drivein'?driveRoad:s.chapter==='last-admission'?admissionRoad:s.arena==='fossil'?fossilRoad:mallRoad;
  if(!s.roadGraph)s.roadGraph=paths.map(([x,y])=>paths.map(([u,v])=>clearLane(s,x,y,u,v)?Math.hypot(x-u,y-v):Infinity));
  const n=paths.length,dist=[],first=[],seen=new Set();let best=Infinity,via=-1;
  for(let i=0;i<n;i++){const [x,y]=paths[i];dist[i]=clearLane(s,c.x,c.y,x,y)?Math.hypot(x-c.x,y-c.y):Infinity;first[i]=i;}
@@ -456,6 +493,15 @@ function ai(s,c){
   if(hairpinExit(s,c,c.a+side*HAIRPIN))return {steer:side,special:true,fire:true};
   c.retry=s.time+.6;
  }
+ if(c.chargeUp){
+  if(s.time<c.chargeUp.until)return {gas:.45,steer:clamp(gap(face,c.a)*1.4,-1,1)};
+  c.chargeUp=null;
+  return {gas:1,boost:true,special:true};
+ }
+ if(c.rivalName&&c.type===5&&!c.alt&&!(c.empStall>0)&&!(s.time<c.retry)&&d>90&&d<340&&Math.abs(gap(face,c.a))<.32&&sameStreet(c,nearest)&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y)){
+  c.chargeUp={until:s.time+.62};
+  return {gas:.35};
+ }
  let goal=nearest;
  const repair=c.hp<c.maxHp*(advanced(s)?.43:.47)&&s.pickups.find(p=>!(p.deck>=0)&&p.kind==='repair'&&p.ready<=s.time&&Math.hypot(p.x-c.x,p.y-c.y)<440&&!lineBlocked(s,c.x,c.y,p.x,p.y));
  if(c.deck>=0)goal=Arenas.route(s,c,nearest);
@@ -483,13 +529,70 @@ function ai(s,c){
  const backing=gas<-.1&&c.vx*Math.cos(c.a)+c.vy*Math.sin(c.a)<22;
  const laneProp=s.props.find(p=>!p.broken&&p.kind!=='wall'&&p.kind!=='fountain'&&
   intersects(c.x+Math.cos(c.a)*54,c.y+Math.sin(c.a)*54,p,13));
- const gun=advanced(s)?equipped(c):'standard',range=gun==='scatter'?242:gun==='napalm'?430:gun==='mortar'?470:515;
+ const gun=advanced(s)?equipped(c):'standard',range=gun==='rail'?760:gun==='scatter'?242:gun==='napalm'?430:gun==='mortar'?470:515;
  const trigger=!!laneProp||(d<range&&Math.abs(gap(face,c.a))<(gun==='seeker'?.50:.31));
- const canEnergy=s.full&&c.hp>0&&!(c.frozen>0)&&!(c.energyCool>0);
+ const canEnergy=s.full&&c.hp>0&&!(c.frozen>0)&&!(c.empStall>0)&&!(c.energyCool>0);
  const wantShield=canEnergy&&c.boost>=45&&!(c.shield>0)&&(s.shots.some(b=>b.lock===c.id)||(c.hit>0&&c.hp<c.maxHp*.55));
  const wantFreeze=canEnergy&&!wantShield&&c.boost>=60&&d>110&&d<390&&Math.abs(gap(face,c.a))<.22&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y)&&!(nearest.frozen>0)&&Math.sin(s.time*2.3+c.id*4)>.92;
  const wantMine=canEnergy&&!wantShield&&!wantFreeze&&c.boost>=45&&!(c.rivalName&&c.type===2&&!c.alt)&&d<175&&Math.abs(gap(face,c.a))>2.65&&Math.sin(s.time*1.9+c.id*3)>.9;
  return {gas,steer:(backing?-1:1)*clamp(aim*1.8,-1,1),fire:trigger,boost:(d>150&&d<345&&Math.abs(aim)<.19&&c.boost>55||s.full&&d>620&&Math.abs(aim)<.095&&c.boost>36&&Math.hypot(goal.x-c.x,goal.y-c.y)>455),drift:Math.abs(aim)>1&&d>175,special:!c.rivalName&&d<170&&Math.abs(aim)<.58&&Math.sin(s.time*3+c.id*5)>.94,shield:wantShield,freeze:wantFreeze,mine:wantMine};
+}
+function stepHazards(s,dt,strike){
+ if(!s.hazards?.length)return;
+ for(const h of s.hazards){
+  if(h.kind==='slagVent'){
+   const period=h.period||7.5,phase=(s.time+(h.phase||0))%period;
+   const prev=h.state||'idle';
+   h.state=phase>period-1.2?'active':phase>period-2.4?'warn':'idle';
+   if(h.state==='active'&&prev!=='active')event(s,'slag',h.x,h.y);
+   if(h.state==='active'&&!s.explore){
+    for(const c of s.cars){
+     if(!c.hp||(c.z||0)>=30||Math.hypot(c.x-h.x,c.y-h.y)>(h.r||68))continue;
+     strike(c,18*dt,-1,h.x,h.y,'slag',false);
+     if(!(c.shield>0)){c.burning=Math.max(c.burning||0,2.4);c.burnBy=-1;}
+    }
+   }
+  }else if(h.kind==='lightning'){
+   const period=h.period||8.5,phase=(s.time+(h.phase||0))%period;
+   const prev=h.state||'idle';
+   h.state=phase>period-.45?'active':phase>period-1.55?'warn':'idle';
+   if(h.state==='active'&&prev!=='active'){
+    if(!s.arcs)s.arcs=[];
+    s.arcs.push({x1:h.x,y1:h.y,z1:290,x2:h.x,y2:h.y,z2:2,color:'#8ceeff',life:.38});
+    event(s,'lightning',h.x,h.y);
+    if(!s.explore)for(const c of s.cars){
+     if(!c.hp||(c.z||0)>=45||Math.hypot(c.x-h.x,c.y-h.y)>(h.r||72))continue;
+     strike(c,14,-1,h.x,h.y,'lightning',false);
+     if(!(c.shield>0))c.empStall=Math.max(c.empStall||0,.9);
+    }
+   }
+  }else if(h.kind==='spotlight'){
+   const orbit=h.orbit||220,spd=h.speed||.55,ang=s.time*spd+(h.phase||0);
+   h.cx=h.x+Math.cos(ang)*orbit;h.cy=h.y+Math.sin(ang)*orbit;
+   if(!s.explore)for(const c of s.cars){
+    if(!c.hp||(c.z||0)>=35||Math.hypot(c.x-h.cx,c.y-h.cy)>(h.r||82))continue;
+    c.spotted=.4;
+   }
+  }else if(h.kind==='tram'){
+   const speed=h.speed||220;
+   if(h.cx===undefined)h.cx=h.x1;
+   if(!h.dir)h.dir=1;
+   h.cx+=h.dir*speed*dt;
+   if(h.cx>=h.x2){h.cx=h.x2;h.dir=-1;}
+   if(h.cx<=h.x1){h.cx=h.x1;h.dir=1;}
+   if(!s.explore)for(const c of s.cars){
+    if(!c.hp||(c.z||0)>=28||c.ram>0)continue;
+    if(Math.abs(c.x-h.cx)<58&&Math.abs(c.y-h.y)<26){
+     const pushDir=c.y<h.y?-1:1;
+     c.vy+=pushDir*260/c.spec.mass;
+     c.ram=.55;
+     strike(c,12,-1,h.cx,h.y,'ram',false);
+     burst(s,c.x,c.y,'#ffba5c',10);
+     event(s,'ram',h.cx,h.y);
+    }
+   }
+  }
+ }
 }
 function step(s,inputs,dt,onImpact){
  const {left,right,top,bottom}=bounds(s);
@@ -539,6 +642,10 @@ function step(s,inputs,dt,onImpact){
   if(advanced(s)){
    c.shield=Math.max(0,(c.shield||0)-dt);
    c.frozen=Math.max(0,(c.frozen||0)-dt);
+   c.overdrive=Math.max(0,(c.overdrive||0)-dt);
+   c.empStall=Math.max(0,(c.empStall||0)-dt);
+   c.ramBoost=Math.max(0,(c.ramBoost||0)-dt);
+   c.spotted=Math.max(0,(c.spotted||0)-dt);
    c.energyCool=Math.max(0,(c.energyCool||0)-dt);
    if(c.burning>0){
     c.burning=Math.max(0,c.burning-dt);
@@ -550,18 +657,21 @@ function step(s,inputs,dt,onImpact){
    }else c.burnTick=0;
   }
   if(c.hp<=0)continue;
-  const frozen=advanced(s)&&c.frozen>0;
-  const mq=frozen?{...q,gas:0,steer:0,boost:false,drift:false}:q;
+  const frozen=advanced(s)&&c.frozen>0,stalled=advanced(s)&&c.empStall>0,od=advanced(s)&&c.overdrive>0,ramb=advanced(s)&&c.ramBoost>0;
+  const mq=frozen?{...q,gas:0,steer:0,boost:false,drift:false}:stalled?{...q,boost:false,special:false,freeze:false,shield:false,mine:false}:q;
   const air=c.flight>0;
-  const boosting=!air&&mq.boost&&c.boost>2&&mq.gas>0;
-  c.boost=clamp(c.boost+dt*(boosting?-43:17),0,100);
+  const boosting=!air&&mq.boost&&(od||c.boost>2)&&mq.gas>0;
+  const regenRate=c.spotted>0?8.5:17;
+  c.boost=clamp(c.boost+dt*(boosting?(od?0:-43):regenRate),0,100);
   const reverse=mq.gas<-.1 && c.vx*Math.cos(c.a)+c.vy*Math.sin(c.a)<22?-1:1;
   c.a+= (mq.steer||0)*spec.turn*(mq.drift?1.22:1)*(.46+Math.min(speed/160,.54))*dt*reverse*(air?.33:1);
   const [ux,uy]=dir(c.a),forward=c.vx*ux+c.vy*uy;
   const hardBrake=c.type===3&&mq.gas<0&&forward>22;
-  const f=forward+(mq.gas||0)*spec.acc*dt*(boosting?1.68:hardBrake?1.82:1);
+  const accMult=(ramb?1.55:od?1.22:stalled?.45:1)*(boosting?1.68:hardBrake?1.82:1);
+  const maxMult=Math.max(ramb?1.42:1,od?1.22:1,boosting?1.48:1);
+  const f=forward+(mq.gas||0)*spec.acc*dt*accMult;
   const lateral=(-c.vx*uy+c.vy*ux)*Math.pow(mq.drift?(advanced(s)?driftGrip[c.type]:.22):.004,dt);
-  const fw=clamp(f*Math.pow(mq.gas?.52:.10,dt),-spec.max*.39,spec.max*(boosting?1.48:1));
+  const fw=clamp(f*Math.pow(mq.gas?.52:.10,dt),-spec.max*.39,spec.max*maxMult);
   if(!air){
    c.vx=fw*ux-lateral*uy;c.vy=fw*uy+lateral*ux;
    if(frozen&&!(c.deck>=0)){c.vx*=Math.pow(.08,dt);c.vy*=Math.pow(.08,dt);}
@@ -579,7 +689,7 @@ function step(s,inputs,dt,onImpact){
     // cover on landing instead of leaving the car embedded in it.
     if(air&&c.flight<hangTime*.5&&intersects(ox,oy,p))hitProp(s,p,p.hp,c.vx,c.vy,det);
    }
-   if(speed>95)hitProp(s,p,(speed-75)*.24*spec.mass,c.vx,c.vy,det);
+   if(speed>95)hitProp(s,p,(speed-75)*.24*spec.mass*(ramb?2.2:1),c.vx,c.vy,det);
    if(!p.broken){blocked=true;wallResponse(s,c,p,ox,oy,speed,dt);break;}
    c.vx*=.79;c.vy*=.79;
   }
@@ -594,10 +704,10 @@ function step(s,inputs,dt,onImpact){
   if(hairpin){c.a+=(q.steer<0?-1:1)*HAIRPIN;c.vx*=.17;c.vy*=.17;}
   if(q.fire&&!c.cool&&s.shots.length<130&&c.hp&&!frozen){
    const gun=equipped(c),breaker=!!c.breaker;
-   if(!breaker&&(gun==='scatter'||gun==='seeker'||gun==='napalm'||gun==='mortar'))firePack(s,c,gun);
+   if(!breaker&&(gun==='scatter'||gun==='seeker'||gun==='napalm'||gun==='mortar'||gun==='rail'))firePack(s,c,gun);
    else{
    const power=!breaker&&gun==='weapon';if(power)c.ammo--;
-   c.cool=advanced(s)?(power?.37:gunDelay[c.type])+(c.id?.4:0):power?.32:.26+(c.id?.23:0);
+   c.cool=(advanced(s)?(power?.37:gunDelay[c.type])+(c.id?.4:0):power?.32:.26+(c.id?.23:0))*(od?.68:1);
    const [sx,sy]=hairpin?dir(c.a):[ux,uy];
    s.shots.push({x:c.x+sx*31,y:c.y+sy*31,vx:sx*(power?620:680),vy:sy*(power?620:680),life:power?1.45:.85,owner:c.id,power,bounces:power?1:0});
    const shot=s.shots.at(-1);
@@ -610,14 +720,34 @@ function step(s,inputs,dt,onImpact){
    event(s,'fire',c.x,c.y,c.id);
    }
   }
-  if(q.special&&!c.alt&&c.hp&&!frozen){
+  if(q.special&&!c.alt&&c.hp&&!frozen&&!stalled){
    c.alt=7;
    if(c.type===0){c.x=ox;c.y=oy;c.a+=(q.steer<0?-1:1)*.52;c.vx+=-uy*(q.steer<0?-205:205);c.vy+=ux*(q.steer<0?-205:205);}
    if(c.type===1){const rivals=s.cars.filter(r=>(q.towId===undefined||q.towId===r.id)&&r.id!==c.id&&r.hp>0&&sameStreet(c,r)&&Math.hypot(r.x-c.x,r.y-c.y)<205&&!lineBlocked(s,c.x,c.y,r.x,r.y));const t=rivals.sort((a,b)=>Math.hypot(a.x-c.x,a.y-c.y)-Math.hypot(b.x-c.x,b.y-c.y))[0];if(t){const g=Math.max(1,Math.hypot(t.x-c.x,t.y-c.y));t.vx+=(c.x-t.x)/g*350;t.vy+=(c.y-t.y)/g*350;strike(t,12,c.id,c.x,c.y,'special');}}
    if(c.type===2)s.mines.push({x:c.x-ux*48,y:c.y-uy*48,owner:c.id,life:8,...(c.deck>=0?{z:c.z}:{})});
+   if(c.type===4){
+    for(const b of s.shots)if(b.owner!==c.id&&Math.hypot(b.x-c.x,b.y-c.y)<=220)b.life=0;
+    for(const m of s.mines)if(m.owner!==c.id&&Math.hypot(m.x-c.x,m.y-c.y)<=220)m.life=0;
+    if(!s.arcs)s.arcs=[];
+    for(const r of s.cars){
+     if(r.id===c.id||!r.hp||Math.abs((r.z||0)-(c.z||0))>32)continue;
+     const dx=r.x-c.x,dy=r.y-c.y,dist=Math.hypot(dx,dy);
+     if(dist>220)continue;
+     const n=Math.max(1,dist);
+     r.shield=0;r.empStall=1.1;
+     r.vx+=dx/n*175/r.spec.mass;r.vy+=dy/n*175/r.spec.mass;
+     strike(r,10,c.id,c.x,c.y,'special');
+     s.arcs.push({x1:c.x,y1:c.y,z1:18+(c.z||0),x2:r.x,y2:r.y,z2:18+(r.z||0),color:'#70f0ff',life:.35});
+    }
+    burst(s,c.x,c.y,'#64f6ff',16);event(s,'emp',c.x,c.y,c.id);
+   }
+   if(c.type===5){
+    c.ramBoost=1.15;c.vx+=ux*280;c.vy+=uy*280;
+    burst(s,c.x,c.y,'#ffae42',16);event(s,'afterburn',c.x,c.y,c.id);
+   }
    burst(s,c.x,c.y,c.spec.accent,8);event(s,'special',c.x,c.y,c.id);
   }
-  if(advanced(s)&&c.hp&&!frozen&&!(c.energyCool>0)){
+  if(advanced(s)&&c.hp&&!frozen&&!stalled&&!(c.energyCool>0)){
    if(q.freeze&&c.boost>=45){
     c.boost=clamp(c.boost-45,0,100);c.energyCool=3.2;
     const t=lockOn(s,c);
@@ -639,6 +769,7 @@ function step(s,inputs,dt,onImpact){
    if(Math.abs((c.z||0)-(p.z||0))>16||p.ready>s.time||Math.hypot(c.x-p.x,c.y-p.y)>35||c.hp<=0)continue;
    const item=supplies[p.kind];
    if(p.kind==='repair'&&c.hp>=c.maxHp-2||s.full&&p.kind==='boost'&&c.boost>=98)continue;
+   if(p.kind==='overdrive'&&c.overdrive>5.5)continue;
    if(advanced(s)?item.field&&c[item.field]>=item.cap:p.kind==='weapon'&&c.ammo>=9)continue;
    pickup(c,p.kind);
    p.ready=p.permanent?s.time+refillTime(s,p.kind):Infinity;
@@ -655,8 +786,8 @@ function step(s,inputs,dt,onImpact){
   const da=Math.max(0,a.vx*nx+a.vy*ny),db=Math.max(0,-b.vx*nx-b.vy*ny);
   const share=da/(da+db);
   a.vx-=nx*v*.58/a.spec.mass;a.vy-=ny*v*.58/a.spec.mass;b.vx+=nx*v*.58/b.spec.mass;b.vy+=ny*v*.58/b.spec.mass;
-  if(v>105&&!a.ram&&!b.ram){const hit=(p,q)=>advanced(s)?Math.min(24,(v-75)*.045*Math.pow(p.spec.mass/q.spec.mass,.44)):Math.min(38,(v-75)*.09*p.spec.mass/q.spec.mass),
-    cost=(p,q)=>advanced(s)?Math.min(15,(v-80)*.018*Math.pow(q.spec.mass/p.spec.mass,.44)):Math.min(23,(v-80)*.035*q.spec.mass/p.spec.mass);
+  if(v>105&&!a.ram&&!b.ram){const hit=(p,q)=>advanced(s)?Math.min(24,(v-75)*.045*Math.pow(p.spec.mass/q.spec.mass,.44))*(p.ramBoost>0?1.5:p.overdrive>0?1.35:1):Math.min(38,(v-75)*.09*p.spec.mass/q.spec.mass),
+    cost=(p,q)=>advanced(s)?Math.min(15,(v-80)*.018*Math.pow(q.spec.mass/p.spec.mass,.44))*(p.ramBoost>0?.65:1):Math.min(23,(v-80)*.035*q.spec.mass/p.spec.mass);
    strike(b,share*hit(a,b)+(1-share)*cost(b,a),a.id,a.x,a.y,'ram',share>=.5);
    strike(a,(1-share)*hit(b,a)+share*cost(a,b),b.id,b.x,b.y,'ram',share<.5);a.ram=b.ram=advanced(s)?.55:.3;burst(s,(a.x+b.x)*.5,(a.y+b.y)*.5,'#faca70',12);event(s,'ram',(a.x+b.x)*.5,(a.y+b.y)*.5,share>=.5?a.id:b.id);}
  }
@@ -682,8 +813,8 @@ function step(s,inputs,dt,onImpact){
   for(const p of s.props){
    if(shot.life<=0||p.broken||onDeck(shot,p)||!intersects(shot.x,shot.y,p,3))continue;
    if(shot.z>20&&(p.kind==='kiosk'||p.kind==='crate'))continue;
-   hitProp(s,p,shot.breaker||shot.kind==='mortar'?40:shot.kind==='seeker'?18:shot.kind==='napalm'?14:shot.power?15:5,shot.vx,shot.vy,det);
-   if((shot.breaker||shot.kind==='mortar')&&p.broken){if(shot.kind==='mortar')shot.life=0;continue;}
+   hitProp(s,p,shot.breaker||shot.kind==='mortar'||shot.kind==='rail'?40:shot.kind==='seeker'?18:shot.kind==='napalm'?14:shot.power?15:5,shot.vx,shot.vy,det);
+   if((shot.breaker||shot.kind==='mortar'||shot.kind==='rail')&&p.broken){if(shot.kind==='mortar')shot.life=0;continue;}
    if(shot.bounces-->0&&!p.broken){
     if(x<p.x||x>p.x+p.w)shot.vx*=-1;else shot.vy*=-1;
     shot.x=x;shot.y=y;
@@ -692,6 +823,25 @@ function step(s,inputs,dt,onImpact){
   }
   for(const c of s.cars){
    if(shot.life<=0||c.hp<=0||c.id===shot.owner||Math.abs((shot.z||0)-(c.z||0))>18||Math.hypot(c.x-shot.x,c.y-shot.y)>=21)continue;
+   if(shot.kind==='rail'){
+    if(shot.hitIds?.includes(c.id))continue;
+    if(!shot.hitIds)shot.hitIds=[];
+    shot.hitIds.push(c.id);
+    strike(c,18,shot.owner,c.x-shot.vx,c.y-shot.vy,'rail');
+    if(!s.arcs)s.arcs=[];
+    s.arcs.push({x1:x,y1:y,z1:15+(shot.z||0),x2:c.x,y2:c.y,z2:15+(c.z||0),color:'#66e3ff',life:.28});
+    let chain=null,bestD=190;
+    for(const n of s.cars){
+     if(n.id===shot.owner||n.id===c.id||!n.hp||Math.abs((n.z||0)-(c.z||0))>28)continue;
+     const nd=Math.hypot(n.x-c.x,n.y-c.y);
+     if(nd<=bestD){bestD=nd;chain=n;}
+    }
+    if(chain){
+     strike(chain,10,shot.owner,c.x,c.y,'rail');
+     s.arcs.push({x1:c.x,y1:c.y,z1:16+(c.z||0),x2:chain.x,y2:chain.y,z2:16+(chain.z||0),color:'#9cf9ff',life:.4});
+    }
+    burst(s,shot.x,shot.y,'#66e3ff',12);continue;
+   }
    if(shot.kind==='freeze'){
     if(!(c.shield>0)){c.frozen=2.2;event(s,'freezeHit',c.x,c.y,c.id);}
     strike(c,4,shot.owner,c.x-shot.vx,c.y-shot.vy,'freeze');
@@ -727,6 +877,11 @@ function step(s,inputs,dt,onImpact){
   }
   s.fires=s.fires.filter(f=>f.life>0);
  }
+ if(s.arcs?.length){
+  for(const a of s.arcs)a.life-=dt;
+  s.arcs=s.arcs.filter(a=>a.life>0);
+ }
+ stepHazards(s,dt,strike);
  for(const c of s.crumbs){c.life-=dt;c.x+=c.vx*dt;c.y+=c.vy*dt;c.vx*=Math.pow(.05,dt);c.vy*=Math.pow(.05,dt);
   if(c.z!==undefined){
    c.vz-=480*dt;c.z+=c.vz*dt;c.spin+=c.k*dt*2.8;
