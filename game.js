@@ -367,7 +367,7 @@ function show(newMode){mode=newMode;
  if($('perks'))$('perks').hidden=mode!=='perk';
  if($('coach'))$('coach').hidden=mode!=='playing'||!lesson;
  hudAttr($('heads'),'data-lesson',String(!!lesson));
- $('toast').hidden=mode!=='playing';dirty=true;if(mode!=='playing')audio?.engine(0,false);$('menu').hidden=mode!=='garage';$('heads').hidden=(mode==='garage'||mode==='help');$('help').hidden=mode!=='help';$('controls').setAttribute('aria-expanded',String(mode==='help'));touch.hidden=mode!=='playing';$('result').hidden=!['paused','ended'].includes(mode);$('recap').hidden=mode!=='ended';}
+ $('toast').hidden=mode!=='playing';dirty=true;if(mode!=='playing')audio?.engine(0,false);$('menu').hidden=mode!=='garage';$('heads').hidden=(mode==='garage'||mode==='help'||mode==='replay');if($('replay'))$('replay').hidden=mode!=='replay';$('help').hidden=mode!=='help';$('controls').setAttribute('aria-expanded',String(mode==='help'));touch.hidden=mode!=='playing';$('result').hidden=!['paused','ended'].includes(mode);$('recap').hidden=mode!=='ended';}
 const reduceMotion=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
 const blankMatch=()=>({dealt:0,taken:0,kos:0,rams:0,score:0});
 let match=blankMatch(),impact={out:null,in:null},flashes=[],finale=null,lastBlow=null;
@@ -378,13 +378,14 @@ function beginFinale(which){
  clearInput();closeInventory();
  toast(which==='win'?'LAST CAR RUNNING':which==='draw'?'NO SURVIVORS':'WRECKED',3);
 }
-const blowNames={ram:'RAM',overkill:'OVERKILL',slam:'AIR-SLAM',shot:'GUNFIRE',rearFire:'REAR-FIRE',weapon:'RICOCHET',rail:'RAILGUN',burn:'FIRE',decoy:'DECOY',special:'SPECIAL',barrel:'FUEL BARREL',remote:'REMOTE BOMB',setpiece:'SET PIECE',wheel:'FLAMING WHEEL',slag:'SLAG VENT'};
+const blowNames={ram:'RAM',overkill:'OVERKILL',slam:'AIR-SLAM',shot:'GUNFIRE',rearFire:'REAR-FIRE',weapon:'RICOCHET',rail:'RAILGUN',burn:'FIRE',decoy:'DECOY',special:'SPECIAL',barrel:'FUEL BARREL',remote:'REMOTE BOMB',setpiece:'SET PIECE',survey:'SURVEY STRIKE',furnace:'FURNACE BLAST',slagshot:'FALLING SLAG',nova:'NOVA SHIELD',demolition:'DEMOLITION',livewire:'LIVE WIRE',wheel:'FLAMING WHEEL',slag:'SLAG VENT'};
 const blowTips={
  ram:'Raise Shield before contact. It absorbs most of a ram.',slam:'Raise Shield when a rival leaves a ramp above you.',
  burn:'Shield puts out a fire.',napalm:'Shield puts out a fire.',slag:'Steer wide when a vent starts to glow.',
  seeker:'Put a building between you when the Seeker warning shows.',mine:'Hop clears a mine.',decoy:'Hop clears a decoy.',
  barrel:'Keep your distance from red fuel barrels.',remote:'Keep moving. A planted bomb needs you close.',mortar:'Keep moving. A mortar lands where you were.',
  freeze:'Shield breaks you out of ice.',special:'Keep your distance. Specials only reach nearby cars.',
+ survey:'Drive off the painted cross before it fills.',furnace:'Back away while the ring under Kiln fills.',slagshot:'Drive out of the orange circles.',
  rail:'Buildings stop the bolt.',lightning:'Move when the ground lights up.',wheel:'Get off its line and let it roll past.'
 };
 // Say what finished the player, plus one thing that counters it.
@@ -396,16 +397,101 @@ function lossNote(){
  return (by>0?'Taken out by '+carLabel(by)+' · '+what:by===0?'Taken out by your own '+what:'Taken out by the '+what)+'.'+(tip?' '+tip:'');
 }
 const incomingSectors=[];
-function flash(type,x,y,z,life,color){
- flashes.push({type,x,y,z,life,color,time:state.time});
+function flash(type,x,y,z,life,color,r){
+ const e={type,x,y,z,life,color,time:state.time,...(r?{r}:{})};
+ flashes.push(e);reel.push(e);
  if(flashes.length>36)flashes.shift();
+ if(reel.length>160)reel.shift();
 }
+// The last few seconds stay on tape, so a full-map match can end on a replay
+// of the deciding hit. The tape is a copy: playing it never touches the match.
+let tape=[],reel=[],tapeSkip=false,knock=null,replay=null;
+const filmed=['shots','crumbs','mines','remotes','fires','arcs','strikes','hazards'];
+const canReplay=()=>!!(state.full&&window.LCR3D&&!state.explore&&!lesson&&!reduceMotion?.matches);
+function clearTape(){tape=[];reel=[];knock=null;replay=null;}
+function film(){
+ if((tapeSkip=!tapeSkip)||!canReplay())return;
+ const q={time:state.time,cars:state.cars.map(c=>({...c}))};
+ for(const k of filmed)if(state[k])q[k]=state[k].map(o=>({...o}));
+ tape.push(q);
+ while(tape[0].time<state.time-3)tape.shift();
+}
+const filmAt=t=>{let i=tape.length-1;while(i>0&&tape[i].time>t)i--;return i;};
+function endFinale(which){
+ if(!knock||!canReplay()||state.time-knock.at>1||tape.length<20||tape[0].time>knock.at-.5){result(which);return;}
+ const {target,by,kind,at}=knock;
+ finale=null;
+ replay={which,target,hit:at,now:Math.max(tape[0].time,at-1.5),to:Math.min(tape[tape.length-1].time,at+.5),rang:false,ready:last+800,
+  cars:state.cars.map(c=>({...c})),...placeLens(target,by,at)};
+ replay.view={...state,cars:replay.cars,events:[]};
+ hudText('replayWho',carLabel(by)+' ✕ '+carLabel(target)+' · '+(by<0&&kind==='ram'?'TRAM':blowNames[kind]||(kind||'shot').toUpperCase()));
+ clearInput();show('replay');audio?.effect('rewind');
+}
+// Find a low roadside spot that can see the victim before and after the hit.
+function placeLens(target,by,at){
+ const spots=[at-1,at-.4,at,at+.4].map(t=>tape[filmAt(t)].cars[target]),v=spots[2],rival=by>=0&&by!==target?tape[filmAt(at)].cars[by]:null;
+ const face=rival?Math.atan2(rival.y-v.y,rival.x-v.x):v.a,b=W.bounds(state);
+ const walls=state.props.filter(p=>!p.broken&&(p.w>60||p.h>60)&&Math.abs(p.x+p.w/2-v.x)<p.w/2+420&&Math.abs(p.y+p.h/2-v.y)<p.h/2+420);
+ const hidden=(x,y,c)=>{
+  for(let i=0;i<12;i++){
+   const u=i/12,X=x+(c.x-x)*u,Y=y+(c.y-y)*u;
+   if(walls.some(p=>X>p.x-10&&X<p.x+p.w+10&&Y>p.y-10&&Y<p.y+p.h+10))return 1;
+  }
+  return 0;
+ };
+ let best=null;
+ for(const dist of [165,125,95])for(let i=0;i<16;i++){
+  const angle=i*PI/8,x=v.x+Math.cos(angle)*dist,y=v.y+Math.sin(angle)*dist;
+  const off=Math.abs(Math.atan2(Math.sin(angle-face),Math.cos(angle-face)));
+  const outside=x<b.left+20||x>b.right-20||y<b.top+20||y>b.bottom-20?4:0;
+  const score=outside+spots.reduce((n,c,j)=>n+hidden(x,y,c)*(j===2?3:1),0)+Math.abs(off-1)*.35+(165-dist)*.004;
+  if(!best||score<best.score)best={score,angle,dist,turn:Math.sin(angle-face)<0?-1:1,anchor:{x:v.x,y:v.y}};
+ }
+ return best;
+}
+function stepReplay(dt){
+ const r=replay,d=r.now-r.hit;
+ r.now+=dt*(d<-.32?.95:d<.2?.26:.6);
+ if(!r.rang&&r.now>=r.hit){r.rang=true;audio?.effect('wreck');audio?.effect('finish');}
+ if(r.now>=r.to)closeReplay();else dirty=true;
+}
+function closeReplay(){
+ if(!replay)return;
+ const {which}=replay;replay=null;result(which);
+}
+function drawReplay(delta){
+ const r=replay,i=filmAt(r.now),a=tape[i],b=tape[i+1]||a,gap=Math.max(0,r.now-a.time),k=b===a?0:limit(gap/(b.time-a.time),0,1);
+ for(const q of filmed)r.view[q]=a[q]&&(q==='shots'||q==='crumbs'?a[q].map(o=>({...o,x:o.x+(o.vx||0)*gap,y:o.y+(o.vy||0)*gap})):a[q]);
+ r.view.time=r.now;
+ r.cars.forEach((c,j)=>{
+  const from=a.cars[j],to=b.cars[j];
+  for(const q of Object.keys(c))if(!(q in from))delete c[q];
+  Object.assign(c,from);
+  if(Math.hypot(to.x-from.x,to.y-from.y)>90)return;
+  for(const q of ['x','y','z','roadZ'])c[q]=(from[q]||0)+((to[q]||0)-(from[q]||0))*k;
+  c.a=from.a+Math.atan2(Math.sin(to.a-from.a),Math.cos(to.a-from.a))*k;
+ });
+ const v=r.cars[r.target],p=limit((r.now-r.hit+1.5)/2,0,1),angle=r.angle+r.turn*(p-.75)*.5,dist=r.dist*(1.08-.2*p);
+ // The lens drifts with the victim but stays mostly planted, so the car sweeps by.
+ const x=v.x*.55+r.anchor.x*.45+Math.cos(angle)*dist,y=v.y*.55+r.anchor.y*.45+Math.sin(angle)*dist,vz=v.z||0;
+ const ground=state.hills?.length?window.LCRArenas.terrainAt(state,x,y).z||0:0,z=Math.max(ground+22,vz+24+p*16);
+ const dx=v.x-x,dy=v.y-y,away=Math.max(1,Math.hypot(dx,dy));
+ window.LCR3D.draw(g,r.view,{w:pw,h:ph,dt:delta,flashes:reel.filter(e=>e.time<=r.now&&r.now-e.time<e.life),mode:'replay',
+  lens:{a:Math.atan2(dy,dx),x,y,z,back:away,tx:v.x,ty:v.y,deck:v.deck,pitch:Math.atan2(z-vz-13,away),zoom:pw<ph?.95:1.2}});
+}
+if($('replay'))$('replay').onclick=()=>{if(mode==='replay'&&last>=replay.ready)closeReplay();};
+window.addEventListener('keydown',e=>{
+ if(mode!=='replay'||e.ctrlKey||e.metaKey||e.altKey||e.key==='Tab')return;
+ // The fight only just ended, so a fire key still being tapped must not skip.
+ e.preventDefault();e.stopImmediatePropagation?.();
+ if(!e.repeat&&last>=replay.ready)closeReplay();
+});
 function playEvent(e){
  if(!audio?.enabled)return;
  if(e.type==='airdrop'){audio.effect('airdrop');return;}
  if(e.car===0){audio.effect(e.type==='transfer'||e.type==='beam'?'launch':e.type==='spray'?'boost':e.type);return;}
  const p=state.cars[0],dx=e.x-p.x,dy=e.y-p.y,d=Math.max(1,Math.hypot(dx,dy));
- if(e.car!==undefined&&!['wreck','blast','ram','seekerFire','scatterFire','napalmFire','mortarFire','railFire','emp','afterburn','freezeFire','freezeHit','shield','breaker','land','slag','lightning'].includes(e.type))return;
+ if(e.car!==undefined&&!['wreck','blast','ram','seekerFire','scatterFire','napalmFire','mortarFire','railFire','emp','afterburn','freezeFire','freezeHit','shield','breaker','land','slag','lightning','bossMark','bossStoke','bossRage','bossBroken','furnace'].includes(e.type))return;
  const pan=(dy*Math.cos(p.a)-dx*Math.sin(p.a))/d;
  const volume=(e.type==='wreck'?.95:.7)*Math.max(0,1-d/790);
  if(volume>.035)audio.effect(e.type,pan*.83,volume);
@@ -413,7 +499,8 @@ function playEvent(e){
 function eventFX(e){
  const {x,y,type}=e;
  if(type==='ram'){flash('spark',x,y,13+(state.cars[e.car]?.roadZ||0),.36,'#ffbe63');if(e.car===0||Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<260)addShake(.42);}
- if(type==='blast'){flash('blast',x,y,16,.72,'#ff7f32');if(Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<560)addShake(.72);}
+ if(type==='blast'&&e.ring){if(Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<560)addShake(.5);}
+ else if(type==='blast'){flash('blast',x,y,16,.72,'#ff7f32');if(Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<560)addShake(.72);}
  if(type==='landed')flash('dust',x,y,2+(state.hills?.length?window.LCRArenas.terrainAt(state,x,y).z:0),.65,'#ffb83e');
  if(type==='smash'||type==='route'||type==='cover'||type==='supply'||type==='backdrop')flash('break',x,y,21+(state.hills?.length?window.LCRArenas.terrainAt(state,x,y).z:0),.57,'#ffd78a');
  if(type==='wreck'){flash('wreck',x,y,18+(state.cars[e.car]?.z||0),.98,'#ff7738');if(e.car===0||Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<620)addShake(e.car===0?1:.68);}
@@ -426,6 +513,11 @@ function eventFX(e){
  if(type==='emp'){flash('collect',x,y,18,.58,'#64f6ff');if(Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<360)addShake(.55);}
  if(type==='afterburn'){flash('blast',x,y,14,.42,'#ffae42');if(e.car===0)addShake(.44);}
  if(type==='lightning'){flash('spark',x,y,24+(state.hills?.length?window.LCRArenas.terrainAt(state,x,y).z:0),.44,'#8ceeff');if(Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<520)addShake(.5);}
+ if(type==='nova')flash('shock',x,y,14+(state.cars[0].z||0),.6,'#7ff6ff',175);
+ if(type==='furnace'){flash('shock',x,y,14+(state.cars[e.car]?.z||0),.75,'#ff7a1f',W.BOSSES.kiln.r);addShake(.6);}
+ if(type==='bossRage'){flash('shock',x,y,14+(state.cars[e.car]?.z||0),.6,'#ff4058',130);addShake(.45);}
+ if(type==='bossBroken')flash('collect',x,y,20,.6,'#9ff4ff');
+ if(type==='livewire')flash('spark',x,y,18+(state.cars[1]?.roadZ||0),.4,'#ffe66b');
  if(type==='slag'&&Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<420)addShake(.35);
  if(W.supplies[type])flash('collect',x,y,2+(state.cars[e.car]?.roadZ||0),.48,W.supplies[type].color);
  if(type==='land'||type==='launch')flash('dust',x,y,1,.36,'#89e6f1');
@@ -440,13 +532,15 @@ function markImpact(q){
   flash('spark',victim.x+Math.cos(a)*18,victim.y+Math.sin(a)*18,13+(victim.z||0),.23,q.kind==='breaker'?'#68f5ff':'#ffe3a1');
  }
  if(q.ko){
+  // If the player goes down in the same moment, that is the hit to show.
+  if(!finale&&(q.target===0||!(knock?.target===0)||state.time-knock.at>1))knock={target:q.target,by:q.by,kind:q.kind,at:state.time};
   const kindLabel=(q.kind||'shot').toUpperCase();
   pushFeed(carLabel(q.by)+' ✕ '+carLabel(q.target)+' · '+kindLabel,q.by===0?'win':'ko',4.6);
   if(q.by===0){
    streak=state.time-lastKoTime<=6?streak+1:1;
    const bossBonus=victim?.boss?1000:0;
    match.score+=500*Math.min(3,streak)+bossBonus;
-   if(victim?.boss){pushFeed('THE WARDEN WRECKED! +1000','gold',5);toast('BOSS DEFEATED!',2.6);audio?.effect('boss');audio?.voice?.('win');}
+   if(victim?.boss){pushFeed((victim.rivalName||'The Warden').split(' · ')[0].toUpperCase()+' WRECKED! +1000','gold',5);toast('BOSS DEFEATED!',2.6);audio?.effect('boss');audio?.voice?.('win');}
    else if(streak>=2){
     pushFeed(streak>=3?'TRIPLE KILL!':'DOUBLE KILL!','gold',4.4);
     toast(streak>=3?'TRIPLE KILL!':'DOUBLE KILL!',2.1);
@@ -586,7 +680,12 @@ $('controls').setAttribute('aria-controls','help');$('controls').setAttribute('a
 $('controls').onclick=toggleHelp;$('helpClose').onclick=toggleHelp;
 function start(explore=false,onslaught=false){
  restoreAudio();if(looksOpen)toggleLooks(false);lesson=nextLesson;nextLesson=null;perkDue=0;won=false;finale=null;lastBlow=null;labelArena();state=newBoard(true,explore===true&&full&&bout<0&&!onslaught,onslaught===true&&bout<0);acc=0;
- if(state.onslaught)state.perkSeed=Math.floor(Math.random()*4294967296);
+ if(state.onslaught){
+  state.perkSeed=Math.floor(Math.random()*4294967296);
+  // The three bosses take turns. Any of them can open the run.
+  const line=Object.keys(W.BOSSES),first=Math.floor(Math.random()*line.length);
+  state.bossLine=line.map((_,i)=>line[(first+i)%line.length]);
+ }
  visited.clear();if(state.explore)visited.add(window.LCRArenas.district(state,state.cars[0].x,state.cars[0].y));
  $('countLabel').textContent=state.onslaught?'WAVE '+state.wave:state.explore?'DISTRICTS':'CARS RUNNING';intro=state.chapter&&!state.onslaught?6:0;
  if(state.chapter){
@@ -594,9 +693,9 @@ function start(explore=false,onslaught=false){
   $('tip').textContent=state.attraction?'✦ '+state.attraction.title+'  /  '+state.attraction.tip+' '+(touchMode()?'Pin it on the map.':'Press V to pin it.'):tips[state.chapter];
   $('speaker').textContent=(bout<0?'':(bout+1)+'/'+activeRun().length+'  ·  ')+story.speaker;$('line').textContent=story.line;
  }
- tell.textContent='';$('toast').textContent='';protectedUntil=0;toastUntil=0;match=blankMatch();impact={out:null,in:null};incomingSectors.length=0;flashes=[];feed=[];shake=0;lastKoTime=-99;streak=0;renderFeed();cx=state.cars[0].x;cy=state.cars[0].y;audio?.setArena?.(arenaMeta().id);show('playing');clearInput();$('view').focus();if(lesson){hudText('countLabel','FIRST DRIVE');openStep(0);}else if(!intro)toast(state.explore?'FREE DRIVE  /  EXPLORE '+state.districts.length+' DISTRICTS':'LAST CAR RUNNING WINS',2.8);audio?.voice?.(arenaMeta().id==='suburbs'?'hillcrest':'start');}
+ tell.textContent='';$('toast').textContent='';protectedUntil=0;toastUntil=0;match=blankMatch();impact={out:null,in:null};incomingSectors.length=0;flashes=[];clearTape();feed=[];shake=0;lastKoTime=-99;streak=0;renderFeed();cx=state.cars[0].x;cy=state.cars[0].y;audio?.setBoss?.(false);audio?.setArena?.(arenaMeta().id);show('playing');clearInput();$('view').focus();if(lesson){hudText('countLabel','FIRST DRIVE');openStep(0);}else if(!intro)toast(state.explore?'FREE DRIVE  /  EXPLORE '+state.districts.length+' DISTRICTS':'LAST CAR RUNNING WINS',2.8);audio?.voice?.(arenaMeta().id==='suburbs'?'hillcrest':'start');}
 function result(which){
- finale=null;won=which==='win';
+ finale=null;won=which==='win';audio?.setBoss?.(false);
  const list=activeRun(),isCamp=runList===campaign;
  const stage=list[bout],draw=which==='draw',final=won&&stage&&!stage.next;
  if(won){
@@ -634,7 +733,7 @@ function result(which){
  $('back').textContent=stage&&!final?(isCamp?'Leave campaign':'Leave circuit'):'Garage';matchCard(won);show('ended');clearInput();$('again').focus();
 }
 function returnToGarage(){
- flashes=[];finale=null;const taught=!!lesson;leaveLesson();
+ flashes=[];finale=null;clearTape();audio?.setBoss?.(false);const taught=!!lesson;leaveLesson();
  const focus=taught&&$('lesson')?'lesson':bout<0?'start':runList===campaign?'campaign':'circuit';
  bout=-1;runList=null;won=false;round=0;skipIntro();labelArena();refreshCareer();state=newBoard();cx=770;cy=470;
  show('garage');clearInput();$('toast').textContent='';$(focus).focus();
@@ -657,7 +756,7 @@ $('start').onclick=()=>start();
 const unlockNote=had=>{const now=earnedList().filter(n=>!had.includes(n));return now.length?'★ Unlocked: '+now.join(', ')+'.':'';};
 // Onslaught pauses after each wave so the player can take one upgrade.
 let perkDue=0,offer=[],perkAt=0,perkReady=0;
-const perkSummary=()=>W.PERKS.filter(p=>state.perks?.[p.id]).map(p=>p.name+(state.perks[p.id]>1?' ×'+state.perks[p.id]:'')).join(', ')||'none left';
+const perkSummary=()=>[...W.PERKS,...W.RARES].filter(p=>state.perks?.[p.id]).map(p=>p.name+(state.perks[p.id]>1?' ×'+state.perks[p.id]:'')).join(', ')||'none left';
 function aimPerk(i){
  perkAt=(i+offer.length)%offer.length;
  for(let j=0;j<3;j++)if($('perk'+j))hudAttr($('perk'+j),'data-on',String(j===perkAt));
@@ -667,12 +766,17 @@ function openPerks(){
  // A thumb or key still down from the fight must not choose for the player.
  perkReady=last+450;
  hudText('perkTag','WAVE '+state.wave+' CLEARED');
+ const rare=offer.some(p=>p.rare);
+ hudText('perkTitle',rare?'Choose a rare upgrade':'Choose an upgrade');
+ if($('perks'))hudAttr($('perks'),'data-rare',String(rare));
+ if(rare)audio?.effect('rare');
  for(let j=0;j<3;j++){
   const p=offer[j],b=$('perk'+j);if(!b)continue;
   b.hidden=!p;if(!p)continue;
   const n=state.perks?.[p.id]||0;
   hudText('perkName'+j,p.name);hudText('perkDesc'+j,p.desc);
-  hudText('perkCount'+j,Number.isFinite(p.max)&&p.max>1?'Level '+(n+1)+' of '+p.max:'');
+  hudAttr(b,'data-rare',String(!!p.rare));
+  hudText('perkCount'+j,p.rare?'★ RARE':Number.isFinite(p.max)&&p.max>1?'Level '+(n+1)+' of '+p.max:'');
  }
  aimPerk(0);show('perk');$('perkList')?.focus();
 }
@@ -994,6 +1098,11 @@ function input(){const h=held.size?new Set(held.values()):EMPTY_SET,k=(...a)=>a.
  if(way&&!gpLast.flick&&mode==='playing'&&!intro){if(way<0)tapHop=true;else tapRear=true;}
  gpLast.flick=way;
  const press=i=>b(i)&&!gpLast[i],lt=v(6)>.6;
+ if(mode==='replay'){
+  if((press(0)||press(1)||press(9))&&last>=replay.ready)closeReplay();
+  for(let i=0;i<16;i++)gpLast[i]=b(i);
+  gpLast.lt=lt;fireLock=true;return {steer:0,gas:0};
+ }
  if(mode==='perk'){
   const n=Number(press(15)||press(13))-Number(press(14)||press(12));
   if(n)aimPerk(perkAt+n);
@@ -1213,6 +1322,8 @@ function drawTactical(delta){
  for(const f of state.fires||[]){
   circle(f.x,f.y,f.r,'#ff5d2855');circle(f.x,f.y,f.r*.6,'#ffc64088');
  }
+ for(const k of state.strikes||[]){const u=limit((state.time-k.from)/(k.at-k.from),0,1),col=k.kind==='survey'?'#ffb22f':'#ff5a1f';circle(k.x,k.y,k.r,col+'33');circle(k.x,k.y,k.r*u,col+'77');}
+ for(const c of state.cars)if(c.hp>0&&c.bossAct&&c.bossKind!=='surveyor'){const q=c.bossAct,u=limit((state.time-q.from)/(q.until-q.from),0,1),col=c.bossKind==='kiln'?'#ff5a1f':'#5c7dff';circle(c.x,c.y,q.r,col+'2e');circle(c.x,c.y,q.r*u,col+'66');}
  for(const m of state.mines){
   if(m.kind==='mine'){circle(m.x,m.y,18,'#ff4a3333');circle(m.x,m.y,10,'#3b2a2d');circle(m.x,m.y,5,'#ff6638');}
   else{circle(m.x,m.y,16,'#e266ff33');circle(m.x,m.y,9,'#dc8df3');circle(m.x,m.y,4,'#2c113b');}
@@ -1240,7 +1351,7 @@ function drawTactical(delta){
  }
  for(const b of state.shots){g.lineWidth=b.kind==='rail'?5:b.power||b.breaker?4:2.5;g.strokeStyle=b.kind?W.supplies[b.kind]?.color||'#8ff4ff':b.breaker?'#50f4ff':b.power?'#ffd16a':'#ffda9f';g.beginPath();g.moveTo(b.x-b.vx*.021,b.y-b.vy*.021);g.lineTo(b.x,b.y);g.stroke();}
  for(const e of flashes){
-  const t=(state.time-e.time)/e.life,r=(e.type==='wreck'?58:e.type==='spark'?18:35)*(t+.28);
+  const t=(state.time-e.time)/e.life,r=(e.type==='shock'?e.r*.78:e.type==='wreck'?58:e.type==='spark'?18:35)*(t+.28);
   g.globalAlpha=(1-t)*.85;g.strokeStyle=e.color;g.lineWidth=3;g.beginPath();g.arc(e.x,e.y,r,0,PI*2);g.stroke();
   if(e.type==='wreck'||e.type==='spark')circle(e.x,e.y,r*.8,e.color+'77');
  }
@@ -1289,6 +1400,7 @@ function draw(delta){
  const width=Math.round(pw*dpr),height=Math.round(ph*dpr);
  if(cv.width!==width)cv.width=width;if(cv.height!==height)cv.height=height;
  if(flashes.length){let n=0;for(let i=0;i<flashes.length;i++)if(state.time-flashes[i].time<flashes[i].life)flashes[n++]=flashes[i];flashes.length=n;}
+ if(mode==='replay'){g.setTransform(dpr,0,0,dpr,0,0);drawReplay(delta);return;}
  const overhead=tactical||!window.LCR3D;let aim;
  if(overhead)aim=drawTactical(delta);
  else {
@@ -1308,6 +1420,17 @@ function draw(delta){
  }
 }
 
+// What the current boss is about to do, if it would reach the player.
+function bossCue(s){
+ const p=s.cars[0],b=s.cars[1];
+ for(const k of s.strikes||[]){
+  const t=k.at-s.time;
+  if(t<0||Math.abs((p.z||0)-(k.z||0))>28)continue;
+  if(Math.min(Math.hypot(p.x-k.x,p.y-k.y),Math.hypot(p.x+p.vx*t-k.x,p.y+p.vy*t-k.y))<k.r+12)return k.kind==='survey'?'MARKED  /  MOVE':'FALLING SLAG  /  MOVE';
+ }
+ if(b?.hp>0&&b.bossAct&&b.bossKind!=='surveyor'&&Math.hypot(p.x-b.x,p.y-b.y)<b.bossAct.r+30)return b.bossKind==='kiln'?'FURNACE  /  BACK AWAY':'LOCKDOWN  /  BACK AWAY';
+ return '';
+}
 // Predict the closest approach over the next fraction of a second.
 function hazardCue(s){
  const p=s.cars[0];
@@ -1349,8 +1472,8 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
   }
   if(!intro)acc+=dt*(finale?.rate??1);
   if(shake>0)shake=Math.max(0,shake-dt*2.8);
-  while(acc>=1/60){tapFire=tapSpecial=tapFreeze=tapShield=tapMine=tapHop=tapRear=false;W.step(state,finale?{}:actions,1/60,markImpact);acc-=1/60;const o=finale?null:W.outcome(state);if(o){if(state.full){beginFinale(o);break;}result(o);break;}}
-  if(finale&&(finale.left-=dt)<=0)result(finale.which);
+  while(acc>=1/60){tapFire=tapSpecial=tapFreeze=tapShield=tapMine=tapHop=tapRear=false;W.step(state,finale?{}:actions,1/60,markImpact);film();acc-=1/60;const o=finale?null:W.outcome(state);if(o){if(state.full){beginFinale(o);break;}result(o);break;}}
+  if(finale&&(finale.left-=dt)<=0)endFinale(finale.which);
   const news=state.events.splice(0);
   for(const k of news){
    eventFX(k);
@@ -1388,7 +1511,14 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
    if(k.type==='setpiece'){if(k.by===0)match.score+=300;pushFeed(k.name+' DESTROYED!','gold',4.0);toast(k.name+' TRIGGERED!',2.2);addShake(.82);}
    if(k.type==='waveClear'){match.score+=600*k.wave;pushFeed('WAVE '+k.wave+' CLEARED! +35 HP','win',3.5);toast('WAVE '+k.wave+' CLEAR',1.8);if(W.perkOffer)perkDue=state.time+.9;}
    if(k.car===0&&k.type==='revive'){toast('SECOND WIND  /  KEEP MOVING',2);pushFeed('SECOND WIND! +35 HP','gold',3.5);addShake(.6);}
-   if(k.type==='waveStart'){hudText('countLabel','WAVE '+k.wave);pushFeed(state.boss?'BOSS WAVE '+k.wave+'!':'WAVE '+k.wave+' INCOMING',state.boss?'gold':'warn',3.5);toast(state.boss?'BOSS WAVE '+k.wave:'WAVE '+k.wave,1.8);}
+   if(k.type==='waveStart'){
+    const kind=state.boss&&state.cars[1].bossKind,who=kind?W.BOSSES[kind].name.toUpperCase():'';
+    hudText('countLabel','WAVE '+k.wave);pushFeed(state.boss?'BOSS WAVE '+k.wave+'!':'WAVE '+k.wave+' INCOMING',state.boss?'gold':'warn',3.5);
+    toast(who?who+'  /  BOSS WAVE '+k.wave:state.boss?'BOSS WAVE '+k.wave:'WAVE '+k.wave,who?2.6:1.8);
+    audio?.setBoss?.(state.boss);if(kind)audio?.voice?.(kind);
+   }
+   if(k.type==='bossRage'){const c=state.cars[k.car];pushFeed(W.BOSSES[c.bossKind].name.toUpperCase()+' IS FURIOUS','warn',3);audio?.voice?.(c.bossKind+'2');}
+   if(k.type==='bossBroken'){match.score+=150;pushFeed('ATTACK BROKEN! +150','ice',2.6);}
    if(k.car===0&&k.type==='seeker')toast('SEEKER  /  TRACK A RIVAL');
    if(k.car===0&&k.type==='scatter')toast('SCATTER  /  GET CLOSE');
    if(k.car===0&&k.type==='napalm')toast('NAPALM  /  LEAVE FIRE');
@@ -1417,7 +1547,7 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
    if(k.car===0&&k.type==='special'&&state.cars[0].type<4)toast(state.cars[0].spec.special.toUpperCase());}
   if(lesson)teach(dt,actions,news);
   if(perkDue&&mode==='playing'&&state.time>=perkDue&&state.cars[0].hp>0)openPerks();
- }
+ }else if(mode==='replay')stepReplay(dt);
  if(mode==='playing'&&state.explore&&!lesson){
   const p=state.cars[0],area=window.LCRArenas.district(state,p.x,p.y);
   if(!visited.has(area)){
@@ -1425,11 +1555,11 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
    toast(visited.size===state.districts.length?'ALL DISTRICTS VISITED':area+'  /  '+visited.size+' OF '+state.districts.length,1.6,true);
   }
  }
- if(mode==='playing'&&(state.chapter||state.full)&&!state.explore){
+ if(mode==='playing'&&(state.chapter||state.full||state.boss)&&!state.explore){
   const [p,r]=state.cars;
   const thaw=p.frozen>0&&p.boost>=(W.energyCost?.(state,p,'shield')??40)&&!p.energyCool&&!p.empStall;
   const incoming=state.shots.find(b=>b.lock===0);
-  const cue=thaw?(touchMode()?'TAP SHIELD TO THAW':padHint.hidden?'R  /  SHIELD TO THAW':'↑  /  SHIELD TO THAW'):incoming?(incoming.kind==='freeze'?'FREEZE  /  DODGE':'SEEKER  /  TAKE COVER'):r.hp&&r.tow?.id===0?'TOW LOCK  /  FIND COVER':r.hp&&r.chargeUp?.id===0?'KILN CHARGE  /  DODGE':r.hp&&r.windup?(r.windup.side<0?'↶ HAIRPIN LEFT':'HAIRPIN RIGHT ↷'):hazardCue(state);
+  const cue=thaw?(touchMode()?'TAP SHIELD TO THAW':padHint.hidden?'R  /  SHIELD TO THAW':'↑  /  SHIELD TO THAW'):bossCue(state)||(incoming?(incoming.kind==='freeze'?'FREEZE  /  DODGE':'SEEKER  /  TAKE COVER'):r.hp&&r.tow?.id===0?'TOW LOCK  /  FIND COVER':r.hp&&r.chargeUp?.id===0?'KILN CHARGE  /  DODGE':r.hp&&r.windup?(r.windup.side<0?'↶ HAIRPIN LEFT':'HAIRPIN RIGHT ↷'):hazardCue(state));
   if(tell.textContent!==cue){tell.textContent=cue;if(incoming&&!thaw)audio?.effect('lock');}
   if(tell.hidden!==!cue)tell.hidden=!cue;
  }
