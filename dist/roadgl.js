@@ -292,16 +292,26 @@ void main(){
   vec3 bounce=vec3(.65,.56,.41)*light+pools+combatLight(world.xy,world.z);
   vec3 side=abs(n);
   vec2 plane=side.z>max(side.x,side.y)?world.xy:side.x>side.y?world.yz:world.xz;
-  float dust=noiseAt(plane*.87);
-  if(attr.y==1.){
-   float edge=pow(1.-clamp(abs(dot(viewDir,n)),0.,1.),3.);
+  if(attr.y==1.||attr.y==6.){
+   // Shared environment highlights, with a darker tint and sharper
+   // horizon in the glass. No world-space grain sliding across the car.
    vec3 r=reflect(-viewDir,n);
-   float stripe=smoothstep(.87,1.,dot(r,normalize(vec3(-.34,.63,.57))));
-   float clearcoat=smoothstep(.91,.99,abs(r.z));
-   vec3 rim=venue==2?vec3(.9,.37,.28):venue==3?vec3(.98,.46,.16):vec3(.23,.6,.85);
-   col=col*(1.04+.29*max(0.,n.z)+.13*(dust-.5)+bounce)+rim*(.48*edge+.21*stripe+.115*clearcoat);
-   col+=.28*stripe*stripe+.11*pools;
+   float edge=1.-clamp(abs(dot(viewDir,n)),0.,1.);
+   edge*=edge*edge;
+   vec3 sky=venue==2?vec3(.95,.43,.32):venue==3?vec3(1.,.55,.26):vec3(.38,.71,1.);
+   float strip=smoothstep(.90,1.,dot(r,vec3(-.37,.69,.62)));
+   float horizon=1.-smoothstep(0.,.16,abs(r.z-.18));
+   float sheen=smoothstep(.08,.74,r.z);
+   if(attr.y==6.){
+    col=col*(.70+.35*bounce)+sky*(.045+.23*sheen+.14*horizon+.46*edge)+.42*strip+.14*pools;
+   }else{
+    col*=.97+.22*max(0.,n.z)+bounce;
+    col+=sky*(.28*edge+.075*sheen+.07*horizon)+.31*strip*strip+.09*pools;
+   }
+  }else if(attr.y==7.){
+   col*=.87+.25*max(0.,n.z)+.55*bounce;
   }else{
+   float dust=noiseAt(plane*.87);
    float mottling=noiseAt(plane*.094);
    float grime=.82+.14*dust+.12*mottling;
    col*=vec3(.97,.98,1.06)*grime+bounce;
@@ -406,6 +416,9 @@ function pipeline(gl){
  function printSigns(s){
   panels.clear();
   const sheet=document.createElement('canvas'),list=root.LCRStreets.signs(s);
+  // Reuse the sign atlas and its mipmaps for the six vehicle plates.
+  const firstPlate=list.length;
+  for(const plate of ['REWIND','HOOKED','FR33BIE','APEX','RIP-66','NO-BRK'])list.push([plate,'#181b2b','#efdfb9']);
   const cols=4,rows=Math.max(1,Math.ceil(list.length/cols));
   sheet.width=cols*384;sheet.height=rows*96;
   const g=sheet.getContext('2d');
@@ -414,10 +427,11 @@ function pipeline(gl){
    const x=(i%cols)*384,y=Math.floor(i/cols)*96;
    g.fillStyle=bg;g.fillRect(x,y,384,96);
    g.fillStyle=color;g.fillRect(x+7,y+8,370,2);g.fillRect(x+7,y+86,370,2);
-   g.shadowColor=color;g.shadowBlur=10;
-   g.font='900 53px Arial, sans-serif';g.fillText(name,x+192,y+50,345);
+   const plate=i>=firstPlate;
+   g.shadowColor=color;g.shadowBlur=plate?0:10;
+   g.font=plate?'900 76px Arial, sans-serif':'900 53px Arial, sans-serif';g.fillText(name,x+192,y+50,345);
    g.shadowBlur=0;
-   panels.set(name,[[x+3,y+4],[x+381,y+4],[x+381,y+92],[x+3,y+92]].map(([u,v])=>[u/sheet.width,v/sheet.height]));
+   panels.set(plate?i-firstPlate:name,[[x+3,y+4],[x+381,y+4],[x+381,y+92],[x+3,y+92]].map(([u,v])=>[u/sheet.width,v/sheet.height]));
   });
   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,signs);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sheet);
@@ -653,7 +667,7 @@ function pipeline(gl){
    b.verts[j+3]=q[0];b.verts[j+4]=q[1];b.verts[j+9]=4;
   }
  }
- return {begin,prepare,face,finish,panel,scenery,body(on){material=on?1:0;},
+ return {begin,prepare,face,finish,panel,scenery,body(on,finish=1){material=on?finish:0;},
   add(pts,color,alpha,clip=7){face(pts,color,1,Math.min(.99,alpha),0,true,clip,false,false,true);},
   halo(pos,radius,color,alpha,additive=false){face([pos,pos,pos,pos],color,1,Math.min(.99,alpha),0,false,radius,true,false,additive);}
  };

@@ -4,7 +4,11 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
-## Build 27 · Hillcrest shortcuts
+## Build 28 · Garage
+
+All six vehicles have new body contours, wheels, glass and lights. Look for Tape Deck’s rear louvers, Repo Truck’s recovery lights, Free Sample’s cargo doors, Switchback’s rally wing, Flatliner’s coils and Ironclad’s twin tanks. The changes are cosmetic. Handling, hitboxes, weapons and armor are unchanged.
+
+### Hillcrest shortcuts
 
 Choose **Hillcrest Suburbs** in Free Drive or a single match. Drive through the Bus Barn at Culvert Bay for a Mortar, cut north or south through Midway Shed for Overdrive, or cross Suburb Garage for a Railgun. Follow the mint lights through an open bay. Crates, mines, supply drops and lightning now follow the hills.
 

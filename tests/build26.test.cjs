@@ -146,9 +146,9 @@ test('dist/audio contains Build 26 ElevenLabs MP3 files and sound.js switches ar
  const audio=ctx.LCRAudio.create(null);
  audio.setArena('suburbs');
  audio.toggleMusic();
- assert.match(created[0].url,/bgm-suburbs\.mp3\?v=27/);
+ assert.match(created[0].url,/bgm-suburbs\.mp3\?v=28/);
  audio.setArena('mall');
- assert.match(created[1].url,/bgm\.mp3\?v=27/);
+ assert.match(created[1].url,/bgm\.mp3\?v=28/);
 });
 
 test('scene3d draws Hillcrest Suburbs (compact and full) without mutating state or emitting NaN',()=>{

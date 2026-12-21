@@ -1,43 +1,78 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="120" height="180" viewBox="0 0 120 180">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="120" height="180" viewBox="0 0 120 180">
 <defs>
- <g id="tire"><circle r="6.4" fill="#171218" stroke="#120e13" stroke-width="2"/><circle r="3.3" fill="#81786e"/><circle r="1" fill="#352c32"/></g>
+ <linearGradient id="glass" x2="0" y2="1">
+  <stop stop-color="#92bed9"/><stop offset=".28" stop-color="#5382a4"/><stop offset=".31" stop-color="#294562"/><stop offset="1" stop-color="#122037"/>
+ </linearGradient>
+ <linearGradient id="metal" x2="0" y2="1">
+  <stop stop-color="#ffefe0"/><stop offset=".5" stop-color="#827986"/><stop offset=".56" stop-color="#403e50"/><stop offset="1" stop-color="#88818a"/>
+ </linearGradient>
+ <g id="tire">
+  <circle r="6.6" fill="#171621" stroke="#0c0912" stroke-width="1.4"/>
+  <circle r="4.35" fill="url(#metal)"/><circle r="3.4" fill="#252335"/>
+  <path d="M0-3.8V3.8M-3.3-1.9l6.6 3.8m-6.6 0 6.6-3.8" stroke="#d4c9b7" stroke-width="1.1"/>
+  <circle r="1.35" fill="#312a35"/>
+ </g>
+ <g id="steel">
+  <circle r="6.65" fill="#171621" stroke="#0c0912" stroke-width="1.4"/>
+  <circle r="4.3" fill="url(#metal)" stroke="#c2b9ac" stroke-width=".6"/>
+  <circle r="2.85" fill="none" stroke="#242232" stroke-width="1.5" stroke-dasharray="1.1 1.14"/>
+  <circle r="1.5" fill="#514b52"/>
+ </g>
 </defs>
-<g transform="translate(0 0)">
- <path d="M11 21l5-5 15-2 14-9h19l19 9 16 1 9 5-3 4H14Z" fill="#a95665" stroke="#120e13" stroke-width="1.5"/>
- <path d="m35 14 12-7h14l14 7z" fill="#9ca3aa"/><path d="m33 15 7-1m46 4h17M13 19h10" fill="none" stroke="#e6a48a" stroke-width="1.5"/>
- <use href="#tire" x="29" y="22"/><use href="#tire" x="89" y="22"/>
+<!-- Tape Deck -->
+<g>
+ <path d="M10 14h17L44 6h22l16 8 20 2 8 4-2 4H12Z" fill="#df354d" stroke="#110f1d" stroke-width="1.4"/>
+ <path d="M12 19h95v4H12Z" fill="#882138"/><path d="M13 16h91M44 7h22" stroke="#ff9691"/>
+ <path d="M35 14l11-6h5v6zm18 0V8h12l12 6Z" fill="url(#glass)"/>
+ <path d="M9 12h17v2H9zm3 9h95v2H12zm36-6h.9v6H48z" fill="#2a202e"/>
+ <path d="M10 16h6v3h-6" fill="#ff6974"/><path d="M101 17h5l2 2h-7zm-49 0h5v1h-5z" fill="#fff1c2"/>
+ <use xlink:href="#tire" x="29" y="22"/><use xlink:href="#tire" x="89" y="22"/>
 </g>
+<!-- Repo Truck -->
 <g transform="translate(0 30)">
- <path d="m10 20 3-4h24l6-11h26l9 9h19l10 4v6H11Z" fill="#b38053" stroke="#120e13" stroke-width="1.5"/>
- <path d="m45 8 17 0 7 6H42Z" fill="#9ca3aa"/>
- <path d="m44 14-9-12L16 5l2 3 15-1 5 8zm-25-8v5h-3v-5z" fill="#dba675"/>
- <path d="M53 2h9v3h-9zm45 16h6v3h-6z" fill="#ffd187"/>
- <use href="#tire" x="25" y="23"/><use href="#tire" x="87" y="23"/>
+ <path d="M11 16h29l4-10h25l9 8 24 1 6 4v5H11Z" fill="#e59334" stroke="#120e19" stroke-width="1.4"/>
+ <path d="M46 8h21l7 6H44Z" fill="url(#glass)"/>
+ <path d="M10 19h97v4H10zm7-6h20v3H17zm24 2h1v5h-1zm5 1h5v1h-5z" fill="#4e3836"/>
+ <path d="M35 13 28 2 9 5v3l17-2 5 8zm15-10h13v3H50zm50 13h7v3h-7z" fill="#ffca63"/>
+ <path d="M12 7v5h3M43 15h54" fill="none" stroke="#fff0b1"/>
+ <use xlink:href="#steel" x="26" y="22"/><use xlink:href="#steel" x="89" y="22"/>
 </g>
+<!-- Free Sample -->
 <g transform="translate(0 60)">
- <path d="M12 6 17 3h57l11 4 9 9 12 2v7H12Z" fill="#978794" stroke="#120e13" stroke-width="1.5"/>
- <path d="m77 8 7 2 7 6H77Z" fill="#afb9bf"/><path d="M13 16h63v3H13Z" fill="#477e83"/><path d="M13 12h55v2H13Z" fill="#8d546d"/>
- <use href="#tire" x="28" y="23"/><use href="#tire" x="90" y="23"/>
+ <path d="M12 6l6-4h53l11 5 10 9 14 2v6H12Z" fill="#cdbcc1" stroke="#120e19" stroke-width="1.5"/>
+ <path d="M12 16h92v7H12Z" fill="#508ad5"/><path d="M14 21h90v3H14Z" fill="#24476e"/>
+ <path d="M72 8h8l9 7H72Z" fill="url(#glass)"/>
+ <path d="M15 8h51l-2 3H15Z" fill="#bd496b"/><path d="M15 12h49l-2 3H15Z" fill="#2b969e"/>
+ <path d="M37 6h5l-2 3h-5zm7 0h5l-2 3h-5zm7 0h5l-2 3h-5zm50 12h5v2h-5z" fill="#ffe2a3"/>
+ <path d="M12 16h3v5h-3" fill="#ff4461"/><path d="M69 8v13m3-3h4" stroke="#392a44"/>
+ <use xlink:href="#steel" x="28" y="22"/><use xlink:href="#steel" x="89" y="22"/>
 </g>
+<!-- Switchback -->
 <g transform="translate(0 90)">
- <path d="M20 22 23 13 31 6h36l16 10 16 2 3 4-4 2H23Z" fill="#799856" stroke="#120e13" stroke-width="1.5"/>
- <path d="m32 8-4 6h18V8zm18 0v6h28L66 8Z" fill="#9fa8a6"/>
- <path d="M21 6h13v3H21zM22 18h69l-5 2H22z" fill="#d3ad62"/>
- <use href="#tire" x="33" y="23"/><use href="#tire" x="84" y="23"/>
+ <path d="M20 22l4-11 5-6h38l16 10 16 2 3 5-4 2H23Z" fill="#7cb162" stroke="#13101a" stroke-width="1.5"/>
+ <path d="M31 7h16v7H27zm19 0h16l12 7H50Z" fill="url(#glass)"/>
+ <path d="M20 4h14v3H20zm4 17h75v3H24zm26-6h1v6h-1z" fill="#313238"/>
+ <path d="M24 17h53l-3 3H24zm69 1h7v2h-7zM20 5h14v1H20z" fill="#ffd173"/>
+ <path d="M22 15h5v5h-6" fill="#fe605e"/><use xlink:href="#tire" x="34" y="22"/><use xlink:href="#tire" x="84" y="22"/>
 </g>
+<!-- Flatliner -->
 <g transform="translate(0 120)">
- <path d="M9 14l4-6h61l12 6 19 2 6 5-3 3H11Z" fill="#7f4bd6" stroke="#120e13" stroke-width="1.5"/>
- <path d="m17 10 38 0 0 5H17zm41 0 13 0 8 5H58Z" fill="#89a6bd"/>
- <path d="M29 10v-5h4v5zm18 0v-6h4v6z" fill="#64f6ff"/>
- <path d="M12 18h96v2H12z" fill="#d9c6ff"/>
- <use href="#tire" x="26" y="23"/><use href="#tire" x="92" y="23"/>
+ <path d="M8 15l4-9h63l13 9 18 1 5 5-3 3H9Z" fill="#9050de" stroke="#120e19" stroke-width="1.5"/>
+ <path d="M12 5h63v2H12zm-3 15h100v4H9Z" fill="#39244d"/>
+ <path d="M15 9h30v6H13zm33 0h10v6H48zm13 0h13l10 6H61Z" fill="url(#glass)"/>
+ <path d="M10 17h98v1H10zm94 1h6v2h-6z" fill="#ffe4bb"/>
+ <path d="M23 14h5l4-4h5" fill="none" stroke="#ffeac4" stroke-width="1.3"/>
+ <path d="M26 1h9v1.4h-9zm0 2.4h9v1.3h-9zM44 1h9v1.4h-9zm0 2.4h9v1.3h-9z" fill="#63f6f7"/>
+ <path d="M9 11h2v10H9z" fill="#ff4168"/><use xlink:href="#tire" x="26" y="22"/><use xlink:href="#tire" x="92" y="22"/>
 </g>
+<!-- Ironclad -->
 <g transform="translate(0 150)">
- <path d="M10 19l3-10h42l10-4h20l9 7 12-1 5 11H10Z" fill="#c85a2b" stroke="#120e13" stroke-width="1.5"/>
- <path d="M18 9v-7h5v7zm8 0v-7h5v7z" fill="#4f484b"/>
- <path d="M62 8h18l6 5H62Z" fill="#9fb0b8"/>
- <path d="M104 12l7 10h-9l-3-6z" fill="#ffe169"/>
- <path d="M14 16h82v3H14z" fill="#4a312b"/>
- <use href="#tire" x="24" y="23"/><use href="#tire" x="88" y="23"/>
+ <path d="M9 14h40l5-9h27l9 8 16 1v10H9Z" fill="#db6633" stroke="#120e19" stroke-width="1.5"/>
+ <path d="M58 8h21l7 6H58Z" fill="url(#glass)"/>
+ <path d="M9 19h97v4H9zm43-15h30v2H52zM11 13h33v3H11z" fill="#432c31"/>
+ <path d="M17 7h21l4 3-4 3H17l-3-3Z" fill="#ae4939"/>
+ <path d="M18 7h2v6h-2zm16 0h2v6h-2zm13-6h5v18h-5z" fill="url(#metal)"/>
+ <path d="M102 11h7l5 13h-14z" fill="#726461"/><path d="m102 17 9 1 1 3-10-1zM46 2h7v1h-7z" fill="#ffd669"/>
+ <use xlink:href="#steel" x="25" y="22"/><use xlink:href="#steel" x="86" y="22"/>
 </g>
 </svg>
