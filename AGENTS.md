@@ -67,11 +67,15 @@ Always update the build label (`BUILD N`) and `?v=N` query strings in `dist/inde
 
 ```sh
 node --test && git diff --check
-git ls-remote origin refs/heads/main refs/heads/gh-pages
-# Commit on your branch, then split dist/
-SPLIT=$(git subtree split --prefix dist HEAD)
-test "$(git rev-parse "${SPLIT}^{tree}")" = "$(git rev-parse HEAD:dist)"
-git merge-base --is-ancestor origin/gh-pages "$SPLIT"
+# Commit the release on your branch first, then:
+git fetch origin main gh-pages
+# Add dist/ as one "Deploy Build N" commit on top of the live branch
+DEPLOY=$(git commit-tree "HEAD:dist" -p origin/gh-pages -m "Deploy Build N to GitHub Pages")
+test "$(git rev-parse "${DEPLOY}^{tree}")" = "$(git rev-parse "HEAD:dist")" &&
+git merge-base --is-ancestor origin/main HEAD &&
+git merge-base --is-ancestor origin/gh-pages "${DEPLOY}" &&
 # Atomic fast-forward push (never force-push)
-git push --atomic origin HEAD:refs/heads/main "${SPLIT}:refs/heads/gh-pages"
+git push --atomic origin "HEAD:refs/heads/main" "${DEPLOY}:refs/heads/gh-pages"
 ```
+
+Do not use `git subtree split`: `gh-pages` has had its own deploy history since Build 19, so GitHub rejects a split as a non-fast-forward. Keep the braces in `${DEPLOY}:refs/...`, because zsh misreads `$DEPLOY:r`.
