@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0e14"><title>Last Car Running • After Hours</title>
-<link rel="icon" type="image/png" sizes="32x32" href="icon.png?v=31">
-<link rel="stylesheet" href="style.css?v=31"></head>
+<link rel="icon" type="image/png" sizes="32x32" href="icon.png?v=32">
+<link rel="stylesheet" href="style.css?v=32"></head>
 <body>
 <main id="shell">
-<header class="top"><div><span class="tag"><span>AFTER HOURS &nbsp; / &nbsp; </span>BUILD 31</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="camera" type="button" aria-pressed="false">Tactical cam</button><button id="controls" type="button">Controls</button><button id="music" type="button" aria-label="Toggle music" aria-pressed="false">Music off</button><button id="mute" type="button" aria-label="Toggle sound" aria-pressed="false">Sound off</button></div></header>
+<header class="top"><div><span class="tag"><span>AFTER HOURS &nbsp; / &nbsp; </span>BUILD 32</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="camera" type="button" aria-pressed="false">Tactical cam</button><button id="controls" type="button">Controls</button><button id="music" type="button" aria-label="Toggle music" aria-pressed="false">Music off</button><button id="mute" type="button" aria-label="Toggle sound" aria-pressed="false">Sound off</button></div></header>
 <section id="stage" aria-label="Mall After Midnight arena">
 <canvas id="road" aria-hidden="true" hidden></canvas>
 <canvas id="view" tabindex="-1" aria-label="Car combat arena"></canvas>
@@ -63,7 +63,7 @@
 <div id="menu" class="scrim">
  <section class="card">
  <div class="loadout">
-  <p class="tag">01 &nbsp; / &nbsp; CHOOSE YOUR CAR</p>
+  <div class="rideHead"><p class="tag">01 &nbsp; / &nbsp; CHOOSE YOUR CAR</p><button type="button" id="lesson" title="Learn to drive, shoot and shield in about a minute">Driving lesson</button><button type="button" id="looksOpen" aria-controls="looks" title="Paint, underglow and plates you have earned">Customize</button></div>
   <h2 id="rideName">Tape Deck</h2>
   <div id="garage" role="group" aria-label="Choose your car"></div>
   <div class="specs">
@@ -85,15 +85,26 @@
   <p id="rivalBrief" class="rival-brief" hidden>Dodge the Surveyor’s turn. Ram the shop for repairs. Left for cover, right for speed.</p>
   <div class="matchActions"><button id="start" class="start" type="button">Start match <span>4 CARS · NO RESPAWNS ›</span></button><button id="onslaught" type="button" title="Endless escalating waves on the selected arena">Onslaught</button><button id="explore" type="button" title="Drive the full arena without rivals" aria-label="Explore this map without rivals">Explore</button></div>
  </div>
+ <section id="looks" aria-labelledby="looksTitle" hidden>
+  <div class="rideHead"><h2 id="looksTitle">Customize</h2><button type="button" id="looksClose">Done</button></div>
+  <p id="lookNote" role="status"></p>
+  <h3>Paint</h3><div id="look-paint" class="looks" role="group" aria-label="Paint"></div>
+  <h3>Underglow</h3><div id="look-glow" class="looks" role="group" aria-label="Underglow"></div>
+  <h3>Plate</h3><div id="look-plate" class="looks" role="group" aria-label="License plate"></div>
+ </section>
  <aside class="quick" aria-label="Quick controls">
   <div class="keyQuick"><b>Drive</b> <kbd>WASD</kbd> / <kbd>Arrows</kbd> <b>Fire</b> <kbd>Space</kbd></div>
   <div class="touchQuick"><b>Drive</b> Cruise + steer <b>Fire</b> Hold Fire</div>
-  <div id="padHint" hidden><b>Controller</b> D-pad ← → car / ↑ Mall / Park · ↓ Drive-In / Ironworks / Hillcrest · B rivals · X map size · Y explore · Menu starts or continues · LB Circuit · Left stick click Campaign · Right stick click Onslaught · RB Fossil rival · View opens map or leaves pause/results</div>
+  <div id="padHint" hidden><b>Controller</b> D-pad ← → car / ↑ Mall / Park · ↓ Drive-In / Ironworks / Hillcrest · A customize · B rivals · LT lesson · X map size · Y explore · Menu starts or continues · LB Circuit · Left stick click Campaign · Right stick click Onslaught · RB Fossil rival · View opens map or leaves pause/results</div>
   <p>Starter shots fire straight ahead. Last car wins.</p>
  </aside>
 
  </section>
 </div>
+<section id="coach" aria-label="Driving lesson" hidden><small id="coachStep"></small><strong id="coachTitle"></strong><p id="coachText" role="status"></p><i id="coachBar"></i><button type="button" id="coachSkip">Skip step</button></section>
+<div id="perks" class="scrim" hidden><section class="perkCard" aria-labelledby="perkTitle"><p class="tag" id="perkTag"></p><h2 id="perkTitle">Choose an upgrade</h2>
+ <div id="perkList" tabindex="-1" role="group" aria-label="Upgrades. Press 1, 2 or 3."><button type="button" id="perk0" class="perk"><kbd>1</kbd><strong id="perkName0"></strong><span id="perkDesc0"></span><small id="perkCount0"></small></button><button type="button" id="perk1" class="perk"><kbd>2</kbd><strong id="perkName1"></strong><span id="perkDesc1"></span><small id="perkCount1"></small></button><button type="button" id="perk2" class="perk"><kbd>3</kbd><strong id="perkName2"></strong><span id="perkDesc2"></span><small id="perkCount2"></small></button></div>
+</section></div>
 <div id="result" class="scrim" hidden><section class="card end"><p class="tag" id="endTag"></p><h2 id="endTitle"></h2><p class="lead" id="endText"></p><p id="endNote" hidden></p><dl id="recap" class="recap" aria-label="Match statistics" hidden><div><dt>Damage dealt</dt><dd id="recapDamage"></dd></div><div><dt>Rams</dt><dd id="recapRams"></dd></div><div><dt>Wrecks</dt><dd id="recapWrecks"></dd></div><div><dt>Time</dt><dd id="recapTime"></dd></div><div><dt>Score</dt><dd id="recapScore"></dd></div><div><dt>Rank</dt><dd id="recapRank"></dd></div></dl><button class="start" type="button" id="again"></button><button id="back" type="button">Garage</button></section></div>
 <div id="help" class="scrim help" hidden>
  <section class="card guide" aria-labelledby="helpTitle">
@@ -132,6 +143,8 @@
    <p><b class="jump">» Breaker</b> punches through breakable cover. Earn one by driving fast along blue arrows or holding Drift through a fast turn. Your next shot uses it automatically.</p>
   </div>
   <p class="guideTip"><strong>Rivals</strong> sets the difficulty in the garage. On Easy one rival hunts you at a time and hits do less damage. On Normal the field splits its attention. On Hard everyone can come for you at once. Onslaught adds hunters as the waves climb.</p>
+  <p class="guideTip"><strong>Onslaught upgrades</strong> appear after every wave. Pick one of three with <kbd>1–3</kbd>, a tap, or the D-pad and A. They last until the run ends.</p>
+  <p class="guideTip"><strong>Customize</strong> in the garage fits the paint, underglow and plates you earn. They only change how your car looks. The <strong>Driving lesson</strong> is there too.</p>
   <p class="guideTip"><strong>Wrecking Grounds</strong> adds breakable scenery and supply drops to full battles. An amber drop arrives every 40 seconds. Rival wrecks leave armor and some of their remaining ammo. Pin the gold crate on the map to race for a drop. Check the rear view and directional damage arrows when rivals close in.</p>
   <p class="guideTip"><strong>Special routes</strong> are marked ✦. Cool off and refill boost at Bone Run, launch through the flying saucer’s beam at the Drive-In or follow the tram’s gold trail for a Breaker at the mall. Smash marked side gates for one-time weapon drops.</p>
   <p class="guideTip"><strong>Energy attacks</strong> spend boost and share a cooldown. Freeze costs 45, Shield costs 40, Mine costs 30, Hop costs 25 and Rear-Fire costs 20. Use Shield to break out of ice or put out a fire. The number changes to seconds while they recharge.</p>
@@ -147,4 +160,4 @@
  <div class="actions"><button data-input="gas">Gas</button><button data-input="fire">Fire</button><button data-input="boost">Boost</button><button data-input="reverse" aria-label="Brake and reverse">Brake</button><button data-input="special" aria-label="Use special move">Special</button></div>
 </section>
 <footer><span><b>DRIVE</b> WASD / Arrows</span><span><b>FIRE</b> Space</span><span><b>SWAP</b> Q</span><span><b>LOADOUT</b> 1–8 / I</span><span><b>BOOST</b> Shift</span><span><b>DRIFT</b> X</span><span><b>SPECIAL</b> E</span><span><b>FREEZE</b> F</span><span><b>SHIELD</b> R</span><span><b>MINE</b> G</span><span><b>HOP</b> J</span><span><b>REAR</b> B</span><span><b>CAMERA</b> C</span><span><b>MAP</b> M</span><span><b>HUNT</b> H</span><span><b>ROUTE</b> V</span><span class="pad"><b>GAMEPAD</b> Stick · RT/LT · A Fire · B Boost · X Drift · Y Special · RB Swap</span></footer>
-</main><script src="arenas.js?v=31"></script><script src="world.js?v=31"></script><script src="roadgl.js?v=31"></script><script src="landmarks.js?v=31"></script><script src="landmark-meshes.js?v=31"></script><script src="streets.js?v=31"></script><script src="scene3d.js?v=31"></script><script src="sound.js?v=31"></script><script src="atlas.js?v=31"></script><script src="game.js?v=31"></script></body></html>
+</main><script src="arenas.js?v=32"></script><script src="world.js?v=32"></script><script src="roadgl.js?v=32"></script><script src="landmarks.js?v=32"></script><script src="landmark-meshes.js?v=32"></script><script src="streets.js?v=32"></script><script src="scene3d.js?v=32"></script><script src="sound.js?v=32"></script><script src="atlas.js?v=32"></script><script src="game.js?v=32"></script></body></html>
