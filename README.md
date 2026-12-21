@@ -4,9 +4,9 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
-## Build 22 · Night Routes
+## Build 23 · Night Routes
 
-The chase camera keeps nearby storefronts and bridge rails intact. It lowers under bridges and hides scenery that comes directly between the camera and the car.
+The chase camera keeps nearby storefronts and bridge rails intact. It lowers under bridges, and a building that comes directly between the camera and the car now fades out and back in instead of vanishing in a single frame.
 
 Choose one of six cars. **After Hours Circuit** takes you from Fossil Falls to Dead Air Drive-In, Mall After Midnight and finally Ironworks Scrapyard. You can retry the current bout after a loss. Your driver determines the ending.
 
