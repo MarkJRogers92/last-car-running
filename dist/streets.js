@@ -50,7 +50,7 @@ function lamps(s){
    const axis=(seed+i)%2;
    const u=axis?d:0,v=axis?0:d;
    const a=x+w/2+d*(w/2-(u?8:29)),b=y+h/2+d*(h/2-(v?8:29));
-   list.push({x:a,y:b,u,v,height:tall,color,base:trees?0:heights[style]||75});
+   list.push({x:a,y:b,u,v,height:tall,color,base:trees?0:heights[style]||75,owner:p});
   }
  }
  lampCache.set(s,list);return list;
@@ -176,7 +176,7 @@ function pavement({s,face,visible,group}){
   group(a,b,radius,()=>{for(let j=start;j<i;j++)paint(runs[j]);});
  }
 }
-function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group}){
+function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,obstructs=()=>false}){
  const fixed=!!group;
  const park=s.arena==='fossil',lot=s.arena==='drivein',iron=s.arena==='ironworks',mall=!park&&!lot&&!iron;
  const rand=(n)=>((Math.imul(n,1664525)+1013904223)>>>0)/4294967296;
@@ -273,7 +273,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   const panelSide=(a,c,v,z,h,col,lit=false)=>face([at(a,v,z),at(c,v,z),at(c,v,h),at(a,v,h)],col,1,false,1,0,lit);
   const col=park?'#4ec0ba':lot?'#ff945e':'#75bce3';
   const {half:L,reach:R,r}=b;
-  for(const [lo,hi] of [[-R,-L],[-L,L],[L,R]]){
+  function section(lo,hi){
    const count=Math.ceil((hi-lo)/85),step=(hi-lo)/count;
    for(let i=0;i<count;i++){
     const a=lo+step*i,c=a+step,p=at((a+c)/2,0);
@@ -298,18 +298,24 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
      if(i%3===0)halo(at(a,v,20),15,col,.41);
     }
    }
-  }
-  for(const d of [-1,1]){
-   const u=L*d;
-   face([at(u,-r,-b.rise),at(u,r,-b.rise),at(u,r),at(u,-r)],'#373947',.9);
-   for(const t of [-1,1]){
-    stroke(at(-L,t*r,-14),at(L,t*r,-14),2.2,col,true);
-    for(const j of [-95,0,95])stroke(at(u,j,-b.rise),at(u,j,0),7.5,'#55596a');
+   if(lo===-L){
+    for(const t of [-1,1])stroke(at(-L,t*r,-14),at(L,t*r,-14),2.2,col,true);
+    return;
    }
+   const d=lo===L?1:-1,u=L*d;
+   face([at(u,-r,-b.rise),at(u,r,-b.rise),at(u,r),at(u,-r)],'#373947',.9);
+   for(const j of [-95,0,95])stroke(at(u,j,-b.rise),at(u,j,0),7.5,'#55596a');
    for(let j=0;j<3;j++){
     const a=d*(R+40+j*53);
     for(const t of [-1,1])face([at(a,t*29,.35),at(a-13*d,0,.35),at(a-22*d,0,.35),at(a-9*d,t*29,.35)],col,1,true,.91,0,true);
    }
+  }
+  // The two solid approaches can obstruct a car on the lower road. Keep
+  // the middle span and the opposite approach visible independently.
+  for(const [lo,hi] of [[-R,-L],[-L,L],[L,R]]){
+   const ramp=lo===-L?null:s.props.find(p=>p.style==='ramp'&&s.bridges[p.bridge]===b&&(b.vertical?p.y-b.y:p.x-b.x)===lo);
+   if(fixed)group(b.x,b.y,R+220,()=>section(lo,hi),ramp);
+   else if(!ramp||!obstructs(ramp))section(lo,hi);
   }
  }
  function tree(x,y,z,h,n,near){
@@ -716,9 +722,10 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   }
  }
  function chaseLights(){
-  for(const {x,y,w,h,style} of s.props){
+  for(const p of s.props){
+   const {x,y,w,h,style}=p;
    if(style!=='midway'&&style!=='arcade')continue;
-   if(!visible(x+w/2,y+h/2,Math.hypot(w,h)/2+40))continue;
+   if(!visible(x+w/2,y+h/2,Math.hypot(w,h)/2+40)||obstructs(p))continue;
    for(const d of [-1,1]){
     const at=facade(x+w*.5,y+(d+1)*h/2,0,d);
     const n=Math.max(3,Math.floor(w/24));
@@ -764,7 +771,8 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    for(let i=0;l+172*i<h;i+=6){
     const emit=()=>{for(let j=i;j<i+6&&l+172*j<h;j++)segment(j);};
     const m=l+172*(i+3);
-    if(fixed)group(swap?a:m,swap?m:a,780,emit);else emit();
+    const edge=swap?{x:a,y:l,w:0,h:h-l}:{x:l,y:a,w:h-l,h:0};
+    if(fixed)group(swap?a:m,swap?m:a,780,emit,edge);else if(!obstructs(edge))emit();
    }
   }
  }
@@ -774,11 +782,11 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   pavement({s,face,visible,group});
   for(const p of s.props){
    if(!p.style||p.style==='lake'||p.style==='pool'||p.style==='slag'||p.feature==='shutter')continue;
-   group(p.x+p.w/2,p.y+p.h/2,Math.hypot(p.w,p.h)/2+145,()=>{building(p);frontage(p);});
+   group(p.x+p.w/2,p.y+p.h/2,Math.hypot(p.w,p.h)/2+145,()=>{building(p);frontage(p);},p);
   }
-  for(const b of s.bridges)group(b.x,b.y,b.reach+220,()=>bridge(b));
+  for(const b of s.bridges)bridge(b);
   for(const item of s.structures)group(item.x,item.y,item.size+20,()=>statue(item));
-  for(const t of lamps(s))group(t.x,t.y,125,()=>fixture(t));
+  for(const t of lamps(s))group(t.x,t.y,125,()=>fixture(t),t.owner);
   if(mall)for(const h of s.hazards)if(h.kind==='tram')tramRails(h);
   if(iron)group(-1180,460,330,trestle);
   if(lot){group(670,860,4380,powerLines);group(2235,160,214,marquee);}
@@ -795,11 +803,11 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   if(park&&visible(-1190,305,457))trackPrints();
   powerLines();perimeter();
   for(const b of s.bridges)bridge(b);
-  for(const t of lamps(s))if(visible(t.x,t.y,125))fixture(t);
+  for(const t of lamps(s))if(visible(t.x,t.y,125)&&!obstructs(t.owner))fixture(t);
  }
  for(const p of s.props){
   if(p.feature!=='shutter'&&(!p.style||hardware&&p.style!=='lake'&&p.style!=='pool'&&p.style!=='slag'))continue;
-  if(!visible(p.x+p.w/2,p.y+p.h/2,Math.hypot(p.w,p.h)/2+65))continue;
+  if(!visible(p.x+p.w/2,p.y+p.h/2,Math.hypot(p.w,p.h)/2+65)||obstructs(p))continue;
   if(p.feature==='shutter')shutter(p);
   else{building(p);frontage(p);}
  }

@@ -80,7 +80,7 @@ test('Canvas keeps the same trees, window details and signs across the old dista
 
 test('Canvas mall tiles keep positive dimensions and a fixed origin across the expanded bounds',()=>{
  const root=library(),s=W.create(0,'mall','explore','full'),tiles=[];
- root.window=root;root.Wreck=W;
+ root.window=root;root.Wreck=W;root.Wreck=W;
  root.tile=(x,y,w,h,z)=>{if(z===.007)tiles.push([x,y,w,h]);};
  const src=fs.readFileSync(require.resolve('../dist/scene3d.js'),'utf8');
  vm.runInContext(src.replace(/function ground\([^)]*\)\{/,m=>m+'root.tile(x,y,a,b,z);'),root);
@@ -97,4 +97,58 @@ test('Canvas mall tiles keep positive dimensions and a fixed origin across the e
    assert.equal((v-1-b.top)%55,0);
   }
  }
+});
+
+function chase(){
+ const root=library();
+ root.window=root;root.Wreck=W;
+ const script=fs.readFileSync(require.resolve('../dist/scene3d.js'),'utf8');
+ vm.runInContext(script.replace('root.LCR3D={draw};','root.LCR3D={draw,obstructs,camera:()=>cam};'),root);
+ const ctx=new Proxy({},{get:(_,k)=>String(k).startsWith('create')?()=>({addColorStop(){}}):()=>{}});
+ const api=root.LCR3D;
+ return {root,api,draw(s){
+  api.draw(ctx,s,{w:1420,h:672,dt:1/60,mode:'playing',reduce:true});
+  return api.camera();
+ }};
+}
+
+test('each arena keeps complete side facades and only drops the footprint between lens and car',()=>{
+ const {root,api,draw}=chase();
+ for(const [id,style] of [['drivein','depot'],['mall','shop'],['fossil','lodge'],['ironworks','foundry']]){
+  const s=W.create(2,id,'explore','full'),car=s.cars[0];
+  const building=s.props.find(p=>p.style===style&&p.w>170&&p.name);
+  const groups=new Set();
+  root.LCRStreets.draw(capture(s,null,(x,y,r,emit,owner)=>{groups.add(owner);emit();}).env);
+  for(const p of s.props.filter(p=>p.style&&p.kind==='wall'&&!['lake','pool','slag'].includes(p.style))){
+   assert.ok(groups.has(p),id+' '+p.style);
+  }
+  Object.assign(car,{x:building.x+building.w/2,y:building.y+building.h+23,a:0});
+  const cam=draw(s);
+  assert.equal(api.obstructs(building),false,id);
+  const render=()=>{
+   const {env,output}=capture({...s,props:[building],bridges:[],structures:[]},cam);
+   root.LCRStreets.draw({...env,obstructs:api.obstructs});
+   return output.panels;
+  };
+  assert.ok(render().includes(building.name),id);
+  car.a=Math.PI/2;
+  draw(s);
+  assert.equal(api.obstructs(building),true,id);
+  assert.ok(!render().includes(building.name),id);
+  assert.equal(api.obstructs({...building,broken:true}),false);
+  assert.equal(api.obstructs({...building,x:car.x+40}),false);
+ }
+});
+
+test('Eastbound bridge lets the van pass under the deck and keeps its own ramp visible above',()=>{
+ const {api,draw}=chase(),s=W.create(2,'drivein','explore','full'),car=s.cars[0],b=s.bridges[1];
+ Object.assign(car,{x:b.x,y:b.y+130,a:Math.PI/2});
+ const before=JSON.stringify(s),cam=draw(s);
+ assert.ok(cam.z<b.rise-13&&Math.abs(cam.y-b.y)<b.r);
+ assert.equal(JSON.stringify(s),before);
+ const ramp=s.props.find(p=>p.bridge===1&&p.x>b.x);
+ Object.assign(car,{x:b.x+420,y:b.y,a:0,deck:1,z:A.elevation(b,420),roadZ:A.elevation(b,420)});
+ draw(s);
+ assert.ok(cam.z>car.z+70);
+ assert.equal(api.obstructs(ramp),false);
 });

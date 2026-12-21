@@ -213,17 +213,15 @@ void main(){
 const geomVS=common+`
 layout(location=0) in vec3 pos;
 layout(location=1) in vec4 rgba;
-layout(location=2) in vec3 info; // cutaway, panel layer, material
-uniform float flip,cutaway;
+layout(location=2) in vec3 info; // near depth or halo radius, panel layer, material
+uniform float flip;
 out vec3 world;
 out vec4 paint;
 out vec2 uvLight;
 flat out vec2 attr;
 void main(){
  world=pos;paint=rgba;
- // Static facades use the current chase cutaway even when the camera moves
- // between the garage, the road and a ramp. Decks keep their own near plane.
- attr=vec2(info.x<0.?cutaway:info.x,info.z);
+ attr=vec2(info.x,info.z);
  vec3 d=vec3(pos.xy,pos.z*flip)-eye;
  float a=dot(d.xy,forward),side=dot(d.xy,vec2(-forward.y,forward.x));
  float up=a*tilt.x+d.z*tilt.y,depth=a*tilt.y-d.z*tilt.x;
@@ -231,8 +229,8 @@ void main(){
  uvLight=vec2(0.);
  if(info.z==3.){
   uvLight=vec2(info.y==1.||info.y==2.?1.:-1.,info.y>1.?1.:-1.);
-  gl_Position.xy+=uvLight*lens.zw*abs(info.x);
-  attr.x=info.x<0.?cutaway:0.;
+  gl_Position.xy+=uvLight*lens.zw*info.x;
+  attr.x=0.;
   gl_Position.z-=.00032*depth;
  }
 }`;
@@ -352,7 +350,7 @@ function pipeline(gl){
   gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
   const u={p};
-  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','flashPos','flashCol','storm','grain','mirror','flip','cutaway','signs','wide','street','limits'])u[name]=gl.getUniformLocation(p,name);
+  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','flashPos','flashCol','storm','grain','mirror','flip','signs','wide','street','limits'])u[name]=gl.getUniformLocation(p,name);
   gl.useProgram(p);gl.uniform1i(u.grain,0);gl.uniform1i(u.mirror,1);gl.uniform1i(u.signs,2);gl.uniform1i(u.street,3);
   return u;
  }
@@ -439,11 +437,11 @@ function pipeline(gl){
   printSigns(s);
   ranges.length=0;material=0;recording=true;
   for(const b of [blocks,glows]){b.n=0;b.verts??=new Float32Array(stride*12288);}
-  const group=(x,y,r,emit)=>{
+  const group=(x,y,r,emit,footprint)=>{
    const a=blocks.n/stride,b=glows.n/stride;
    emit();
    const count=blocks.n/stride-a,lights=glows.n/stride-b;
-   if(count||lights)ranges.push({x,y,r,a,b,count,lights});
+   if(count||lights)ranges.push({x,y,r,a,b,count,lights,footprint});
   };
   try{build(group);}finally{recording=false;}
   for(const b of [blocks,glows]){
@@ -453,10 +451,9 @@ function pipeline(gl){
   }
   resident=s.mapName;
  }
- function scenery(clip,visible){
-  gl.uniform1f(scene.cutaway,clip);
+ function scenery(visible,obstructs){
   active=true;
-  for(const q of ranges)q.show=visible(q.x,q.y,q.r);
+  for(const q of ranges)q.show=visible(q.x,q.y,q.r)&&!(q.footprint&&obstructs(q.footprint));
  }
  function sceneryPass(lights){
   if(!active)return;
@@ -506,7 +503,7 @@ function pipeline(gl){
    gl.uniform4fv(u.flashPos,flashPos);gl.uniform4fv(u.flashCol,flashCol);gl.uniform1f(u.storm,storm||0);
   }
  }
- function face(pts,color,light,opacity,bias,emissive,clip,halo=false,deck=false,ground=false,additive=false){
+ function face(pts,color,light,opacity,bias,emissive,clip,halo=false,deck=false,additive=false){
   if(opacity<=0||pts.length<3)return;
   let rgb=colors.get(color);
   if(!rgb){
@@ -514,7 +511,6 @@ function pipeline(gl){
    rgb=[(int>>16)/255,((int>>8)&255)/255,(int&255)/255];colors.set(color,rgb);
   }
   const b=recording?(opacity<1?glows:blocks):(additive?adds:opacity<1?glass:solids);
-  if(recording&&!deck)clip=ground?7:halo?-clip:-1;
   let k=b.n;
   if(k+(pts.length-2)*3*stride>b.verts.length){
    const large=new Float32Array(b.verts.length*2);large.set(b.verts);b.verts=large;
@@ -562,8 +558,8 @@ function pipeline(gl){
   }
  }
  return {begin,prepare,face,finish,panel,scenery,body(on){material=on?1:0;},
-  add(pts,color,alpha,clip=7){face(pts,color,1,Math.min(.99,alpha),0,true,clip,false,false,false,true);},
-  halo(pos,radius,color,alpha,additive=false){face([pos,pos,pos,pos],color,1,Math.min(.99,alpha),0,false,radius,true,false,false,additive);}
+  add(pts,color,alpha,clip=7){face(pts,color,1,Math.min(.99,alpha),0,true,clip,false,false,true);},
+  halo(pos,radius,color,alpha,additive=false){face([pos,pos,pos,pos],color,1,Math.min(.99,alpha),0,false,radius,true,false,additive);}
  };
 }
 let renderer,lost=false;

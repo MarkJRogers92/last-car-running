@@ -1,6 +1,6 @@
 (function(root){
 'use strict';
-let gpu,nearPlane=7,horizon=1180,fullMap=false;
+let gpu,horizon=1180,fullMap=false;
 const NEAR=7,TAU=2*Math.PI,limit=(n,a,b)=>Math.max(a,Math.min(b,n));
 const ease=(a,b,k)=>a+(b-a)*k,ang=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 let cam,prev,ctx,w,h,f,cx,cy,F,R,sp,cp,faces=[],labels=[],colors=new Map();
@@ -20,25 +20,22 @@ const neon=['#ffa552','#7d9eeb','#e460b1','#6ec8b9'];
 const paintwork=['#c72c47','#dc8735','#437dbe','#72a45a','#7f4bd6','#c85a2b'];
 function tint(c,k,d){const n=Math.round(limit((d-235)/770,0,.84)*16), shade=Math.round(k*20),key=c+'|'+shade+'|'+n;if(colors.has(key))return colors.get(key);let hex=c.slice(1);if(hex.length===3)hex=hex.split('').map(x=>x+x).join('');const x=parseInt(hex,16),s=shade/20,t=n/16;const out='rgb('+Math.round(ease((x>>16)*s,21,t))+','+Math.round(ease(((x>>8)&255)*s,24,t))+','+Math.round(ease((x&255)*s,39,t))+')';colors.set(key,out);return out;}
 function view(v){const x=v[0]-cam.x,y=v[1]-cam.y,z=v[2]-cam.z,a=x*F[0]+y*F[1];return [x*R[0]+y*R[1],a*sp+z*cp,a*cp-z*sp];}
-function clip(vs){const out=[];for(let i=0;i<vs.length;i++){const a=vs[i],b=vs[(i+1)%vs.length],ok=a[2]>=nearPlane,next=b[2]>=nearPlane;if(ok)out.push(a);if(ok!==next){const t=(nearPlane-a[2])/(b[2]-a[2]);out.push([ease(a[0],b[0],t),ease(a[1],b[1],t),nearPlane]);}}return out;}
+function clip(vs){const out=[];for(let i=0;i<vs.length;i++){const a=vs[i],b=vs[(i+1)%vs.length],ok=a[2]>=NEAR,next=b[2]>=NEAR;if(ok)out.push(a);if(ok!==next){const t=(NEAR-a[2])/(b[2]-a[2]);out.push([ease(a[0],b[0],t),ease(a[1],b[1],t),NEAR]);}}return out;}
 function screen(p){return [cx+p[0]*f/p[2],cy-p[1]*f/p[2]];}
 function trace(points){ctx.beginPath();for(let i=0;i<points.length;i++){const p=points[i];if(i)ctx.lineTo(p[0],p[1]);else ctx.moveTo(p[0],p[1]);}ctx.closePath();}
 function face(pts,c,light=1,instant=false,opacity=1,bias=0,emissive=false){
- if(gpu)return gpu.face(pts,c,light,opacity,bias,emissive,nearPlane,false,false,instant);
- let vs=pts.map(view);if(vs.every(x=>x[2]<nearPlane)||vs.every(x=>x[2]>horizon+20))return;if(vs.some(x=>x[2]<nearPlane))vs=clip(vs);if(vs.length<3)return;const d=vs.reduce((sum,v)=>sum+v[2],0)/vs.length;const a=vs.map(screen);if(a.every(p=>p[0]<-6)||a.every(p=>p[0]>w+6)||a.every(p=>p[1]<-6)||a.every(p=>p[1]>h+6))return;
+ if(gpu)return gpu.face(pts,c,light,opacity,bias,emissive,NEAR);
+ let vs=pts.map(view);if(vs.every(x=>x[2]<NEAR)||vs.every(x=>x[2]>horizon+20))return;if(vs.some(x=>x[2]<NEAR))vs=clip(vs);if(vs.length<3)return;const d=vs.reduce((sum,v)=>sum+v[2],0)/vs.length;const a=vs.map(screen);if(a.every(p=>p[0]<-6)||a.every(p=>p[0]>w+6)||a.every(p=>p[1]<-6)||a.every(p=>p[1]>h+6))return;
  if(fullMap){
   const fade=limit((horizon-d)/360,0,1);
   opacity*=fade*fade*(3-2*fade);
   if(opacity<=0)return;
  }
  const row={points:a,d:d+bias,c:tint(c,light,emissive?d*.4:d),opacity};if(instant)paint(row);else faces.push(row);}
-// A ramp is road, even immediately under the chase camera. Clipping it
-// like a wall cuts a hole in the deck just behind the rear wheels.
+// Keep the Canvas deck behind the car while driving on the upper road.
 function deckFace(pts,c,aboard){
  if(gpu)return gpu.face(pts,c,1,1,0,false,NEAR,false,true);
- const clip=nearPlane;
- try{nearPlane=NEAR;face(pts,c,1,false,1,aboard?112:0);}
- finally{nearPlane=clip;}
+ face(pts,c,1,false,1,aboard?112:0);
 }
 function paint(q){trace(q.points);ctx.globalAlpha=q.opacity;ctx.fillStyle=q.c;ctx.fill();ctx.globalAlpha=1;}
 function ground(x,y,a,b,z,c,l=1,now=true,opacity=1){face([[x,y,z],[x+a,y,z],[x+a,y+b,z],[x,y+b,z]],c,l,now,opacity);}
@@ -46,12 +43,31 @@ function polyBox(v,c,lights=[.67,.94,.77,.53,.98]){
  face([v[0],v[1],v[5],v[4]],c,lights[0]);face([v[1],v[2],v[6],v[5]],c,lights[1]);face([v[2],v[3],v[7],v[6]],c,lights[2]);face([v[3],v[0],v[4],v[7]],c,lights[3]);face([v[4],v[5],v[6],v[7]],c,lights[4]);
 }
 function box(x,y,a,b,z,d,c){polyBox([[x,y,z],[x+a,y,z],[x+a,y+b,z],[x,y+b,z],[x,y,z+d],[x+a,y,z+d],[x+a,y+b,z+d],[x,y+b,z+d]],c);}
+// A cut across the whole view exposes hollow walls beside the car. Instead
+// test each footprint against the short line from the lens to the driver.
+// Keep a small margin for fascia, door trim and the width of the near plane.
+function obstructs(p){
+ if(!cam.chase||p.broken)return false;
+ if(p.style==='ramp'){
+  if(p.bridge===cam.deck)return false;
+  const b=cam.bridges[p.bridge];
+  // Looking down the last part of a slope after leaving the deck is safe.
+  if(Math.abs(b.vertical?cam.driverY-b.y:cam.driverX-b.x)>=b.reach)return false;
+ }
+ const dx=cam.driverX-cam.x,dy=cam.driverY-cam.y,pad=7;
+ const x=p.x-pad-cam.x,y=p.y-pad-cam.y,X=x+p.w+2*pad,Y=y+p.h+2*pad;
+ if(x>Math.max(dx,0)||X<Math.min(dx,0)||y>Math.max(dy,0)||Y<Math.min(dy,0))return false;
+ let lo=0,hi=1;
+ if(Math.abs(dx)>.0001){lo=Math.max(lo,(dx>0?x:X)/dx);hi=Math.min(hi,(dx>0?X:x)/dx);}
+ if(Math.abs(dy)>.0001){lo=Math.max(lo,(dy>0?y:Y)/dy);hi=Math.min(hi,(dy>0?Y:y)/dy);}
+ return lo<=hi;
+}
 function blocked(x,y,z,props){
  const dx=x-cam.x,dy=y-cam.y;
- // A label cannot be hidden by a wall already clipped out of the chase view.
- const start=nearPlane===NEAR?.015:Math.max(.015,nearPlane/view([x,y,z])[2]);
+ // A cutaway must not hide labels behind it.
+ const start=.015;
  for(const p of props){
-  if(p.broken||p.kind!=='wall'&&p.kind!=='gate'&&p.feature!=='volcano')continue;
+  if(p.broken||p.kind!=='wall'&&p.kind!=='gate'&&p.feature!=='volcano'||obstructs(p))continue;
   let lo=start,hi=.985;
   if(Math.abs(dx)<.0001){if(cam.x<p.x||cam.x>p.x+p.w)continue;}
   else{const t=(p.x-cam.x)/dx,u=(p.x+p.w-cam.x)/dx;lo=Math.max(lo,Math.min(t,u));hi=Math.min(hi,Math.max(t,u));}
@@ -62,7 +78,7 @@ function blocked(x,y,z,props){
  return false;
 }
 function sign(text,x,y,z,color,scale=1,props,range=670,armor){
- const p=view([x,y,z]);if(p[2]<Math.max(NEAR*2,nearPlane)||p[2]>range)return;const a=screen(p);if(a[0]<-220||a[0]>w+220||a[1]<-30||a[1]>h+30)return;
+ const p=view([x,y,z]);if(p[2]<NEAR*2||p[2]>range)return;const a=screen(p);if(a[0]<-220||a[0]>w+220||a[1]<-30||a[1]>h+30)return;
  if(props&&(a[0]<0||a[0]>w||blocked(x,y,z,props)))return;
  const size=limit(f/p[2]*10*scale,armor===undefined?8:11,w<500?22:36);
  const inset=Math.ceil(size*text.length*.31+4);
@@ -116,8 +132,16 @@ function fixtures(expanded){
  for(const [x,y,col] of [[243,436,'#e89953'],[461,450,'#9a9b75'],[745,571,'#c0bf8e'],[1022,448,'#e29662'],[1230,477,'#83b1a5']]){
   box(x-17,y-7,34,14,121,4,'#373238');box(x-12,y-3,24,6,120,2,col);
  }
- if(!expanded)for(let i=0;i<1540;i+=94){box(i,-11,94,11,0,123,i%4===0?'#665254':'#514753');box(i,930,94,11,0,123,'#514753');}
- if(!expanded)for(let j=0;j<930;j+=83){box(-11,j,11,83,0,123,'#554755');box(1540,j,11,83,0,123,'#4f4654');}
+ if(!expanded){
+  for(let i=0;i<1540;i+=94){
+   if(cam.y>7)box(i,-11,94,11,0,123,i%4===0?'#665254':'#514753');
+   if(cam.y<923)box(i,930,94,11,0,123,'#514753');
+  }
+  for(let j=0;j<930;j+=83){
+   if(cam.x>7)box(-11,j,11,83,0,123,'#554755');
+   if(cam.x<1533)box(1540,j,11,83,0,123,'#4f4654');
+  }
+ }
  for(const [x,y,col] of [[359,206,1],[359,717,0],[1125,206,3],[1125,720,2],[578,255,2],[956,673,0]]){
   box(x-7,y-7,18,18,0,111,'#656574');box(x-10,y-10,24,24,4,6,'#252432');
   box(x-9,y-9,22,22,81,5,neon[col]);box(x-9,y-9,22,22,102,6,'#252330');
@@ -1854,9 +1878,9 @@ function combatEffects(flashes,time,quiet){
 }
 function visible(x,y,r){
  const dx=x-cam.x,dy=y-cam.y,dist=dx*F[0]+dy*F[1],side=dx*R[0]+dy*R[1];
- return dist+r>nearPlane&&dist-r<horizon&&side<dist*(w-cx)/f+2*r&&-side<dist*cx/f+2*r;
+ return dist+r>NEAR&&dist-r<horizon&&side<dist*(w-cx)/f+2*r&&-side<dist*cx/f+2*r;
 }
-function halo(point,r,color,opacity){if(gpu&&view(point)[2]>nearPlane)gpu.halo(point,r,color,opacity);}
+function halo(point,r,color,opacity){if(gpu&&view(point)[2]>NEAR)gpu.halo(point,r,color,opacity);}
 // Reuse the same face and box helpers while recording the entire map.
 // No camera, clock or car state is needed to place the fixed scenery.
 function bake(s,renderer,group){
@@ -1905,6 +1929,7 @@ function draw(g,s,o){
  cam.z+=cam.lift;
  cam.x=p.x-Math.cos(cam.a)*cam.back;
  cam.y=p.y-Math.sin(cam.a)*cam.back;
+ cam.chase=!isGarage;cam.driverX=p.x;cam.driverY=p.y;cam.deck=p.deck;cam.bridges=s.bridges;
  prev=s;F=[Math.cos(cam.a),Math.sin(cam.a)];R=[-F[1],F[0]];
  // Look along the road on a climb. Follow its height under the camera,
  // keeping the car in frame on the transition back to level ground.
@@ -1916,6 +1941,17 @@ function draw(g,s,o){
   const diff=behind-p.roadZ;
   cam.lift+=diff;cam.z+=diff;
   pitch+=Math.atan2(behind-ahead,cam.back+124);
+ }
+ // The taller chase rigs can otherwise pass through the underside of a
+ // bridge. Ease down before the lens enters and preserve the car's framing.
+ if(wide&&p.deck<0)for(const b of s.bridges){
+  const [u,v]=root.LCRArenas.bridgeUV(cam,b);
+  const distance=Math.max(0,Math.abs(u)-b.half,Math.abs(v)-b.r);
+  const drop=Math.max(0,cam.z-(b.rise-25))*limit(1-distance/100,0,1);
+  if(drop>0){
+   pitch+=Math.atan2(cam.z-drop-p.z,cam.back)-Math.atan2(cam.z-p.z,cam.back);
+   cam.z-=drop;cam.lift-=drop;
+  }
  }
  sp=Math.sin(pitch);cp=Math.cos(pitch);
  const shakeAmt=o.mode==='playing'&&!o.reduce?limit(o.shake||0,0,1):0;
@@ -2038,22 +2074,20 @@ function draw(g,s,o){
  gpu?.body(true);
  for(const c of s.cars)if(!c.id||!isGarage&&(!s.full||visible(c.x,c.y,105)))model(c,s.time,s.props,admission,s.chapter||s.full,!c.id&&o.boosting,o.reduce);
  gpu?.body(false);
- // Cut away scenery between the chase camera and the rear axle when
- // leaving a blind corner. Keep cars, ground markings and shots intact.
- if(!isGarage)nearPlane=Math.max(NEAR,view([p.x,p.y,p.roadZ||0])[2]-25);
- if(core){
+ // Keep the normal lens near plane for side walls, signs and guardrails.
+ const hideScreen=core&&lot&&s.props.some(q=>q.feature?.startsWith('screen-')&&obstructs(q));
+ if(core&&!hideScreen){
   if(lot)movieScreen(s.props.find(q=>q.feature==='screen-door'),o.reduce?0:s.time);
   else if(fossil)fossilFixtures(admission,s.full);else if(!iron)fixtures(s.full);
  }
- for(const p of s.props)if(!p.style&&p.feature!=='shutter'&&(!s.full||visible(p.x+p.w/2,p.y+p.h/2,Math.max(p.w,p.h)+58)))drawProp(p,s.props,admission,s.time,o.reduce);
- const env={s,cam,face,deckFace,box,ground,sign,visible,halo,time:o.reduce?0:s.time,quiet:o.reduce};
+ for(const p of s.props)if(!p.style&&p.feature!=='shutter'&&!obstructs(p)&&(!s.full||visible(p.x+p.w/2,p.y+p.h/2,Math.max(p.w,p.h)+58)))drawProp(p,s.props,admission,s.time,o.reduce);
+ const env={s,cam,face,deckFace,box,ground,sign,visible,halo,obstructs,hideScreen,time:o.reduce?0:s.time,quiet:o.reduce};
  if(s.full){
-  const streets={...env,panel:(pts,name)=>gpu.panel(pts,name,nearPlane),hardware:!!gpu};
-  gpu?.scenery(nearPlane,visible);
+  const streets={...env,panel:(pts,name)=>gpu.panel(pts,name,NEAR),hardware:!!gpu};
+  gpu?.scenery(visible,obstructs);
   root.LCRStreets.draw(streets);
  }
  root.LCRPlaces?.draw(env);
- nearPlane=NEAR;
  for(const z of s.zones){box(z.x-19,z.y-12,38,25,0,9,'#755b56');box(z.x-8,z.y-10,21,15,8,6,'#635363');}
  for(const m of s.mines){
   if(m.kind==='mine'){
