@@ -19,6 +19,7 @@ function newBoard(racing=false,exploring=false){
  const stage=circuit[bout],id=arenaMeta().id;
  const match=exploring?'explore':stage?.chapter??(rivalMatch?'last-admission':'classic');
  const s=W.create(choice,id,match,full?'full':'compact',round);
+ if(full)window.LCR3D?.prepare?.(s);
  if(full&&!racing){
   // Pose the selected car by the real entrance, before the countdown.
   const [x,y,a]={mall:[-1790,491,.37],fossil:[-1820,451,.36],drivein:[-1720,449,.45]}[id];

@@ -1,6 +1,6 @@
 (function(root){
 'use strict';
-let gpu,nearPlane=7,horizon=1180;
+let gpu,nearPlane=7,horizon=1180,fullMap=false;
 const NEAR=7,TAU=2*Math.PI,limit=(n,a,b)=>Math.max(a,Math.min(b,n));
 const ease=(a,b,k)=>a+(b-a)*k,ang=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 let cam,prev,ctx,w,h,f,cx,cy,F,R,sp,cp,faces=[],labels=[],colors=new Map();
@@ -24,8 +24,13 @@ function clip(vs){const out=[];for(let i=0;i<vs.length;i++){const a=vs[i],b=vs[(
 function screen(p){return [cx+p[0]*f/p[2],cy-p[1]*f/p[2]];}
 function trace(points){ctx.beginPath();for(let i=0;i<points.length;i++){const p=points[i];if(i)ctx.lineTo(p[0],p[1]);else ctx.moveTo(p[0],p[1]);}ctx.closePath();}
 function face(pts,c,light=1,instant=false,opacity=1,bias=0,emissive=false){
- if(gpu)return gpu.face(pts,c,light,opacity,bias,emissive,nearPlane);
+ if(gpu)return gpu.face(pts,c,light,opacity,bias,emissive,nearPlane,false,false,instant);
  let vs=pts.map(view);if(vs.every(x=>x[2]<nearPlane)||vs.every(x=>x[2]>horizon+20))return;if(vs.some(x=>x[2]<nearPlane))vs=clip(vs);if(vs.length<3)return;const d=vs.reduce((sum,v)=>sum+v[2],0)/vs.length;const a=vs.map(screen);if(a.every(p=>p[0]<-6)||a.every(p=>p[0]>w+6)||a.every(p=>p[1]<-6)||a.every(p=>p[1]>h+6))return;
+ if(fullMap){
+  const fade=limit((horizon-d)/360,0,1);
+  opacity*=fade*fade*(3-2*fade);
+  if(opacity<=0)return;
+ }
  const row={points:a,d:d+bias,c:tint(c,light,emissive?d*.4:d),opacity};if(instant)paint(row);else faces.push(row);}
 // A ramp is road, even immediately under the chase camera. Clipping it
 // like a wall cuts a hole in the deck just behind the rear wheels.
@@ -61,7 +66,8 @@ function sign(text,x,y,z,color,scale=1,props,range=670,armor){
  if(props&&(a[0]<0||a[0]>w||blocked(x,y,z,props)))return;
  const size=limit(f/p[2]*10*scale,armor===undefined?8:11,w<500?22:36);
  const inset=Math.ceil(size*text.length*.31+4);
- labels.push({text,armor,marker:!!props,x:props?limit(a[0],inset,w-inset):a[0],y:a[1],s:size,d:p[2],color});
+ const opacity=fullMap?limit((range-p[2])/Math.min(116,range*.26),0,1):1;
+ labels.push({text,armor,opacity,marker:!!props,x:props?limit(a[0],inset,w-inset):a[0],y:a[1],s:size,d:p[2],color});
 }
 function storefront(x,y,width,name,copy,col,side){
  const a=x+side*7;
@@ -206,7 +212,7 @@ function wallFront(p){
   }
  }
  // Coarse stains and chipped plaster, only close enough to read.
- if(Math.hypot(cam.x-edge,cam.y-y-b*.5)<465){
+ if(fullMap||Math.hypot(cam.x-edge,cam.y-y-b*.5)<465){
   for(let i=0;i<9;i++){
    const u=9+(i*37)%(b-25),z=17+(i*17)%62;
    face([V(u,z,7),V(u+4,z+3,7),V(u+3,z+13+i%5,7),V(u-2,z+6,7)],i%3?'#3f3439':'#b89882',1,false,.24,-13);
@@ -527,7 +533,7 @@ function supplyCrate(p,props){
  box(x,y,a,b,0,22,repair?'#375753':'#765243');
  box(x-.5,y-.5,a+1,b+1,20,3,'#2b2b39');
  box(x+2,y+2,a-4,b-4,23,1,repair?'#60ad81':p.drop==='weapon'?'#d69c50':tint);
- if(Math.hypot(X-cam.x,Y-cam.y)<430){
+ if(fullMap||Math.hypot(X-cam.x,Y-cam.y)<430){
   for(const d of [-1,1]){
    box(X+10*d-1.5,y-.5,3,b+1,0,24.5,'#9d9893');
    box(x-.5,Y+10*d-1.5,a+1,3,0,24.5,'#75737a');
@@ -594,7 +600,7 @@ function drawProp(p,props,admission){
    const at=(u,z)=>axis?[X+u,Y+side*15.25,z]:[X+side*15.25,Y+u,z];
    const dial=[];for(let k=0;k<8;k++){const th=(k+.5)*TAU/8;dial.push(at(12*Math.cos(th),72+12*Math.sin(th)));}
    face(dial,'#ccb98c',axis?.92:1,false,1,-2);
-   if(Math.hypot(cam.x-X,cam.y-Y)>390)continue;
+   if(!fullMap&&Math.hypot(cam.x-X,cam.y-Y)>390)continue;
    // Stuck at 2:17. Thick, disconnected shapes survive small-view rendering.
    face([at(-1,72),at(5.8*side,75.6),at(5.6*side,77.7),at(-1,73.8)],'#363538',1,false,1,-5);
    face([at(0,73.7),at(9*side,70.5),at(9*side,68.8),at(-1,71.7)],'#363538',1,false,1,-6);
@@ -712,7 +718,7 @@ function supplyStand(q,s,reduce){
  const {x,y,kind}=q,active=q.ready<=time,rise=q.z||0;
  if(!active&&!q.permanent)return;
  const pos=view([x,y,18+rise]);
- if(pos[2]<cam.back-13||pos[2]>990||Math.abs(pos[0])>pos[2]*w/f+80)return;
+ if(pos[2]<cam.back-13||pos[2]>(s.full?horizon:990)||Math.abs(pos[0])>pos[2]*w/(2*f)+80)return;
  const item=root.Wreck?.supplies[kind],color=item?.color||(kind==='repair'?'#63ffc1':'#ffd16a');
  const t=reduce?0:time,phase=t*3.8+x;
  const point=(i,r,z)=>[x+Math.cos(i*TAU/12)*r,y+Math.sin(i*TAU/12)*r,z+rise];
@@ -896,7 +902,7 @@ function model(c,time,props,admission,chapter,boosting,quiet){
    face([arch(i,9.45,.42),arch(i+1,9.45,.42),arch(i+1,9.64,-2.66),arch(i,9.64,-2.66)],paint,.68+i*.045,false,1,-1);
   }
  }
- const near=Math.hypot(c.x-cam.x,c.y-cam.y)<440;
+ const near=!!gpu&&fullMap||Math.hypot(c.x-cam.x,c.y-cam.y)<440;
  const patch=(x,y,a,d,z,col,alpha)=>face(Array.from({length:8},(_,i)=>{const th=(i+.5)*TAU/8;return road(x+a*Math.cos(th),y+d*Math.sin(th),z);}),col,1,true,alpha*(1-lift*.011));
  if(!gpu&&near){
   patch(0,0,L+10,W+7,.12,'#17121e',.42);
@@ -1276,6 +1282,7 @@ function arrangeLabels(){
  }
 }
 function drawLabel(t){
+ ctx.globalAlpha=t.opacity;
  ctx.font='900 '+t.s+'px monospace';ctx.textAlign='center';ctx.lineJoin='round';
  ctx.strokeStyle='#11101f';ctx.lineWidth=Math.max(2,t.s*.15);
  ctx.strokeText(t.text,t.x,t.y);ctx.fillStyle=t.color;ctx.fillText(t.text,t.x,t.y);
@@ -1284,6 +1291,7 @@ function drawLabel(t){
   ctx.fillStyle='#0c0c18';ctx.fillRect(x-1,y-1,width+2,5);
   ctx.fillStyle=t.armor<.35?'#ff5e68':'#ffbc75';ctx.fillRect(x,y,width*t.armor,3);
  }
+ ctx.globalAlpha=1;
 }
 // Low, broken reflections from the shutter jambs and their neon strips.
 function gateLights(gate,col){
@@ -1291,7 +1299,7 @@ function gateLights(gate,col){
  for(const offset of [5,b-9]){
   for(const side of [-1,1]){
    const u=side<0?x-2:x+a+2,v=y+offset;
-   if(Math.hypot(cam.x-u,cam.y-v)>530)continue;
+   if(!fullMap&&Math.hypot(cam.x-u,cam.y-v)>530)continue;
    face([[u,v,0],[u,v+4,0],[u,v+4,58],[u,v,58]],col,1.3,false,1,-3,true);
    for(let j=0;j<12;j++){
     const dist=6+j*12;
@@ -1342,8 +1350,23 @@ function visible(x,y,r){
  return dist+r>nearPlane&&dist-r<horizon&&side<dist*(w-cx)/f+2*r&&-side<dist*cx/f+2*r;
 }
 function halo(point,r,color,opacity){if(gpu&&view(point)[2]>nearPlane)gpu.halo(point,r,color,opacity);}
+// Reuse the same face and box helpers while recording the entire map.
+// No camera, clock or car state is needed to place the fixed scenery.
+function bake(s,renderer,group){
+ const previous=gpu;
+ gpu=renderer;
+ try{
+  root.LCRStreets.draw({s,group,face,deckFace,box,ground,cam:null,visible:()=>true,
+   hardware:true,halo:renderer.halo,panel:(pts,name)=>renderer.panel(pts,name,NEAR),time:0});
+ }finally{gpu=previous;}
+}
+function prepare(s){
+ if(!s.full)return;
+ root.LCRStreets.prepare(s);
+ root.LCRRoad?.prepare(s,bake);
+}
 function draw(g,s,o){
- ctx=g;w=o.w;h=o.h;cx=w/2;cy=h*.45;f=Math.min(w*.95,h*1.0);faces=[];labels=[];
+ fullMap=!!s.full;ctx=g;w=o.w;h=o.h;cx=w/2;cy=h*.45;f=Math.min(w*.95,h*1.0);faces=[];labels=[];
  const fossil=s.arena==='fossil',admission=s.chapter==='last-admission'||s.full&&fossil,lot=s.arena==='drivein';
  const p=s.cars[0],isGarage=o.mode==='garage', carAngle=p.a,aspect=w/Math.max(h,1);
  const a=isGarage?carAngle-.76:carAngle;
@@ -1387,8 +1410,10 @@ function draw(g,s,o){
   pitch+=Math.atan2(behind-ahead,cam.back+124);
  }
  sp=Math.sin(pitch);cp=Math.cos(pitch);
- gpu=root.LCRRoad?.begin({ctx,w,h,cx,cy,f,F,sp,cp,cam,s,boosting:o.boosting});
- horizon=s.full?(gpu?2190:1510):1180;
+ gpu=root.LCRRoad?.begin({ctx,w,h,cx,cy,f,F,sp,cp,cam,s,boosting:o.boosting},bake);
+ // WebGL blends completely into the horizon at 2,820 units. Keep the
+ // bounds check outside that band, even on the broadest streets.
+ horizon=s.full?(gpu?2860:1580):1180;
  if(gpu){
   if(!fossil&&!lot)overhead();
  }else{
@@ -1408,29 +1433,40 @@ function draw(g,s,o){
    ctx.fillStyle='#d9f6ff';ctx.beginPath();ctx.arc(px,py,r*.18,0,TAU);ctx.fill();
   }
   if(!s.full)fossilSky();
- }else overhead();
+ }
+ if(s.full){
+  // The floor continues under distant buildings beyond the detailed tiles.
+  const edge=cy-f*sp/cp,base=ctx.createLinearGradient(0,edge,0,edge+f*.105);
+  base.addColorStop(0,lot?'#51323b':fossil?'#213241':'#262938');
+  base.addColorStop(1,lot?'#302332':fossil?'#182732':'#26262e');
+  ctx.fillStyle=base;ctx.fillRect(0,edge,w,Math.max(0,h-edge));
+ }
+ if(!fossil&&!lot)overhead();
  const {left=0,right=1540,top=0,bottom=930}=s.bounds||{};
- const T=55,xx=Math.floor(cam.x/T)*T,yy=Math.floor(cam.y/T)*T;
+ // Anchor tiles to the same grid at the outer wall and in the interior.
+ const T=55,xx=left+Math.floor((cam.x-left)/T)*T,yy=top+Math.floor((cam.y-top)/T)*T;
  for(let y=Math.max(top,yy-825);y<Math.min(bottom,yy+880);y+=T)for(let x=Math.max(left,xx-825);x<Math.min(right,xx+880);x+=T){
   const v=(Math.imul(x+11,15611)^Math.imul(y+67,701))>>>0,beam=floorLight(x+T/2,y+T/2,p);
-  const d=Math.hypot(x-cam.x,y-cam.y);if(d>915)continue;const isLane=(y>=110&&y<=170)||(y>=750&&y<=812);
+  const d=Math.hypot(x-cam.x,y-cam.y);if(d>(s.full?820:915))continue;
+  const cover=s.full?limit((820-d)/165,0,1):1;
+  const isLane=(y>=110&&y<=170)||(y>=750&&y<=812);
   if(lot){
    const color=y>=375&&y<550?'#70413c':['#4f373c','#53383c','#52373a','#4d3437'][v%4];
-   ground(x,y,Math.min(T,right-x),Math.min(T,bottom-y),0,color,beam);
+   ground(x,y,Math.min(T,right-x),Math.min(T,bottom-y),0,color,beam,true,cover);
    if(d<425)ground(x+v%26,y+v%44,4+v%23,2,.04,'#ad7356',1,true,.38);
    continue;
   }
   if(admission){
-   ground(x,y,Math.min(T,right-x),Math.min(T,bottom-y),0,['#263b4b','#24394b','#263847','#2c404d'][v%4],beam);
+   ground(x,y,Math.min(T,right-x),Math.min(T,bottom-y),0,['#263b4b','#24394b','#263847','#2c404d'][v%4],beam,true,cover);
    if(d<390){
     ground(x+3,y+v%48,14+v%31,1.4,.01,'#8ec2d1',1,true,.22);
     if(v%3===0)ground(x+17,y+10,23,6,.02,'#101e31',1,true,.42);
    }
    continue;
   }
-  ground(x,y,Math.min(T,right-x),Math.min(T,bottom-y),0,fossil?'#343838':'#272530');
-  ground(x+1,y+1,Math.min(T-1,1539-x),Math.min(T-1,929-y),.007,fossil?fossilAsphalt[v%fossilAsphalt.length]:isLane?'#514752':x>=1210?concrete[v%concrete.length]:grime[v%grime.length],beam);
-  if(!fossil&&isLane&&x%2===0)ground(x+9,y+25,29,2,.01,'#be8e63',.72);
+  ground(x,y,Math.min(T,right-x),Math.min(T,bottom-y),0,fossil?'#343838':'#272530',1,true,cover);
+  if(x+1<right&&y+1<bottom)ground(x+1,y+1,Math.min(T-1,right-1-x),Math.min(T-1,bottom-1-y),.007,fossil?fossilAsphalt[v%fossilAsphalt.length]:isLane?'#514752':x>=1210?concrete[v%concrete.length]:grime[v%grime.length],beam,true,cover);
+  if(!fossil&&isLane&&x%2===0)ground(x+9,y+25,29,2,.01,'#be8e63',.72,true,cover);
   if(d<330&&v%3===0)ground(x+8,y+14,17,2,.012,'#332d36');
   if(d<440&&v%5===0){
    const q=(v>>>4)%18;face([[x+6,y+14,.016],[x+16+q,y+7,.016],[x+40,y+22,.016],[x+31,y+29+q%12,.016],[x+7,y+33,.016]],'#2b2025',.8,true,.44);
@@ -1447,8 +1483,8 @@ function draw(g,s,o){
   }
  }
  }
- const core=!s.full||visible(770,465,940)&&Math.hypot(cam.x-770,cam.y-465)<2170;
- if(s.full)root.LCRStreets.pavement({s,face,cam,visible});
+ const core=!s.full||visible(770,465,1090);
+ if(s.full&&!gpu)root.LCRStreets.pavement({s,face,visible});
  if(core){
   if(lot)lotGround(s.full);else if(fossil)fossilPaint();else dockPaint();
   if(admission)wetRoad();
@@ -1485,7 +1521,11 @@ function draw(g,s,o){
  }
  for(const p of s.props)if(!p.style&&p.feature!=='shutter'&&(!s.full||visible(p.x+p.w/2,p.y+p.h/2,Math.max(p.w,p.h)+58)))drawProp(p,s.props,admission);
  const env={s,cam,face,deckFace,box,ground,sign,visible,halo,time:o.reduce?0:s.time,quiet:o.reduce};
- if(s.full)root.LCRStreets.draw({...env,panel:(pts,name)=>gpu.panel(pts,name,nearPlane),hardware:!!gpu});
+ if(s.full){
+  const streets={...env,panel:(pts,name)=>gpu.panel(pts,name,nearPlane),hardware:!!gpu};
+  gpu?.scenery(nearPlane,visible);
+  root.LCRStreets.draw(streets);
+ }
  root.LCRPlaces?.draw(env);
  nearPlane=NEAR;
  for(const z of s.zones){box(z.x-19,z.y-12,38,25,0,9,'#755b56');box(z.x-8,z.y-10,21,15,8,6,'#635363');}
@@ -1560,4 +1600,5 @@ function draw(g,s,o){
  return {heading:cam.a};
 }
 root.LCR3D={draw};
+root.LCR3D.prepare=prepare;
 })(window);
