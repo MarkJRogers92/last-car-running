@@ -130,6 +130,8 @@ function pickup(g,kind,x,y,r){
   g.fillStyle=c;g.beginPath();
   for(let i=0;i<6;i++){const a=-Math.PI/2+i*TAU/6;if(i)g.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r);else g.moveTo(x+Math.cos(a)*r,y+Math.sin(a)*r);}
   g.closePath();g.fill();
+ }else if(kind==='remote'){
+  g.fillStyle=c;g.fillRect(x-r*.72,y-r*.6,r*1.44,r*1.25);dot(g,x,y-r*.02,r*.28,'#fff5d0');
  }else for(const d of [-1,0,1])track(g,[x+d*r,y-r*.79,x+d*r*.24,y+r*.89],c,Math.max(1,.36*r));
 }
 function routeMark(g,x,y,r,c){
@@ -316,7 +318,13 @@ function map(g,s,v,ox,oy,k,width,height,big){
   if(h.kind==='slagVent')dot(g,X(h.x),Y(h.y),Math.max(4,(h.r||68)*k),'#ff6628aa');
   else if(h.kind==='lightning')dot(g,X(h.x),Y(h.y),Math.max(4,(h.r||72)*k),'#66e3ffaa');
   else if(h.kind==='spotlight'&&h.cx!==undefined)dot(g,X(h.cx),Y(h.cy),Math.max(4,(h.r||82)*k),'#ffe58f88');
+  else if(h.kind==='wheel'){dot(g,X(h.x),Y(h.y),Math.max(6,(h.r||58)*k),'#ff6a22cc');dot(g,X(h.x),Y(h.y),Math.max(3,(h.r||58)*k*.45),'#ffe066');}
   else if(h.kind==='tram'&&h.cx!==undefined){track(g,[X(h.x1),Y(h.y),X(h.x2),Y(h.y)],'#ffbd5680',2);g.fillStyle='#ffb84d';g.fillRect(X(h.cx-58),Y(h.y-24),Math.max(6,116*k),Math.max(3,48*k));}
+ }
+ for(const p of s.props)if(p.feature==='setpiece'&&!p.broken){
+  const x=X(p.x+p.w/2),y=Y(p.y+p.h/2),r=big?6.5:4.5;
+  g.fillStyle='#ffaa38';g.beginPath();g.moveTo(x,y-r);g.lineTo(x+r,y);g.lineTo(x,y+r);g.lineTo(x-r,y);g.closePath();g.fill();
+  g.strokeStyle='#1d0f08';g.lineWidth=1.2;g.stroke();
  }
  for(const q of v.gates)if(!q.gate.broken){
   const x=X(q.x),y=Y(q.y);

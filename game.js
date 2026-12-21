@@ -21,14 +21,14 @@ const campaign=[
 let bout=-1,runList=null,won=false,round=0;
 const CAREER_KEY='lcr-career-v29';
 function loadCareer(){
- try{const raw=window.localStorage?.getItem(CAREER_KEY);if(raw){const d=JSON.parse(raw);if(d&&typeof d==='object')return {bestScore:d.bestScore||0,totalWrecks:d.totalWrecks||0,clearedCars:Array.isArray(d.clearedCars)?d.clearedCars:[],arenaRanks:d.arenaRanks||{}};}}catch(_){}
- return {bestScore:0,totalWrecks:0,clearedCars:[],arenaRanks:{}};
+ try{const raw=window.localStorage?.getItem(CAREER_KEY);if(raw){const d=JSON.parse(raw);if(d&&typeof d==='object')return {bestScore:d.bestScore||0,totalWrecks:d.totalWrecks||0,bestWave:d.bestWave||0,clearedCars:Array.isArray(d.clearedCars)?d.clearedCars:[],arenaRanks:d.arenaRanks||{}};}}catch(_){}
+ return {bestScore:0,totalWrecks:0,bestWave:0,clearedCars:[],arenaRanks:{}};
 }
 let career=loadCareer();
 function saveCareer(){try{window.localStorage?.setItem(CAREER_KEY,JSON.stringify(career));}catch(_){}}
 function refreshCareer(){
  const strip=$('careerStrip');
- if(strip)strip.textContent='TROPHIES '+career.clearedCars.length+'/6 · WRECKS '+career.totalWrecks+' · BEST '+career.bestScore;
+ if(strip)strip.textContent='TROPHIES '+career.clearedCars.length+'/6 · BEST WAVE '+career.bestWave+' · BEST '+career.bestScore;
  for(const b of garage.children)hudAttr(b,'data-trophy',String(career.clearedCars.includes(+b.dataset.car)));
 }
 const activeRun=()=>runList||circuit;
@@ -36,9 +36,9 @@ const visited=new Set();
 const sizeButton=$('sizeButton');
 let full=!!window.LCRArenas&&sizeButton?.getAttribute?.('aria-pressed')==='true';
 const arenaMeta=()=>W.ARENAS[activeRun()[bout]?.arena??arena];
-function newBoard(racing=false,exploring=false){
+function newBoard(racing=false,exploring=false,onslaught=false){
  const stage=activeRun()[bout],id=arenaMeta().id;
- const match=exploring?'explore':stage?.chapter??(rivalMatch?'last-admission':'classic');
+ const match=onslaught?'onslaught':exploring?'explore':stage?.chapter??(rivalMatch?'last-admission':'classic');
  const s=W.create(choice,id,match,full?'full':'compact',round);
  if(full)window.LCR3D?.prepare?.(s);
  if(full&&!racing){
@@ -205,7 +205,7 @@ function updateWeapon(c){
  const key=W.equipped(c),item=W.supplies[key];
  const describe=k=>k==='standard'?'STANDARD':W.supplies[k].label.toUpperCase()+' ×'+c[W.supplies[k].field];
  const ready=c.breaker,charge=Math.floor((c.charge||0)*100);
- const readout=ready?'BREAKER ×1':describe(key);
+ const readout=ready?'BREAKER ×1':key==='remote'&&c.armedRemote?'DETONATE!':describe(key);
  const next=W.nextWeapon(c),swap=next!==key;
  const button=padHint.hidden?(touchMode()?'TAP':'Q'):'RB';
  const note=ready?'THEN '+describe(key):swap?button+' ↻ '+describe(next):item?'AUTO EQUIP':'∞ AMMO';
@@ -426,10 +426,10 @@ function toggleHelp(){
 }
 $('controls').setAttribute('aria-controls','help');$('controls').setAttribute('aria-expanded','false');
 $('controls').onclick=toggleHelp;$('helpClose').onclick=toggleHelp;
-function start(explore=false){
- won=false;labelArena();state=newBoard(true,explore===true&&full&&bout<0);acc=0;
+function start(explore=false,onslaught=false){
+ won=false;labelArena();state=newBoard(true,explore===true&&full&&bout<0&&!onslaught,onslaught===true&&bout<0);acc=0;
  visited.clear();if(state.explore)visited.add(window.LCRArenas.district(state,state.cars[0].x,state.cars[0].y));
- $('countLabel').textContent=state.explore?'DISTRICTS':'CARS RUNNING';intro=state.chapter?6:0;
+ $('countLabel').textContent=state.onslaught?'WAVE '+state.wave:state.explore?'DISTRICTS':'CARS RUNNING';intro=state.chapter&&!state.onslaught?6:0;
  if(state.chapter){
   const story=chapters[state.chapter];
   $('tip').textContent=state.attraction?'✦ '+state.attraction.title+'  /  '+state.attraction.tip+' '+(touchMode()?'Pin it on the map.':'Press V to pin it.'):tips[state.chapter];
@@ -446,6 +446,7 @@ function result(which){
  }
  const rk=matchRank(won);
  career.totalWrecks+=match.kos;
+ if(state.onslaught&&state.wave>career.bestWave)career.bestWave=state.wave;
  if(match.score>career.bestScore)career.bestScore=Math.round(match.score);
  const aId=arenaMeta().id,prevRk=career.arenaRanks[aId];
  if(!prevRk||'SABC'.indexOf(rk)<'SABC'.indexOf(prevRk))career.arenaRanks[aId]=rk;
@@ -489,6 +490,7 @@ function startCircuit(){if(mode==='garage'){runList=circuit;bout=0;start();}}
 function startCampaign(){if(mode==='garage'){runList=campaign;bout=0;start();}}
 function pause(){if(mode==='map'){toggleMap();return;}if(mode==='help'){toggleHelp();return;}if(mode==='paused'){show('playing');$('view').focus();return;}if(mode!=='playing')return;const isCamp=runList===campaign;$('endTag').textContent=arenaMeta().name.toUpperCase()+' / PAUSE';$('endTitle').textContent='Pit Stop';$('endText').textContent=state.explore?'You’ve visited '+visited.size+' of '+state.districts.length+' districts. Open the map to plan your next route.':bout<0?'The match is paused.':(isCamp?'Chapter ':'Bout ')+(bout+1)+' of '+activeRun().length+'. Returning to the garage ends this run.';$('back').textContent=bout<0?'Garage':(isCamp?'Leave campaign':'Leave circuit');$('again').textContent=state.explore?'Keep driving':'Resume match';show('paused');clearInput();$('again').focus();}
 $('start').onclick=()=>start();
+if($('onslaught'))$('onslaught').onclick=()=>{if(mode==='garage')start(false,true);};
 if($('explore'))$('explore').onclick=()=>{if(full&&mode==='garage')start(true);};
 $('circuit').onclick=startCircuit;
 if($('campaign'))$('campaign').onclick=startCampaign;
@@ -544,7 +546,7 @@ window.addEventListener('keydown',e=>{
  if(mode!=='playing'||intro||e.repeat)return;
  const k=e.key.toLowerCase();
  if(k==='i'){e.preventDefault();toggleInventory();}
- else if(/^[1-7]$/.test(k)){e.preventDefault();selectSlot(Number(k)-1);}
+ else if(/^[1-8]$/.test(k)){e.preventDefault();selectSlot(Number(k)-1);}
  else if(k==='escape'&&inventoryPanel&&!inventoryPanel.hidden){e.preventDefault();e.stopImmediatePropagation?.();closeInventory();}
 });
 
@@ -1059,6 +1061,13 @@ function frame(t){const dt=Math.min(.065,Math.max(0,(t-last)/1000));last=t;const
    if(k.car===0&&k.type==='ambush'){pushFeed('AMBUSH! +35% DMG','gold',2.4);toast('AMBUSH STRIKE!',1.2);}
    if(k.car===0&&k.type==='cloak'){toast('CLOAK  /  6.5s STEALTH',1.5);pushFeed('PHANTOM CLOAK ACTIVE','ice',2.4);}
    if(k.car===0&&k.type==='juggernaut'){toast('JUGGERNAUT  /  HEAVY ARMOR',1.5);pushFeed('JUGGERNAUT ENGAGED','gold',2.4);}
+   if(k.car===0&&k.type==='remote')toast('REMOTE BOMB  /  FIRE TO PLANT, FIRE TO DETONATE',1.6);
+   if(k.car===0&&k.type==='remotePlant')toast('C4 ARMED  /  FIRE TO DETONATE',1.4);
+   if(k.car===0&&k.type==='remoteDet'){toast('BOOM!',1.0);addShake(.65);}
+   if(k.car===0&&k.type==='slam'){match.score+=150;toast('AIR-SLAM!',1.1);addShake(.52);}
+   if(k.type==='setpiece'){match.score+=300;pushFeed(k.name+' DESTROYED!','gold',4.0);toast(k.name+' TRIGGERED!',2.2);addShake(.82);}
+   if(k.type==='waveClear'){match.score+=600*k.wave;pushFeed('WAVE '+k.wave+' CLEARED! +35 HP','win',3.5);toast('WAVE '+k.wave+' CLEAR',1.8);}
+   if(k.type==='waveStart'){hudText('countLabel','WAVE '+k.wave);pushFeed(state.boss?'BOSS WAVE '+k.wave+'!':'WAVE '+k.wave+' INCOMING',state.boss?'gold':'warn',3.5);toast(state.boss?'BOSS WAVE '+k.wave:'WAVE '+k.wave,1.8);}
    if(k.car===0&&k.type==='seeker')toast('SEEKER  /  TRACK A RIVAL');
    if(k.car===0&&k.type==='scatter')toast('SCATTER  /  GET CLOSE');
    if(k.car===0&&k.type==='napalm')toast('NAPALM  /  LEAVE FIRE');
@@ -1102,7 +1111,7 @@ function frame(t){const dt=Math.min(.065,Math.max(0,(t-last)/1000));last=t;const
   if(tell.hidden!==!cue)tell.hidden=!cue;
  }
  if(mode==='playing'){const p=state.cars[0];boosting=!intro&&!p.flight&&actions.boost&&actions.gas>0&&p.boost>2;audio?.engine(Math.hypot(p.vx,p.vy),p.hp>0&&!intro,p.type,boosting,p.vy*Math.cos(p.a)-p.vx*Math.sin(p.a),!!p.flight);}
- if(mode!=='garage'){const v=state.cars[0],boss=state.boss&&state.cars[1];let a=0;for(let i=0;i<state.cars.length;i++)if(state.cars[i].hp>0)a++;const left=Math.ceil(Math.max(0,300-state.time)),spd=Math.round(Math.hypot(v.vx,v.vy)*.28),stamp=Math.ceil(v.hp)+'|'+Math.round(v.boost)+'|'+v.ammo+'|'+Math.ceil(v.alt)+'|'+a+'|'+left+'|'+v.spec.name+'|'+[v.seeker,v.scatter,v.napalm,v.mortar,v.rail,v.equipped,v.breaker,!!v.flight,Math.floor((v.charge||0)*100),Math.ceil(v.frozen||0),Math.ceil(v.burning||0),Math.ceil((v.shield||0)*10),Math.ceil(v.overdrive||0),Math.ceil(v.cloak||0),Math.ceil(v.juggernaut||0),Math.ceil(v.empStall||0),Math.ceil(v.ramBoost||0),Math.ceil(Math.max(v.energyCool||0,v.empStall||0)*10),Math.ceil((v.frozen||0)*10),Math.floor(v.boost),v.spotted>0,spd,Math.round(match.score),boss?Math.ceil(boss.hp):0,padHint.hidden,state.chapter,visited.size].join();if(stamp!==hud){
+ if(mode!=='garage'){const v=state.cars[0],boss=state.boss&&state.cars[1];let a=0;for(let i=0;i<state.cars.length;i++)if(state.cars[i].hp>0)a++;const left=Math.ceil(Math.max(0,300-state.time)),spd=Math.round(Math.hypot(v.vx,v.vy)*.28),stamp=Math.ceil(v.hp)+'|'+Math.round(v.boost)+'|'+v.ammo+'|'+Math.ceil(v.alt)+'|'+a+'|'+left+'|'+v.spec.name+'|'+[v.seeker,v.scatter,v.napalm,v.mortar,v.rail,v.remote,v.armedRemote,v.equipped,v.breaker,!!v.flight,Math.floor((v.charge||0)*100),Math.ceil(v.frozen||0),Math.ceil(v.burning||0),Math.ceil((v.shield||0)*10),Math.ceil(v.overdrive||0),Math.ceil(v.cloak||0),Math.ceil(v.juggernaut||0),Math.ceil(v.empStall||0),Math.ceil(v.ramBoost||0),Math.ceil(Math.max(v.energyCool||0,v.empStall||0)*10),Math.ceil((v.frozen||0)*10),Math.floor(v.boost),v.spotted>0,spd,Math.round(v.roadZ||0),Math.round(match.score),boss?Math.ceil(boss.hp):0,state.wave||0,padHint.hidden,state.chapter,visited.size].join();if(stamp!==hud){
   hud=stamp;
   hudAttr($('heads'),'data-low',String(v.hp<v.maxHp*.35));
   hudText('carName',v.spec.name);
@@ -1113,8 +1122,8 @@ function frame(t){const dt=Math.min(.065,Math.max(0,(t-last)/1000));last=t;const
   updateWeapon(v);
   hudText('sp',v.alt?'SPECIAL '+Math.ceil(v.alt)+'s':'SPECIAL READY');
   hudText('alive',state.explore?visited.size+' / '+state.districts.length:a+' / 4');
-  hudText('time',state.explore?'FREE DRIVE':left===0?'OVERTIME':Math.floor(left/60)+':'+String(left%60).padStart(2,'0'));
-  hudText('mph',spd+' MPH');
+  hudText('time',state.onslaught?'ENDLESS':state.explore?'FREE DRIVE':left===0?'OVERTIME':Math.floor(left/60)+':'+String(left%60).padStart(2,'0'));
+  hudText('mph',state.hills?.length?spd+' MPH · '+Math.round(v.roadZ||0)+'ft':spd+' MPH');
   hudText('hudScore',Math.round(match.score)+' PTS');
   const bossBar=$('bossBar');if(bossBar){
    const showBoss=!!(boss&&boss.hp>0&&!intro&&mode==='playing');

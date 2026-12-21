@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0e14"><title>Last Car Running • After Hours</title>
-<link rel="icon" type="image/png" sizes="32x32" href="icon.png?v=29">
-<link rel="stylesheet" href="style.css?v=29"></head>
+<link rel="icon" type="image/png" sizes="32x32" href="icon.png?v=30">
+<link rel="stylesheet" href="style.css?v=30"></head>
 <body>
 <main id="shell">
-<header class="top"><div><span class="tag"><span>AFTER HOURS &nbsp; / &nbsp; </span>BUILD 29</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="camera" type="button" aria-pressed="false">Tactical cam</button><button id="controls" type="button">Controls</button><button id="music" type="button" aria-label="Toggle music" aria-pressed="false">Music off</button><button id="mute" type="button" aria-label="Toggle sound" aria-pressed="false">Sound off</button></div></header>
+<header class="top"><div><span class="tag"><span>AFTER HOURS &nbsp; / &nbsp; </span>BUILD 30</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="camera" type="button" aria-pressed="false">Tactical cam</button><button id="controls" type="button">Controls</button><button id="music" type="button" aria-label="Toggle music" aria-pressed="false">Music off</button><button id="mute" type="button" aria-label="Toggle sound" aria-pressed="false">Sound off</button></div></header>
 <section id="stage" aria-label="Mall After Midnight arena">
 <canvas id="road" aria-hidden="true" hidden></canvas>
 <canvas id="view" tabindex="-1" aria-label="Car combat arena"></canvas>
@@ -28,7 +28,7 @@
 </div>
 <button type="button" id="inventoryToggle" aria-controls="inventoryPanel" aria-expanded="false" hidden>Loadout</button>
 <section id="inventoryPanel" aria-label="Weapon inventory" hidden>
- <header><strong>Weapon inventory</strong><small>1–7 select</small></header>
+ <header><strong>Weapon inventory</strong><small>1–8 select</small></header>
  <div class="inventoryGrid">
   <button type="button" data-slot="standard" id="slot0"><b>1</b> Standard <small id="stock0">∞</small></button>
   <button type="button" data-slot="weapon" id="slot1"><b>2</b> Ricochet <small id="stock1"></small></button>
@@ -37,6 +37,7 @@
   <button type="button" data-slot="napalm" id="slot4"><b>5</b> Napalm <small id="stock4"></small></button>
   <button type="button" data-slot="mortar" id="slot5"><b>6</b> Mortar <small id="stock5"></small></button>
   <button type="button" data-slot="rail" id="slot6"><b>7</b> Railgun <small id="stock6"></small></button>
+  <button type="button" data-slot="remote" id="slot7"><b>8</b> Remote <small id="stock7"></small></button>
  </div>
 </section>
 <button type="button" id="arsenal" aria-label="Cycle weapons" hidden>
@@ -54,7 +55,7 @@
  <button type="button" data-kind="repair"><b>✚</b> Armor</button><button type="button" data-kind="seeker"><b>▲</b> Seeker</button>
  <button type="button" data-kind="scatter"><b>⋁</b> Scatter</button><button type="button" data-kind="weapon"><b>◇</b> Ricochet</button>
  <button type="button" data-kind="napalm"><b>◆</b> Napalm</button><button type="button" data-kind="mortar"><b>◎</b> Mortar</button>
- <button type="button" data-kind="rail"><b>⚡</b> Railgun</button><button type="button" data-kind="overdrive"><b>★</b> Overdrive</button>
+ <button type="button" data-kind="rail"><b>⚡</b> Railgun</button><button type="button" data-kind="remote"><b>▣</b> Remote</button><button type="button" data-kind="overdrive"><b>★</b> Overdrive</button>
  <button type="button" data-kind="cloak"><b>◆</b> Cloak</button><button type="button" data-kind="juggernaut"><b>⬡</b> Juggernaut</button>
  <button type="button" data-kind="boost"><b>»</b> Boost</button></div>
  <div class="mapFoot"><button id="mapRoute" type="button" hidden aria-pressed="false" title="Pin this arena’s special route · V"></button><span id="mapStatus" role="status"></span><span><i>➤ You</i>　<strong>● Rival</strong>　<em>◎ Shortcut</em></span></div>
@@ -82,7 +83,7 @@
   <p id="driveBrief" class="rival-brief" hidden>Dodge June Static’s violet decoys. Tear through the screen for boost or take the outside rows.</p>
   <button id="fossilRival" class="rival-toggle" type="button" aria-pressed="false" aria-describedby="rivalBrief" hidden>Last Admission · The Surveyor</button>
   <p id="rivalBrief" class="rival-brief" hidden>Dodge the Surveyor’s turn. Ram the shop for repairs. Left for cover, right for speed.</p>
-  <div class="matchActions"><button id="start" class="start" type="button">Start match <span>4 CARS · NO RESPAWNS ›</span></button><button id="explore" type="button" title="Drive the full arena without rivals" aria-label="Explore this map without rivals">Explore</button></div>
+  <div class="matchActions"><button id="start" class="start" type="button">Start match <span>4 CARS · NO RESPAWNS ›</span></button><button id="onslaught" type="button" title="Endless escalating waves on the selected arena">Onslaught</button><button id="explore" type="button" title="Drive the full arena without rivals" aria-label="Explore this map without rivals">Explore</button></div>
  </div>
  <aside class="quick" aria-label="Quick controls">
   <div class="keyQuick"><b>Drive</b> <kbd>WASD</kbd> / <kbd>Arrows</kbd> <b>Fire</b> <kbd>Space</kbd></div>
@@ -103,7 +104,7 @@
    <tr><th scope="row">Steer</th><td><kbd>A</kbd> <kbd>D</kbd> / ← →</td><td>Left stick</td><td>◀ ▶</td></tr>
    <tr><th scope="row">Gas / Brake</th><td><kbd>W</kbd> <kbd>S</kbd> / ↑ ↓</td><td>RT / LT</td><td>Gas / Brake</td></tr>
    <tr class="fireRow"><th scope="row">Fire (hold)</th><td><kbd>Space</kbd></td><td>A / ✕</td><td>Fire</td></tr>
-   <tr><th scope="row">Select weapon</th><td><kbd>1–7</kbd> / <kbd>I</kbd></td><td>RB cycles</td><td>Loadout</td></tr>
+   <tr><th scope="row">Select weapon</th><td><kbd>1–8</kbd> / <kbd>I</kbd></td><td>RB cycles</td><td>Loadout</td></tr>
    <tr><th scope="row">Cycle weapon</th><td><kbd>Q</kbd></td><td>RB / R1</td><td>Tap ammo</td></tr>
    <tr><th scope="row">Boost + gas</th><td><kbd>Shift</kbd></td><td>B / ○</td><td>Boost</td></tr>
    <tr><th scope="row">Drift + turn</th><td><kbd>X</kbd></td><td>X / □</td><td>Drift</td></tr>
@@ -126,6 +127,7 @@
    <p><b class="napalm">● Napalm</b> splashes burning pools that scorch rivals over time. <b class="mortar">◎ Mortar</b> blasts an area and shatters cover. Shoot red <strong>FUEL</strong> barrels for chain explosions.</p>
    <p><b class="rail">⚡ Railgun</b> fires a piercing bolt that chains lightning to a nearby rival. <b class="overdrive">★ Overdrive</b> boosts speed, fire rate, ram damage, and removes boost drain for 7s.</p>
    <p><b class="cloak">◆ Cloak</b> breaks rival locks and grants phantom stealth for 6.5s — your next shot or ram deals +35% ambush damage. <b class="jugg">⬡ Juggernaut</b> cuts damage 45%, blocks fire &amp; ice, and boosts rams by 50%.</p>
+   <p><b class="remote">▣ Remote Bomb</b> slides a C4 charge on the first Fire and detonates it with a massive blast on the second Fire. Destroy glowing amber <strong>set-piece struts</strong> to unleash map hazards and bonus drops. Land hard off a cliff or jump near rivals for an <strong>Air-Slam</strong> shockwave.</p>
    <p>Drive through a ring to equip its weapon. A ring lights back up as it refills. The circuit, Drive-In and Last Admission let you switch weapons and save ammo for later.</p>
    <p><b class="jump">» Breaker</b> punches through breakable cover. Earn one by driving fast along blue arrows or holding Drift through a fast turn. Your next shot uses it automatically.</p>
   </div>
@@ -143,5 +145,5 @@
  <div class="steering"><button data-input="left" aria-label="Steer left">◀</button><button data-input="right" aria-label="Steer right">▶</button><button data-input="drift">Drift</button><button id="cruise" type="button" aria-label="Cruise throttle" aria-pressed="false">Cruise</button></div>
  <div class="actions"><button data-input="gas">Gas</button><button data-input="fire">Fire</button><button data-input="boost">Boost</button><button data-input="reverse" aria-label="Brake and reverse">Brake</button><button data-input="special" aria-label="Use special move">Special</button></div>
 </section>
-<footer><span><b>DRIVE</b> WASD / Arrows</span><span><b>FIRE</b> Space</span><span><b>SWAP</b> Q</span><span><b>LOADOUT</b> 1–7 / I</span><span><b>BOOST</b> Shift</span><span><b>DRIFT</b> X</span><span><b>SPECIAL</b> E</span><span><b>FREEZE</b> F</span><span><b>SHIELD</b> R</span><span><b>MINE</b> G</span><span><b>HOP</b> J</span><span><b>REAR</b> B</span><span><b>CAMERA</b> C</span><span><b>MAP</b> M</span><span><b>HUNT</b> H</span><span><b>ROUTE</b> V</span><span class="pad"><b>GAMEPAD</b> Stick · RT/LT · A Fire · B Boost · X Drift · Y Special · RB Swap</span></footer>
-</main><script src="arenas.js?v=29"></script><script src="world.js?v=29"></script><script src="roadgl.js?v=29"></script><script src="landmarks.js?v=29"></script><script src="landmark-meshes.js?v=29"></script><script src="streets.js?v=29"></script><script src="scene3d.js?v=29"></script><script src="sound.js?v=29"></script><script src="atlas.js?v=29"></script><script src="game.js?v=29"></script></body></html>
+<footer><span><b>DRIVE</b> WASD / Arrows</span><span><b>FIRE</b> Space</span><span><b>SWAP</b> Q</span><span><b>LOADOUT</b> 1–8 / I</span><span><b>BOOST</b> Shift</span><span><b>DRIFT</b> X</span><span><b>SPECIAL</b> E</span><span><b>FREEZE</b> F</span><span><b>SHIELD</b> R</span><span><b>MINE</b> G</span><span><b>HOP</b> J</span><span><b>REAR</b> B</span><span><b>CAMERA</b> C</span><span><b>MAP</b> M</span><span><b>HUNT</b> H</span><span><b>ROUTE</b> V</span><span class="pad"><b>GAMEPAD</b> Stick · RT/LT · A Fire · B Boost · X Drift · Y Special · RB Swap</span></footer>
+</main><script src="arenas.js?v=30"></script><script src="world.js?v=30"></script><script src="roadgl.js?v=30"></script><script src="landmarks.js?v=30"></script><script src="landmark-meshes.js?v=30"></script><script src="streets.js?v=30"></script><script src="scene3d.js?v=30"></script><script src="sound.js?v=30"></script><script src="atlas.js?v=30"></script><script src="game.js?v=30"></script></body></html>

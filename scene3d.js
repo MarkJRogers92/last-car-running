@@ -840,6 +840,13 @@ function drawHazards(s,time,quiet){
   }else if(h.kind==='tram'){
    streetcar(h,quiet?0:time);
    sign('DRAFT  /  BREAKER',h.cx-h.dir*186,h.y,31,'#ffe172',.78,s.props,465);
+  }else if(h.kind==='wheel'){
+   const spin=quiet?0:time*4.5,ang=Math.atan2(h.vy,h.vx),fx=Math.cos(ang),fy=Math.sin(ang);
+   const z0=(h.z||0)+42;
+   const ring=UNIT[12].map(([u,v])=>{const ca=Math.cos(spin)*u-Math.sin(spin)*v,sa=Math.sin(spin)*u+Math.cos(spin)*v;return [h.x+fx*ca*42,h.y+fy*ca*42,z0+sa*42];});
+   for(let i=0;i<12;i++){const j=(i+1)%12;additiveFace([ring[i],ring[j],[ring[j][0]-fy*10,ring[j][1]+fx*10,ring[j][2]],[ring[i][0]-fy*10,ring[i][1]+fx*10,ring[i][2]]],i%2?'#ff6e24':'#ffd84d',.85);}
+   gpu?.halo([h.x,h.y,z0],78,'#ff6a22',.72,true);
+   sign('RUNAWAY WHEEL',h.x,h.y,z0+56,'#ffcf64',.78,s.props,620);
   }
  }
 }
@@ -925,6 +932,16 @@ function drawProp(p,props,admission,time,quiet){
  if(p.feature==='speakers')return speakers(p);
  if(admission&&p.feature?.startsWith('shop-'))return parkFront(p);
  if(p.feature==='barrel')return barrel(p,props);
+ if(p.feature==='setpiece'){
+  const {x,y,w:a,h:b}=p,X=x+a/2,Y=y+b/2,bz=p.baseZ||0;
+  if(p.broken){ground(x-6,y-6,a+12,b+12,bz+.35,'#1e1614',1,false,.75);return;}
+  box(x,y,a,b,bz,54,'#3e4356');
+  box(x+4,y+4,a-8,b-8,bz+54,10,'#ffaa38');
+  box(x+10,y+10,a-20,b-20,bz+10,36,'#ff5d38');
+  gpu?.halo([X,Y,bz+42],48,'#ffaa38',.48,true);
+  sign('DESTROY · '+p.name,X,Y,bz+76,'#ffdf70',.72,props,540);
+  return;
+ }
  if(p.feature==='backdrop')return photoSet(p,props);
  if(p.feature&&ironFixtures(p,props,time,quiet))return;
  const {x,y,w:a,h:b}=p;if(p.broken){if(p.kind==='gate'){
@@ -1206,6 +1223,10 @@ function supplyStand(q,s,reduce){
  }else if(kind==='juggernaut'){
   emblem([[0,14],[12,7],[12,-5],[0,-14],[-12,-5],[-12,7]],color,0,4);
   emblem([[0,8],[6,4],[6,-2],[0,-8],[-6,-2],[-6,4]],'#ffe7b8',.65);
+ }else if(kind==='remote'){
+  emblem([[-8,-10],[8,-10],[10,4],[6,10],[-6,10],[-10,4]],color,0,4);
+  emblem([[-4,10],[4,10],[4,14],[-4,14]],'#ffdf70',.4);
+  emblem([[-3,-2],[3,-2],[3,4],[-3,4]],'#fff5f8',.75);
  }else{
   emblem([[0,-13],[13,0],[0,13],[-13,0]],color,0,4);
   emblem([[0,-10],[10,0],[0,10],[-10,0]],'#562c1e',.25);
@@ -2424,6 +2445,16 @@ function draw(g,s,o){
     sign('DECOY',m.x,m.y,17+(m.z||0),'#ef9bff',.75,s.props);
    }
   }
+ }
+ if(s.remotes?.length)for(const rm of s.remotes){
+  if(!visible(rm.x,rm.y,80))continue;
+  const pulse=.5+.5*Math.sin((o.reduce?0:s.time)*14+rm.x),rz=rm.z||0;
+  box(rm.x-8,rm.y-8,16,16,rz,6,'#2f2738');
+  box(rm.x-3,rm.y-3,6,6,rz+6,3,pulse>.5?'#ff3c6e':'#ffdf70');
+  gpu?.halo([rm.x,rm.y,rz+10],28,'#ff3c6e',.55+.35*pulse,true);
+  const ring=UNIT[12].map(([u,v])=>[rm.x+u*32,rm.y+v*32,rz+.45]);
+  additiveFace(ring,'#ff4d79',.22+.12*pulse);
+  if(rm.owner===0)sign('C4 ARMED',rm.x,rm.y,rz+22,'#ff7aa0',.64,s.props,480);
  }
  for(const c of s.crumbs){
   const q=limit(c.k,2,7),z=Math.max(1,c.z??c.life*17);

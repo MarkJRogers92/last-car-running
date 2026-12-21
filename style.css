@@ -40,7 +40,7 @@ kbd{display:inline-block;border:1px solid #62616e;border-radius:3px;padding:0 .2
 
 /* Original lineup art, with the text and active choice legible even without the artwork. */
 #garage .vehicle{position:relative;min-height:76px;padding:.28em .42em .46em;background:linear-gradient(150deg,#26222a,#14151e)}
-#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.svg?v=29);background-repeat:no-repeat;background-size:100% 600%}
+#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.svg?v=30);background-repeat:no-repeat;background-size:100% 600%}
 #garage .vehicle[data-car="1"]::before{background-position:0 20%}
 #garage .vehicle[data-car="2"]::before{background-position:0 40%}
 #garage .vehicle[data-car="3"]::before{background-position:0 60%}
@@ -65,7 +65,9 @@ kbd{display:inline-block;border:1px solid #62616e;border-radius:3px;padding:0 .2
 #bossBar strong{display:block;font:900 .66rem/1.1 var(--mono);letter-spacing:.08em;color:#ffcf70;margin-bottom:2px}
 #bossArmor::-webkit-meter-optimum-value{background:linear-gradient(90deg,#ff3c4f,#ff9b38)}
 #hudScore{color:#ffd84d;font-weight:800}
-.cloak{color:#c7a4ff}.jugg{color:#ffaa4d}
+.cloak{color:#c7a4ff}.jugg{color:#ffaa4d}.remote{color:#ff6b91}
+#menu #onslaught{font:800 .78rem var(--mono);text-transform:uppercase;color:#ffcf70;padding:6px 10px;border-color:#a86a3a;background:#2d1c16}
+#menu #onslaught:hover{background:#47291e;border-color:#ffaa4d}
 .recap{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:.55rem 0 .8rem;padding:7px 0;border-block:1px solid #504654}
 .recap div{min-width:0}.recap dt{font:700 clamp(.59rem,1.4vw,.69rem)/1.18 var(--mono);color:#c8bbc3}.recap dd{margin:3px 0 0;font:900 1.2rem var(--mono);color:#ffdeb1}
 

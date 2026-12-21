@@ -1,7 +1,7 @@
 (function(root){
 'use strict';
 // The portable HTML carries the same opt-in samples as data URLs.
-const trackUrl=key=>root.LCRTracks?.[key]||'audio/'+key+'.mp3?v=29';
+const trackUrl=key=>root.LCRTracks?.[key]||'audio/'+key+'.mp3?v=30';
 // Start Hz, end Hz, length, waveform, level. Mechanical transients use
 // the same short filtered noise buffer, created only after Sound is pressed.
 const cues={
@@ -25,7 +25,10 @@ const cues={
  lightning:[2100,120,.32,'sawtooth',.16],doubleKill:[440,880,.36,'sine',.15],
  hop:[180,490,.19,'triangle',.13],rearFire:[210,72,.16,'sawtooth',.12],
  cloak:[520,210,.32,'sine',.12],juggernaut:[95,290,.38,'sawtooth',.14],
- ambush:[280,960,.28,'triangle',.15],boss:[110,48,.52,'sawtooth',.16]
+ ambush:[280,960,.28,'triangle',.15],boss:[110,48,.52,'sawtooth',.16],
+ remote:[380,690,.16,'triangle',.11],remotePlant:[220,340,.14,'square',.1],remoteDet:[96,24,.58,'sawtooth',.26],
+ slam:[88,26,.34,'triangle',.24],setpiece:[150,36,.62,'sawtooth',.25],
+ waveClear:[330,780,.42,'sine',.15],waveStart:[180,440,.28,'triangle',.13]
 };
 const texture={
  smash:[4100,520,.33,.25],landed:[1200,145,.27,.17],
@@ -36,7 +39,8 @@ const texture={
  freezeFire:[4200,1100,.24,.15],freezeHit:[5400,1600,.34,.18],shield:[2600,900,.28,.12],
  napalmFire:[2400,320,.38,.23],mortarFire:[1400,190,.42,.29],blast:[1250,120,.68,.36],ko:[1900,180,.55,.26],
  railFire:[5600,640,.34,.24],emp:[3800,320,.44,.28],afterburn:[2200,260,.45,.24],lightning:[6200,480,.36,.28],slag:[1100,220,.36,.22],
- hop:[1400,420,.2,.14],rearFire:[2600,480,.18,.18],cloak:[1800,600,.32,.14],juggernaut:[980,220,.38,.22],ambush:[3400,720,.26,.22]
+ hop:[1400,420,.2,.14],rearFire:[2600,480,.18,.18],cloak:[1800,600,.32,.14],juggernaut:[980,220,.38,.22],ambush:[3400,720,.26,.22],
+ remoteDet:[1600,110,.64,.36],slam:[1100,130,.36,.28],setpiece:[2200,160,.7,.34]
 };
 const sampleMap={blast:'sfx-explode',wreck:'sfx-explode',ram:'sfx-ram',railFire:'sfx-rail',emp:'sfx-emp',freezeHit:'sfx-freeze',smash:'sfx-smash',land:'sfx-drop',landed:'sfx-drop'};
 const voList=['start','wreck','double','overdrive','frozen','win','hillcrest','airtime'];
