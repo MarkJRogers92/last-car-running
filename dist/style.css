@@ -40,7 +40,7 @@ kbd{display:inline-block;border:1px solid #62616e;border-radius:3px;padding:0 .2
 
 /* Original lineup art, with the text and active choice legible even without the artwork. */
 #garage .vehicle{position:relative;min-height:76px;padding:.28em .42em .46em;background:linear-gradient(150deg,#26222a,#14151e)}
-#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.svg?v=33);background-repeat:no-repeat;background-size:100% 600%}
+#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.svg?v=34);background-repeat:no-repeat;background-size:100% 600%}
 #garage .vehicle[data-car="1"]::before{background-position:0 20%}
 #garage .vehicle[data-car="2"]::before{background-position:0 40%}
 #garage .vehicle[data-car="3"]::before{background-position:0 60%}
@@ -487,6 +487,18 @@ body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090
 .perk strong{font:900 1.06rem/1.1 system-ui}
 .perk span{font:500 .88rem/1.35 system-ui;color:#e1dae1}
 .perk small{margin-top:auto;font:700 .66rem var(--mono);color:#ffcf89}
+#perks[data-rare=true] .tag{color:#e58bff}
+.perk[data-rare=true]{border-top-color:#e58bff;background:linear-gradient(160deg,#35204af7,#151022f7)}
+.perk[data-rare=true] small{color:#eda8ff}
+#replay{position:absolute;inset:0;z-index:4;cursor:pointer}
+#replay::before,#replay::after{content:"";position:absolute;left:0;right:0;height:9%;background:#050509}
+#replay::before{top:0}#replay::after{bottom:0}
+#replay p,#replay button{position:absolute;z-index:1;margin:0}
+#replayTag{top:calc(9% + 12px);left:16px;font:900 1rem/1 var(--mono);letter-spacing:.16em;color:#fff;text-shadow:0 2px 6px #000}
+#replayTag i{display:inline-block;width:.7em;height:.7em;margin-right:.55em;border-radius:50%;background:#ff3c4f;animation:rec 1s steps(2,jump-none) infinite}
+@keyframes rec{to{opacity:.15}}
+#replayWho{left:16px;right:112px;bottom:calc(9% + 12px);font:900 clamp(.95rem,2.6vw,1.5rem)/1.15 var(--display);color:#ffd84d;text-shadow:0 2px 8px #000}
+#replaySkip{right:14px;bottom:calc(9% + 8px);min-height:44px}
 .perk[data-on=true]{border-color:var(--aqua);background:linear-gradient(160deg,#1d3b3bf7,#111b24f7);box-shadow:0 0 0 1px var(--aqua)}
 #coach{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:3;width:min(330px,38vw);padding:8px 12px 10px;text-align:center;background:#101721f2;border:1px solid #47695f;border-top:3px solid var(--aqua);border-radius:4px;box-shadow:0 4px 14px #0008;pointer-events:none}
 #coach small{font:800 .6rem var(--mono);letter-spacing:.1em;color:var(--aqua)}
@@ -523,3 +535,9 @@ body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090
 @media(max-width:660px){#bossBar{width:min(31vw,150px);padding:3px 6px}#bossBar strong{font-size:.55rem;letter-spacing:0;white-space:nowrap}}
 @media(max-height:515px) and (min-width:620px){#bossBar{top:0;left:193px;width:min(22vw,200px)}}
 @media(max-width:360px){#bossBar{width:92px}#bossBar strong{font-size:.5rem}}
+/* Boss attacks depend on the warning line, so it always sits clear of the
+   mirror and the boss bar. The kill feed drops below it on narrow screens. */
+#tell{top:max(112px,15%)}
+@media(max-width:820px){#tell{top:140px}#stage:has(#tell:not([hidden])) #killfeed{top:172px}}
+@media(max-height:515px) and (min-width:556px){#tell{top:139px}#stage:has(#tell:not([hidden])) #killfeed{top:63px}}
+@media(max-height:410px) and (min-width:620px){#tell{top:116px}}

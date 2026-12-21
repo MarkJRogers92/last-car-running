@@ -1,7 +1,7 @@
 (function(root){
 'use strict';
 // The portable HTML carries the same opt-in samples as data URLs.
-const trackUrl=key=>root.LCRTracks?.[key]||'audio/'+key+'.mp3?v=33';
+const trackUrl=key=>root.LCRTracks?.[key]||'audio/'+key+'.mp3?v=34';
 // Start Hz, end Hz, length, waveform, level. Mechanical transients use
 // the same short filtered noise buffer, created only after Sound is pressed.
 const cues={
@@ -28,6 +28,8 @@ const cues={
  ambush:[280,960,.28,'triangle',.15],boss:[110,48,.52,'sawtooth',.16],
  remote:[380,690,.16,'triangle',.11],remotePlant:[220,340,.14,'square',.1],remoteDet:[96,24,.58,'sawtooth',.26],
  slam:[88,26,.34,'triangle',.24],setpiece:[150,36,.62,'sawtooth',.25],
+ bossMark:[1240,620,.3,'sine',.1],bossStoke:[70,210,.7,'sawtooth',.12],furnace:[120,30,.6,'sawtooth',.2],bossRage:[90,320,.6,'sawtooth',.17],bossBroken:[900,240,.4,'triangle',.13],
+ nova:[240,60,.5,'triangle',.22],livewire:[1900,240,.24,'sawtooth',.12],wingman:[620,240,.08,'triangle',.05],rare:[440,1320,.6,'sine',.14],rewind:[900,140,.45,'sawtooth',.06],
  waveClear:[330,780,.42,'sine',.15],waveStart:[180,440,.28,'triangle',.13]
 };
 const texture={
@@ -40,13 +42,14 @@ const texture={
  napalmFire:[2400,320,.38,.23],mortarFire:[1400,190,.42,.29],blast:[1250,120,.68,.36],ko:[1900,180,.55,.26],
  railFire:[5600,640,.34,.24],emp:[3800,320,.44,.28],afterburn:[2200,260,.45,.24],lightning:[6200,480,.36,.28],slag:[1100,220,.36,.22],
  hop:[1400,420,.2,.14],rearFire:[2600,480,.18,.18],cloak:[1800,600,.32,.14],juggernaut:[980,220,.38,.22],ambush:[3400,720,.26,.22],
+ furnace:[2600,140,.7,.34],nova:[3200,240,.5,.3],livewire:[5800,900,.24,.2],bossRage:[900,160,.6,.24],
  remoteDet:[1600,110,.64,.36],slam:[1100,130,.36,.28],setpiece:[2200,160,.7,.34]
 };
-const sampleMap={blast:'sfx-explode',wreck:'sfx-explode',ram:'sfx-ram',railFire:'sfx-rail',emp:'sfx-emp',freezeHit:'sfx-freeze',smash:'sfx-smash',land:'sfx-drop',landed:'sfx-drop'};
-const voList=['start','wreck','double','overdrive','frozen','win','hillcrest','airtime'];
+const sampleMap={blast:'sfx-explode',wreck:'sfx-explode',ram:'sfx-ram',railFire:'sfx-rail',emp:'sfx-emp',freezeHit:'sfx-freeze',smash:'sfx-smash',land:'sfx-drop',landed:'sfx-drop',bossMark:'sfx-mark',bossStoke:'sfx-stoke',furnace:'sfx-furnace',rare:'sfx-rare',rewind:'sfx-rewind'};
+const voList=['start','wreck','double','overdrive','frozen','win','hillcrest','airtime','warden','warden2','surveyor','surveyor2','kiln','kiln2'];
 function create(Context){
  let ac,mix,gain,motor,tread,filter,noise,on=false,ticket=0,last=Object.create(null),lastEngine=-1;
- let buffers=Object.create(null),samplesRequested=false,lastVoice=-10,bgm=null,musicOn=false,bgmTrack='bgm';
+ let buffers=Object.create(null),samplesRequested=false,lastVoice=-10,bgm=null,musicOn=false,bgmTrack='bgm',home='bgm',bossOn=false;
  function loadSamples(){
   if(samplesRequested||!ac||typeof fetch!=='function'||typeof ac.decodeAudioData!=='function')return;
   samplesRequested=true;
@@ -167,8 +170,11 @@ function create(Context){
   }
   return playBuffer('vo-'+name,mix,.92);
  }
- function setArena(id){
-  const next=id==='suburbs'?'bgm-suburbs':'bgm';
+ function setArena(id){home=id==='suburbs'?'bgm-suburbs':'bgm';track();}
+ // Boss waves have their own music, then the arena's track returns.
+ function setBoss(v){bossOn=!!v;track();}
+ function track(){
+  const next=bossOn?'bgm-boss':home;
   if(next===bgmTrack)return;
   bgmTrack=next;
   if(!bgm)return;
@@ -190,7 +196,7 @@ function create(Context){
   else{try{bgm.pause();}catch(_){}}
   return musicOn;
  }
- return {toggle,toggleMusic,setArena,voice,engine,effect,get enabled(){return on;},get musicEnabled(){return musicOn;}};
+ return {toggle,toggleMusic,setArena,setBoss,voice,engine,effect,get enabled(){return on;},get musicEnabled(){return musicOn;}};
 }
 const api={create};
 if(typeof module==='object')module.exports=api;else root.LCRAudio=api;

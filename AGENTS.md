@@ -17,7 +17,7 @@ Plain HTML, CSS, and vanilla JavaScript. **No bundler, no package install, no bu
 | `dist/roadgl.js` | WebGL 2 pipeline: road/puddle reflections, `flashPos[8]`/`flashCol[8]` dynamic point lights, `storm` flash, preloaded static scenery buffers, additive `adds` blend pass |
 | `dist/streets.js`, `dist/landmarks.js`, `dist/landmark-meshes.js` | Full-map blocks, animated landmarks, and exported Blender geometry |
 | `dist/sound.js` | Opt-in procedural Web Audio synthesizer (single continuous engine oscillator + one-shot SFX) |
-| `tests/` | Node test runner suite (`node --test`), 258 tests in Build 33 |
+| `tests/` | Node test runner suite (`node --test`), 278 tests in Build 34 |
 | `tools/` | Blender exporter and optional browser/playtest helpers |
 | `docs/` | Driver guide (`after-hours-circuit.md`) and playtest docs |
 
@@ -56,6 +56,9 @@ git diff --check
    - Append new weapons at the **end** of `rack` in `dist/world.js` so existing cycling order tests stay intact.
    - Rival difficulty lives in `SKILLS` in `dist/world.js`. A state with no `skill` must behave exactly like `hard`, because older tests and simulations rely on it.
    - Onslaught upgrades live in `PERKS` in `dist/world.js` and in `state.perks`. A state without `perks` must play exactly as before. `perkOffer()` rolls from `state.perkSeed`, never from `state.seed`.
+   - Rare upgrades live in `RARES` and Onslaught bosses in `BOSSES` in `dist/world.js`. `start()` in `dist/game.js` sets `state.bossLine`; a state without it must keep The Warden on every boss wave and never offer rares.
+   - Boss bodies (`bossWarden`, `bossSurveyor`, `bossKiln`) come from Tripo GLBs through `tools/build34-tripo.py`; the source files are kept outside the repository. `tools/build34-wingman.py` makes the drone.
+   - The final-hit replay draws from `tape` in `dist/game.js` through `o.lens` in `LCR3D.draw()`. It must never touch `state`, and it is skipped for reduced motion and the flat fallback.
    - Paint, underglow and plates live in `LOOKS` in `dist/game.js` and reach the renderer as `cars[0].paint/glow/plate`. They must never affect the simulation. A new plate name also needs adding to the plate list in `dist/roadgl.js`.
    - The driving lesson (`LESSON` in `dist/game.js`) is an Explore match. `leaveLesson()` restores the player's arena and map size.
    - Full maps finish through `beginFinale()` in `dist/game.js`; compact maps go straight to `result()`.

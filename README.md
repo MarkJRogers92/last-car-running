@@ -4,6 +4,13 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 34 · Three Bosses
+
+- **Two new Onslaught bosses.** The Surveyor marks the road with crosses, then hits them. Kiln charges a ring of fire and leaves the ground burning. They take turns with The Warden every third wave, each in their own vehicle with their own voice, and boss waves have their own music.
+- **Every big attack warns you first.** The danger area is drawn on the road and a warning appears at the top of the screen. Drive out of it, or cancel it with Freeze or an EMP. At half armor a boss turns furious and its attack gets bigger.
+- **Rare upgrades.** Beat a boss to choose from 8 rare upgrades that change how you fight: a Shield that explodes, twin guns, a trail of fire, a drone that shoots for you and more.
+- **Final-hit replay.** Full-map matches end with a slow replay of the hit that decided them. Press any key, tap or press a controller button to skip it.
+
 ## Build 33 · Clear View
 
 - The boss’s health bar now sits under your own armor bar, or beside it on sideways phones. It no longer covers the wave counter or the rear-view mirror.

@@ -1,4 +1,4 @@
-# After Hours Circuit · Build 33
+# After Hours Circuit · Build 34
 
 Open the [game](https://markjrogers92.github.io/last-car-running/) or unzip the offline copy and open **index.html**. Choose a car first, then select **After Hours Circuit** for four bouts. The button shows your current car. Choose an arena and **Start match** for a single fight. The game runs locally with no sign-in or network services.
 
@@ -7,6 +7,18 @@ Open the [game](https://markjrogers92.github.io/last-car-running/) or unzip the 
 **Take the driving lesson.** New drivers can press **Driving lesson** in the garage, or pull LT on a controller. It runs on the full mall map with no rivals and no damage. The card at the top gives the controls for whatever you are using: keyboard, touch or controller.
 
 **Choose Onslaught upgrades.** The fight pauses after each wave. Pick one of three upgrades with **1–3**, the arrow keys and Enter, a tap, or the D-pad and A. Upgrades last for the run. When you own everything, you are offered a full repair instead. Pause to see what you have.
+
+**Beat the Onslaught bosses.** Every third wave brings one of three, in an order that changes each run. Each draws its attack on the road before it lands, so leave the marked area. Freeze or an EMP cancels it. At half armor a boss turns furious and its attack grows.
+
+| Boss | Attack | What to do |
+| --- | --- | --- |
+| The Warden | Charges a lockdown pulse around the hearse | Back out of the ring |
+| The Surveyor | Marks crosses on the road, some ahead of you | Turn or brake off the crosses |
+| Kiln | Charges a ring of fire that leaves burning ground, and throws slag when furious | Back away and stay off the flames |
+
+**Pick a rare upgrade.** Beating a boss offers rare upgrades: Nova Shield, Twin Guns, Demolition Breaker, Comet Trail, Leech Bumper, Live Wire, Warpath and Wingman. You can own one of each. Nova Shield, Demolition Breaker, Comet Trail and Warpath need the full map, so compact maps don’t offer them.
+
+**Watch the final hit.** Full-map matches end with a short slow-motion replay. Any key, a tap or a controller button skips it. It is turned off when your device asks for reduced motion.
 
 **Customize your car.** Press **Customize** in the garage, or A on a controller. Each locked item says how to earn it and how far along you are. The results screen tells you when you unlock something. Your choices are saved in this browser.
 
