@@ -59,7 +59,7 @@ async function check(browser,width,height){
    assert.deepEqual(await counts(),initial);
   }
   assert.equal(await page.getAttribute('#sizeButton','aria-pressed'),'true');
-  assert.equal(await page.evaluate(()=>Object.keys(LCRMeshes).length),17);
+  assert.equal(await page.evaluate(()=>Object.keys(LCRMeshes).length),24);
   await snap('garage');
   await click('#fossilArena');
   const selected=await counts();
@@ -77,6 +77,15 @@ async function check(browser,width,height){
   assert.equal(await page.evaluate(()=>mode),'map');
   assert.equal(await page.isVisible('#mapHunt'),false);
   await snap('chart');
+  await validate(['#mapRoute']);
+  await click('#mapRoute');
+  assert.ok(await page.evaluate(()=>atlas.view(state).target.title==='Bone Run'&&atlas.view(state).path.length));
+  await press('v');assert.equal(await page.evaluate(()=>atlas.view(state).target),null);
+  await page.evaluate(()=>{
+   const v=atlas.view(state),t=v.gates[0],canvas=$('chart'),r=canvas.getBoundingClientRect();
+   canvas.dispatchEvent(new MouseEvent('click',{clientX:r.left+v.ox+t.x*v.k,clientY:r.top+v.oy+t.y*v.k}));
+  });
+  assert.ok(await page.evaluate(()=>atlas.view(state).target?.gate?.name==='NORTH BARN'&&$('mapStatus').textContent.includes('Railgun')));
   await validate(['#mapZoom','#mapClose','#mapKey [data-kind="weapon"]','#mapKey [data-kind="boost"]','#chart']);
   await click('#mapKey [data-kind="repair"]');await click('#mapZoom');
   assert.equal(await page.evaluate(()=>atlas.view(state).target.kind),'repair');
@@ -98,6 +107,8 @@ async function check(browser,width,height){
   assert.equal(await page.evaluate(()=>W.equipped(state.cars[0])),'scatter');
   await press('q');assert.equal(await page.evaluate(()=>W.equipped(state.cars[0])),'standard');
   await gamepad(8);assert.equal(await page.evaluate(()=>mode),'map');
+  await gamepad(10);assert.equal(await page.evaluate(()=>atlas.view(state).target.title),'Invasion');
+  await gamepad(10);assert.equal(await page.evaluate(()=>atlas.view(state).target),null);
   await gamepad(15);assert.equal(await page.evaluate(()=>atlas.view(state).target.kind),'repair');
   await gamepad(1);assert.equal(await page.evaluate(()=>atlas.view(state).target),null);
   await gamepad(8);assert.equal(await page.evaluate(()=>mode),'playing');
@@ -123,6 +134,7 @@ async function check(browser,width,height){
    await click('#radio');
   }
   const loaded=await counts();
+  await press('v');assert.equal(await page.evaluate(()=>atlas.view(state).target),null);
   await press('h');
   assert.ok(await page.evaluate(()=>atlas.view(state).target?.id>0&&atlas.view(state).path.length>0));
   await snap('hunt');

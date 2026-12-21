@@ -4,10 +4,12 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
-## Build 20 · Foundry Run
+## Build 21 · Night Routes
 
 Choose one of six cars. **After Hours Circuit** takes you from Fossil Falls to Dead Air Drive-In, Mall After Midnight and finally Ironworks Scrapyard. You can retry the current bout after a loss. Your driver determines the ending.
 
+- **V** or a left-stick click pins a special route on the first three full maps. You can also tap ✦ on the map. Try a cooling run through the waterfall, an airborne pass under the saucer or a draft behind the mall tram.
+- Seven side gates contain one-time rewards. Tap a striped square on the map to see what’s inside. Ram the shutter at speed or shoot it open and collect the drop.
 - Press **H**, click the right stick or select **Hunt rival** on the map to follow the nearest opponent. Tap a specific rival on the map to track that car instead. Gold arrows guide you along the road. The radar shows the target and distance. Tracking leaves aiming and firing in your hands.
 - Look for the pipe bridge and the illuminated blast doors at Ironworks. Smash through the three southern bays to reach a Railgun, Overdrive or Mortar. Steer away from the glowing slag vents.
 - The energy controls show boost costs and shared cooldown time. Shield can now break ice and extinguish fire. Watch for warnings when a tram, lightning strike, slag vent or Kiln charge threatens you.
@@ -37,5 +39,7 @@ See the [driver’s guide](docs/after-hours-circuit.md) for routes and weapon de
 ## Local play and testing
 
 For music and all sampled effects, run `python3 -m http.server 4189 --bind 127.0.0.1 --directory dist` and open `http://127.0.0.1:4189`. The game works offline with zero build step or package installs. The chase camera uses WebGL 2 when available and falls back to Canvas. Sound and Music each have their own opt-in switch. Opening the source HTML directly can restrict audio samples in some browsers.
+
+The seven Night Routes meshes are built in Blender with [tools/build21-landmarks.py](tools/build21-landmarks.py). The script uses the existing game mesh for Rex as a scale reference and can regenerate the kit without network access.
 
 Run `node --test && git diff --check` with Node.js 24. See [playtest tools](docs/playtest-tools.md) for additional checks. GitHub Pages serves the contents of `dist/` from the `gh-pages` branch.

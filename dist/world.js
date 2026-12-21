@@ -550,6 +550,41 @@ function ai(s,c){
  const wantMine=canEnergy&&!wantShield&&!wantFreeze&&c.boost>=45&&!(c.rivalName&&c.type===2&&!c.alt)&&d<175&&Math.abs(gap(face,c.a))>2.65&&Math.sin(s.time*1.9+c.id*3)>.9;
  return {gas,steer:(backing?-1:1)*clamp(aim*1.8,-1,1),fire:trigger,boost:(d>150&&d<345&&Math.abs(aim)<.19&&c.boost>55||s.full&&d>620&&Math.abs(aim)<.095&&c.boost>36&&Math.hypot(goal.x-c.x,goal.y-c.y)>455),drift:Math.abs(aim)>1&&d>175,special:!c.rivalName&&d<170&&Math.abs(aim)<.58&&Math.sin(s.time*3+c.id*5)>.94,shield:wantShield,freeze:wantFreeze,mine:wantMine};
 }
+// A named route is optional and works in free drive as well as combat.
+// Keep recovery per car so a rival using a route cannot disable it for the player.
+function routeBonus(s,h,dt){
+ for(const c of s.cars){
+  if(!c.hp||c.flight||c.deck>=0){
+   if(c.draft)c.draft=0;
+   continue;
+  }
+  if(h.kind==='tram'){
+   const gap=(h.cx-c.x)*h.dir;
+   const following=gap>=79&&gap<=315&&Math.abs(c.y-h.y)<46&&c.vx*h.dir>125;
+   c.draft=following?(c.draft||0)+dt:0;
+   if(c.draft<.45||c.routeReady>s.time||c.breaker)continue;
+   c.routeReady=s.time+6;
+   charge(s,c);
+   c.boost=Math.min(100,c.boost+30);
+   event(s,'draft',c.x,c.y,c.id);
+  }else if(Math.hypot(c.x-h.x,c.y-h.y)<=h.r){
+   if(h.kind==='spray'){
+    const burning=c.burning>0;
+    c.burning=0;c.burnTick=0;
+    if(!(c.routeReady>s.time)&&(burning||c.boost<99)){
+     c.boost=100;c.routeReady=s.time+6;
+     event(s,'spray',c.x,c.y,c.id);
+    }else if(burning)event(s,'cooled',c.x,c.y,c.id);
+   }else if(h.kind==='beam'&&!(c.routeReady>s.time)&&Math.abs(c.vx)>=165&&
+      Math.sign(c.vx)*Math.cos(c.a)>.8&&!c.frozen&&!c.empStall){
+    c.routeReady=s.time+3;c.flight=hangTime;c.charge=0;
+    c.vx=Math.sign(c.vx)*Math.max(385,Math.abs(c.vx));
+    c.vy=(h.y-c.y)/hangTime;
+    event(s,'beam',c.x,c.y,c.id);
+   }
+  }
+ }
+}
 function stepHazards(s,dt,strike){
  if(!s.hazards?.length)return;
  for(const h of s.hazards){
@@ -605,6 +640,7 @@ function stepHazards(s,dt,strike){
     }
    }
   }
+  if(h.route)routeBonus(s,h,dt);
  }
 }
 function step(s,inputs,dt,onImpact){

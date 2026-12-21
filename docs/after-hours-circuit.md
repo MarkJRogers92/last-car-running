@@ -1,4 +1,4 @@
-# After Hours Circuit · Build 20
+# After Hours Circuit · Build 21
 
 Open the [game](https://markjrogers92.github.io/last-car-running/) or unzip the offline copy and open **index.html**. Choose a car first, then select **After Hours Circuit** for four bouts. The button shows your current car. Choose an arena and **Start match** for a single fight. The game runs locally with no sign-in or network services.
 
@@ -16,6 +16,22 @@ Press **M**, press View on a controller or tap the radar to pause and open the a
 - **Ironworks Scrapyard** starts west of the pipe bridge. Pass between the barrels and ram the blast door, then steer around either side of the furnace. The southern lanes hide three shortcuts. Shred Bay has a Railgun, Mill Bay has Overdrive and Slag Bay has a Mortar.
 
 The double lines on the map mark bridges. Drive straight up a ramp to get the pickup on top. The road beneath carries cross traffic. Purple transfer rings carry you to their partner at the other end of the arena.
+
+## Night Routes
+
+Press **V** or click the left stick to pin the special route on any of the first three full maps. On touch, open the radar and tap the ✦ button. The gold arrows lead to the route. Press the same control again to clear it. Try these in Explore to learn the approach without taking damage.
+
+- **Bone Run at Fossil Falls** sits east of the volcano. Follow the ribs and angle toward the falls along the north edge of the road. The blue spray puts out fires and refills boost. Each car gets a fresh refill after six seconds.
+- **Invasion at Dead Air** lights up the lane beside Stage 3. Approach the beam from the east or west at about 47 mph or faster. Steer along the road to launch and earn a Breaker on landing. Staying in the center lane bypasses the beam.
+- **Tram Line at the mall** crosses the street north of Clock Court. Follow the gold trail in the tram’s direction at over 35 mph for just under half a second. You get a Breaker and up to 30 boost. Red marks warn you about the front of the tram. Pull out before it reverses. Spend the Breaker and wait six seconds before drafting for another.
+
+Striped squares mark side gates. Tap one on the map for directions and a preview of the drop. Ram through the center or shoot the shutter and drive through the pickup. A rival can collect it first. Each gate releases its prize once per bout.
+
+| Arena | Railgun | Overdrive | Mortar |
+| --- | --- | --- | --- |
+| Fossil Falls | North Barn | Midway | — |
+| Dead Air Drive-In | Tire Shop | Back Lot | — |
+| Mall After Midnight | B Exit | Records | Night Shift |
 
 ## The run
 
