@@ -17,7 +17,7 @@ Plain HTML, CSS, and vanilla JavaScript. **No bundler, no package install, no bu
 | `dist/roadgl.js` | WebGL 2 pipeline: road/puddle reflections, `flashPos[8]`/`flashCol[8]` dynamic point lights, `storm` flash, preloaded static scenery buffers, additive `adds` blend pass |
 | `dist/streets.js`, `dist/landmarks.js`, `dist/landmark-meshes.js` | Full-map blocks, animated landmarks, and exported Blender geometry |
 | `dist/sound.js` | Opt-in procedural Web Audio synthesizer (single continuous engine oscillator + one-shot SFX) |
-| `tests/` | Node test runner suite (`node --test`), 245 tests in Build 31 |
+| `tests/` | Node test runner suite (`node --test`), 258 tests in Build 32 |
 | `tools/` | Blender exporter and optional browser/playtest helpers |
 | `docs/` | Driver guide (`after-hours-circuit.md`) and playtest docs |
 
@@ -55,6 +55,9 @@ git diff --check
    - Compact circuit caches keep exact pickup kinds `['repair','scatter','seeker','weapon']`. New pickup kinds (`napalm`, `mortar`) and explosive barrels live on full maps (`dist/arenas.js`).
    - Append new weapons at the **end** of `rack` in `dist/world.js` so existing cycling order tests stay intact.
    - Rival difficulty lives in `SKILLS` in `dist/world.js`. A state with no `skill` must behave exactly like `hard`, because older tests and simulations rely on it.
+   - Onslaught upgrades live in `PERKS` in `dist/world.js` and in `state.perks`. A state without `perks` must play exactly as before. `perkOffer()` rolls from `state.perkSeed`, never from `state.seed`.
+   - Paint, underglow and plates live in `LOOKS` in `dist/game.js` and reach the renderer as `cars[0].paint/glow/plate`. They must never affect the simulation. A new plate name also needs adding to the plate list in `dist/roadgl.js`.
+   - The driving lesson (`LESSON` in `dist/game.js`) is an Explore match. `leaveLesson()` restores the player's arena and map size.
    - Full maps finish through `beginFinale()` in `dist/game.js`; compact maps go straight to `result()`.
    - Keep static scenery preloaded per map in `dist/roadgl.js` (`prepare()`); breakable props (shutters, crates, barrels) stay dynamic.
 

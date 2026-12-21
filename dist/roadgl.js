@@ -419,6 +419,8 @@ function pipeline(gl){
   // Reuse the sign atlas and its mipmaps for the six vehicle plates.
   const firstPlate=list.length;
   for(const plate of ['REWIND','HOOKED','FR33BIE','APEX','RIP-66','NO-BRK'])list.push([plate,'#181b2b','#efdfb9']);
+  // Plates the player can earn. The names match LOOKS in game.js.
+  for(const plate of ['ROOKIE','HUNTER','S-RANK','NIGHT','ENDLESS','LEGEND'])list.push([plate,'#181b2b',plate==='LEGEND'?'#ffcf4a':'#efdfb9']);
   const cols=4,rows=Math.max(1,Math.ceil(list.length/cols));
   sheet.width=cols*384;sheet.height=rows*96;
   const g=sheet.getContext('2d');
@@ -431,7 +433,7 @@ function pipeline(gl){
    g.shadowColor=color;g.shadowBlur=plate?0:10;
    g.font=plate?'900 76px Arial, sans-serif':'900 53px Arial, sans-serif';g.fillText(name,x+192,y+50,345);
    g.shadowBlur=0;
-   panels.set(plate?i-firstPlate:name,[[x+3,y+4],[x+381,y+4],[x+381,y+92],[x+3,y+92]].map(([u,v])=>[u/sheet.width,v/sheet.height]));
+   panels.set(plate?i-firstPlate<6?i-firstPlate:'plate:'+name:name,[[x+3,y+4],[x+381,y+4],[x+381,y+92],[x+3,y+92]].map(([u,v])=>[u/sheet.width,v/sheet.height]));
   });
   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,signs);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sheet);

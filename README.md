@@ -4,6 +4,12 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 32 · Your Car, Your Run
+
+- **Onslaught upgrades.** Clear a wave and choose one of three upgrades: faster reloads, burning rams, longer Shields, a second chance and more. There are 13, they last until the run ends, and some can be taken more than once. From wave 7, hits on an upgraded car get a little harder each wave.
+- **Customize.** Earn 7 paint colors, 5 underglows and 6 license plates from your ranks, wrecks, best wave and campaign trophies. Progress you already have counts. They only change how your car looks.
+- **Driving lesson.** Six short steps teach steering, boost, shooting, drifting for a Breaker, using it, and Shield. You can’t be hurt, and you can skip any step.
+
 ## Build 31 · Fair Fight
 
 - **Rivals** in the garage sets the difficulty. Easy sends one rival after you at a time and cuts their damage by 40%. Normal sends two and cuts it by 20%. Hard is the Build 30 fight: all three, full damage. The game starts on Normal.

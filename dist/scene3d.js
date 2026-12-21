@@ -574,7 +574,13 @@ function supplyCrate(p,props){
    face(icon.map(([v,h])=>at(v,h)),tint,1,false,1,-2,true);
   }
  }
- sign(repair?'CRATE + HP':p.drop==='weapon'?'CRATE ◇ AMMO':'CRATE  '+(item?.label||'AMMO').toUpperCase(),X,Y,bz+34,tint,.63,props,310);
+ // The driving lesson's crate is lit so a new player cannot miss it.
+ if(p.feature==='target'){
+  gpu?.halo([X,Y,bz+16],46,'#ffd84d',.6,true);
+  face([[X-7,Y,bz+66],[X+7,Y,bz+66],[X,Y,bz+52]],'#ffd84d',1,true);
+  face([[X,Y-7,bz+66],[X,Y+7,bz+66],[X,Y,bz+52]],'#ffd84d',1,true);
+ }
+ sign(p.feature==='target'?'SHOOT THIS':repair?'CRATE + HP':p.drop==='weapon'?'CRATE ◇ AMMO':'CRATE  '+(item?.label||'AMMO').toUpperCase(),X,Y,bz+34,tint,.63,props,310);
 }
 function barrel(p,props){
  const {x,y,w:a,h:b}=p,X=x+a/2,Y=y+b/2,bz=p.baseZ||0;
@@ -1335,7 +1341,7 @@ for(const n of [8,10,12,14,16,20]){
 }
 function model(c,time,props,admission,chapter,boosting,quiet){
  const hatch=c.type===3,hearse=c.type===4,rig=c.type===5;
- const L=[29,37,33,25,35,38][c.type]||29,W=[15,18,17,15.8,16.5,19.5][c.type]||15,ca=Math.cos(c.a),sa=Math.sin(c.a),hp=c.hp/c.maxHp,paint=hp<=0?'#41343c':hp<.32?(rig?'#6b3522':hearse?'#3a2558':c.type===1?'#8f623e':c.type===2?'#514357':hatch?'#454937':'#5f2e35'):paintwork[c.type];
+ const L=[29,37,33,25,35,38][c.type]||29,W=[15,18,17,15.8,16.5,19.5][c.type]||15,ca=Math.cos(c.a),sa=Math.sin(c.a),hp=c.hp/c.maxHp,paint=hp<=0?'#41343c':hp<.32?(rig?'#6b3522':hearse?'#3a2558':c.type===1?'#8f623e':c.type===2?'#514357':hatch?'#454937':'#5f2e35'):c.paint||paintwork[c.type];
  const stage=damageStage(hp),m=chassis.get(c),lift=c.z||0;
  const road=(x,y,z)=>[c.x+x*ca-y*sa,c.y+x*sa+y*ca,z];
  const cosine=Math.cos(m.lean),sine=Math.sin(m.lean),grade=m.pitch+Math.atan(c.grade||0),nose=Math.cos(grade),rise=Math.sin(grade);
@@ -1427,6 +1433,11 @@ function model(c,time,props,admission,chapter,boosting,quiet){
   patch(-2,0,L+1,W*.88,.14,'#0b0b12',.53);
   for(const x of [-L*.66,L*.59])for(const y of [-W,W])patch(x,y,8.4,4.6,.16,'#0b0a11',.79);
  }else if(!gpu)patch(0,0,L+4,W+3,.12,'#0e1019',.62);
+ if(c.hp>0&&c.glow){
+  // Underglow: a soft pool of light on the road beneath the player's car.
+  if(gpu)for(const x of [-L*.62,0,L*.62])gpu.halo(road(x,0,3),W+15,c.glow,.5,true);
+  else patch(0,0,L+13,W+10,.11,c.glow,.34);
+ }
  if(c.hp>0){
   if(!gpu&&!lift)for(const y of [-W*.63,W*.63])for(let j=0;j<3;j++){
    if(stage>=2&&(c.type===0&&y<0||c.type===1&&y>0))continue;
@@ -1749,7 +1760,7 @@ function model(c,time,props,admission,chapter,boosting,quiet){
   const a=p.a+d*12,spin=Math.min(t,.58)*13.5;
   const point=(u,v)=>[x+Math.cos(a)*u-Math.sin(a)*v*Math.sin(spin),y+Math.sin(a)*u+Math.cos(a)*v*Math.sin(spin),Math.max(p.floor+.75,z+v*Math.cos(spin))];
   const opacity=limit((1.4-t)*3,0,1);
-  face([point(-10,-4),point(9,-4),point(11,4),point(-8,4)],paintwork[c.type],1,false,opacity);
+  face([point(-10,-4),point(9,-4),point(11,4),point(-8,4)],c.paint||paintwork[c.type],1,false,opacity);
   face([point(-10,-4),point(9,-4),point(10,-5),point(-9,-5)],'#dfc68d',1,false,opacity);
  }
  if(near&&stage===2&&!quiet&&Math.hypot(c.vx,c.vy)>65){
@@ -1821,7 +1832,7 @@ function model(c,time,props,admission,chapter,boosting,quiet){
  const plate=(u,v)=>tr(-L-2.93,u,v);
  if(stage<3){
   b(-L-2.82,-4.75,.68,9.5,10.7,3.95,'#201e2a');
-  if(gpu?.panel&&fullMap)gpu.panel([plate(-4.22,14.16),plate(4.22,14.16),plate(4.22,11.2),plate(-4.22,11.2)],c.type,NEAR);
+  if(gpu?.panel&&fullMap)gpu.panel([plate(-4.22,14.16),plate(4.22,14.16),plate(4.22,11.2),plate(-4.22,11.2)],c.plate?'plate:'+c.plate:c.type,NEAR);
   else{
    pane(plate,-4.22,11.2,4.22,14.16,'#ddcdb5',-4);
    pane(plate,-2.9,12.16,2.9,13.14,'#474451',-5);

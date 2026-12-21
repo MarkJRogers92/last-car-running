@@ -22,6 +22,49 @@ const SKILLS={
  normal:{label:'Normal',hunters:2,hurt:.8},
  hard:{label:'Hard',hunters:3,hurt:1}
 };
+// Onslaught upgrades, chosen between waves. They belong to the player's car and
+// last for the run. 'energy' perks need the full rules (not a classic compact map).
+const PERKS=[
+ {id:'reload',name:'Quick Hands',desc:'Every weapon reloads 15% faster.',max:3},
+ {id:'plating',name:'Extra Plating',desc:'+25 maximum armor, filled right away.',max:4},
+ {id:'bumper',name:'Battering Ram',desc:'Your rams hit 35% harder.',max:3},
+ {id:'scrap',name:'Scrap Feast',desc:'Each rival you wreck repairs 12 armor.',max:3},
+ {id:'tank',name:'Big Tank',desc:'Boost energy refills 40% faster.',max:2},
+ {id:'overkill',name:'Overkill',desc:'Rivals you wreck explode and hurt their neighbors.',max:1},
+ {id:'revive',name:'Second Wind',desc:'Survive one deadly hit with 35 armor. One use.',max:1},
+ {id:'hotrod',name:'Hot Bumper',desc:'Your rams set rivals on fire.',max:1,energy:true},
+ {id:'battery',name:'Spare Battery',desc:'Energy moves cost 25% less.',max:2,energy:true},
+ {id:'shell',name:'Long Shield',desc:'Shield lasts 1.5 seconds longer.',max:2,energy:true},
+ {id:'frost',name:'Frost Ring',desc:'Raising Shield freezes rivals close to you.',max:1,energy:true},
+ {id:'encore',name:'Encore',desc:'Each rival you wreck gives you a Breaker shot.',max:1,energy:true},
+ {id:'crate',name:'Supply Line',desc:'Start each wave with a free weapon pack.',max:2}
+];
+const PATCH={id:'patch',name:'Patch-Up',desc:'Repair to full armor.',max:Infinity};
+const perk=(s,c,id)=>c.id===0&&s.perks?.[id]||0;
+// Three different choices the player can still use. The roll has its own seed,
+// so choosing perks never changes how the arena or the rivals behave.
+function perkOffer(s,count=3){
+ const pool=PERKS.filter(p=>(!p.energy||advanced(s))&&perk(s,s.cars[0],p.id)<p.max);
+ let n=(s.perkSeed??7)>>>0;
+ const picks=[];
+ while(pool.length&&picks.length<count){
+  n=(Math.imul(n,1664525)+1013904223)>>>0;
+  picks.push(pool.splice(Math.floor(n/4294967296*pool.length),1)[0]);
+ }
+ s.perkSeed=n;
+ if(picks.length<count)picks.push(PATCH);
+ return picks;
+}
+function takePerk(s,id){
+ const p=[...PERKS,PATCH].find(q=>q.id===id),c=s.cars[0];
+ if(!s.onslaught||!p||!c.hp||perk(s,c,id)>=p.max||p.energy&&!advanced(s))return false;
+ if(id==='patch'){c.hp=c.maxHp;return true;}
+ s.perks={...s.perks,[id]:perk(s,c,id)+1};
+ if(id==='plating'){c.maxHp+=25;c.hp=Math.min(c.maxHp,c.hp+25);}
+ return true;
+}
+const ENERGY={freeze:45,shield:40,mine:30,hop:25,rear:20};
+const energyCost=(s,c,move)=>Math.round(ENERGY[move]*Math.pow(.75,perk(s,c,'battery')));
 const rect=(x,y,w,h,kind,drop)=>({x,y,w,h,kind,drop,hp:kind==='gate'?32:kind==='kiosk'?26:14,broken:false});
 const ARENAS=[
  {id:'mall',name:'Mall After Midnight'},
@@ -478,7 +521,13 @@ function deliveries(s){
   }
  }
 }
-function damage(s,c,n){if(s.explore||c.hp<=0||n<=0)return; c.hp=Math.max(0,c.hp-n);c.hit=.15;if(c.hp===0){if(s.full&&c.id)salvage(s,c);burst(s,c.x,c.y,'#ff8a44',32);event(s,'wreck',c.x,c.y,c.id);}}
+function damage(s,c,n){if(s.explore||c.hp<=0||n<=0)return; c.hp=Math.max(0,c.hp-n);c.hit=.15;
+ if(c.hp===0&&perk(s,c,'revive')){
+  s.perks={...s.perks,revive:0};c.hp=Math.min(35,c.maxHp);c.burning=0;
+  if(advanced(s)){c.shield=2.3;c.frozen=0;}
+  burst(s,c.x,c.y,'#88f7ff',24);event(s,'revive',c.x,c.y,c.id);return;
+ }
+ if(c.hp===0){if(s.full&&c.id)salvage(s,c);burst(s,c.x,c.y,'#ff8a44',32);event(s,'wreck',c.x,c.y,c.id);}}
 function hitProp(s,p,n,vx,vy,onDetonate){if(p.broken||p.kind==='wall'||p.kind==='fountain')return;p.hp-=n;if(p.hp>0)return;p.broken=true;p.brokenAt=s.time;const x=p.x+p.w/2,y=p.y+p.h/2;
  if(p.feature==='barrel'||p.feature==='pump'){burst(s,x,y,'#ff6d30',24);event(s,'blast',x,y);if(onDetonate)onDetonate(x,y,p);return;}
  if(p.feature==='setpiece'){
@@ -906,15 +955,29 @@ function step(s,inputs,dt,onImpact){
    amount*=.55;
   }
   if(s.skill&&by>=0&&by!==victim.id){
-   if(victim.id===0)amount*=SKILLS[s.skill]?.hurt??1;
+   if(victim.id===0)amount*=(SKILLS[s.skill]?.hurt??1)*(s.perks?1+.06*Math.max(0,s.wave-6):1);
    else if(by===0)victim.grudge=s.time+4;
+  }
+  if(by===0&&victim.id&&kind==='ram'&&s.perks){
+   amount*=1+.35*perk(s,s.cars[0],'bumper');
+   if(perk(s,s.cars[0],'hotrod')&&!(victim.shield>0)&&!(victim.juggernaut>0)){victim.burning=3.2;victim.burnBy=0;}
   }
   const hp=victim.hp;
   damage(s,victim,amount);
+  if(s.perks&&by===0&&victim.id&&hp>0&&victim.hp===0)spoils(victim);
   if(!onImpact||victim.hp>=hp)return;
   onImpact({target:victim.id,by,kind,credited,x:victim.x,y:victim.y,dx:sx-victim.x,dy:sy-victim.y,amount:hp-victim.hp,ko:victim.hp===0});
  };
  const blasts=[];
+ // What the player's perks pay out for a wreck.
+ const spoils=v=>{
+  const c=s.cars[0];
+  if(c.hp>0){
+   c.hp=Math.min(c.maxHp,c.hp+12*perk(s,c,'scrap'));
+   if(perk(s,c,'encore'))charge(s,c);
+  }
+  if(perk(s,c,'overkill'))blasts.push({x:v.x,y:v.y,z:v.z||0,r:150,maxDmg:26,owner:0,kind:'overkill',ignite:false});
+ };
  const queueBlast=by=>Object.assign((x,y)=>blasts.push({x,y,z:floorAt(s,x,y),r:115,maxDmg:22,owner:by,kind:'barrel',ignite:true}),{by});
  const explode=(x,y,z,radius,maxDmg,owner,kind,ignite)=>{
   event(s,'blast',x,y,owner);
@@ -975,7 +1038,7 @@ function step(s,inputs,dt,onImpact){
   const mq=frozen?{...q,gas:0,steer:0,boost:false,drift:false}:stalled?{...q,boost:false,special:false,freeze:false,shield:false,mine:false}:q;
   const air=c.flight>0;
   const boosting=!air&&mq.boost&&(od||c.boost>2)&&mq.gas>0;
-  const regenRate=c.spotted>0?8.5:17;
+  const regenRate=(c.spotted>0?8.5:17)*(1+.4*perk(s,c,'tank'));
   c.boost=clamp(c.boost+dt*(boosting?(od?0:-43):regenRate),0,100);
   const reverse=mq.gas<-.1 && c.vx*Math.cos(c.a)+c.vy*Math.sin(c.a)<22?-1:1;
   c.a+= (mq.steer||0)*spec.turn*(mq.drift?1.22:1)*(.46+Math.min(speed/160,.54))*dt*reverse*(air?.33:1);
@@ -1074,6 +1137,7 @@ function step(s,inputs,dt,onImpact){
    if(ambush)event(s,'ambush',c.x,c.y,c.id);
    event(s,'fire',c.x,c.y,c.id);
    }
+   c.cool*=Math.pow(.85,perk(s,c,'reload'));
    c.reload=c.cool;
   }
   if(q.special&&!c.alt&&c.hp&&!frozen&&!stalled){
@@ -1106,28 +1170,32 @@ function step(s,inputs,dt,onImpact){
   }
   // Shield is the defensive escape from ice. EMP still blocks every energy move.
   if(advanced(s)&&c.hp&&!stalled&&!(c.energyCool>0)){
-   if(!frozen&&q.freeze&&c.boost>=45){
-    c.boost=clamp(c.boost-45,0,100);c.energyCool=3.2;
+   if(!frozen&&q.freeze&&c.boost>=energyCost(s,c,'freeze')){
+    c.boost=clamp(c.boost-energyCost(s,c,'freeze'),0,100);c.energyCool=3.2;
     const t=lockOn(s,c);
     const guideTarget=t&&Math.abs(gap(Math.atan2(t.y-c.y,t.x-c.x),c.a))<.28?t:null;
     const bolt={x:c.x+ux*31,y:c.y+uy*31,vx:ux*740,vy:uy*740,life:.95,owner:c.id,power:false,bounces:0,kind:'freeze',z:c.z||0};
     if(c.deck>=0)bolt.deck=c.deck;
     if(guideTarget){bolt.lock=guideTarget.id;bolt.freezeGuide=true;}
     s.shots.push(bolt);event(s,'freezeFire',c.x,c.y,c.id);
-   }else if(q.shield&&c.boost>=40&&!(c.shield>0)){
-    c.boost=clamp(c.boost-40,0,100);c.shield=2.3;c.energyCool=4.5;c.burning=0;c.frozen=0;
+   }else if(q.shield&&c.boost>=energyCost(s,c,'shield')&&!(c.shield>0)){
+    c.boost=clamp(c.boost-energyCost(s,c,'shield'),0,100);c.shield=2.3+1.5*perk(s,c,'shell');c.energyCool=4.5;c.burning=0;c.frozen=0;
+    if(perk(s,c,'frost'))for(const r of s.cars){
+     if(!r.id||!r.hp||r.shield>0||r.juggernaut>0||Math.abs((r.z||0)-(c.z||0))>28||Math.hypot(r.x-c.x,r.y-c.y)>150)continue;
+     r.frozen=2.2;r.grudge=s.time+4;event(s,'freezeHit',r.x,r.y,r.id);
+    }
     burst(s,c.x,c.y,'#88f7ff',10);event(s,'shield',c.x,c.y,c.id);
-   }else if(!frozen&&q.mine&&c.boost>=30){
-    c.boost=clamp(c.boost-30,0,100);c.energyCool=2.8;
+   }else if(!frozen&&q.mine&&c.boost>=energyCost(s,c,'mine')){
+    c.boost=clamp(c.boost-energyCost(s,c,'mine'),0,100);c.energyCool=2.8;
     layMine(s,c,ux,uy,46,12,'mine');
     event(s,'mineDrop',c.x,c.y,c.id);
-   }else if(!frozen&&!air&&!(c.deck>=0)&&q.hop&&c.boost>=25){
-    c.boost=clamp(c.boost-25,0,100);c.energyCool=2.4;
+   }else if(!frozen&&!air&&!(c.deck>=0)&&q.hop&&c.boost>=energyCost(s,c,'hop')){
+    c.boost=clamp(c.boost-energyCost(s,c,'hop'),0,100);c.energyCool=2.4;
     if(s.hills?.length){c.airVz=235;}
     else{c.flight=.48;c.flightBaseZ=c.roadZ||0;c.hopArc=true;}
     event(s,'hop',c.x,c.y,c.id);
-   }else if(!frozen&&q.rear&&c.boost>=20){
-    c.boost=clamp(c.boost-20,0,100);c.energyCool=1.6;
+   }else if(!frozen&&q.rear&&c.boost>=energyCost(s,c,'rear')){
+    c.boost=clamp(c.boost-energyCost(s,c,'rear'),0,100);c.energyCool=1.6;
     const gun=equipped(c),back=c.a+Math.PI;
     if(gun==='remote'){
      if(c.armedRemote){
@@ -1342,6 +1410,9 @@ function step(s,inputs,dt,onImpact){
        else delete c.rivalName;
       }
      }
+     // Supply Line packs rotate, so a long run sees every weapon.
+     const packs=['seeker','scatter','weapon','napalm','rail','mortar'].filter(k=>advanced(s)&&s.cars[0].seeker!==undefined||k==='weapon');
+     for(let i=perk(s,s.cars[0],'crate');i>0;i--)pickup(s.cars[0],packs[(s.wave+i*2)%packs.length]);
      s.events.push({type:'waveStart',car:0,x:s.cars[0].x,y:s.cars[0].y,wave:s.wave});
     }
    }
@@ -1355,5 +1426,5 @@ function step(s,inputs,dt,onImpact){
  }s.crumbs=s.crumbs.filter(c=>c.life>0);
  if(s.time>300&&!s.onslaught){for(const c of s.cars)if(c.hp>0)damage(s,c,dt*4);}
 }
-return {WIDTH,HEIGHT,bounds,GARAGE,ARENAS,SKILLS,create,step,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep};
+return {WIDTH,HEIGHT,bounds,GARAGE,ARENAS,SKILLS,PERKS,perkOffer,takePerk,energyCost,create,step,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep};
 });
