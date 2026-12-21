@@ -7,7 +7,12 @@ const $=key=>document.getElementById(key),memo=new WeakMap(),clamp=(v,a,b)=>Math
 const aqua='#79ffe5',pin='#ffde68',violet='#cf96ff',rival='#ff726c';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function view(s){
- if(!memo.has(s))memo.set(s,{target:null,path:[],updated:-1});
+ if(!memo.has(s)){
+  const gates=s.props.filter(g=>g.feature==='shutter'&&g.drop).map(g=>({
+   x:g.x+g.w/2,y:g.y+g.h/2,gate:g,title:g.name,tip:g.name+'  /  Ram through for '+W.supplies[g.drop].label+'.'
+  }));
+  memo.set(s,{target:null,path:[],updated:-1,gates});
+ }
  return memo.get(s);
 }
 function clear(s){
@@ -27,6 +32,14 @@ function hunt(s){
  if(v.zoom)v.center={x:car.x,y:car.y};
  return car;
 }
+function attraction(s){
+ const v=view(s);
+ if(!s.attraction)return;
+ if(v.target===s.attraction){clear(s);return;}
+ v.target=s.attraction;v.updated=-1;
+ if(v.zoom)v.center={x:v.target.x,y:v.target.y};
+ return v.target;
+}
 function choose(s,kind){
  const p=s.cars[0],v=view(s);
  const q=s.pickups.filter(q=>q.kind===kind&&q.ready<=s.time).sort((a,b)=>distance(p,a)-distance(p,b))[0];
@@ -39,7 +52,7 @@ function mark(s,x,y){
  const v=view(s),b=s.bounds;
  if(x<v.ox+b.left*v.k||x>v.ox+b.right*v.k||y<v.oy+b.top*v.k||y>v.oy+b.bottom*v.k)return;
  const q={x:clamp((x-v.ox)/v.k,b.left+32,b.right-32),y:clamp((y-v.oy)/v.k,b.top+32,b.bottom-32)};
- const options=[...s.cars.filter(c=>c.id&&c.hp>0),...s.pickups.filter(p=>p.ready<=s.time),...s.portals];
+ const options=[...(s.attraction?[s.attraction]:[]),...s.cars.filter(c=>c.id&&c.hp>0),...s.pickups.filter(p=>p.ready<=s.time),...s.portals,...v.gates.filter(t=>!t.gate.broken)];
  const close=options.sort((a,b)=>distance(a,q)-distance(b,q))[0];
  if(close&&distance(close,q)<Math.min(310,14/v.k))v.target=close;
  else{
@@ -58,11 +71,11 @@ function mark(s,x,y){
 function navigate(s){
  const p=s.cars[0],v=view(s);
  const t=v.target;
- if(t&&(t.spec?t.hp<=0:t.ready>s.time||distance(p,t)<41&&(!(t.deck>=0)||t.deck===p.deck)))clear(s);
+ if(t&&(t.spec?t.hp<=0:t.gate?.broken||t.ready>s.time||!t.moving&&distance(p,t)<41&&(!(t.deck>=0)||t.deck===p.deck)))clear(s);
  if(s.time<v.updated)return v;
  const near=v.target?null:nearest(s);
  const target=v.target||(near&&distance(near,p)>656?near:null);
- v.updated=s.time+(v.target?.spec ? .18 : .38);
+ v.updated=s.time+(v.target?.spec||v.target?.moving ? .18 : .38);
  if(!target){v.path=[];return v;}
  let start=p;v.path=[];
  if(p.deck>=0&&p.deck!==target.deck){
@@ -73,6 +86,7 @@ function navigate(s){
  return v;
 }
 function name(s,t){
+ if(t.title)return t.title;
  if(t.spec)return t.rivalName||t.spec.name;
  if(t.kind)return W.supplies[t.kind].label+(t.deck>=0?' ↑':'');
  if(t.other!==undefined)return 'Shortcut';
@@ -111,6 +125,15 @@ function pickup(g,kind,x,y,r){
   for(let i=0;i<5;i++){const a=-Math.PI/2+i*TAU/5,b=a+TAU/10;g.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r);g.lineTo(x+Math.cos(b)*r*.45,y+Math.sin(b)*r*.45);}
   g.closePath();g.fill();
  }else for(const d of [-1,0,1])track(g,[x+d*r,y-r*.79,x+d*r*.24,y+r*.89],c,Math.max(1,.36*r));
+}
+function routeMark(g,x,y,r,c){
+ dot(g,x,y,r+1.6,'#09192a');
+ g.fillStyle=c;g.beginPath();
+ for(let i=0;i<8;i++){
+  const a=i*TAU/8,d=i%2?r*.38:r;
+  g.lineTo(x+d*Math.cos(a),y+d*Math.sin(a));
+ }
+ g.closePath();g.fill();
 }
 function streetColor(style){
  if(style==='forest'||style==='pine')return '#345549';
@@ -166,7 +189,13 @@ function tactical(g,s){
   if(h.kind==='slagVent'){dot(g,h.x,h.y,h.r||68,h.state==='active'?'#ff5a22bb':h.state==='warn'?'#ffae4299':'#6b281c77');dot(g,h.x,h.y,24,'#ffdf55');}
   else if(h.kind==='lightning'){dot(g,h.x,h.y,h.r||72,h.state==='active'?'#8ceeffbb':h.state==='warn'?'#66d8ff88':'#284b6866');}
   else if(h.kind==='spotlight'&&h.cx!==undefined){dot(g,h.cx,h.cy,h.r||82,'#fff2a655');}
-  else if(h.kind==='tram'&&h.cx!==undefined){g.fillStyle='#ffb642';g.fillRect(h.cx-58,h.y-24,116,48);}
+  else if(h.kind==='tram'&&h.cx!==undefined){
+   track(g,[h.x1,h.y,h.x2,h.y],'#ffcc7159',44);
+   track(g,[h.cx-h.dir*79,h.y,h.cx-h.dir*315,h.y],'#ffdc68a6',64);
+   g.fillStyle='#ffb642';g.fillRect(h.cx-58,h.y-24,116,48);
+  }else if(h.route){
+   dot(g,h.x,h.y,h.r,h.color+'66');routeMark(g,h.x,h.y,34,h.color);
+  }
  }
  const v=navigate(s);
  if(v.target)guidance(g,s,v,1,0,0,5);
@@ -252,7 +281,20 @@ function map(g,s,v,ox,oy,k,width,height,big){
   if(h.kind==='slagVent')dot(g,X(h.x),Y(h.y),Math.max(4,(h.r||68)*k),'#ff6628aa');
   else if(h.kind==='lightning')dot(g,X(h.x),Y(h.y),Math.max(4,(h.r||72)*k),'#66e3ffaa');
   else if(h.kind==='spotlight'&&h.cx!==undefined)dot(g,X(h.cx),Y(h.cy),Math.max(4,(h.r||82)*k),'#ffe58f88');
-  else if(h.kind==='tram'&&h.cx!==undefined){g.fillStyle='#ffb84d';g.fillRect(X(h.cx-58),Y(h.y-24),Math.max(6,116*k),Math.max(3,48*k));}
+  else if(h.kind==='tram'&&h.cx!==undefined){track(g,[X(h.x1),Y(h.y),X(h.x2),Y(h.y)],'#ffbd5680',2);g.fillStyle='#ffb84d';g.fillRect(X(h.cx-58),Y(h.y-24),Math.max(6,116*k),Math.max(3,48*k));}
+ }
+ for(const q of v.gates)if(!q.gate.broken){
+  const x=X(q.x),y=Y(q.y);
+  if(x<0||x>width||y<0||y>height)continue;
+  const r=big?5:3.5;
+  g.fillStyle='#121427';g.fillRect(x-r-1,y-r-1,2*r+2,2*r+2);
+  g.strokeStyle=W.supplies[q.gate.drop].color;g.lineWidth=1.4;
+  g.strokeRect(x-r,y-r,2*r,2*r);
+  track(g,[x-r+1,y+r-1,x+r-1,y-r+1],g.strokeStyle,1.4);
+ }
+ if(s.attraction){
+  const q=s.attraction;
+  routeMark(g,X(q.x),Y(q.y),big?7:5,q.color);
  }
  if(v.target||!big)guidance(g,s,v,k,ox,oy,big?2.3:1.6);
  if(v.target){
@@ -307,6 +349,13 @@ function radar(g,s,w,h,device,tactical){
  }
 }
 function chart(s){
+ const btn=$('mapRoute');
+ btn.hidden=!s.attraction;
+ if(s.attraction){
+  btn.textContent='✦ '+s.attraction.title;
+  btn.style.setProperty('--route',s.attraction.color);
+  btn.setAttribute('aria-pressed',String(view(s).target===s.attraction));
+ }
  const canvas=$('chart'),r=canvas.getBoundingClientRect(),w=r.width,h=r.height;
  if(w<2||h<2)return;
  const scale=Math.min(root.devicePixelRatio||1,2),v=navigate(s);
@@ -330,7 +379,7 @@ function chart(s){
  $('mapHunt').setAttribute('aria-pressed',String(!!v.target?.spec));
  $('mapHunt').textContent=v.target?.spec?'Tracking':'Hunt rival';
  const area=v.target&&A.district(s,v.target.x,v.target.y);
- $('mapStatus').textContent=v.target?.spec?'Tracking  /  '+name(s,v.target)+'  ·  '+area:v.target?'Pinned  /  '+(v.target.kind||v.target.other!==undefined?name(s,v.target)+'  ·  ':'')+area:v.zoom?'Drag to pan. Tap a road to pin it.':'Tap a road, rival or supply to set a route.';
+ $('mapStatus').textContent=v.target?.tip|| (v.target?.spec?'Tracking  /  '+name(s,v.target)+'  ·  '+area:v.target?'Pinned  /  '+(v.target.kind||v.target.other!==undefined?name(s,v.target)+'  ·  ':'')+area:v.zoom?'Drag to pan. Tap a road to pin it.':v.gates.length?'Tap a striped gate to see its reward.':'Tap a road, rival or supply to set a route.');
  for(const btn of $('mapKey').children){
   const kind=btn.dataset.kind;
   btn.style.setProperty('--supply',W.supplies[kind].color);
@@ -338,5 +387,5 @@ function chart(s){
   btn.setAttribute('aria-pressed',String(v.target?.kind===kind));
  }
 }
-root.LCRAtlas={radar,tactical,chart,mark,choose,clear,view,navigate,hunt};
+root.LCRAtlas={radar,tactical,chart,mark,choose,clear,view,navigate,hunt,attraction};
 })(globalThis);

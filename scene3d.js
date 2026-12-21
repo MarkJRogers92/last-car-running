@@ -629,7 +629,10 @@ function gatherLights(s,flashes,time,quiet){
   push((a.x1+a.x2)*.5,(a.y1+a.y2)*.5,(a.z1+a.z2)*.5,240,a.color||'#66e3ff',1.8,8.5);
  }
  if(s.hazards)for(const h of s.hazards){
-  if(h.kind==='slagVent'&&h.state==='active')push(h.x,h.y,22,260,'#ff5d1f',1.8,7.2);
+  if(h.kind==='spray')push(h.x,h.y-106,54,283,'#50f3f9',1.44,4);
+  else if(h.kind==='beam')push(h.x,h.y,78,294,'#55ffe3',1.75,5);
+  else if(h.kind==='tram')push(h.cx+h.dir*63,h.y,24,156,'#ffce67',1.45,4);
+  else if(h.kind==='slagVent'&&h.state==='active')push(h.x,h.y,22,260,'#ff5d1f',1.8,7.2);
   else if(h.kind==='lightning'&&h.state==='active')push(h.x,h.y,24,300,'#7ceeff',2.2,8);
   else if(h.kind==='spotlight'&&h.cx!==undefined)push(h.cx,h.cy,30,200,'#ffe89a',1.0,5);
  }
@@ -701,13 +704,88 @@ function drawArcs(s,time,quiet){
   gpu?.halo([mx,my,(a.z1+a.z2)*.5],42,col,.48*alpha,true);
  }
 }
+function waterfall(h,time){
+ const {x,y}=h;
+ // The static water and stepped rock face are baked. These highlights move
+ // from the lip to the spray in front of the basalt, including on Canvas.
+ for(let i=0;i<36;i++){
+  const t=(i*.618+time*(.62+i%4*.048))%1;
+  const u=x+(i<18?-1:1)*(35+i%18*7.75);
+  const v=y-226+53*t*t,z=225*(1-t*t);
+  additiveFace([[u-2,v,z],[u+3,v,z],[u+4,v+6,z-24],[u-2,v+6,z-24]],'#c2fbff',.6*(1-t*.41));
+  gpu?.halo([u,y-175+36*t,17+t*23],32+t*31,'#abffff',.16*(1-t),true);
+ }
+ for(let j=0;j<12;j++){
+  const t=(time*.52+j/12)%1,v=y-166+t*257,w=145-66*t;
+  const row=(i,z)=>[x+i*w/4,v+9*Math.sin(i*2+j)+12*Math.cos(i),z];
+  for(let i=-4;i<4;i++){
+   const a=row(i,1),b=row(i+1,1);
+   face([a,b,[b[0],b[1]+5,1],[a[0],a[1]+5,1]],'#87f4ff',1,true,.76*(1-t),0,true);
+  }
+ }
+}
+function liftBeam(h,time){
+ const {x,y,r}=h;
+ const point=(a,z,d)=>[x+d*Math.cos(a),y+d*Math.sin(a),z];
+ for(let i=0;i<16;i++){
+  const a=i*TAU/16,b=a+TAU/16;
+  additiveFace([point(a,188,38),point(a,1,r),point(b,1,r),point(b,188,38)],'#57f7dc',.065+.04*(i%2));
+  const t=(time*.65+i*.381)%1,d=(r-10)*(1-.45*t);
+  additiveFace([point(a,t*175,d),point(a+.022,t*175,d),point(a+.032,t*175+16,d-4),point(a,t*175+16,d-4)],'#94fff2',.7);
+  const u=a+time*.7;
+  gpu?.halo(point(u,207,121),25,i%2?'#ffbe54':'#6affef',.53,true);
+ }
+ gpu?.halo([x,y,184],89,'#58ffff',.7,true);
+}
+function streetcar(h,time){
+ const x=h.cx,y=h.y,d=h.dir;
+ const boxAt=(u,v,w,l,z,ht,c)=>box(x+u-w/2,y+v-l/2,w,l,z,ht,c);
+ boxAt(0,0,106,40,1,10,'#181c2b');
+ boxAt(0,0,115,47,8,32,'#bc3448');
+ boxAt(0,0,116,48,24,23,'#f5cf91');
+ boxAt(0,0,119,50,46,6,'#443557');
+ boxAt(0,0,85,35,52,6,'#6c6370');
+ for(let i=-3;i<=3;i++)boxAt(i*15,0,12,49,29,14,i%3?'#542f46':'#ffbd64');
+ for(const side of [-1,1]){
+  boxAt(side*57,0,4,40,28,15,'#28364d');
+  boxAt(0,side*24,113,2,15,3,'#ffbd54');
+  for(const v of [-15,15]){
+   const color=side===d?'#fff4b8':'#ff3448';
+   boxAt(side*58,v,3,7,13,6,color);
+   gpu?.halo([x+side*60,y+v,16],20,color,.7,true);
+  }
+ }
+ // Gold wake indicates the draft zone. Red strobes mark the leading edge.
+ for(let i=0;i<6;i++){
+  const u=x-d*(95+40*i);
+  for(const side of [-1,1]){
+   face([[u,y+side*37,1],[u+d*15,y+side*19,1],[u+d*23,y+side*19,1],[u+d*8,y+side*37,1]],'#ffcd51',1,true,.9-i*.1,0,true);
+  }
+ }
+ for(let i=0;i<4;i++){
+  const u=x+d*(80+39*i);
+  ground(u-4,y-26,7,52,.95,'#ff5349',1,true,.53+.24*Math.cos(time*7-i));
+ }
+}
 function drawHazards(s,time,quiet){
  if(!s.hazards?.length)return;
  for(const h of s.hazards){
   const rx=h.cx??h.x,ry=h.cy??h.y,rad=h.r||70;
-  if(!visible(rx,ry,rad+140))continue;
+  if(!visible(rx,ry,h.route?390:rad+140))continue;
   const ring=(r,z)=>Array.from({length:12},(_,i)=>{const th=i*TAU/12;return [rx+r*Math.cos(th),ry+r*Math.sin(th),z];});
-  if(h.kind==='slagVent'){
+  if(h.kind==='spray'||h.kind==='beam'){
+   const spray=h.kind==='spray',ready=!(s.cars[0].routeReady>s.time);
+   face(ring(rad,.39),h.color,1,true,ready?.26:.08,0,true);
+   if(spray)waterfall(h,quiet?0:time);
+   else liftBeam(h,quiet?0:time);
+   const color=ready?h.color:'#acabb7';
+   for(let i=0;i<16;i++){
+    const a=i*TAU/16,b=a+.28;
+    const pt=(u,r)=>[rx+r*Math.cos(u),ry+r*Math.sin(u),.67];
+    face([pt(a,rad),pt(b,rad),pt(b,rad-5),pt(a,rad-5)],color,1,true,.91,0,true);
+   }
+   if(ready)sign(spray?'WASH + BOOST':'LIFT  /  HIT AT SPEED',rx,ry,49,color,.88,s.props,675);
+  }else if(h.kind==='slagVent'){
    const warn=h.state==='warn',act=h.state==='active';
    face(ring(rad,.3),'#291612',1,true,.7);
    if(warn||act){
@@ -735,14 +813,8 @@ function drawHazards(s,time,quiet){
    additiveFace(ring(rad*.52,.45),'#fffbe0',.32);
    gpu?.halo([rx,ry,16],rad*.9,'#ffe899',.25,true);
   }else if(h.kind==='tram'){
-   const tx=rx,ty=h.y;
-   box(tx-56,ty-22,112,44,4,34,'#593836');
-   box(tx-58,ty-24,116,48,36,5,'#2a242c');
-   box(tx-48,ty-22.5,96,45,18,12,'#f2c56e');
-   for(const sgn of [-1,1]){
-    gpu?.halo([tx+sgn*58,ty,18],26,'#ffe199',.65,true);
-   }
-   sign('TRAM',tx,ty,52,'#ffd170',.85,s.props,520);
+   streetcar(h,quiet?0:time);
+   sign('DRAFT  /  BREAKER',h.cx-h.dir*186,h.y,31,'#ffe172',.78,s.props,465);
   }
  }
 }

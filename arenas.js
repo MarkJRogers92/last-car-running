@@ -40,10 +40,10 @@ function setup(s,arena,round=0){
    p.bridge=i;
   }
  };
- function shortcut(x,y,w,h,style,name,across=false){
+ function shortcut(x,y,w,h,style,name,across=false,drop){
   const total=across?w:h,part=(total-192)/2;
   for(const a of [0,part+192])wall(x+(across?a:0),y+(across?0:a),across?part:w,across?h:part,style,a?'':name);
-  s.props.push({x:x+(across?part:0),y:y+(across?0:part),w:across?192:w,h:across?h:192,kind:'gate',feature:'shutter',name,across,hp:32,broken:false});
+  s.props.push({x:x+(across?part:0),y:y+(across?0:part),w:across?192:w,h:across?h:192,kind:'gate',feature:'shutter',name,across,drop,hp:32,broken:false});
  }
  // A layout's supply rows are deliberate strings of pickups along a run.
  // The letter determines the contents. These are never random spawns.
@@ -62,6 +62,14 @@ function setup(s,arena,round=0){
  const start=(...spots)=>s.starts.push(spots);
  const hazard=(h)=>s.hazards.push(h);
  cfg.build({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard});
+ // Known routes also appear as destinations on the paused map.
+ const feature=s.hazards.find(h=>h.route);
+ if(feature){
+  const moving=feature.kind==='tram';
+  // Aim for the middle of the safe draft, including after a turnaround.
+  s.attraction={moving,get x(){return moving?feature.cx-197*feature.dir:feature.x;},
+   y:feature.y,title:feature.route,tip:feature.tip,color:feature.color};
+ }
  const line=s.starts[round%s.starts.length];
  for(let i=0;i<s.cars.length;i++){
   const c=s.cars[i],[x,y,a]=line[i];
@@ -95,7 +103,8 @@ function park({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,p
  wall(-570,-1485,585,373,'stone');wall(290,-1620,565,594,'quarry');
  wall(1490,-1540,368,488,'quarry');wall(520,-2440,550,237,'pine');
  wall(80,-443,474,324,'forest');wall(923,-470,420,285,'camp');
- shortcut(1640,-380,88,686,'lodge','NORTH BARN');
+ road(144,680,-37,2140,-37);
+ shortcut(1640,-380,88,686,'lodge','NORTH BARN',false,'rail');
  wall(2490,-2035,598,532,'camp','RAPTOR CAMP');
  wall(3680,-2100,610,510,'forest');wall(3650,-942,460,521,'stone');
  wall(2480,-831,627,946,'stone');wall(3710,-20,596,215,'pine');
@@ -106,8 +115,13 @@ function park({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,p
  wall(1470,963,360,404,'midway','PRIZE TENT');
  wall(65,2055,395,585,'midway','FUN HOUSE');wall(1160,2040,523,572,'pine');
  wall(735,2220,157,259,'plinth','STAR FLYER',16);landmark('swing',812,2350,16,350,0,'Star Flyer');
- shortcut(64,3057,1460,88,'midway','MIDWAY',true);
+ road(140,794,2600,794,3490);
+ shortcut(64,3057,1460,88,'midway','MIDWAY',true,'overdrive');
  wall(-550,669,110,474,'forest');wall(1700,603,146,210,'stone');
+ landmark('hatchery',-982,-12,20,1000,0,'Hatchery');
+ landmark('ribcage',2790,465,0,1000,0,'Bone Run');
+ landmark('cascade',2790,115,0,1000,0,'Fossil Falls');
+ hazard({kind:'spray',x:2790,y:352,r:103,route:'Bone Run',tip:'Wash off fire and refill boost in the spray.',color:'#6ff5eb'});
  landmark('timber',-733,465,0,490,0,'Fossil Falls');
  // Feet of the entrance arch stand outside the marked roadway.
  for(const y of [229,665])wall(-761,y,56,36,'foot');
@@ -159,15 +173,21 @@ function lot({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pa
  wall(178,-190,360,161,'diner','POPCORN');wall(449,929,389,112,'containers');
  wall(1990,-981,566,549,'motel','TRAILER PARK');wall(2830,-1050,538,545,'yard');
  wall(1950,104,670,114,'depot','STAGE 3');wall(2980,27,305,153,'service','SCREEN TWO');
- wall(2000,884,372,310,'yard');wall(2790,750,557,390,'containers');
- shortcut(2560,758,62,640,'containers','BACK LOT');
+ wall(2000,760,372,212,'yard');wall(2790,750,557,222,'containers');
+ wall(2000,1184,372,214,'yard');wall(2790,1184,505,182,'containers');
+ road(160,1730,1078,3700,1078);
+ shortcut(2560,758,62,640,'containers','BACK LOT',false,'overdrive');
+ landmark('burger',-1398,125,113,920,0,'Rocket Fuel');
+ landmark('saucer',2450,350,188,1000,0,'Invasion');
+ hazard({kind:'beam',x:2450,y:350,r:81,route:'Invasion',tip:'Speed east or west through the beam for a jump and Breaker.',color:'#74ffff'});
  wall(3975,-1153,1184,363,'stone');wall(4590,-284,482,348,'radio','LAST STOP');
  landmark('tank',4810,-99,118,306,.6,'Last Stop');
  wall(3980,-277,377,468,'service','GARAGE');wall(4140,779,538,372,'diner','STARLITE');
  wall(4870,870,305,171,'gas');wall(5085,1330,290,185,'containers');
  wall(-3730,1730,745,472,'camp','CARAVAN CLUB');wall(-2750,1680,126,448,'containers');
  wall(-2040,1376,462,434,'yard');wall(-1222,1440,577,393,'camp');
- shortcut(-2080,1920,1340,71,'depot','TIRE SHOP',true);
+ road(142,-1410,1120,-1410,2520);
+ shortcut(-2080,1920,1340,71,'depot','TIRE SHOP',true,'rail');
  wall(-154,1638,262,540,'containers');wall(433,1543,521,497,'depot','ROADSIDE REPAIR');
  wall(1260,1675,208,425,'gas');wall(2150,1973,628,247,'containers');
  wall(2910,1490,489,110,'containers');wall(4020,1345,517,144,'containers');
@@ -215,15 +235,20 @@ function mall({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,p
  wall(-2190,-891,481,339,'garage','A3');wall(-1150,-899,365,401,'garage','A4');
  wall(-338,-1880,807,349,'arcade','VECTOR CITY');wall(1000,-1940,738,386,'arcade','ARCADE');
  wall(2320,-1970,475,479,'garage','B1');wall(3350,-1890,388,432,'garage','B2');
- wall(2460,-939,444,331,'garage','B3');wall(3360,-963,399,370,'garage','B4');
- shortcut(2190,-1110,86,604,'garage','B EXIT');
+ wall(2460,-1087,444,175,'garage','B3');wall(2460,-704,444,159,'garage','B3 SOUTH');wall(3360,-963,399,370,'garage','B4');
+ road(152,2060,-808,3080,-808);
+ shortcut(2190,-1110,86,604,'garage','B EXIT',false,'rail');
  wall(-390,-950,461,344,'record','NIGHT SHIFT');wall(393,-921,152,451,'shop','VHS');
  wall(1060,-952,659,389,'arcade','PIXEL PALACE');
  wall(72,-170,522,155,'shop','SOUND SHOP');wall(948,-107,758,169,'cinema','TICKETS');
  wall(-2150,-151,485,360,'bowling','STAR LANES');landmark('pin',-1870,5,132,248,0,'Star Lanes');
  wall(-1180,-160,368,346,'plinth','',20);landmark('planet',-995,6,20,280,-.49,'Orbit');
- wall(-2080,756,392,413,'arcade','LASER CLUB');wall(-1170,753,408,441,'shop','SNEAKERS');
- shortcut(-392,654,73,566,'record','RECORDS');
+ wall(-2080,756,392,413,'arcade','LASER CLUB');wall(-1170,753,408,87,'shop','SNEAKERS');
+ wall(-1170,1034,408,160,'record','VINYL');
+ road(148,-1420,937,4,937);
+ shortcut(-392,654,73,566,'record','RECORDS',false,'overdrive');
+ landmark('gallery',-990,465,0,1000,0,'Orbit Gallery');
+ landmark('joystick',-1884,962,126,920,0,'Laser Club');
  wall(103,978,329,236,'cinema','REEL 7');wall(1120,952,713,180,'shop','SHOE FIX');
  wall(2310,-122,513,319,'station','PLATFORM 1');wall(3380,-154,372,345,'station','PLATFORM 2');
  wall(2330,853,496,301,'station','BAY 7');wall(3340,800,469,408,'depot','IMPOUND');
@@ -235,7 +260,7 @@ function mall({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,p
  landmark('cup',755,2690,18,255,.04,'Super Slush');wall(1327,2437,432,382,'food','BBQ');
  wall(2313,1660,472,211,'containers');wall(3367,1655,386,210,'containers');
  wall(2230,2460,521,403,'depot','SORTING');wall(3450,2422,317,427,'containers');
- shortcut(1510,2970,1240,76,'depot','NIGHT SHIFT',true);
+ shortcut(1510,2970,1240,76,'depot','NIGHT SHIFT',true,'mortar');
  landmark('arch',-548,464,0,491,0,'Clock Court');for(const y of [228,665])wall(-571,y,45,35,'foot');
  supply('SFNBHS',-1530,465,-1350,590,-912,333,-302,465,-2270,576,-2310,-729);
  supply('FBRSHM',-2290,-1510,-2170,-1250,-1350,-2080,-164,-2010,675,-2080,1830,-2080);
@@ -251,7 +276,7 @@ function mall({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,p
  barrels(-1560,385,-1560,545,-720,465,1980,465,2040,-1300,3150,2240,760,2140,-1820,2060);
  pad(-1250,465,1);pad(250,-1250,1);pad(3040,-1250,-1);pad(3700,465,-1);pad(-1060,2150,-1);pad(1630,1390,-1);
  link(-2470,3210,3950,-2150);
- hazard({kind:'tram',x1:-1850,x2:3350,y:-350,cx:750,dir:1,speed:220});
+ hazard({kind:'tram',x1:-1850,x2:3350,y:-350,cx:750,dir:1,speed:220,route:'Tram Line',tip:'Follow the light trail behind the tram to earn a Breaker.',color:'#ffce67'});
  start([-1760,465,0],[-270,465,Math.PI],[2980,447,3.14],[895,2270,-1.57]);
  start([3370,-1240,Math.PI],[1660,-1230,0],[-1610,510,0],[1630,2180,Math.PI]);
  start([3010,3100,-1.57],[3040,1410,1.57],[800,-1150,1.57],[-1970,1310,0]);

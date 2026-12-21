@@ -19,6 +19,8 @@ const extras=[
  ['REX GATE','#ffe396','#442627'],['DEAD AIR','#ffd482','#183053'],['ROUTE 87','#9cf6fa','#22314d'],
  ['MOTEL','#ff84b3','#222039'],['TRANSIT','#f5fdff','#253b4c'],['RAM THROUGH','#fff6c0','#8e3530'],
  ['LOON LAKE','#dbf7fc','#1c4546'],['SHORTCUT','#ffe4fb','#552c89'],['STAR FLYER','#ffdeb1','#a73545'],
+ ['BONE RUN','#eaffdc','#105453'],['INVASION','#91fff2','#412051'],['ORBIT GALLERY','#ffd1ee','#341d55'],
+ ['TRAM LINE','#ffdc78','#351a3b'],['RAILGUN','#83fdff','#17384a'],['OVERDRIVE','#ffdf64','#51391d'],['MORTAR','#eeff79','#304126'],
  ['IRONWORKS','#ffba63','#351d1a'],['BLAST FURNACE','#ff823d','#2c1310'],['CRUSHER','#ffd77a','#3b251c'],['SLAG PIT','#ff6a2e','#28100a']
 ];
 function signs(s){
@@ -222,12 +224,31 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
  }
  function statue(item){
   for(const f of placed(item))face(f.pts,f.color,f.brightness,false,1,0,f.lit);
+  const {x,y,mesh}=item;
+  if(mesh==='gallery'||mesh==='ribcage'){
+   const shop=mesh==='gallery',u=x+(shop?-51:18),z=shop?214:237,width=shop?208:151;
+   box(u-5,y-width/2-3,10,width+6,z-19,38,shop?'#38183f':'#443a28');
+   for(const t of [-1,1])stroke([u,y+t*62,z+15],[u,y+t*(shop?68:135),shop?258:282],3,shop?'#724178':'#795435');
+   for(const d of [-1,1])if(hardware||d*(cam.x-u)>=0)
+    board(facade(u,y,d,0),0,z,width,34,shop?'ORBIT GALLERY':'BONE RUN',6,shop?'#ffd1ee':'#a6fff3');
+  }
  }
  function tower(item){
   const {mesh,x,y,size,angle}=item;
   if(!visible(x,y,size*.56))return;
   if(!hardware)statue(item);
   const north=cam.x<x?-1:1,at=facade(x,y,north,0);
+  if(mesh==='gallery'){
+   for(const d of [-1,1])for(const t of [-1,1])halo([x+d*153,y+t*305,165],58,'#ff4b91',.47);
+  }
+  if(mesh==='ribcage'){
+   for(const d of [-1,1])halo([x+d*218,y+310,173],49,'#ffc753',.55);
+  }
+  if(mesh==='burger'){
+   halo([x,y,item.z+159],48,'#ff4a82',.54);
+   for(const d of [-1,1])halo([x,y+d*125,item.z+87],38,'#ffbb52',.38);
+  }
+  if(mesh==='joystick')halo([x-30,y,item.z+146],86,'#ff4f85',.37);
   if(mesh==='timber'){
    board(at,0,195,146,28,'REX GATE',16);
    for(const a of [-154,-117,117,154])halo([x,y+a,159],26,'#ffc865',.56);
@@ -542,16 +563,72 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    }else if(cabin)for(let j=3;j<width;j+=55)rect(at,L+j,0,5,height-9,'#493431',4);
   }
  }
+ // The roof-mounted marquee is visible along both approaches to the beam.
+ function marquee(){
+  for(const v of [124,194])box(2230,v,10,10,110,117,'#544053');
+  box(2225,27,20,211,169,55,'#522444');
+  for(const d of [-1,1]){
+   board(facade(2235,132,d,0),0,196,192,42,'INVASION',11,'#77fff1');
+   for(const z of [169,222])for(let i=0;i<13;i++){
+    const y=34+i*16;
+    box(2235+d*13-2,y,4,6,z,5,i%2?'#ffe091':'#ee5380');
+   }
+  }
+ }
+ function trackSigns(){
+  // Suspend the route boards between the shops, above the tram and cars.
+  for(const [x,y0,y1] of [[-145,-632,-138],[1430,-590,-79]]){
+   for(const y of [y0,y1])box(x-7,y-6,14,12,100,89,'#57495f');
+   for(const offset of [-6,6])stroke([x+offset,y0,186],[x+offset,y1,186],2.6,'#564e66');
+   box(x-5,-449,10,198,131,42,'#271c34');
+   for(const d of [-1,1]){
+    stroke([x,-350+d*63,166],[x,-350+d*63,186],3,'#987673');
+    board(facade(x,-350,d,0),0,152,188,34,'TRAM LINE',6,'#ffbf50');
+    for(const t of [-1,1])light(x+d*7,-350+t*97,151,'#ff8551',24);
+   }
+  }
+ }
+ function trackPrints(){
+  for(let i=0;i<9;i++){
+   const x=-1540+i*87,y=298+Math.sin(i*.86)*40+(i%2)*42;
+   for(const j of [-1,0,1]){
+    face([[x-12,y-6,.48],[x+12,y+10*j-5,.48],[x+27-6*Math.abs(j),y+18*j,.48],[x+12,y+10*j+5,.48],[x-12,y+6,.48]],'#ffcb66',1,true,.7);
+   }
+  }
+ }
+ function tramRails(h){
+  // Split into blocks so the entire line doesn't submit on every draw.
+  for(let start=h.x1;start<h.x2;start+=520){
+   const length=Math.min(520,h.x2-start),y=h.y;
+   const emit=()=>{
+    for(const d of [-1,1]){
+     ground(start,y+15*d-2,length,4,.38,'#c8bbc1',1,true,.83);
+     ground(start,y+36*d-1,length,2,.44,'#fcaa5a',1,true,.8);
+     for(let i=0;i<length;i+=65){
+      ground(start+i,y+d*35-4,13,8,.49,'#ffcb4e',1,true,.88);
+     }
+    }
+    for(let i=0;i<length;i+=26)ground(start+i,y-22,5,44,.3,'#261d31',1,true,.63);
+   };
+   if(fixed)group(start+length/2,y,335,emit);
+   else if(visible(start+length/2,y,335))emit();
+  }
+ }
  function shutter(p){
   const {x,y,w,h,broken,across}=p;
-  const color=broken?'#5dfbd7':'#ffac55';
+  const reward=p.drop&&root.Wreck?.supplies[p.drop];
+  const color=broken?'#5dfbd7':reward?.color||'#ffac55';
   box(x,y,w,h,87,11,'#363341');
-  if(!broken)box(x,y,w,h,0,87,'#6e4552');
+  if(!broken)box(x,y,w,h,0,87,park?'#67422e':mall?'#453452':lot?'#89443a':'#6e4552');
   for(const d of [-1,1]){
    const at=across?facade(x+w*.5,y+h*(1+d)*.5,0,d):facade(x+w*(1+d)*.5,y+h*.5,d,0);
    if(!broken){
-    for(let j=6;j<86;j+=8)rect(at,-95,j,190,2,'#c68e73',1);
-    board(at,0,48,144,29,'RAM THROUGH',2);
+    if(park){
+     for(let j=-90;j<96;j+=16)rect(at,j,1,3,85,'#9f6845',1);
+     for(const side of [-1,1])stroke(at(0,9,2),at(side*88,77,2),5,'#c18e62');
+    }else for(let j=6;j<86;j+=8)rect(at,-95,j,190,2,mall?'#a376bc':'#c68e73',1);
+    if(reward)board(at,0,75,114,19,reward.label.toUpperCase(),4,color);
+    board(at,0,43,144,29,'RAM THROUGH',6);
    }
    rect(at,-96,94,192,5,color,2,true);
    for(const t of [-1,1]){
@@ -702,13 +779,20 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   for(const b of s.bridges)group(b.x,b.y,b.reach+220,()=>bridge(b));
   for(const item of s.structures)group(item.x,item.y,item.size+20,()=>statue(item));
   for(const t of lamps(s))group(t.x,t.y,125,()=>fixture(t));
+  if(mall)for(const h of s.hazards)if(h.kind==='tram')tramRails(h);
   if(iron)group(-1180,460,330,trestle);
-  if(lot)group(670,860,4380,powerLines);
+  if(lot){group(670,860,4380,powerLines);group(2235,160,214,marquee);}
+  if(mall)group(635,-350,1220,trackSigns);
+  if(park)group(-1190,305,457,trackPrints);
   perimeter();
   return;
  }
  if(!hardware){
+  if(mall)for(const h of s.hazards)if(h.kind==='tram')tramRails(h);
   if(iron&&visible(-1180,460,330))trestle();
+  if(lot&&visible(2235,160,214))marquee();
+  if(mall&&visible(635,-350,1220))trackSigns();
+  if(park&&visible(-1190,305,457))trackPrints();
   powerLines();perimeter();
   for(const b of s.bridges)bridge(b);
   for(const t of lamps(s))if(visible(t.x,t.y,125))fixture(t);
