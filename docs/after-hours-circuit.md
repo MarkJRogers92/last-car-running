@@ -1,6 +1,6 @@
-# After Hours Circuit · Build 18
+# After Hours Circuit · Build 20
 
-Open the [game](https://markjrogers92.github.io/last-car-running/) or unzip the offline copy and open **index.html**. Choose a car first, then select **After Hours Circuit** for three bouts. The button shows your current car. Choose an arena and **Start match** for a single fight. The game runs locally with no sign-in or network services.
+Open the [game](https://markjrogers92.github.io/last-car-running/) or unzip the offline copy and open **index.html**. Choose a car first, then select **After Hours Circuit** for four bouts. The button shows your current car. Choose an arena and **Start match** for a single fight. The game runs locally with no sign-in or network services.
 
 ## Find your way
 
@@ -8,11 +8,12 @@ The full-size maps are selected by default. The game prepares the selected arena
 
 The local radar stays north-up. Its mint arrow is your heading, red triangles at the edge indicate distant rivals, and the small mint route helps you close the gap. The name above the radar shows your district until you pin a destination.
 
-Press **M**, press View on a controller or tap the radar to pause and open the arena map. Tap a street or pick a supply type to highlight the nearest available one. Follow the yellow route on the radar. The camera stays in your chosen view. A pickup pin clears when someone collects the item. Zoom and drag to see a particular intersection. D-pad left/right cycles the supplies. B clears a pin.
+Press **M**, press View on a controller or tap the radar to pause and open the arena map. Tap a street or pick a supply type to highlight the nearest available one. Press **H**, click the right stick or choose **Hunt rival** to track the nearest opponent. Tap a specific rival to follow that car. Follow the gold road arrows or the yellow route on the radar. The distance is straight-line range. Hunt tracks one driver until you turn it off, replace the pin or the driver wrecks. It does not aim your gun. The camera stays in your chosen view. A pickup pin clears when someone collects the item. Zoom and drag to see a particular intersection. D-pad left/right cycles the supplies. B clears a pin.
 
 - **Fossil Falls** starts beside the dinosaur. Keep straight for a Seeker and the jump through the timber gate. Timber Run passes over the road to Pine Ridge. Take Canyon Bridge south toward the spillway for armor. The purple rings connect the northeast camp and the lakeside corner.
 - **Dead Air Drive-In** starts by Rocket Fuel. Take the Scatter in the main lane or the Ricochet on the right. The two fast bypasses run north of the transmitter and south of the freight yard. Look for a weak shutter at the tire shop.
 - **Mall After Midnight** starts between Star Lanes and the arcade. Take the north deck for a Seeker, or cut through Records toward the rink. The clock and fountain split the road at the old court. Enter the elevated loading ramp from either end to collect armor.
+- **Ironworks Scrapyard** starts west of the pipe bridge. Pass between the barrels and ram the blast door, then steer around either side of the furnace. The southern lanes hide three shortcuts. Shred Bay has a Railgun, Mill Bay has Overdrive and Slag Bay has a Mortar.
 
 The double lines on the map mark bridges. Drive straight up a ramp to get the pickup on top. The road beneath carries cross traffic. Purple transfer rings carry you to their partner at the other end of the arena.
 
@@ -20,19 +21,20 @@ The double lines on the map mark bridges. Drive straight up a ramp to get the pi
 
 - **Last Admission** starts at Fossil Falls. Bait the Surveyor’s amber pivot. Smash the gift-shop shutter, collect the repair and hook left for breakable photo cover or right for the exposed shortcut.
 - **Dead Air** takes you to June Static’s drive-in. Dodge the violet decoy behind her relay van. Punch through the base of the movie screen to open a long firing lane and release a single boost refill.
-- **Lost Property** ends in the mall. Calder Vale’s recovery truck marks one car for 0.75 seconds before pulling it. Break sight around a wall or outrun the cable. The clock and loading lanes give you cover.
+- **Lost Property** takes place in the mall. Calder Vale’s recovery truck marks one car for 0.75 seconds before pulling it. Break sight around a wall or outrun the cable. The clock and loading lanes give you cover.
+- **Meltdown** closes the circuit at Ironworks. Turn behind a building to break Kiln’s charge or use Flatliner’s EMP at close range. Stay clear of slag vents as they turn orange.
 
 One car must survive. The same driver continues with a fresh vehicle and board each bout. A defeat or draw offers a retry at that bout. The final story depends on your car. Garage leaves the run and restores the previous single-match selection. Progress lasts only for this run.
 
 ## Controls
 
-Use WASD or arrows, Space to shoot, Shift with gas to boost, X to drift and E for Special. Spend boost energy with **F** (Freeze bolt, 45 boost), **R** (Energy shield, 40 boost — cuts weapon damage 75% and puts out fire) or **G** (Rear mine, 30 boost). C changes camera. Escape or P pauses. Tab and Enter operate menu buttons. Press Enter, tap the caption, drive or use LB to skip radio. Continue from the recap right away.
+Use WASD or arrows, Space to shoot, Shift with gas to boost, X to drift and E for Special. Spend boost energy with **F** (Freeze bolt, 45 boost), **R** (Energy shield, 40 boost, cuts weapon damage 75%, breaks ice and puts out fire) or **G** (Rear mine, 30 boost). C changes camera. Escape or P pauses. Tab and Enter operate menu buttons. Press Enter, tap the caption, drive or use LB to skip radio. Continue from the recap right away.
 
 On a standard pad, choose a car with D-pad left or right. In the garage, X toggles map size and Y starts Explore on a full map. LB starts the circuit (during play, LB fires Freeze, D-pad ↑ raises Shield, D-pad ↓ drops a Mine). Menu starts a single fight, pauses, resumes or accepts the recap. View returns to the garage from pause or results. Drive with the left stick and triggers. A fires, B boosts, X drifts and Y uses Special. On touch, Cruise frees a thumb for steering and Fire. Brake cancels Cruise.
 
-## Four ways out
+## Six ways out
 
-Tape Deck can Sidecut out of a firing lane. Repo Truck survives heavy rams and can tug a target back into range. Free Sample drops a decoy for pursuers. Switchback trades forward speed for a sharp Hairpin. The split tail lamp and bent rear edge mark successive damage stages. Use the armor gauge to check the exact amount.
+Tape Deck can Sidecut out of a firing lane. Repo Truck survives heavy rams and can tug a target back into range. Free Sample drops a decoy for pursuers. Switchback trades forward speed for a sharp Hairpin. Flatliner’s EMP Pulse clears nearby hostile shots and mines, strips shields and stalls rivals. Ironclad’s Afterburner Ram delivers a burst of speed and extra collision damage. The split tail lamp and bent rear edge mark successive damage stages. Use the armor gauge to check the exact amount.
 
 ## Weapon pickups
 
@@ -45,6 +47,8 @@ Drive through a lit ring. Your newest weapon equips immediately. Press Q, use RB
 | Blue Scatter | Close the gap so several of the five pellets connect. | 4 | 8 | 10 s |
 | Red-Orange Napalm | Leaves a burning pool that scorches rivals over time (full maps). | 3 | 6 | 13 s |
 | Lime Mortar | Heavy splash shell that damages an area and shatters cover (full maps). | 2 | 4 | 16 s |
+| Cyan Railgun | Pierce cars and arc to a nearby exposed rival. | 2 | 4 | 16 s |
+| Gold Overdrive | Refill boost and gain unlimited thrust, extra speed, faster fire and harder rams for seven seconds. | 7 s | 7 s | 24 s |
 | Cyan Boost | Refill your boost tank. Nearly full tanks leave it available. | Full tank | 100 | 12 s |
 | Green armor | Patch up to 36 HP. A nearly intact car leaves the pickup for later. | 36 HP | Car maximum | 22 s |
 
@@ -54,9 +58,11 @@ An empty ring fills in segments. Its final five seconds count down when you’re
 
 Follow the blue arrows at speed to jump over low cover, rivals and decoys. You can turn in flight. Land or sustain a sideways drift to earn **one Breaker**. Fire through a shutter or crate to hit the car behind it. A solid wall still stops the shot. Your regular weapon stays loaded.
 
-Full-size fights all use the weapon rack and jump lanes. On compact maps, classic solo fights in the park and mall retain automatic Ricochet and 19-second pickup refills. The Drive-In and the optional park rival use the full Circuit rules.
+Full-size fights all use the weapon rack and jump lanes. On compact maps, classic solo fights in the park and mall retain automatic Ricochet and 19-second pickup refills. The Drive-In, Ironworks and the optional park rival use the full Circuit rules.
 
 ## Reading the fight
+
+The thin bar under the weapon fills as you reload. Energy buttons show boost cost, then seconds until you can use another energy attack. Save 40 boost for Shield if you expect a freeze. EMP blocks this escape. A spotlight slows boost recovery while you are spotted.
 
 A mint bracket around the chase sight means a rival is currently in the firing lane. Moving targets can still dodge. The strip under a rival’s name shows remaining armor. The map marks your heading in mint, the named rival in amber, and available repairs with green crosses. The armor display turns red below 35 percent.
 

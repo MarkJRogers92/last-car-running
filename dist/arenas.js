@@ -289,17 +289,23 @@ function ironworks({wall,marker,road,landmark,shortcut,bridge,supply,caches,barr
  wall(2130,-900,210,820,'scrap');
  wall(2400,-620,560,560,'plinth','GANTRY BAY',22);landmark('crane',2680,-340,22,460,.4,'Gantry Crane');
  wall(3640,-900,1160,520,'foundry','GANTRY BAY');wall(3640,-240,1160,520,'scrap');
- // Row C: central south yards + 3 ram-through shutters between blocks
- wall(-2810,660,970,480,'scrap');wall(-2810,1260,970,500,'foundry','SHRED YARD');
- shortcut(-2810,1150,970,80,'foundry','SHRED BAY',true);
+ // East-west service lanes. A gate spans the lane, with enough room on
+ // either side to build up ramming speed. Its braces meet the two yards.
+ function bay(x,w,from,to,upper,lower,style,name,sign,reward){
+  const mid=x+w/2;
+  wall(x,660,w,364,upper,sign);
+  wall(x,1376,w,384,lower,upper==='scrap'?'SHRED YARD':'');
+  road(160,from,1200,to,1200);
+  shortcut(mid-38,1024,76,352,style,name);
+  supply(reward,mid+198,1200);
+ }
+ bay(-2810,970,-3000,-1650,'scrap','foundry','foundry','SHRED BAY','','L');
  wall(-1460,660,920,480,'smelter','MILL 3');wall(-1460,1260,920,500,'slag');
  wall(-160,1040,620,720,'foundry','PRESS HALL');
  wall(580,1160,480,480,'plinth','IRON MONUMENT',22);landmark('monument',820,1400,22,420,0,'Iron Monument');
  wall(1180,1040,580,720,'scrap');
- wall(2140,660,1120,480,'smelter','ROLLING MILL');wall(2140,1260,1120,500,'foundry');
- shortcut(2140,1150,1120,80,'smelter','MILL BAY',true);
- wall(3640,660,1160,480,'slag');wall(3640,1260,1160,500,'scrap');
- shortcut(3640,1150,1160,80,'foundry','SLAG BAY',true);
+ bay(2140,1120,1950,3450,'smelter','foundry','smelter','MILL BAY','ROLLING MILL','O');
+ bay(3640,1160,3450,5000,'slag','scrap','foundry','SLAG BAY','','M');
  // Row D: south rail spur
  wall(-2810,2140,970,560,'foundry','SCRAP GATE');
  wall(-1460,2140,920,670,'scrap');

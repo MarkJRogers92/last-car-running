@@ -59,7 +59,7 @@ async function check(browser,width,height){
    assert.deepEqual(await counts(),initial);
   }
   assert.equal(await page.getAttribute('#sizeButton','aria-pressed'),'true');
-  assert.equal(await page.evaluate(()=>Object.keys(LCRMeshes).length),12);
+  assert.equal(await page.evaluate(()=>Object.keys(LCRMeshes).length),17);
   await snap('garage');
   await click('#fossilArena');
   const selected=await counts();
@@ -75,6 +75,7 @@ async function check(browser,width,height){
   await click('#openMap');
   const paused=await page.evaluate(()=>state.time);
   assert.equal(await page.evaluate(()=>mode),'map');
+  assert.equal(await page.isVisible('#mapHunt'),false);
   await snap('chart');
   await validate(['#mapZoom','#mapClose','#mapKey [data-kind="weapon"]','#mapKey [data-kind="boost"]','#chart']);
   await click('#mapKey [data-kind="repair"]');await click('#mapZoom');
@@ -115,12 +116,36 @@ async function check(browser,width,height){
   await click('#again');assert.ok(await page.evaluate(()=>state.cars[0].x===state.starts[1][0][0]));
   assert.deepEqual(await counts(),beforeRetry,'retry uses the same scenery');
   await click('#radio');
-  for(const next of ['dead-air','lost-property']){
+  for(const next of ['dead-air','lost-property','meltdown']){
    await page.evaluate(()=>{for(const c of state.cars.slice(1))W.damage(state,c,500);advance(2);});
    await click('#again');
    assert.deepEqual(await page.evaluate(()=>[state.full,state.chapter,round]),[true,next,0]);
    await click('#radio');
   }
+  const loaded=await counts();
+  await press('h');
+  assert.ok(await page.evaluate(()=>atlas.view(state).target?.id>0&&atlas.view(state).path.length>0));
+  await snap('hunt');
+  await gamepad(11);assert.equal(await page.evaluate(()=>atlas.view(state).target),null);
+  await press('m');await validate(['#mapHunt','#mapZoom','#mapClear','#mapClose','#chart',...await page.evaluate(()=>Array.from($('mapKey').children,b=>'[data-kind="'+b.dataset.kind+'"]'))]);
+  await click('#mapHunt');
+  assert.equal(await page.getAttribute('#mapHunt','aria-pressed'),'true');
+  await snap('iron-map');
+  await click('#mapClear');
+  await page.evaluate(()=>{
+   const v=atlas.view(state),target=state.cars[1],chart=$('chart'),r=chart.getBoundingClientRect();
+   chart.dispatchEvent(new MouseEvent('click',{clientX:r.left+v.ox+target.x*v.k,clientY:r.top+v.oy+target.y*v.k}));
+  });
+  assert.equal(await page.evaluate(()=>atlas.view(state).target?.id),1);
+  await click('#mapClose');
+  await go(12);
+  assert.deepEqual(await counts(),loaded,'no scenery uploads during a hunt');
+  await gamepad(9);await gamepad(8);
+  await gamepad(4);assert.ok(await page.evaluate(()=>intro>0));
+  await gamepad(4);assert.deepEqual(await page.evaluate(()=>[intro,state.cars[0].boost,state.cars[0].energyCool]),[0,100,0]);
+  await gamepad(4);assert.ok(await page.evaluate(()=>state.cars[0].energyCool>3&&$('costFreeze').textContent.endsWith('s')));
+  await gamepad(9);await gamepad(8);
+  await gamepad(3);assert.ok(await page.evaluate(()=>state.explore&&state.cars[0].alt===0));
   assert.deepEqual(errors,[]);
   console.log('Passed',width+'x'+height,await page.evaluate(()=>document.querySelector('#road').hidden?'Canvas':'WebGL'));
  }finally{await page.close();}
@@ -128,6 +153,6 @@ async function check(browser,width,height){
 (async()=>{
  if(out)fs.mkdirSync(out,{recursive:true});
  const b=await chromium.launch({channel:process.env.LCR_BROWSER||'chrome'});
- try{for(const [w,h] of [[1280,800],[360,740],[740,360],[320,568],[1024,768]])await check(b,w,h);}
+ try{for(const [w,h] of [[1280,800],[360,740],[740,360],[320,568],[1024,768],[820,780]])await check(b,w,h);}
  finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -4,16 +4,14 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
-## Build 18 · Afterburn
+## Build 20 · Foundry Run
 
-Inspired by *Twisted Metal: Black* and *Twisted Metal 4*, Build 18 adds dynamic combat lighting, atmospheric weather, two new weapons, explosive hazard barrels, universal energy attacks, a live kill feed, and target telemetry—while keeping offline play, Compact mode, Canvas 2D fallback, and preloaded full-map scenery intact.
+Choose one of six cars. **After Hours Circuit** takes you from Fossil Falls to Dead Air Drive-In, Mall After Midnight and finally Ironworks Scrapyard. You can retry the current bout after a loss. Your driver determines the ending.
 
-- **WebGL 2 visual overhaul**: Up to 8 real-time combat point lights (explosions, fire pools, wrecks, shields, and special projectiles) reflecting across wet asphalt, buildings, and cars; additive fire/plasma/shockwave pass; storm lightning flashes and rain streaks (Mall & Fossil Falls); sunset dust/embers (Dead Air Drive-In); persistent scorch decals; billowing wreck fire & smoke plumes; ice-crystal frozen shells and orbiting cyan shield rings; boost FOV punch and impact screen shake.
-- **New weapons & hazards (full maps)**: **Napalm** (leaves burning fire pools with burn DoT), **Mortar** (heavy splash blast that shatters cover), and 8 explosive **FUEL** barrels per full map that chain-detonate.
-- **Universal energy attacks**: Spend boost energy with **Freeze (`F`)** to halt a rival (`2.2s`), **Shield (`R`)** to block 75% incoming weapon damage and extinguish fire (`2.3s`), or **Rear Mine (`G`)** to blast pursuers.
-- **HUD & audio**: Live `#killfeed`, `#tactics` energy bar, `#mph` speedometer, status badge (`FROZEN` / `BURNING` / `SHIELD`), target range/HP readout, off-screen rival chevrons, Napalm/Mortar map filters, and 10 new procedural audio cues.
-
-Pick a car and choose **After Hours Circuit** to go from Fossil Falls through Dead Air Drive-In to Mall After Midnight. You can retry the current bout after a loss. Your driver determines the ending.
+- Press **H**, click the right stick or select **Hunt rival** on the map to follow the nearest opponent. Tap a specific rival on the map to track that car instead. Gold arrows guide you along the road. The radar shows the target and distance. Tracking leaves aiming and firing in your hands.
+- Look for the pipe bridge and the illuminated blast doors at Ironworks. Smash through the three southern bays to reach a Railgun, Overdrive or Mortar. Steer away from the glowing slag vents.
+- The energy controls show boost costs and shared cooldown time. Shield can now break ice and extinguish fire. Watch for warnings when a tram, lightning strike, slag vent or Kiln charge threatens you.
+- Guest drivers rotate across full-map rematches. Flatliner’s EMP neutralizes explosive rounds and interrupts rival specials. Cover stops Railgun arcs and breaks Kiln’s charge.
 
 For one fight, choose an arena and press **Start match**. At Fossil Falls, turn on **Last Admission** to face the Surveyor. Select **Explore** to drive the full map on your own without damage or a time limit. Pause to leave.
 
@@ -22,6 +20,7 @@ For one fight, choose an arena and press **Start match**. At Fossil Falls, turn 
 | Fossil Falls | 8,400 × 6,600 | 9 | 62 |
 | Dead Air Drive-In | 10,400 × 5,200 | 11 | 76 |
 | Mall After Midnight | 7,000 × 6,000 | 9 | 70 |
+| Ironworks Scrapyard | 8,800 × 6,000 | 9 | 66 |
 
 Each full map has two elevated crossings, eight jumps, breakable shortcuts, explosive FUEL barrels and a pair of purple transfer rings at opposite ends. Rematches rotate through three starting grids. The **Full map ⇄** switch in the garage returns the circuit and single matches to their original compact layouts.
 
@@ -37,6 +36,6 @@ See the [driver’s guide](docs/after-hours-circuit.md) for routes and weapon de
 
 ## Local play and testing
 
-Open `dist/index.html` directly, or run `python3 -m http.server 4189 --bind 127.0.0.1 --directory dist` and open `http://127.0.0.1:4189`. The game works offline with zero build step or package installs. The chase camera uses WebGL 2 when available and falls back to Canvas. Sound starts when you press **Sound off** to turn it on.
+For music and all sampled effects, run `python3 -m http.server 4189 --bind 127.0.0.1 --directory dist` and open `http://127.0.0.1:4189`. The game works offline with zero build step or package installs. The chase camera uses WebGL 2 when available and falls back to Canvas. Sound and Music each have their own opt-in switch. Opening the source HTML directly can restrict audio samples in some browsers.
 
 Run `node --test && git diff --check` with Node.js 24. See [playtest tools](docs/playtest-tools.md) for additional checks. GitHub Pages serves the contents of `dist/` from the `gh-pages` branch.

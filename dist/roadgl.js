@@ -76,10 +76,19 @@ const skyline=`vec3 sky(vec3 ray){
   vec2 cloud=ray.xy/(.18+alt)*vec2(2.1,3.2);
   float smoke=noiseAt(cloud)*.55+noiseAt(cloud*2.9)*.3+noiseAt(cloud*7.3)*.15;
   col+=smoothstep(.35,.78,smoke)*vec3(.34,.10,.04)*(1.-alt*.55);
-  float az=atan(ray.x,ray.y)*24.;
-  float stack=step(.84,fract(az*.5))*step(ray.z,.18+.11*noiseAt(vec2(floor(az),12.)));
-  float mill=.05+noiseAt(vec2(floor(az*1.3),31.))*0.11;
-  if(ray.z<mill||stack>0.)col=mix(vec3(.06,.035,.04),vec3(.26,.09,.05),smoothstep(.02,.18,ray.z)*.5);
+  float az=atan(ray.x,ray.y)*10.185916+32.;
+  float id=floor(az),u=fract(az),seed=fract((id+3.)*(id+11.)*.19371);
+  float topZ=.093+.19*seed,shaft=abs(u-.16-.63*seed);
+  float mill=.044+noiseAt(vec2(floor(az*2.)*11.+.5,31.5))*.112;
+  float beacon=length(vec2(shaft*.10,ray.z-topZ));
+  if(ray.z<mill){
+   vec2 pane=vec2(az*12.,ray.z*82.);
+   float lit=step(.60,noiseAt(floor(pane)+.5))*step(.39,fract(pane.x))*step(.61,fract(pane.y));
+   col=vec3(.092,.045,.054)+lit*vec3(.36,.125,.035);
+  }else if(seed>.45){
+   if(shaft<.029+.017*seed&&ray.z<topZ)col=vec3(.082,.04,.046)+step(.83,fract((topZ-ray.z)*19.))*vec3(.14,.045,.015);
+   col+=vec3(1.,.21,.04)*exp(-beacon*340.);
+  }
   return col+storm*vec3(.45,.26,.14)*smoothstep(-.02,.35,alt);
  }
  bool dusk=venue==2;
