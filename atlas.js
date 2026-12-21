@@ -136,11 +136,13 @@ function routeMark(g,x,y,r,c){
  g.closePath();g.fill();
 }
 function streetColor(style){
- if(style==='forest'||style==='pine')return '#345549';
+ if(style==='forest'||style==='pine'||style==='lawn')return '#345549';
  if(style==='lake'||style==='pool')return '#237092';
  if(style==='slag')return '#a93a1f';
  if(style==='foundry'||style==='smelter')return '#5a3f3a';
  if(style==='scrap')return '#4d413d';
+ if(style==='suburb'||style==='porch')return '#5c586c';
+ if(style==='cliff')return '#404658';
  if(style==='ramp')return '#505a71';
  if(style==='plinth'||style==='wheel')return '#826088';
  return '#555e70';
@@ -150,9 +152,27 @@ function streetColor(style){
 function tactical(g,s){
  const {left,top,width,height}=s.bounds;
  g.save();
- g.fillStyle=s.arena==='ironworks'?'#2d1c1d':s.arena==='drivein'?'#49333c':s.arena==='fossil'?'#233943':'#2a2d3e';
+ g.fillStyle=s.arena==='suburbs'?'#1f2638':s.arena==='ironworks'?'#2d1c1d':s.arena==='drivein'?'#49333c':s.arena==='fossil'?'#233943':'#2a2d3e';
  g.fillRect(left,top,width,height);
+ for(const h of s.hills||[]){
+  if(h.kind==='plateau'){
+   g.fillStyle=h.z>=150?'#3a435e':'#2f3850';g.fillRect(h.x,h.y,h.w,h.h);
+   g.lineWidth=10;g.strokeStyle=h.z>=150?'#7c8db8':'#58678c';g.strokeRect(h.x,h.y,h.w,h.h);
+  }else if(h.kind==='slope'){
+   g.fillStyle='#3c465e';g.fillRect(h.x,h.y,h.w,h.h);
+   g.lineWidth=6;g.strokeStyle='#ffcf70aa';g.strokeRect(h.x,h.y,h.w,h.h);
+  }
+ }
  g.lineJoin='round';
+ for(const h of s.hills||[]){
+  if(h.kind==='plateau'){
+   g.fillStyle=h.z>=150?'#2e3750':'#242c40';g.fillRect(X(h.x),Y(h.y),h.w*k,h.h*k);
+   g.strokeStyle=h.z>=150?'#6a789e':'#4e5a78';g.lineWidth=Math.max(1,2*k*4);g.strokeRect(X(h.x),Y(h.y),h.w*k,h.h*k);
+  }else if(h.kind==='slope'){
+   g.fillStyle='#323d56';g.fillRect(X(h.x),Y(h.y),h.w*k,h.h*k);
+   g.strokeStyle='#ffcf7088';g.lineWidth=Math.max(1,k*3);g.strokeRect(X(h.x),Y(h.y),h.w*k,h.h*k);
+  }
+ }
  for(const r of s.roads){
   track(g,r.pts,'#565660',r.width+5);track(g,r.pts,'#343542',r.width);
   g.setLineDash([31,29]);track(g,r.pts,'#ac965b',2);g.setLineDash([]);
@@ -222,6 +242,15 @@ function map(g,s,v,ox,oy,k,width,height,big){
  if(big){
   for(let x=b.left;x<b.right;x+=500)track(g,[X(x),Y(b.top),X(x),Y(b.bottom)],'#283344',.8);
   for(let y=b.top;y<b.bottom;y+=500)track(g,[X(b.left),Y(y),X(b.right),Y(y)],'#283344',.8);
+ }
+ for(const h of s.hills||[]){
+  if(h.kind==='plateau'){
+   g.fillStyle=h.z>=150?'#2e3750':'#242c40';g.fillRect(X(h.x),Y(h.y),h.w*k,h.h*k);
+   g.strokeStyle=h.z>=150?'#6a789e':'#4e5a78';g.lineWidth=Math.max(1,2*k*4);g.strokeRect(X(h.x),Y(h.y),h.w*k,h.h*k);
+  }else if(h.kind==='slope'){
+   g.fillStyle='#323d56';g.fillRect(X(h.x),Y(h.y),h.w*k,h.h*k);
+   g.strokeStyle='#ffcf7088';g.lineWidth=Math.max(1,k*3);g.strokeRect(X(h.x),Y(h.y),h.w*k,h.h*k);
+  }
  }
  for(const r of s.roads){
   const path=r.pts.map((a,i)=>i%2?Y(a):X(a));

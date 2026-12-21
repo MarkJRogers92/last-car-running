@@ -40,7 +40,7 @@ kbd{display:inline-block;border:1px solid #62616e;border-radius:3px;padding:0 .2
 
 /* Original lineup art, with the text and active choice legible even without the artwork. */
 #garage .vehicle{position:relative;min-height:76px;padding:.28em .42em .46em;background:linear-gradient(150deg,#26222a,#14151e)}
-#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.svg?v=25);background-repeat:no-repeat;background-size:100% 600%}
+#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.svg?v=26);background-repeat:no-repeat;background-size:100% 600%}
 #garage .vehicle[data-car="1"]::before{background-position:0 20%}
 #garage .vehicle[data-car="2"]::before{background-position:0 40%}
 #garage .vehicle[data-car="3"]::before{background-position:0 60%}
@@ -49,8 +49,8 @@ kbd{display:inline-block;border:1px solid #62616e;border-radius:3px;padding:0 .2
 #garage .vehicle[aria-pressed=true]{background:linear-gradient(136deg,#3d2b35,#22232e);box-shadow:inset 0 -2px var(--paint)}
 @media(max-height:515px){#garage .vehicle{min-height:44px}#garage .vehicle::before{display:none}}
 
-.arena-picker{display:flex;gap:5px;margin:0 0 10px}
-.arena-picker button{flex:1;text-align:left;min-height:40px;padding:.5em .55em;border-color:#5c5267;font:750 .7rem/1.2 var(--mono);background:#1c1c28}
+.arena-picker{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 10px}
+.arena-picker button{flex:1 1 68px;text-align:left;min-height:40px;padding:.5em .55em;border-color:#5c5267;font:750 .7rem/1.2 var(--mono);background:#1c1c28}
 .arena-picker button[aria-pressed=true]{color:#ffdeb1;border-color:#cc9b65;background:#392e31}
 @media(max-width:660px){#arenaName{font-size:clamp(1.7rem,8vw,3rem)}.arena-picker button{min-height:44px}}
 @media(max-height:515px){#arenaName{font-size:clamp(1.35rem,7vh,2.6rem)}.arena-picker{margin-bottom:4px}.arena-picker button{min-height:32px}}

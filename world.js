@@ -18,7 +18,8 @@ const ARENAS=[
  {id:'mall',name:'Mall After Midnight'},
  {id:'fossil',name:'Exit 96: Fossil Falls'},
  {id:'drivein',name:'Dead Air Drive-In'},
- {id:'ironworks',name:'Ironworks Scrapyard'}
+ {id:'ironworks',name:'Ironworks Scrapyard'},
+ {id:'suburbs',name:'Hillcrest Suburbs'}
 ];
 const fossilRoad=[[220,165],[480,165],[755,165],[1070,165],[1320,165],
  [1320,755],[1030,755],[750,755],[460,755],[220,755],
@@ -87,13 +88,39 @@ function ironFields(){
   pickups:[[770,118,'repair'],[770,812,'weapon'],[125,465,'weapon'],[1415,465,'repair']].map(([x,y,kind])=>({x,y,kind,ready:0,permanent:true}))
  };
 }
+const suburbsRoad=[[200,150],[520,150],[770,150],[1020,150],[1340,150],
+ [1340,780],[1020,780],[770,780],[520,780],[200,780],
+ [240,465],[540,465],[980,465],[1300,465],[770,300],[770,630]];
+function suburbsFields(){
+ const prop=(feature,...args)=>({...rect(...args),feature});
+ return {
+  spots:[[210,465,0],[1320,465,Math.PI],[770,760,-Math.PI/2],[770,170,Math.PI/2]],
+  props:[
+   prop('house-nw',420,220,56,155,'wall'),
+   prop('house-sw',420,555,56,155,'wall'),
+   prop('garage-w',420,375,56,180,'gate','weapon'),
+   prop('house-ne',1060,220,56,155,'wall'),
+   prop('house-se',1060,555,56,155,'wall'),
+   prop('garage-e',1060,375,56,180,'gate','boost'),
+   prop('culdesac',710,395,120,140,'fountain'),
+   prop('mailbox',600,260,92,40,'kiosk'),
+   prop('bus-stop',845,630,96,40,'kiosk'),
+   prop('lawn-crate',590,545,36,36,'crate','repair'),
+   prop('lawn-crate',910,340,36,36,'crate','weapon'),
+   prop('lawn-crate',240,210,36,36,'crate','repair'),
+   prop('lawn-crate',1270,700,36,36,'crate','weapon')
+  ],
+  pickups:[[770,118,'repair'],[770,812,'weapon'],[125,465,'weapon'],[1415,465,'repair']].map(([x,y,kind])=>({x,y,kind,ready:0,permanent:true}))
+ };
+}
 // Arrows point along X. The launch lip is at x, the painted approach
 // extends back 78 units. Classic variants keep their original road.
 const lanes={
  'last-admission':[[492,744,1],[1008,146,-1]],
  'dead-air':[[320,646,1],[1240,84,-1]],
  'lost-property':[[340,136,1],[1200,790,-1]],
- 'meltdown':[[310,142,1],[1230,788,-1]]
+ 'meltdown':[[310,142,1],[1230,788,-1]],
+ 'hillcrest':[[310,148,1],[1230,782,-1]]
 };
 // Lighter vehicles have faster standard guns. Heavy cars still win a ram.
 const hangTime=.86,driftGrip=[.32,.13,.17,.26,.20,.11],gunDelay=[.155,.36,.235,.2,.24,.32];
@@ -108,8 +135,11 @@ function stunt(s,c,q,ox,dt){
  if(c.flight>0){
   c.flight=Math.max(0,c.flight-dt);
   const t=c.flight/hangTime;
-  c.z=4*63*t*(1-t);
+  const base=c.flightBaseZ||0;
+  c.z=base+4*63*t*(1-t);
   if(!c.flight){
+   const floor=s.hills?.length?Arenas.terrainAt(s,c.x,c.y).z:0;
+   c.z=c.roadZ=floor;c.flightBaseZ=0;c.airVz=0;
    event(s,'land',c.x,c.y,c.id);
    charge(s,c);
   }
@@ -117,9 +147,10 @@ function stunt(s,c,q,ox,dt){
  }
  for(const pad of s.pads){
   const dir=pad.dir;
+  if(Math.abs((c.z||0)-(pad.z||0))>=22)continue;
   if((ox-pad.x)*dir>=0||(c.x-pad.x)*dir<0||Math.abs(c.y-pad.y)>42)continue;
   if(c.vx*dir<165||Math.cos(c.a)*dir<.55)continue;
-  c.flight=hangTime;c.charge=0;
+  c.flight=hangTime;c.flightBaseZ=pad.z||0;c.airVz=0;c.charge=0;
   // The launch rails funnel a diagonal approach back into the width
   // of the lane. The driver can still turn the nose to aim in the air.
   const landing=pad.y+clamp(c.vy*hangTime*.23,-40,40);
@@ -146,12 +177,13 @@ function create(choice=0,arena='mall',match='classic',size='compact',round=0){co
  {x:768,y:115,kind:'repair',ready:0,permanent:true},{x:768,y:808,kind:'weapon',ready:0,permanent:true},
  {x:115,y:465,kind:'weapon',ready:0,permanent:true},{x:1410,y:465,kind:'repair',ready:0,permanent:true}
  ],mines:[],fires:[],arcs:[],hazards:[],events:[],zones:[],seed:413}; let spots=[[170,435,0],[1345,500,Math.PI],[767,750,-Math.PI/2],[767,175,Math.PI/2]];
- const drive=arena==='drivein',iron=arena==='ironworks';
- if(drive||iron||arena==='fossil'){
-  const f=iron?ironFields():drive?driveFields():fossilFields();
-  s.arena=arena;s.props=f.props;s.pickups=f.pickups;s.seed=iron?1907:drive?8730:9617;spots=f.spots;
+ const drive=arena==='drivein',iron=arena==='ironworks',suburbs=arena==='suburbs';
+ if(drive||iron||suburbs||arena==='fossil'){
+  const f=suburbs?suburbsFields():iron?ironFields():drive?driveFields():fossilFields();
+  s.arena=arena;s.props=f.props;s.pickups=f.pickups;s.seed=suburbs?2626:iron?1907:drive?8730:9617;spots=f.spots;
   if(drive)s.chapter='dead-air';
   if(iron)s.chapter='meltdown';
+  if(suburbs)s.chapter='hillcrest';
  }
  // Keep the original matchups intact. Switchback runs against all three originals.
  const admission=arena==='fossil'&&match==='last-admission';
@@ -167,19 +199,19 @@ function create(choice=0,arena='mall',match='classic',size='compact',round=0){co
   s.props.push({...rect(773,210,24,144,'scenery'),feature:'backdrop'});
  }
  if(!Number.isInteger(choice)||choice<0||choice>=GARAGE.length)choice=0;
- const featured=finale?1:drive?2:namedRival?3:iron?5:null;
+ const featured=finale?1:drive?2:namedRival?3:iron?5:suburbs?4:null;
  // Rotate guest drivers with the starting grid. The story rival keeps
  // their own car, even if the player has chosen that same model.
  const guests=GARAGE.map((_,i)=>i).filter(k=>k!==choice&&k!==featured);
  if(full){
-  const offset=({mall:0,fossil:1,drivein:2,ironworks:3}[arena]+2*round)%guests.length;
+  const offset=({mall:0,fossil:1,drivein:2,ironworks:3,suburbs:4}[arena]+2*round)%guests.length;
   guests.push(...guests.splice(0,offset));
  }
  const lineup=featured!==null?[choice,featured,...guests.slice(0,2)]:
   full||choice>=4?[choice,...guests.slice(0,3)]:null;
  s.cars=spots.map(([x,y,a],i)=>{const k=lineup?lineup[i]:i===0?choice:(choice+i-Number(choice===3))%3,spec=GARAGE[k];return {id:i,x,y,a,vx:0,vy:0,hp:spec.hp,maxHp:spec.hp,spec,type:k,boost:100,cool:0,alt:0,ammo:0,hit:0,ram:0,stuck:0,route:0,lap:0};});
  if(s.chapter||full){
-  const set=s.chapter||(arena==='mall'?'lost-property':arena==='ironworks'?'meltdown':arena==='drivein'?'dead-air':'last-admission');
+  const set=s.chapter||(arena==='mall'?'lost-property':arena==='ironworks'?'meltdown':arena==='suburbs'?'hillcrest':arena==='drivein'?'dead-air':'last-admission');
   s.pads=lanes[set].map(([x,y,dir])=>({x,y,dir}));
   for(const [x,y,kind] of caches[set])s.pickups.push({x,y,kind,ready:0,permanent:true});
   for(const c of s.cars)Object.assign(c,{z:0,flight:0,charge:0,breaker:false,seeker:0,scatter:0,napalm:0,mortar:0,rail:0,overdrive:0,empStall:0,ramBoost:0,spotted:0,burning:0,frozen:0,shield:0,burnTick:0,energyCool:0});
@@ -187,6 +219,7 @@ function create(choice=0,arena='mall',match='classic',size='compact',round=0){co
  if(finale)s.cars[1].rivalName='Calder Vale';
  if(drive)Object.assign(s.cars[1],{rivalName:'June Static',vx:115});
  if(iron)s.cars[1].rivalName='Kiln';
+ if(suburbs)s.cars[1].rivalName='Marrow';
  if(namedRival)s.cars[1].rivalName='The Surveyor';
  if(admission){
   const rival=s.cars[1];
@@ -219,7 +252,8 @@ const caches={
  'last-admission':[[361,304,'seeker'],[391,591,'scatter'],[1082,464,'scatter'],[1275,681,'seeker']],
  'dead-air':[[404,343,'seeker'],[528,521,'scatter'],[1210,752,'seeker'],[1094,464,'scatter']],
  'lost-property':[[245,280,'seeker'],[472,482,'scatter'],[1040,752,'seeker'],[1270,417,'scatter']],
- 'meltdown':[[250,300,'seeker'],[545,660,'scatter'],[1000,260,'scatter'],[1280,620,'seeker']]
+ 'meltdown':[[250,300,'seeker'],[545,660,'scatter'],[1000,260,'scatter'],[1280,620,'seeker']],
+ 'hillcrest':[[250,295,'seeker'],[540,660,'scatter'],[995,260,'scatter'],[1280,630,'seeker']]
 };
 function refillTime(s,kind){return advanced(s)?supplies[kind].refill:19;}
 const rack=['standard','weapon','seeker','scatter','napalm','mortar','rail'];
@@ -451,7 +485,7 @@ function waypoint(s,c,target){
  if(s.full)return Arenas.route(s,c,target);
  if(clearLane(s,c.x,c.y,target.x,target.y)){c.way=null;return target;}
  if(c.way&&c.wayId===target.id&&s.time<c.routeUntil&&Math.hypot(c.way.x-c.x,c.way.y-c.y)>48)return c.way;
- const paths=s.arena==='ironworks'?ironRoad:s.arena==='drivein'?driveRoad:s.chapter==='last-admission'?admissionRoad:s.arena==='fossil'?fossilRoad:mallRoad;
+ const paths=s.arena==='suburbs'?suburbsRoad:s.arena==='ironworks'?ironRoad:s.arena==='drivein'?driveRoad:s.chapter==='last-admission'?admissionRoad:s.arena==='fossil'?fossilRoad:mallRoad;
  if(!s.roadGraph)s.roadGraph=paths.map(([x,y])=>paths.map(([u,v])=>clearLane(s,x,y,u,v)?Math.hypot(x-u,y-v):Infinity));
  const n=paths.length,dist=[],first=[],seen=new Set();let best=Infinity,via=-1;
  for(let i=0;i<n;i++){const [x,y]=paths[i];dist[i]=clearLane(s,c.x,c.y,x,y)?Math.hypot(x-c.x,y-c.y):Infinity;first[i]=i;}
@@ -848,11 +882,13 @@ function step(s,inputs,dt,onImpact){
   }
   if(!air&&!(c.deck>=0))for(const z of s.zones)if(Math.hypot(c.x-z.x,c.y-z.y)<z.r+18){c.vx*=Math.pow(.14,dt);c.vy*=Math.pow(.14,dt);}
   const ox=c.x,oy=c.y; c.x=clamp(c.x+c.vx*dt,left+22,right-22);c.y=clamp(c.y+c.vy*dt,top+22,bottom-22);
-  if(s.full)Arenas.roadHeight(s,c,ox,oy);
+  if(s.full)Arenas.roadHeight(s,c,ox,oy,dt);
+  if(c.bigAir){delete c.bigAir;charge(s,c);event(s,'bigair',c.x,c.y,c.id);}
   let blocked=false;
   const det=queueBlast(c.id);
   for(const p of s.props){
    if(p.broken||onDeck(c,p)||!intersects(c.x,c.y,p))continue;
+   if(s.hills?.length&&Math.abs((c.z||0)-(p.baseZ||0))>(p.height||80))continue;
    if(p.kind==='kiosk'||p.kind==='crate'){
     if(c.z>34)continue;
     // If an impact changed an airborne car's trajectory, crush low
@@ -983,7 +1019,8 @@ function step(s,inputs,dt,onImpact){
   // EMP neutralizes explosives before they move or detonate.
   if(shot.life<=0)continue;
   if(shot.lock!==undefined)guide(s,shot,dt);
-  if(shot.z&&!(shot.deck>=0))shot.z=Math.max(0,shot.z-180*dt);
+  const floorZ=s.full&&Arenas.terrainAt?Arenas.terrainAt(s,shot.x,shot.y).z:0;
+  if((shot.z||0)>floorZ&&!(shot.deck>=0))shot.z=Math.max(floorZ,shot.z-140*dt);
   shot.life-=dt;const x=shot.x,y=shot.y;shot.x+=shot.vx*dt;shot.y+=shot.vy*dt;
   if(s.full)Arenas.trackShot(s,shot,x,y);
   const det=queueBlast(shot.owner);
