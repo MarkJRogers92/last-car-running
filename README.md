@@ -4,6 +4,15 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 31 · Fair Fight
+
+- **Rivals** in the garage sets the difficulty. Easy sends one rival after you at a time and cuts their damage by 40%. Normal sends two and cuts it by 20%. Hard is the Build 30 fight: all three, full damage. The game starts on Normal.
+- Full-map matches end with a short slow-motion finish. After a loss, the results say who took you out, how, and what to try next.
+- Onslaught no longer drains your armor after five minutes. New waves arrive well away from you, and the results show the wave you reached.
+- The garage shows your best rank for each arena and remembers your difficulty, sound and music choices.
+- Controllers that support it now rumble. D-pad ↓ reaches Hillcrest and B changes the difficulty in the garage. Click the left stick for the Campaign or the right stick for Onslaught. During play, push the right stick up to Hop or down for Rear-Fire.
+- Fixed two freezes in Tactical view: one when a Freeze bolt was on screen, one on Hillcrest Suburbs.
+
 ## Build 28 · Garage
 
 All six vehicles have new body contours, wheels, glass and lights. Look for Tape Deck’s rear louvers, Repo Truck’s recovery lights, Free Sample’s cargo doors, Switchback’s rally wing, Flatliner’s coils and Ironclad’s twin tanks. The changes are cosmetic. Handling, hitboxes, weapons and armor are unchanged.

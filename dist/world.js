@@ -14,6 +14,14 @@ const GARAGE=[
  {name:'Flatliner',shape:'HEARSE',color:'#9d5cf6',accent:'#64f6ff',turn:2.96,max:324,mass:1.24,hp:118,acc:462,special:'EMP Pulse',desc:'Long chassis. Blast a shockwave that wipes incoming missiles and stalls nearby rivals.'},
  {name:'Ironclad',shape:'WAR RIG',color:'#d96b38',accent:'#ffe169',turn:2.58,max:298,mass:1.82,hp:154,acc:420,special:'Afterburner Ram',desc:'Armored bruiser. Ignite a heavy jet surge that crushes cover and slams rivals.'}
 ];
+// How hard the field leans on the player. 'hunters' caps how many rivals may
+// chase the player at once; the rest fight each other. A state without a skill
+// (or on Hard) has no cap, which is how every build before 31 played.
+const SKILLS={
+ easy:{label:'Easy',hunters:1,hurt:.6},
+ normal:{label:'Normal',hunters:2,hurt:.8},
+ hard:{label:'Hard',hunters:3,hurt:1}
+};
 const rect=(x,y,w,h,kind,drop)=>({x,y,w,h,kind,drop,hp:kind==='gate'?32:kind==='kiosk'?26:14,broken:false});
 const ARENAS=[
  {id:'mall',name:'Mall After Midnight'},
@@ -477,7 +485,7 @@ function hitProp(s,p,n,vx,vy,onDetonate){if(p.broken||p.kind==='wall'||p.kind===
   burst(s,x,y,'#ffaa38',34);
   if(p.drop)s.pickups.push({x,y,kind:p.drop,permanent:false,ready:0,...(p.baseZ?{z:p.baseZ}:{})});
   s.pickups.push({x:x+38,y,kind:'repair',permanent:false,ready:0,...(p.baseZ?{z:p.baseZ}:{})});
-  s.events.push({type:'setpiece',x,y,trigger:p.trigger,name:p.name});
+  s.events.push({type:'setpiece',x,y,trigger:p.trigger,name:p.name,by:onDetonate?.by});
   if(p.trigger==='wheel')s.hazards.push({kind:'wheel',x,y,z:p.baseZ||0,vx:210,vy:115,r:58,life:14,trail:0});
   return;
  }
@@ -485,6 +493,24 @@ function hitProp(s,p,n,vx,vy,onDetonate){if(p.broken||p.kind==='wall'||p.kind===
  if(p.drop)s.pickups.push({x,y,kind:p.drop,permanent:false,ready:0,...(p.baseZ?{z:p.baseZ}:{})});
  if(p.kind==='kiosk'){const {left,right,top,bottom}=bounds(s),m=Math.max(1,Math.hypot(vx,vy));s.zones.push({x:clamp(x+46*vx/m,left+65,right-65),y:clamp(y+46*vy/m,top+65,bottom-65),r:35});}
  event(s,p.feature==='breakable'?'smash':p.kind==='gate'?'route':p.feature==='backdrop'?'backdrop':p.drop?'supply':'cover',x,y);
+}
+// Wave arrivals use the painted grids, clear of the player and each other but
+// close enough that the next fight starts promptly.
+function arrivals(s,n){
+ const p=s.cars[0],spots=s.starts?.length?s.starts.flat():[[170,435,0],[1345,500,Math.PI],[767,750,-Math.PI/2],[767,175,Math.PI/2]];
+ const far=([x,y])=>Math.hypot(x-p.x,y-p.y),room=s.full?700:320,picked=[];
+ const order=spots.slice().sort((a,b)=>(far(a)<room)-(far(b)<room)||(far(a)<room?far(b)-far(a):far(a)-far(b)));
+ for(const apart of [90,0])for(const q of order){
+  if(picked.length===n)return picked;
+  if(!picked.includes(q)&&picked.every(k=>Math.hypot(k[0]-q[0],k[1]-q[1])>=apart))picked.push(q);
+ }
+ return picked;
+}
+// Everything a wreck was in the middle of doing. A new arrival starts clean.
+function refit(c){
+ for(const k of ['exit','way','wayId','pursuit','detour','chargeUp','windup','tow','hopArc','slamDue','equipped','grudge','burnBy'])delete c[k];
+ for(const k of ['stuck','recoveryUntil','routeUntil','retry','rethink','nextPass','flight','flightBaseZ','charge','burnTick','energyCool','overdrive','ramBoost','spotted','ammo','seeker','scatter','napalm','mortar','rail','remote','armedRemote','hit','ram','warp','grade'])c[k]=0;
+ c.breaker=false;c.boost=100;
 }
 function outcome(s){if(s.explore)return null;if(s.onslaught)return s.cars[0].hp<=0?'loss':null;const alive=s.cars.filter(c=>c.hp>0);if(!alive.length)return 'draw';if(!s.cars[0].hp)return 'loss';return alive.length===1?'win':null;}
 function intersects(x,y,p,r=19){const px=clamp(x,p.x,p.x+p.w),py=clamp(y,p.y,p.y+p.h);return (x-px)**2+(y-py)**2<r*r;}
@@ -576,15 +602,27 @@ function intercept(s,c,t){
  const ahead={x,y,id:t.id};
  return Arenas.passable(s,t,ahead,28)&&Math.hypot(ahead.x-c.x,ahead.y-c.y)<range*1.32?ahead:t;
 }
+// Choose who may hunt the player. Favor cars already in the chase, the pursuer
+// assigned above and anyone the player has just hit, so a fight never goes cold.
+function assignHunters(s){
+ const cap=(SKILLS[s.skill]?.hunters??3)+(s.onslaught?Math.floor((s.wave-1)/3):0);
+ if(cap>=3){s.hunters=null;return;}
+ if(s.hunters&&s.time<s.checkHunters)return;
+ s.checkHunters=s.time+.6;
+ const p=s.cars[0],old=s.hunters||[];
+ const cost=c=>Math.hypot(c.x-p.x,c.y-p.y)-(old.includes(c.id)?170:0)-(c.id===s.chaser?400:0)-(c.grudge>s.time?600:0);
+ s.hunters=s.cars.filter(c=>c.id&&c.hp>0).sort((a,b)=>cost(a)-cost(b)).slice(0,cap).map(c=>c.id);
+}
 function opponent(s,c){
  if(s.full&&c.id===s.chaser&&s.cars[0].hp&&!(s.cars[0].cloak>0&&Math.hypot(s.cars[0].x-c.x,s.cars[0].y-c.y)>95))return s.cars[0];
  const distance=q=>Math.hypot(q.x-c.x,q.y-c.y);
  const visible=s.cars.filter(q=>q.id!==c.id&&q.hp>0&&!(advanced(s)&&q.cloak>0&&distance(q)>95));
- const pool=visible.length?visible:s.cars.filter(q=>q.id!==c.id&&q.hp>0);
+ let pool=visible.length?visible:s.cars.filter(q=>q.id!==c.id&&q.hp>0);
+ if(s.hunters&&!s.hunters.includes(c.id)&&pool.length>1)pool=pool.filter(q=>q.id);
  const nearest=pool.sort((a,b)=>distance(a)-distance(b))[0];
  if(!advanced(s)||!nearest)return nearest;
  const current=s.cars[c.pursuit?.id];
- if(current?.hp&&s.time<c.pursuit.until){
+ if(current?.hp&&pool.includes(current)&&s.time<c.pursuit.until){
   if(current===nearest)return current;
   const open=q=>clearLane(s,c.x,c.y,q.x,q.y);
   if(distance(current)<distance(nearest)+110&&(open(current)||!open(nearest)))return current;
@@ -729,8 +767,10 @@ function ai(s,c){
  const backing=gas<-.1&&c.vx*Math.cos(c.a)+c.vy*Math.sin(c.a)<22;
  const laneProp=s.props.find(p=>!p.broken&&p.kind!=='wall'&&p.kind!=='fountain'&&
   intersects(c.x+Math.cos(c.a)*54,c.y+Math.sin(c.a)*54,p,13));
- const gun=advanced(s)?equipped(c):'standard',range=gun==='rail'?760:gun==='scatter'?242:gun==='napalm'?430:gun==='mortar'?470:515;
- const trigger=!!laneProp||(d<range&&(ambush?Math.abs(aim)<.15:Math.abs(gap(face,c.a))<(gun==='seeker'?.50:.31)));
+ const gun=advanced(s)?equipped(c):'standard',range=gun==='remote'?260:gun==='rail'?760:gun==='scatter'?242:gun==='napalm'?430:gun==='mortar'?470:515;
+ // A planted charge waits for somebody to drive near it.
+ const armed=gun==='remote'&&c.armedRemote&&s.remotes?.some(b=>b.owner===c.id);
+ const trigger=armed?s.remotes.some(b=>b.owner===c.id&&s.cars.some(q=>q.id!==c.id&&q.hp>0&&Math.abs((q.z||0)-(b.z||0))<=28&&Math.hypot(q.x-b.x,q.y-b.y)<105)):!!laneProp||(d<range&&(ambush?Math.abs(aim)<.15:Math.abs(gap(face,c.a))<(gun==='seeker'?.50:.31)));
  const canEnergy=s.full&&c.hp>0&&!(c.frozen>0)&&!(c.empStall>0)&&!(c.energyCool>0);
  const wantShield=canEnergy&&c.boost>=45&&!(c.shield>0)&&(s.shots.some(b=>b.lock===c.id)||(c.hit>0&&c.hp<c.maxHp*.55));
  const wantFreeze=canEnergy&&!wantShield&&c.boost>=60&&d>110&&d<390&&Math.abs(gap(face,c.a))<.22&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y)&&!(nearest.frozen>0)&&Math.sin(s.time*2.3+c.id*4)>.92;
@@ -865,13 +905,17 @@ function step(s,inputs,dt,onImpact){
   if(advanced(s)&&victim.juggernaut>0&&kind!=='burn'&&amount>0){
    amount*=.55;
   }
+  if(s.skill&&by>=0&&by!==victim.id){
+   if(victim.id===0)amount*=SKILLS[s.skill]?.hurt??1;
+   else if(by===0)victim.grudge=s.time+4;
+  }
   const hp=victim.hp;
   damage(s,victim,amount);
   if(!onImpact||victim.hp>=hp)return;
   onImpact({target:victim.id,by,kind,credited,x:victim.x,y:victim.y,dx:sx-victim.x,dy:sy-victim.y,amount:hp-victim.hp,ko:victim.hp===0});
  };
  const blasts=[];
- const queueBlast=by=>(x,y)=>blasts.push({x,y,z:floorAt(s,x,y),r:115,maxDmg:22,owner:by,kind:'barrel',ignite:true});
+ const queueBlast=by=>Object.assign((x,y)=>blasts.push({x,y,z:floorAt(s,x,y),r:115,maxDmg:22,owner:by,kind:'barrel',ignite:true}),{by});
  const explode=(x,y,z,radius,maxDmg,owner,kind,ignite)=>{
   event(s,'blast',x,y,owner);
   burst(s,x,y,ignite?'#ff6430':'#ffcf56',24);
@@ -893,6 +937,7 @@ function step(s,inputs,dt,onImpact){
  };
  dt=clamp(dt,0,.04);s.time+=dt;
  if(s.full&&!s.explore){deliveries(s);assignChase(s);}
+ if(s.skill&&!s.explore)assignHunters(s);
  for(const c of s.cars){
   if(c.hp<=0){
    if(c.z){c.z=Math.max(c.roadZ||0,c.z-225*dt);c.flight=0;}
@@ -1281,14 +1326,21 @@ function step(s,inputs,dt,onImpact){
     s.waveTimer-=dt;
     if(s.waveTimer<=0){
      s.wave++;s.waveTimer=0;
-     const scale=Math.min(1.6,1+(s.wave-1)*.08),isBoss=s.wave%3===0;
+     const scale=1+Math.min(.6,(s.wave-1)*.08)+Math.max(0,s.wave-9)*.03,isBoss=s.wave%3===0;
      s.boss=isBoss;
-     const line=s.starts?.length?s.starts[s.wave%s.starts.length]:[[170,435,0],[1345,500,Math.PI],[767,750,-Math.PI/2],[767,175,Math.PI/2]];
+     const line=arrivals(s,s.cars.length-1);
+     s.remotes=(s.remotes||[]).filter(b=>!b.owner);
      for(let i=1;i<s.cars.length;i++){
-      const c=s.cars[i],[rx,ry,ra]=line[i%line.length],tz=floorAt(s,rx,ry);
+      const c=s.cars[i],[rx,ry,ra]=line[(i-1)%line.length],tz=floorAt(s,rx,ry);
       const hp=Math.round(c.spec.hp*scale*(isBoss&&i===1?1.5:1));
+      refit(c);
       Object.assign(c,{x:rx,y:ry,a:ra,vx:0,vy:0,z:tz,roadZ:tz,airVz:0,deck:-1,hp,maxHp:hp,boss:isBoss&&i===1,burning:0,frozen:0,empStall:0,shield:0,cloak:0,juggernaut:0,alt:0,cool:0});
-      if(isBoss&&i===1)c.rivalName='The Warden · W'+s.wave;
+      if(i===1){
+       c.homeName??=c.rivalName||'';
+       if(isBoss)c.rivalName='The Warden · W'+s.wave;
+       else if(c.homeName)c.rivalName=c.homeName;
+       else delete c.rivalName;
+      }
      }
      s.events.push({type:'waveStart',car:0,x:s.cars[0].x,y:s.cars[0].y,wave:s.wave});
     }
@@ -1301,7 +1353,7 @@ function step(s,inputs,dt,onImpact){
    if(c.z<1){c.z=1;c.vz=Math.abs(c.vz)*.31;c.vx*=.64;c.vy*=.64;}
   }
  }s.crumbs=s.crumbs.filter(c=>c.life>0);
- if(s.time>300){for(const c of s.cars)if(c.hp>0)damage(s,c,dt*4);}
+ if(s.time>300&&!s.onslaught){for(const c of s.cars)if(c.hp>0)damage(s,c,dt*4);}
 }
-return {WIDTH,HEIGHT,bounds,GARAGE,ARENAS,create,step,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep};
+return {WIDTH,HEIGHT,bounds,GARAGE,ARENAS,SKILLS,create,step,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep};
 });

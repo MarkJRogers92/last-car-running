@@ -172,15 +172,6 @@ function tactical(g,s){
   }
  }
  g.lineJoin='round';
- for(const h of s.hills||[]){
-  if(h.kind==='plateau'){
-   g.fillStyle=h.z>=150?'#2e3750':'#242c40';g.fillRect(X(h.x),Y(h.y),h.w*k,h.h*k);
-   g.strokeStyle=h.z>=150?'#6a789e':'#4e5a78';g.lineWidth=Math.max(1,2*k*4);g.strokeRect(X(h.x),Y(h.y),h.w*k,h.h*k);
-  }else if(h.kind==='slope'){
-   g.fillStyle='#323d56';g.fillRect(X(h.x),Y(h.y),h.w*k,h.h*k);
-   g.strokeStyle='#ffcf7088';g.lineWidth=Math.max(1,k*3);g.strokeRect(X(h.x),Y(h.y),h.w*k,h.h*k);
-  }
- }
  for(const r of s.roads){
   track(g,r.pts,'#565660',r.width+5);track(g,r.pts,'#343542',r.width);
   g.setLineDash([31,29]);track(g,r.pts,'#ac965b',2);g.setLineDash([]);

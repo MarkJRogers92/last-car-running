@@ -1,6 +1,8 @@
-# After Hours Circuit · Build 28
+# After Hours Circuit · Build 31
 
 Open the [game](https://markjrogers92.github.io/last-car-running/) or unzip the offline copy and open **index.html**. Choose a car first, then select **After Hours Circuit** for four bouts. The button shows your current car. Choose an arena and **Start match** for a single fight. The game runs locally with no sign-in or network services.
+
+**Set the Rivals level.** The button beside the map-size switch cycles Easy, Normal and Hard. It controls how many rivals may hunt you at once (one, two or three) and how hard their hits land (60%, 80% or full damage). Rivals who aren’t hunting you fight each other. Hit one and it is likely to come after you. Onslaught adds another hunter every three waves.
 
 ## Wrecking Grounds
 
