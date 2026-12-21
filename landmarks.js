@@ -3,7 +3,7 @@
 (function(root){
 'use strict';
 const TAU=Math.PI*2;
-function draw({s,cam,face,box,ground,sign,visible,halo,time,quiet}){
+function draw({s,cam,face,box,ground,sign,visible,halo,time,quiet,hideScreen}){
  const park=s.arena==='fossil',lot=s.arena==='drivein';
  function strip(a,b,r,col,lit=false){
   const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2];
@@ -157,7 +157,7 @@ function draw({s,cam,face,box,ground,sign,visible,halo,time,quiet}){
  function mallWindows(){
   for(const d of [-1,1])for(let i=0;i<9;i++){
    const x=i*171+5,y=d<0?2:928;
-   if(!visible(x+80,y,129))continue;
+   if(d*(cam.y-y)>=-7||!visible(x+80,y,129))continue;
    const at=(u,z,n=0)=>[x+u,y-d*n,z];
    const panel=(a,b,l,h,c,n=0,lit=false)=>face([at(a,l,n),at(b,l,n),at(b,h,n),at(a,h,n)],c,1,false,1,-2,lit);
    const color=['#42ccb9','#f06289','#ef985d','#819ce0'][(i+Number(d>0))%4];
@@ -190,7 +190,7 @@ function draw({s,cam,face,box,ground,sign,visible,halo,time,quiet}){
   for(const d of [-1,1])for(let i=0;i<5;i++){
    if(i===2&&d>0)continue;
    const x=d>0?1537:3,y=i*186+6;
-   if(!visible(x,y+86,162))continue;
+   if(d*(cam.x-x)>=-7||!visible(x,y+86,162))continue;
    const at=(u,z,k=0)=>[x-d*k,y+u,z];
    const col=d>0?'#7ddfc8':'#fd749c';
    face([at(6,4),at(168,4),at(168,91),at(6,91)],'#24212f');
@@ -213,7 +213,7 @@ function draw({s,cam,face,box,ground,sign,visible,halo,time,quiet}){
  }
  function impound(){
   // A cutaway of the missing coach behind the service wing's security grille.
-  if(!visible(1533,466,132))return;
+  if(cam.x>=1526||!visible(1533,466,132))return;
   const at=(u,z,n=0)=>[1539-n,465+u,z];
   const panel=(a,b,l,h,c,k=0,lit=false)=>face([at(a,l,k),at(b,l,k),at(b,h,k),at(a,h,k)],c,1,false,1,-k,lit);
   panel(-89,89,0,114,'#141c28');panel(-80,80,8,66,'#a46d32',1);
@@ -247,7 +247,7 @@ function draw({s,cam,face,box,ground,sign,visible,halo,time,quiet}){
   }
  }
  if(park){if(!s.full)conifers();wheel();falls();parkTrim();}
- else if(lot){if(!s.full){powerLines();marquee();}projection();}
+ else if(lot){if(!s.full){powerLines();marquee();}if(!hideScreen)projection();}
  else if(!s.full&&s.arena!=='ironworks'){mallWindows();impound();}
  aftermath();
 }
