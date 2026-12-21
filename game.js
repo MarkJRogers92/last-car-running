@@ -753,6 +753,32 @@ function car(c){
  }
  if(j===3){g.fillStyle='#303b32';g.fillRect(-len/2+2,-wide*.41,3,wide*.82);g.fillStyle='#d7a957';g.fillRect(9,-3,12,6);}
  const cab=j===0?-10:j===3?-13:0;g.fillStyle='#22394b';g.fillRect(cab,-wide*.38,17,wide*.76);g.fillStyle='#a4cedb';g.fillRect(cab+12,-wide*.34,6,wide*.68);g.fillStyle='#f9ebd14d';g.fillRect(-len/2+3,-wide/2+2,len-9,2);
+ // Keep the chase-view roof markings and silhouettes legible on the tactical map.
+ if(j===0){
+  g.fillStyle='#331f36';g.fillRect(-23,1,45,3);
+  g.fillStyle='#ffdf9c';g.fillRect(-23,5,45,1);
+  g.fillStyle='#191b2a';for(let x=-14;x<-6;x+=2)g.fillRect(x,-9,1,18);
+ }else if(j===1){
+  g.fillStyle='#352638';g.fillRect(-2,-12,4,24);
+  g.fillStyle='#ffbc48';for(const y of [-11,5])g.fillRect(-2,y,4,6);
+ }else if(j===2){
+  g.fillStyle='#50495d';for(let x=-21;x<-9;x+=3)g.fillRect(x,-6,1.5,12);
+ }else if(j===3&&!c.rivalName){
+  g.fillStyle='#f4bf60';for(const y of [-5,-2])g.fillRect(-17,y,15,1.6);
+ }else if(j===4){
+  g.fillStyle='#291c40';g.fillRect(-29,-12,37,24);
+  g.fillStyle='#436380';g.fillRect(-30,-11,4,22);
+  g.fillStyle=c.alt>0?'#735a88':'#6bfafa';
+  for(const x of [-19,-5])g.fillRect(x,-4,7,8);
+ }else if(j===5){
+  g.fillStyle='#392d36';g.fillRect(-33,-16,24,32);
+  for(const y of [-13,3]){
+   g.fillStyle='#974932';g.fillRect(-32,y,20,10);
+   g.fillStyle='#c5aa85';for(const x of [-29,-16])g.fillRect(x,y,2,10);
+  }
+  g.fillStyle='#665a52';g.fillRect(31,-20,6,40);
+  g.fillStyle='#ffcd62';for(let y=-19;y<19;y+=7)g.fillRect(33,y,4,3);
+ }
  if(hp<.75){g.strokeStyle='#20141caa';g.lineWidth=2;g.beginPath();g.moveTo(-len*.3,8);g.lineTo(-3,12);g.lineTo(8,3);g.lineTo(15,7);g.stroke();}
  if(hp<.5){g.fillStyle='#18171e';g.fillRect(len*.27,-wide*.34,10,wide*.59);g.fillStyle='#a7adb4';for(let i=0;i<3;i++)g.fillRect(len*.29+i*3,-wide*.27,1.4,wide*.45);}
  g.fillStyle=p.accent;g.fillRect(len/2-2,-wide/2+4,4,4);g.fillRect(len/2-2,wide/2-8,4,4);g.fillStyle='#ff4965';g.fillRect(-len/2,-wide/2+4,3,4);g.fillRect(-len/2,wide/2-8,3,4);
