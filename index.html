@@ -1,16 +1,17 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0e14"><title>Last Car Running • After Hours</title>
-<link rel="icon" type="image/png" sizes="32x32" href="icon.png?v=28">
-<link rel="stylesheet" href="style.css?v=28"></head>
+<link rel="icon" type="image/png" sizes="32x32" href="icon.png?v=29">
+<link rel="stylesheet" href="style.css?v=29"></head>
 <body>
 <main id="shell">
-<header class="top"><div><span class="tag"><span>AFTER HOURS &nbsp; / &nbsp; </span>BUILD 28</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="camera" type="button" aria-pressed="false">Tactical cam</button><button id="controls" type="button">Controls</button><button id="music" type="button" aria-label="Toggle music" aria-pressed="false">Music off</button><button id="mute" type="button" aria-label="Toggle sound" aria-pressed="false">Sound off</button></div></header>
+<header class="top"><div><span class="tag"><span>AFTER HOURS &nbsp; / &nbsp; </span>BUILD 29</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="camera" type="button" aria-pressed="false">Tactical cam</button><button id="controls" type="button">Controls</button><button id="music" type="button" aria-label="Toggle music" aria-pressed="false">Music off</button><button id="mute" type="button" aria-label="Toggle sound" aria-pressed="false">Sound off</button></div></header>
 <section id="stage" aria-label="Mall After Midnight arena">
 <canvas id="road" aria-hidden="true" hidden></canvas>
 <canvas id="view" tabindex="-1" aria-label="Car combat arena"></canvas>
 <div id="heads" hidden>
- <div class="gauges"><div class="line"><strong id="carName"></strong><span id="hp"></span></div><meter id="armor" min="0" max="100" value="100" aria-label="Armor"></meter><div class="line small"><span id="charge">BOOST</span><span id="sp">SPECIAL READY</span></div><meter id="boost" min="0" max="100" value="100" aria-label="Boost"></meter><div class="line tiny"><span id="mph">0 MPH</span><span id="statusBadge" hidden></span></div></div>
+ <div class="gauges"><div class="line"><strong id="carName"></strong><span id="hp"></span></div><meter id="armor" min="0" max="100" value="100" aria-label="Armor"></meter><div class="line small"><span id="charge">BOOST</span><span id="sp">SPECIAL READY</span></div><meter id="boost" min="0" max="100" value="100" aria-label="Boost"></meter><div class="line tiny"><span id="mph">0 MPH</span><span id="hudScore">0 PTS</span><span id="statusBadge" hidden></span></div></div>
+ <div id="bossBar" hidden aria-label="Boss armor"><strong id="bossName">THE WARDEN</strong><meter id="bossArmor" min="0" max="100" value="100"></meter></div>
  <div class="round"><strong id="alive">4 / 4</strong><small id="countLabel">CARS RUNNING</small><time id="time">5:00</time></div>
  <button id="pause" type="button" aria-label="Pause match">Ⅱ</button>
 </div>
@@ -19,6 +20,8 @@
  <button type="button" id="actFreeze" data-energy="freeze"><b id="keyFreeze">F</b> FREEZE <small id="costFreeze">45</small></button>
  <button type="button" id="actShield" data-energy="shield"><b id="keyShield">R</b> SHIELD <small id="costShield">40</small></button>
  <button type="button" id="actMine" data-energy="mine"><b id="keyMine">G</b> MINE <small id="costMine">30</small></button>
+ <button type="button" id="actHop" data-energy="hop"><b id="keyHop">J</b> HOP <small id="costHop">25</small></button>
+ <button type="button" id="actRear" data-energy="rear"><b id="keyRear">B</b> REAR <small id="costRear">20</small></button>
 </div>
 <div id="rearView" hidden aria-label="Rear view mirror">
  <span>REAR VIEW</span><canvas id="rearCanvas" width="224" height="78" aria-hidden="true"></canvas>
@@ -52,6 +55,7 @@
  <button type="button" data-kind="scatter"><b>⋁</b> Scatter</button><button type="button" data-kind="weapon"><b>◇</b> Ricochet</button>
  <button type="button" data-kind="napalm"><b>◆</b> Napalm</button><button type="button" data-kind="mortar"><b>◎</b> Mortar</button>
  <button type="button" data-kind="rail"><b>⚡</b> Railgun</button><button type="button" data-kind="overdrive"><b>★</b> Overdrive</button>
+ <button type="button" data-kind="cloak"><b>◆</b> Cloak</button><button type="button" data-kind="juggernaut"><b>⬡</b> Juggernaut</button>
  <button type="button" data-kind="boost"><b>»</b> Boost</button></div>
  <div class="mapFoot"><button id="mapRoute" type="button" hidden aria-pressed="false" title="Pin this arena’s special route · V"></button><span id="mapStatus" role="status"></span><span><i>➤ You</i>　<strong>● Rival</strong>　<em>◎ Shortcut</em></span></div>
 </section>
@@ -70,6 +74,7 @@
  <div class="events">
   <div class="runHead"><p class="tag">02 &nbsp; / &nbsp; CHOOSE YOUR RUN</p><button type="button" id="sizeButton" aria-pressed="true" aria-label="Full-size arenas" title="Switch between full-size and compact arenas">Full map ⇄</button></div>
   <button type="button" id="circuit"><strong>After Hours Circuit</strong><span>4 BOUTS &nbsp; ›</span><small>Park → Drive-In → Mall → Ironworks &nbsp; · &nbsp; <b id="circuitCar"></b></small></button>
+  <button type="button" id="campaign"><strong>Night Shift Campaign</strong><span>5 CHAPTERS · BOSS &nbsp; ›</span><small id="careerStrip">TROPHIES 0/6 · WRECKS 0 · BEST 0</small></button>
   <div class="solo"><span>Single match</span><strong id="arenaName">Mall After Midnight</strong></div>
   <div class="arena-picker" role="group" aria-label="Choose an arena"><button id="mallArena" type="button" aria-pressed="true" aria-label="Mall After Midnight">Mall</button><button id="fossilArena" type="button" aria-pressed="false">Fossil Falls</button><button id="driveArena" type="button" aria-pressed="false">Drive-In</button><button id="ironArena" type="button" aria-pressed="false">Ironworks</button><button id="suburbsArena" type="button" aria-pressed="false">Hillcrest</button></div>
   <p id="suburbsBrief" class="rival-brief" hidden>Climb the winding hills of Hillcrest Suburbs. Launch off terraced cliffs to charge Breaker and ambush Marrow’s hearse from above.</p>
@@ -88,7 +93,7 @@
 
  </section>
 </div>
-<div id="result" class="scrim" hidden><section class="card end"><p class="tag" id="endTag"></p><h2 id="endTitle"></h2><p class="lead" id="endText"></p><dl id="recap" class="recap" aria-label="Match statistics" hidden><div><dt>Damage dealt</dt><dd id="recapDamage"></dd></div><div><dt>Rams</dt><dd id="recapRams"></dd></div><div><dt>Wrecks</dt><dd id="recapWrecks"></dd></div><div><dt>Time</dt><dd id="recapTime"></dd></div></dl><button class="start" type="button" id="again"></button><button id="back" type="button">Garage</button></section></div>
+<div id="result" class="scrim" hidden><section class="card end"><p class="tag" id="endTag"></p><h2 id="endTitle"></h2><p class="lead" id="endText"></p><dl id="recap" class="recap" aria-label="Match statistics" hidden><div><dt>Damage dealt</dt><dd id="recapDamage"></dd></div><div><dt>Rams</dt><dd id="recapRams"></dd></div><div><dt>Wrecks</dt><dd id="recapWrecks"></dd></div><div><dt>Time</dt><dd id="recapTime"></dd></div><div><dt>Score</dt><dd id="recapScore"></dd></div><div><dt>Rank</dt><dd id="recapRank"></dd></div></dl><button class="start" type="button" id="again"></button><button id="back" type="button">Garage</button></section></div>
 <div id="help" class="scrim help" hidden>
  <section class="card guide" aria-labelledby="helpTitle">
   <p class="tag">DRIVER'S MANUAL</p><h2 id="helpTitle">Controls</h2>
@@ -106,6 +111,8 @@
    <tr><th scope="row">Freeze bolt</th><td><kbd>F</kbd></td><td>LB (play)</td><td>Tap Freeze</td></tr>
    <tr><th scope="row">Energy shield</th><td><kbd>R</kbd></td><td>D-pad ↑</td><td>Tap Shield</td></tr>
    <tr><th scope="row">Rear mine</th><td><kbd>G</kbd></td><td>D-pad ↓</td><td>Tap Mine</td></tr>
+   <tr><th scope="row">Energy hop</th><td><kbd>J</kbd></td><td>—</td><td>Tap Hop</td></tr>
+   <tr><th scope="row">Rear-fire</th><td><kbd>B</kbd></td><td>—</td><td>Tap Rear</td></tr>
    <tr><th scope="row">Pause</th><td><kbd>Esc</kbd> / <kbd>P</kbd></td><td>Menu / Options</td><td>Ⅱ</td></tr>
    <tr><th scope="row">Full map</th><td><kbd>M</kbd></td><td>View / Share</td><td>Tap radar</td></tr>
    <tr><th scope="row">Special route</th><td><kbd>V</kbd></td><td>Press left stick</td><td>Map → ✦</td></tr>
@@ -118,12 +125,13 @@
    <p><b class="bank">◇ Ricochet</b> bounces once. <b class="seek">▲ Seeker</b> curves toward a car in orange brackets. Duck behind cover to beat it. <b class="spread">⋔ Scatter</b> fires a close-range fan.</p>
    <p><b class="napalm">● Napalm</b> splashes burning pools that scorch rivals over time. <b class="mortar">◎ Mortar</b> blasts an area and shatters cover. Shoot red <strong>FUEL</strong> barrels for chain explosions.</p>
    <p><b class="rail">⚡ Railgun</b> fires a piercing bolt that chains lightning to a nearby rival. <b class="overdrive">★ Overdrive</b> boosts speed, fire rate, ram damage, and removes boost drain for 7s.</p>
+   <p><b class="cloak">◆ Cloak</b> breaks rival locks and grants phantom stealth for 6.5s — your next shot or ram deals +35% ambush damage. <b class="jugg">⬡ Juggernaut</b> cuts damage 45%, blocks fire &amp; ice, and boosts rams by 50%.</p>
    <p>Drive through a ring to equip its weapon. A ring lights back up as it refills. The circuit, Drive-In and Last Admission let you switch weapons and save ammo for later.</p>
    <p><b class="jump">» Breaker</b> punches through breakable cover. Earn one by driving fast along blue arrows or holding Drift through a fast turn. Your next shot uses it automatically.</p>
   </div>
   <p class="guideTip"><strong>Wrecking Grounds</strong> adds breakable scenery and supply drops to full battles. An amber drop arrives every 40 seconds. Rival wrecks leave armor and some of their remaining ammo. Pin the gold crate on the map to race for a drop. Check the rear view and directional damage arrows when rivals close in.</p>
   <p class="guideTip"><strong>Special routes</strong> are marked ✦. Cool off and refill boost at Bone Run, launch through the flying saucer’s beam at the Drive-In or follow the tram’s gold trail for a Breaker at the mall. Smash marked side gates for one-time weapon drops.</p>
-  <p class="guideTip"><strong>Energy attacks</strong> spend boost and share a cooldown. Freeze costs 45, Shield costs 40 and Mine costs 30. Use Shield to break out of ice or put out a fire. The number changes to seconds while they recharge.</p>
+  <p class="guideTip"><strong>Energy attacks</strong> spend boost and share a cooldown. Freeze costs 45, Shield costs 40, Mine costs 30, Hop costs 25 and Rear-Fire costs 20. Use Shield to break out of ice or put out a fire. The number changes to seconds while they recharge.</p>
   <p class="guideTip"><strong>Explore</strong> lets you drive the full map without damage, rivals or a time limit. Use the garage button or Y on a controller. Pause to leave.</p>
   <p class="guideTip"><strong>Full map</strong> pauses the fight. Tap a rival, road or pickup to follow gold arrows. Hunt tracks the closest opponent until you clear the pin or they wreck. With a controller, use D-pad left/right for supplies and B to clear. Purple rings link opposite ends. Follow the double lines onto a bridge or cross beneath it.</p>
   <p class="guideTip">Hold Brake to reverse. Hit marked shutters head-on at 50 mph or shoot them open. Violet reels are decoys. Break a tow lock with distance or cover. An X confirms a hit. An edge arrow points toward incoming damage.</p>
@@ -135,5 +143,5 @@
  <div class="steering"><button data-input="left" aria-label="Steer left">◀</button><button data-input="right" aria-label="Steer right">▶</button><button data-input="drift">Drift</button><button id="cruise" type="button" aria-label="Cruise throttle" aria-pressed="false">Cruise</button></div>
  <div class="actions"><button data-input="gas">Gas</button><button data-input="fire">Fire</button><button data-input="boost">Boost</button><button data-input="reverse" aria-label="Brake and reverse">Brake</button><button data-input="special" aria-label="Use special move">Special</button></div>
 </section>
-<footer><span><b>DRIVE</b> WASD / Arrows</span><span><b>FIRE</b> Space</span><span><b>SWAP</b> Q</span><span><b>LOADOUT</b> 1–7 / I</span><span><b>BOOST</b> Shift</span><span><b>DRIFT</b> X</span><span><b>SPECIAL</b> E</span><span><b>FREEZE</b> F</span><span><b>SHIELD</b> R</span><span><b>MINE</b> G</span><span><b>CAMERA</b> C</span><span><b>MAP</b> M</span><span><b>HUNT</b> H</span><span><b>ROUTE</b> V</span><span class="pad"><b>GAMEPAD</b> Stick · RT/LT · A Fire · B Boost · X Drift · Y Special · RB Swap</span></footer>
-</main><script src="arenas.js?v=28"></script><script src="world.js?v=28"></script><script src="roadgl.js?v=28"></script><script src="landmarks.js?v=28"></script><script src="landmark-meshes.js?v=28"></script><script src="streets.js?v=28"></script><script src="scene3d.js?v=28"></script><script src="sound.js?v=28"></script><script src="atlas.js?v=28"></script><script src="game.js?v=28"></script></body></html>
+<footer><span><b>DRIVE</b> WASD / Arrows</span><span><b>FIRE</b> Space</span><span><b>SWAP</b> Q</span><span><b>LOADOUT</b> 1–7 / I</span><span><b>BOOST</b> Shift</span><span><b>DRIFT</b> X</span><span><b>SPECIAL</b> E</span><span><b>FREEZE</b> F</span><span><b>SHIELD</b> R</span><span><b>MINE</b> G</span><span><b>HOP</b> J</span><span><b>REAR</b> B</span><span><b>CAMERA</b> C</span><span><b>MAP</b> M</span><span><b>HUNT</b> H</span><span><b>ROUTE</b> V</span><span class="pad"><b>GAMEPAD</b> Stick · RT/LT · A Fire · B Boost · X Drift · Y Special · RB Swap</span></footer>
+</main><script src="arenas.js?v=29"></script><script src="world.js?v=29"></script><script src="roadgl.js?v=29"></script><script src="landmarks.js?v=29"></script><script src="landmark-meshes.js?v=29"></script><script src="streets.js?v=29"></script><script src="scene3d.js?v=29"></script><script src="sound.js?v=29"></script><script src="atlas.js?v=29"></script><script src="game.js?v=29"></script></body></html>

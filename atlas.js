@@ -124,6 +124,12 @@ function pickup(g,kind,x,y,r){
   g.fillStyle=c;g.beginPath();
   for(let i=0;i<5;i++){const a=-Math.PI/2+i*TAU/5,b=a+TAU/10;g.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r);g.lineTo(x+Math.cos(b)*r*.45,y+Math.sin(b)*r*.45);}
   g.closePath();g.fill();
+ }else if(kind==='cloak'){
+  g.fillStyle=c;g.beginPath();g.moveTo(x,y-r);g.lineTo(x+r*.85,y);g.lineTo(x,y+r);g.lineTo(x-r*.85,y);g.closePath();g.fill();
+ }else if(kind==='juggernaut'){
+  g.fillStyle=c;g.beginPath();
+  for(let i=0;i<6;i++){const a=-Math.PI/2+i*TAU/6;if(i)g.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r);else g.moveTo(x+Math.cos(a)*r,y+Math.sin(a)*r);}
+  g.closePath();g.fill();
  }else for(const d of [-1,0,1])track(g,[x+d*r,y-r*.79,x+d*r*.24,y+r*.89],c,Math.max(1,.36*r));
 }
 function routeMark(g,x,y,r,c){
@@ -347,7 +353,7 @@ function map(g,s,v,ox,oy,k,width,height,big){
    const m=Math.min((width/2-7)/Math.abs(x-width/2),(height/2-7)/Math.abs(y-height/2));
    pointer(g,width/2+(x-width/2)*m,height/2+(y-height/2)*m,angle,5.2,color);
   }else{
-   dot(g,x,y,5.1,'#101421');dot(g,x,y,3.9,color);
+   dot(g,x,y,q.boss?7.2:5.1,q.boss?'#ffd84d':'#101421');dot(g,x,y,q.boss?4.9:3.9,q.boss?'#ff3c4f':color);
   }
  }
  pointer(g,X(p.x),Y(p.y),p.a,big?8:6.2,aqua);
