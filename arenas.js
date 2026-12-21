@@ -46,17 +46,20 @@ function setup(s,arena,round=0){
  }
  // A layout's supply rows are deliberate strings of pickups along a run.
  // The letter determines the contents. These are never random spawns.
- const kinds={S:'seeker',F:'scatter',R:'weapon',H:'repair',B:'boost'};
+ const kinds={S:'seeker',F:'scatter',R:'weapon',N:'napalm',M:'mortar',H:'repair',B:'boost'};
  const supply=(pattern,...positions)=>{
   for(let i=0;i<positions.length;i+=2)s.pickups.push({kind:kinds[pattern[i/2]],x:positions[i],y:positions[i+1],ready:0,permanent:true});
  };
  const caches=(...pts)=>{
-  for(let i=0;i<pts.length;i+=2)s.props.push({x:pts[i]-18,y:pts[i+1]-18,w:36,h:36,kind:'crate',drop:['repair','scatter','weapon','seeker','boost','weapon'][i/2%6],hp:14,broken:false});
+  for(let i=0;i<pts.length;i+=2)s.props.push({x:pts[i]-18,y:pts[i+1]-18,w:36,h:36,kind:'crate',drop:['repair','scatter','weapon','seeker','napalm','mortar'][i/2%6],hp:14,broken:false});
+ };
+ const barrels=(...pts)=>{
+  for(let i=0;i<pts.length;i+=2)s.props.push({x:pts[i]-14,y:pts[i+1]-14,w:28,h:28,kind:'crate',feature:'barrel',hp:10,broken:false});
  };
  const pad=(x,y,dir)=>s.pads.push({x,y,dir});
  const link=(x,y,a,b)=>{s.portals.push({x,y,other:1},{x:a,y:b,other:0});};
  const start=(...spots)=>s.starts.push(spots);
- cfg.build({wall,marker,road,landmark,shortcut,bridge,supply,caches,pad,link,start});
+ cfg.build({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start});
  const line=s.starts[round%s.starts.length];
  for(let i=0;i<s.cars.length;i++){
   const c=s.cars[i],[x,y,a]=line[i];
@@ -64,7 +67,7 @@ function setup(s,arena,round=0){
   if(c.rivalName){c.vx=72*Math.cos(a);c.vy=72*Math.sin(a);}
  }
 }
-function park({wall,marker,road,landmark,shortcut,bridge,supply,caches,pad,link,start}){
+function park({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start}){
  // The bluff road runs around the lake, crosses the gorge and joins the
  // midway. The two barn doors cut across the winding outer routes.
  marker(-2280,-1780,'PINE RIDGE');marker(740,-1670,'BONE QUARRY');marker(3650,-1470,'RAPTOR CAMP');
@@ -106,23 +109,24 @@ function park({wall,marker,road,landmark,shortcut,bridge,supply,caches,pad,link,
  landmark('timber',-733,465,0,490,0,'Fossil Falls');
  // Feet of the entrance arch stand outside the marked roadway.
  for(const y of [229,665])wall(-761,y,56,36,'foot');
- supply('SFBRH',-1620,465,-1495,594,-425,465,-2820,430,-3130,-2140);
+ supply('SFBNH',-1620,465,-1495,594,-425,465,-2820,430,-3130,-2140);
  supply('HRBFRS',-2400,-2420,-2930,-1610,-2680,-1170,-3050,-310,-1770,-2140,-1790,-510);
- supply('FRSHBS',-370,-1880,520,-2030,1145,-1500,1920,-2310,1930,-880,1260,-674);
- supply('RHSFRB',2710,-2350,4450,-2130,3440,-1530,2920,-1210,4630,-915,3370,-1920);
+ supply('FMSHBS',-370,-1880,520,-2030,1145,-1500,1920,-2310,1930,-880,1260,-674);
+ supply('RHSFNB',2710,-2350,4450,-2130,3440,-1530,2920,-1210,4630,-915,3370,-1920);
  supply('SBFRHR',2180,312,2970,466,3540,620,4370,330,4700,1330,3420,1240);
- supply('HBSFRR',4460,3090,4150,2010,3370,2840,2990,3340,2370,2010,2160,2690);
- supply('RFHBSF',1368,1790,632,2010,1570,2820,715,2930,159,1690,-225,2330);
- supply('BRHSRF',-1760,2130,-2940,2470,-2830,3100,-2100,3380,-949,3180,-1740,2930);
+ supply('HBSFMR',4460,3090,4150,2010,3370,2840,2990,3340,2370,2010,2160,2690);
+ supply('RFHBSN',1368,1790,632,2010,1570,2820,715,2930,159,1690,-225,2330);
+ supply('BRHSMF',-1760,2130,-2940,2470,-2830,3100,-2100,3380,-949,3180,-1740,2930);
  supply('FRHSB',-1760,1177,-1410,1510,-299,1100,1920,1480,2400,466);
  caches(-2508,-1420,-2740,1475,-1690,160,-969,1640,1930,2807,945,1860,4020,-1090,4240,1790,2290,-880,3140,2303,-525,-535,1290,-2160);
+ barrels(-1720,380,-1720,550,2120,550,2120,380,410,1730,1960,-1080,3350,550,-2840,-220);
  pad(-885,465,1);pad(-2113,-2400,1);pad(2810,-1250,-1);pad(3930,466,-1);pad(1260,2920,-1);pad(-2310,3350,1);
  link(-3120,3270,4620,-2370);
  start([-1935,465,0],[-260,470,Math.PI],[3250,-1170,Math.PI],[1280,2800,-1.9]);
  start([4340,465,Math.PI],[2770,350,0],[190,-1710,1.57],[-1680,1830,-1.57]);
  start([-1740,2560,-1.57],[-1790,785,1.57],[3840,1990,Math.PI],[320,-1810,1.57]);
 }
-function lot({wall,marker,road,landmark,shortcut,bridge,supply,caches,pad,link,start}){
+function lot({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start}){
  // One long sunset strip between two fast bypasses. The base of the old
  // screen and three different garages are destructible through-routes.
  marker(-3100,380,'SUNSET MOTEL');marker(-1090,460,'ROCKET FUEL');marker(810,460,'DEAD AIR');
@@ -167,24 +171,25 @@ function lot({wall,marker,road,landmark,shortcut,bridge,supply,caches,pad,link,s
  wall(-100,2780,1230,160,'stone');wall(2570,2710,431,109,'stone');
  landmark('gantry',-280,465,0,535,0,'Dead Air');for(const y of [208,692])wall(-300,y,38,30,'foot');
  supply('BRFSRH',-3920,356,-3500,425,-3116,682,-2720,410,-3170,-337,-3980,-1180);
- supply('BRSFRB',-3750,-1460,-2730,-1830,-1720,-1688,-1000,-1330,-3360,25,-2260,-637);
- supply('HSFRBS',-2940,1434,-2080,565,-1650,467,-1260,592,-324,393,54,395);
+ supply('BRSFMB',-3750,-1460,-2730,-1830,-1720,-1688,-1000,-1330,-3360,25,-2260,-637);
+ supply('HSFNBS',-2940,1434,-2080,565,-1650,467,-1260,592,-324,393,54,395);
  supply('RFHSRB',-1275,1158,-2180,1777,-3400,2325,-3780,2580,-2290,2380,-1940,2570);
  supply('SBFRHF',-1280,2360,-315,1910,-347,-816,-829,-1570,647,-1657,1150,-1270);
- supply('RFSHBR',214,-473,880,-365,1610,-1010,2140,-1490,2940,-1350,3840,-1410);
+ supply('NFSHBM',214,-473,880,-365,1610,-1010,2140,-1490,2940,-1350,3840,-1410);
  supply('SFBRRH',4420,-1580,5510,-1400,5580,-770,5180,-460,3740,-597,4180,-463);
- supply('BFRSHS',1820,351,2110,555,2710,398,3280,561,3730,322,4290,532);
+ supply('BFRSHN',1820,351,2110,555,2710,398,3280,561,3730,322,4290,532);
  supply('RSBFRH',2630,-268,3350,1360,3750,1270,4790,1320,5378,438,5600,1940);
- supply('RSHFBR',5220,2490,4680,2610,3760,2070,4260,1780,2880,2510,2250,2720);
+ supply('RSHFBM',5220,2490,4680,2610,3760,2070,4260,1780,2880,2510,2250,2720);
  supply('BHFRSF',1990,2530,1190,2290,580,2450,290,1877,1680,1340,2110,1590);
  caches(-3850,-367,-3296,1620,-2210,2100,-740,2140,-2350,167,-853,620,454,-262,1820,-510,2695,-1052,5190,-700,4450,590,2630,1564,4270,1920,1180,2110);
+ barrels(-1560,355,-1560,575,-2000,660,1760,560,3620,560,400,-1380,-447,-1380,4740,1700);
  pad(-3380,464,1);pad(-257,463,1);pad(-928,2530,-1);pad(1478,-1450,1);pad(2990,465,-1);pad(4860,1750,1);
  link(-4110,-1780,5640,2710);
  start([-1875,467,0],[-1060,468,0],[2380,498,Math.PI],[1380,-1560,Math.PI]);
  start([4490,465,Math.PI],[3315,460,Math.PI],[260,2420,0],[-1220,-1450,3.14]);
  start([1500,-1450,Math.PI],[160,-1460,Math.PI],[-2700,460,0],[3680,1300,-1.57]);
 }
-function mall({wall,marker,road,landmark,shortcut,bridge,supply,caches,pad,link,start}){
+function mall({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start}){
  marker(-1590,-1500,'PARKING A');marker(750,-1675,'NORTH ARCADE');marker(3120,-1730,'PARKING B');
  marker(-1500,480,'STAR LANES');marker(777,461,'CLOCK COURT');marker(3180,462,'TRANSIT HALL');
  marker(-1400,2400,'THE RINK');marker(768,2290,'FOOD COURT');marker(3190,2450,'LOADING DOCKS');
@@ -225,17 +230,18 @@ function mall({wall,marker,road,landmark,shortcut,bridge,supply,caches,pad,link,
  wall(2230,2460,521,403,'depot','SORTING');wall(3450,2422,317,427,'containers');
  shortcut(1510,2970,1240,76,'depot','NIGHT SHIFT',true);
  landmark('arch',-548,464,0,491,0,'Clock Court');for(const y of [228,665])wall(-571,y,45,35,'foot');
- supply('SFRBHS',-1530,465,-1350,590,-912,333,-302,465,-2270,576,-2310,-729);
- supply('FBRSHS',-2290,-1510,-2170,-1250,-1350,-2080,-164,-2010,675,-2080,1830,-2080);
+ supply('SFNBHS',-1530,465,-1350,590,-912,333,-302,465,-2270,576,-2310,-729);
+ supply('FBRSHM',-2290,-1510,-2170,-1250,-1350,-2080,-164,-2010,675,-2080,1830,-2080);
  supply('BHRFBS',-524,-1440,-1420,-406,-333,-1230,564,-1107,935,-1220,1710,-1070);
- supply('RHSFRB',2120,-1390,2900,-1940,3790,-2120,3420,-1230,2650,-1215,3960,-702);
- supply('RSFRBH',-1860,-393,-815,-360,241,-359,783,-627,1850,-384,2917,-398);
+ supply('NHSFRB',2120,-1390,2900,-1940,3790,-2120,3420,-1230,2650,-1215,3960,-702);
+ supply('RMFRBH',-1860,-393,-815,-360,241,-359,783,-627,1850,-384,2917,-398);
  supply('BFSRFS',2030,335,2540,599,2930,328,3680,517,3950,750,3050,1070);
  supply('SBRHFR',1830,1337,2450,1410,3710,1450,3890,2570,3260,2890,2870,3190);
- supply('BRHSFR',3900,2125,2260,2310,1880,2420,1560,2177,977,3030,437,2550);
- supply('RSFBHR',1410,1430,765,1290,295,1352,27,2122,-452,2720,-916,2170);
+ supply('BMHSFR',3900,2125,2260,2310,1880,2420,1560,2177,977,3030,437,2550);
+ supply('RSFBHN',1410,1430,765,1290,295,1352,27,2122,-452,2720,-916,2170);
  supply('BFHRSB',-1510,2745,-2220,1990,-2030,3080,-1500,1380,-484,1060,-2320,1040);
  caches(-1930,640,-640,-270,170,-681,-1790,-1457,1980,-648,890,-1560,1850,854,-1860,2377,2450,740,3660,310,2660,2350,1280,2880,-12,2310,-1730,1560);
+ barrels(-1560,385,-1560,545,-720,465,1980,465,2040,-1300,3150,2240,760,2140,-1820,2060);
  pad(-1250,465,1);pad(250,-1250,1);pad(3040,-1250,-1);pad(3700,465,-1);pad(-1060,2150,-1);pad(1630,1390,-1);
  link(-2470,3210,3950,-2150);
  start([-1760,465,0],[-270,465,Math.PI],[2980,447,3.14],[895,2270,-1.57]);
