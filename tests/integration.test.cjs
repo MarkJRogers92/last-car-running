@@ -232,3 +232,21 @@ test('a nearby booth reports debris, a distant one stays quiet and neither hides
  q.id('controls').onclick();assert.equal(q.id('controls').textContent,'Close');
  q.id('controls').onclick();assert.equal(q.id('controls').textContent,'Controls');
 });
+
+test('driving updates speed without rebuilding unchanged HUD text and expires short feed items first',()=>{
+ const q=setup();
+ q.go();q.id('start').onclick();q.go(2);
+ const ammo=q.id('ammo'),initial=ammo.textContent;
+ let writes=0,text=initial;
+ Object.defineProperty(ammo,'textContent',{get(){return text},set(t){writes++;text=t}});
+ const speed=q.id('mph').textContent;
+ q.run("pushFeed('LONG','ko',2);pushFeed('SHORT','ko',.1)");
+ q.key('w');q.go(12);
+ assert.notEqual(q.id('mph').textContent,speed);
+ assert.equal(writes,0);
+ assert.equal(q.id('kf0').textContent,'LONG');
+ assert.equal(q.id('kf1').hidden,true);
+ q.run("W.pickup(state.cars[0],'seeker')");q.go();
+ assert.equal(writes,1);
+ assert.match(ammo.textContent,/SEEKER/);
+});

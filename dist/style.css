@@ -40,7 +40,7 @@ kbd{display:inline-block;border:1px solid #62616e;border-radius:3px;padding:0 .2
 
 /* Original lineup art, with the text and active choice legible even without the artwork. */
 #garage .vehicle{position:relative;min-height:76px;padding:.28em .42em .46em;background:linear-gradient(150deg,#26222a,#14151e)}
-#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.svg?v=23);background-repeat:no-repeat;background-size:100% 600%}
+#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.svg?v=24);background-repeat:no-repeat;background-size:100% 600%}
 #garage .vehicle[data-car="1"]::before{background-position:0 20%}
 #garage .vehicle[data-car="2"]::before{background-position:0 40%}
 #garage .vehicle[data-car="3"]::before{background-position:0 60%}

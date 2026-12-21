@@ -4,9 +4,9 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
-## Build 23 · Night Routes
+## Build 24 · Night Routes
 
-The chase camera keeps nearby storefronts and bridge rails intact. It lowers under bridges, and a building that comes directly between the camera and the car now fades out and back in instead of vanishing in a single frame.
+Build 24 reduces work on off-screen scenery, hidden road surfaces and unchanged HUD readouts. It keeps the existing resolution, reflections and preloaded maps. In WebGL, obstructing buildings fade and only nearby fence sections move out of view. Canvas uses immediate cutaways.
 
 Choose one of six cars. **After Hours Circuit** takes you from Fossil Falls to Dead Air Drive-In, Mall After Midnight and finally Ironworks Scrapyard. You can retry the current bout after a loss. Your driver determines the ending.
 

@@ -152,3 +152,20 @@ test('Eastbound bridge lets the van pass under the deck and keeps its own ramp v
  assert.ok(cam.z>car.z+70);
  assert.equal(api.obstructs(ramp),false);
 });
+
+test('a camera outside the perimeter cuts away the local fence section only',()=>{
+ const {root,api,draw}=chase();
+ const s=W.create(2,'drivein','explore','full'),edges=[];
+ const right=s.bounds.right-2;
+ const {env}=capture(s,null,(x,y,r,emit,footprint)=>{
+  if(footprint?.x===right&&footprint.w===0)edges.push(footprint);
+ });
+ root.LCRStreets.draw(env);
+ assert.ok(edges.length>1);
+ const car=s.cars[0];
+ for(const edge of edges){
+  Object.assign(car,{x:right-38,y:edge.y+edge.h/2,a:Math.PI});
+  draw(s);
+  assert.deepEqual(edges.filter(api.obstructs),[edge]);
+ }
+});
