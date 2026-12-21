@@ -4,6 +4,10 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 33 · Clear View
+
+- The boss’s health bar now sits under your own armor bar, or beside it on sideways phones. It no longer covers the wave counter or the rear-view mirror.
+
 ## Build 32 · Your Car, Your Run
 
 - **Onslaught upgrades.** Clear a wave and choose one of three upgrades: faster reloads, burning rams, longer Shields, a second chance and more. There are 13, they last until the run ends, and some can be taken more than once. From wave 7, hits on an upgraded car get a little harder each wave.

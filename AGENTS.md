@@ -17,7 +17,7 @@ Plain HTML, CSS, and vanilla JavaScript. **No bundler, no package install, no bu
 | `dist/roadgl.js` | WebGL 2 pipeline: road/puddle reflections, `flashPos[8]`/`flashCol[8]` dynamic point lights, `storm` flash, preloaded static scenery buffers, additive `adds` blend pass |
 | `dist/streets.js`, `dist/landmarks.js`, `dist/landmark-meshes.js` | Full-map blocks, animated landmarks, and exported Blender geometry |
 | `dist/sound.js` | Opt-in procedural Web Audio synthesizer (single continuous engine oscillator + one-shot SFX) |
-| `tests/` | Node test runner suite (`node --test`), 258 tests in Build 32 |
+| `tests/` | Node test runner suite (`node --test`), 258 tests in Build 33 |
 | `tools/` | Blender exporter and optional browser/playtest helpers |
 | `docs/` | Driver guide (`after-hours-circuit.md`) and playtest docs |
 
