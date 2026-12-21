@@ -62,7 +62,7 @@ function setup(s,arena,round=0){
  }
  // A layout's supply rows are deliberate strings of pickups along a run.
  // The letter determines the contents. These are never random spawns.
- const kinds={S:'seeker',F:'scatter',R:'weapon',N:'napalm',M:'mortar',L:'rail',O:'overdrive',H:'repair',B:'boost'};
+ const kinds={S:'seeker',F:'scatter',R:'weapon',N:'napalm',M:'mortar',L:'rail',O:'overdrive',C:'cloak',J:'juggernaut',H:'repair',B:'boost'};
  const supply=(pattern,...positions)=>{
   for(let i=0;i<positions.length;i+=2)s.pickups.push({kind:kinds[pattern[i/2]],x:positions[i],y:positions[i+1],ready:0,permanent:true});
  };
@@ -194,6 +194,7 @@ function park({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,p
  supply('RFHBSN',1368,1790,632,2010,1570,2820,715,2930,159,1690,-225,2330);
  supply('BRHSMF',-1760,2130,-2940,2470,-2830,3100,-2100,3380,-949,3180,-1740,2930);
  supply('FRHSB',-1760,1177,-1410,1510,-299,1100,1920,1480,2400,466);
+ supply('CJ',2140,-1240,-1760,140);
  caches(-2508,-1420,-2740,1475,-1690,160,-969,1640,1930,2807,945,1860,4020,-1090,4240,1790,2290,-880,3140,2303,-525,-535,1290,-2160);
  barrels(-1720,380,-1720,550,2120,550,2120,380,410,1730,1960,-1080,3350,550,-2840,-220);
  pad(-885,465,1);pad(-2113,-2400,1);pad(2810,-1250,-1);pad(3930,466,-1);pad(1260,2920,-1);pad(-2310,3350,1);
@@ -266,6 +267,8 @@ function lot({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pa
  supply('RSBFRH',2630,-268,3350,1360,3750,1270,4790,1320,5378,438,5600,1940);
  supply('RSHFBM',5220,2490,4680,2610,3760,2070,4260,1780,2880,2510,2250,2720);
  supply('BHFRSF',1990,2530,1190,2290,580,2450,290,1877,1680,1340,2110,1590);
+ supply('CJ',-447,465,3700,-125);
+ landmark('billboard',1145,-921,110,360,0,'Studio B Sign');
  caches(-3850,-367,-3296,1620,-2210,2100,-740,2140,-2350,167,-853,620,454,-262,1820,-510,2695,-1052,5190,-700,4450,590,2630,1564,4270,1920,1180,2110);
  barrels(-1560,355,-1560,575,-2000,660,1760,560,3620,560,400,-1380,-447,-1380,4740,1700);
  pad(-3380,464,1);pad(-257,463,1);pad(-928,2530,-1);pad(1478,-1450,1);pad(2990,465,-1);pad(4860,1750,1);
@@ -332,6 +335,8 @@ function mall({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,p
  supply('BMHSFR',3900,2125,2260,2310,1880,2420,1560,2177,977,3030,437,2550);
  supply('RSFBHO',1410,1430,765,1290,295,1352,27,2122,-452,2720,-916,2170);
  supply('BFLRSB',-1510,2745,-2220,1990,-2030,3080,-1500,1380,-484,1060,-2320,1040);
+ supply('CJ',-561,-1700,2060,100);
+ landmark('billboard',1369,-1747,142,360,0,'Arcade Sign');
  caches(-1930,640,-640,-270,170,-681,-1790,-1457,1980,-648,890,-1560,1850,854,-1860,2377,2450,740,3660,310,2660,2350,1280,2880,-12,2310,-1730,1560);
  barrels(-1560,385,-1560,545,-720,465,1980,465,2040,-1300,3150,2240,760,2140,-1820,2060);
  pad(-1250,465,1);pad(250,-1250,1);pad(3040,-1250,-1);pad(3700,465,-1);pad(-1060,2150,-1);pad(1630,1390,-1);
@@ -407,6 +412,8 @@ function ironworks({wall,marker,road,landmark,shortcut,bridge,supply,caches,barr
  supply('SHRFBN',5000,-1550,5000,-350,5000,1150,5000,2450,3450,-700,-1650,1250);
  supply('LRMHSB',-1650,2450,-350,-1550,-350,2450,1950,-1550,1950,2450,3450,950);
  supply('BFNOH',-3000,-350,-3000,150,5000,-1100,5000,1950,5000,465);
+ supply('CJ',-350,-1800,3450,1550);
+ landmark('celltower',-1000,-640,156,390,0,'Forge Mast');
  caches(-2960,-1820,-1600,1520,-310,-620,1910,-620,3490,-450,4960,-620,-1690,2240,1990,2240,4960,1580,-2960,1620,150,-1100,4400,-2100);
  barrels(-1820,380,-1820,550,2220,380,2220,550,350,1870,1550,1870,-350,-1000,4550,2900);
  pad(-2500,-2100,1);pad(1000,-2100,-1);pad(4100,-2100,-1);pad(-1050,465,1);pad(2700,465,-1);pad(850,3000,1);
@@ -499,6 +506,10 @@ function suburbs({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrel
  supply('HBSFNR',-2600,2220,-2050,2620,-1380,2220,-1750,1850,-2350,1850,-1450,2620);
  supply('FRMBSH',200,-220,200,180,200,-780,680,-1350,-120,-1350,-1950,-320);
  supply('NSBRHF',-2350,1150,-850,2350,1250,180,520,782,980,782,3650,240);
+ supply('CJ',-200,90,3200,2200);
+ landmark('celltower',3175,-1505,297,420,0,'Hillcrest Relay');
+ landmark('billboard',550,1120,112,340,0,'Star Mart Sign');
+ landmark('monolith',1260,1985,110,360,0,'Summit Arch');
  caches(-2480,310,-1200,610,1080,600,2650,600,1150,1620,2550,1620,-2220,-1050,-820,-1050,1520,-1150,3550,-1150,-2450,2460,-1550,2020);
  barrels(-1020,380,-1020,550,620,380,680,380,740,380,2080,550,1620,1640,3120,2460);
  // 6 full-map jump pads (+ 2 from lanes['hillcrest'] = 8 total).

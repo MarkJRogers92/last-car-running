@@ -2,6 +2,7 @@
 'use strict';
 let gpu,horizon=1180,fullMap=false;
 const NEAR=7,TAU=2*Math.PI,limit=(n,a,b)=>Math.max(a,Math.min(b,n));
+const UNIT={};for(const n of [6,8,10,12])UNIT[n]=Array.from({length:n},(_,i)=>[Math.cos(i*TAU/n),Math.sin(i*TAU/n)]);
 const ease=(a,b,k)=>a+(b-a)*k,ang=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 let cam,prev,ctx,w,h,f,cx,cy,F,R,sp,cp,faces=[],labels=[],colors=new Map();
 const grime=['#48484a','#49413b','#595049','#3d4246','#504843','#4b453f','#574e4a','#3b4040'];
@@ -581,7 +582,7 @@ function barrel(p,props){
   ground(x-4,y-4,a+8,b+8,bz+.32,'#191216',1,false,.72);
   return;
  }
- const pts=(r,z)=>Array.from({length:10},(_,i)=>{const th=i*TAU/10;return [X+r*Math.cos(th),Y+r*Math.sin(th),bz+z];});
+ const pts=(r,z)=>UNIT[10].map(([u,v])=>[X+r*u,Y+r*v,bz+z]);
  const bot=pts(12,0),top=pts(12,30),bandLo=pts(12.4,11),bandHi=pts(12.4,18);
  for(let i=0;i<10;i++){
   const j=(i+1)%10,lit=.68+.28*Math.sin(i*TAU/10);
@@ -689,7 +690,7 @@ function firePools(s,time,quiet){
  for(const f of s.fires){
   if(!visible(f.x,f.y,f.r+45))continue;
   const fade=limit(f.life/1.1,0,1),z=f.z||0;
-  const ring=(r,h)=>Array.from({length:12},(_,i)=>{const th=i*TAU/12;return [f.x+r*Math.cos(th),f.y+r*Math.sin(th),z+h];});
+  const ring=(r,h)=>UNIT[12].map(([u,v])=>[f.x+r*u,f.y+r*v,z+h]);
   face(ring(f.r,.26),'#1b0e0d',1,true,.68*fade);
   additiveFace(ring(f.r*.88,.44),'#ff4d1e',.46*fade);
   additiveFace(ring(f.r*.52,.58),'#ffb236',.54*fade);
@@ -796,7 +797,7 @@ function drawHazards(s,time,quiet){
  for(const h of s.hazards){
   const rx=h.cx??h.x,ry=h.cy??h.y,rad=h.r||70,hz=s.hills?.length&&root.LCRArenas?.terrainAt?root.LCRArenas.terrainAt(s,rx,ry).z:0;
   if(!visible(rx,ry,h.route?390:rad+140))continue;
-  const ring=(r,z)=>Array.from({length:12},(_,i)=>{const th=i*TAU/12;return [rx+r*Math.cos(th),ry+r*Math.sin(th),hz+z];});
+  const ring=(r,z)=>UNIT[12].map(([u,v])=>[rx+r*u,ry+r*v,hz+z]);
   if(h.kind==='spray'||h.kind==='beam'){
    const spray=h.kind==='spray',ready=!(s.cars[0].routeReady>s.time);
    face(ring(rad,.39),h.color,1,true,ready?.26:.08,0,true);
@@ -1199,6 +1200,12 @@ function supplyStand(q,s,reduce){
   const star=Array.from({length:10},(_,i)=>{const a=Math.PI/2+i*TAU/10,rr=i%2?5.5:13;return [Math.cos(a)*rr,Math.sin(a)*rr];});
   emblem(star,color,0,4);
   emblem(star.map(([u,v])=>[u*.55,v*.55]),'#fffbe0',.7);
+ }else if(kind==='cloak'){
+  emblem([[0,14],[11,0],[0,-14],[-11,0]],color,0,4);
+  emblem([[0,8],[6,0],[0,-8],[-6,0]],'#efe3ff',.65);
+ }else if(kind==='juggernaut'){
+  emblem([[0,14],[12,7],[12,-5],[0,-14],[-12,-5],[-12,7]],color,0,4);
+  emblem([[0,8],[6,4],[6,-2],[0,-8],[-6,-2],[-6,4]],'#ffe7b8',.65);
  }else{
   emblem([[0,-13],[13,0],[0,13],[-13,0]],color,0,4);
   emblem([[0,-10],[10,0],[0,10],[-10,0]],'#562c1e',.25);
@@ -1977,6 +1984,23 @@ function model(c,time,props,admission,chapter,boosting,quiet){
  if(c.hp>0&&c.ramBoost>0){
   gpu?.halo(tr(-L-10,0,12),48,'#ff7d26',.8,true);
   additiveFace([tr(-L,-10,12),tr(-L-38,0,10),tr(-L,10,12),tr(-L,0,18)],'#ff9a38',.88);
+ }
+ if(c.hp>0&&c.cloak>0){
+  const pulse=.45+.25*Math.sin((quiet?0:time)*9);
+  gpu?.halo(tr(0,0,18),56,'#b68cff',.36*pulse,true);
+  const ring=UNIT[12].map(([u,v])=>tr(u*(L+9),v*(W+9),16));
+  for(let i=0;i<12;i+=2)additiveFace([ring[i],ring[(i+1)%12],[ring[(i+1)%12][0],ring[(i+1)%12][1],ring[(i+1)%12][2]+2.4],[ring[i][0],ring[i][1],ring[i][2]+2.4]],'#c7a4ff',.48*pulse);
+ }
+ if(c.hp>0&&c.juggernaut>0){
+  const pulse=.6+.28*Math.sin((quiet?0:time)*10);
+  gpu?.halo(tr(0,0,19),62,'#ff9b38',.44*pulse,true);
+  const ring=UNIT[8].map(([u,v])=>tr(u*(L+10),v*(W+10),13));
+  for(let i=0;i<8;i++)additiveFace([ring[i],ring[(i+1)%8],[ring[(i+1)%8][0],ring[(i+1)%8][1],ring[(i+1)%8][2]+3],[ring[i][0],ring[i][1],ring[i][2]+3]],'#ffb24d',.58*pulse);
+ }
+ if(c.hp>0&&c.boss){
+  const pulse=.65+.3*Math.sin((quiet?0:time)*7);
+  gpu?.halo(tr(0,0,58),46,'#ff3c4f',.56*pulse,true);
+  gpu?.halo(tr(0,0,62),26,'#ffd84d',.65*pulse,true);
  }
  if(c.hp>0&&c.empStall>0){
   gpu?.halo(tr(0,0,22),42,'#a47eff',.52,true);

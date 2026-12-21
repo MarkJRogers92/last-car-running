@@ -277,6 +277,9 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
  if(mesh==='ferris'){halo([x,y,item.z+size*.56],110,'#ff9b48',.42+.18*Math.sin(time*2.6));halo([x,y,item.z+size*.56],66,'#ff4b72',.35);}
  if(mesh==='steeple'){halo([x-size*.12,y,item.z+size*.52],48,'#fff0c2',.48);halo([x,y,item.z+size*.18],64,'#ffbe58',.34);}
  if(mesh==='subhouse')halo([x,y-size*.12,item.z+size*.14],62,'#ffd878',.36);
+ if(mesh==='billboard'){halo([x,y,item.z+size*.72],78,'#ff4b91',.42);halo([x,y,item.z+size*.56],56,'#ffbe58',.34);}
+ if(mesh==='celltower'){halo([x,y,item.z+size*.98],46,'#ff4438',.58+.32*Math.sin(time*4.2));halo([x,y,item.z+size*.56],64,'#68f0ff',.38);}
+ if(mesh==='monolith'){halo([x,y,item.z+size*.85],82,'#ffd878',.5+.24*Math.sin(time*3));halo([x,y,item.z+size*.45],62,'#68f0ff',.34);}
  }
  function bridge(b){
   if(!visible(b.x,b.y,b.reach+150))return;

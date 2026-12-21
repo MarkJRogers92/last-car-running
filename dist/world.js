@@ -121,7 +121,8 @@ const lanes={
  'dead-air':[[320,646,1],[1240,84,-1]],
  'lost-property':[[340,136,1],[1200,790,-1]],
  'meltdown':[[310,142,1],[1230,788,-1]],
- 'hillcrest':[[310,148,1],[1230,782,-1]]
+ 'hillcrest':[[310,148,1],[1230,782,-1]],
+ 'boss':[[310,148,1],[1230,782,-1]]
 };
 // Lighter vehicles have faster standard guns. Heavy cars still win a ram.
 const hangTime=.86,driftGrip=[.32,.13,.17,.26,.20,.11],gunDelay=[.155,.36,.235,.2,.24,.32];
@@ -135,14 +136,17 @@ function charge(s,c){
 function stunt(s,c,q,ox,dt){
  if(c.flight>0){
   c.flight=Math.max(0,c.flight-dt);
-  const t=c.flight/hangTime;
+  const span=c.hopArc?.48:hangTime;
+  const t=c.flight/span;
   const base=c.flightBaseZ||0;
-  c.z=base+4*63*t*(1-t);
+  c.z=base+4*(c.hopArc?42:63)*t*(1-t);
   if(!c.flight){
+   const wasHop=!!c.hopArc;
+   delete c.hopArc;
    const floor=s.hills?.length?Arenas.terrainAt(s,c.x,c.y).z:0;
    c.z=c.roadZ=floor;c.flightBaseZ=0;c.airVz=0;
    event(s,'land',c.x,c.y,c.id);
-   charge(s,c);
+   if(!wasHop)charge(s,c);
   }
   return;
  }
@@ -179,12 +183,14 @@ function create(choice=0,arena='mall',match='classic',size='compact',round=0){co
  {x:115,y:465,kind:'weapon',ready:0,permanent:true},{x:1410,y:465,kind:'repair',ready:0,permanent:true}
  ],mines:[],fires:[],arcs:[],hazards:[],events:[],zones:[],seed:413}; let spots=[[170,435,0],[1345,500,Math.PI],[767,750,-Math.PI/2],[767,175,Math.PI/2]];
  const drive=arena==='drivein',iron=arena==='ironworks',suburbs=arena==='suburbs';
+ const boss=match==='boss'&&arena==='suburbs';
  if(drive||iron||suburbs||arena==='fossil'){
   const f=suburbs?suburbsFields():iron?ironFields():drive?driveFields():fossilFields();
   s.arena=arena;s.props=f.props;s.pickups=f.pickups;s.seed=suburbs?2626:iron?1907:drive?8730:9617;spots=f.spots;
   if(drive)s.chapter='dead-air';
   if(iron)s.chapter='meltdown';
-  if(suburbs)s.chapter='hillcrest';
+  if(suburbs)s.chapter=boss?'boss':'hillcrest';
+  if(boss)s.boss=true;
  }
  // Keep the original matchups intact. Switchback runs against all three originals.
  const admission=arena==='fossil'&&match==='last-admission';
@@ -215,12 +221,16 @@ function create(choice=0,arena='mall',match='classic',size='compact',round=0){co
   const set=s.chapter||(arena==='mall'?'lost-property':arena==='ironworks'?'meltdown':arena==='suburbs'?'hillcrest':arena==='drivein'?'dead-air':'last-admission');
   s.pads=lanes[set].map(([x,y,dir])=>({x,y,dir}));
   for(const [x,y,kind] of caches[set])s.pickups.push({x,y,kind,ready:0,permanent:true});
-  for(const c of s.cars)Object.assign(c,{z:0,flight:0,charge:0,breaker:false,seeker:0,scatter:0,napalm:0,mortar:0,rail:0,overdrive:0,empStall:0,ramBoost:0,spotted:0,burning:0,frozen:0,shield:0,burnTick:0,energyCool:0});
+  for(const c of s.cars)Object.assign(c,{z:0,flight:0,charge:0,breaker:false,seeker:0,scatter:0,napalm:0,mortar:0,rail:0,overdrive:0,cloak:0,juggernaut:0,empStall:0,ramBoost:0,spotted:0,burning:0,frozen:0,shield:0,burnTick:0,energyCool:0});
  }
  if(finale)s.cars[1].rivalName='Calder Vale';
  if(drive)Object.assign(s.cars[1],{rivalName:'June Static',vx:115});
  if(iron)s.cars[1].rivalName='Kiln';
- if(suburbs)s.cars[1].rivalName='Marrow';
+ if(suburbs&&!boss)s.cars[1].rivalName='Marrow';
+ if(boss){
+  const w=s.cars[1],hp=Math.round(w.spec.hp*1.65);
+  Object.assign(w,{rivalName:'The Warden',boss:true,maxHp:hp,hp});
+ }
  if(namedRival)s.cars[1].rivalName='The Surveyor';
  if(admission){
   const rival=s.cars[1];
@@ -246,6 +256,8 @@ const supplies={
  mortar:{label:'Mortar',color:'#e3ff52',field:'mortar',pack:2,cap:4,refill:16},
  rail:{label:'Railgun',color:'#66e3ff',field:'rail',pack:2,cap:4,refill:16},
  overdrive:{label:'Overdrive',color:'#ffd84d',refill:24},
+ cloak:{label:'Cloak',color:'#b68cff',refill:26},
+ juggernaut:{label:'Juggernaut',color:'#ff9b38',refill:28},
  repair:{label:'Armor',color:'#63ffc1',refill:22},
  boost:{label:'Boost',color:'#63efff',refill:12}
 };
@@ -254,7 +266,8 @@ const caches={
  'dead-air':[[404,343,'seeker'],[528,521,'scatter'],[1210,752,'seeker'],[1094,464,'scatter']],
  'lost-property':[[245,280,'seeker'],[472,482,'scatter'],[1040,752,'seeker'],[1270,417,'scatter']],
  'meltdown':[[250,300,'seeker'],[545,660,'scatter'],[1000,260,'scatter'],[1280,620,'seeker']],
- 'hillcrest':[[250,295,'seeker'],[540,660,'scatter'],[995,260,'scatter'],[1280,630,'seeker']]
+ 'hillcrest':[[250,295,'seeker'],[540,660,'scatter'],[995,260,'scatter'],[1280,630,'seeker']],
+ 'boss':[[250,295,'seeker'],[540,660,'scatter'],[995,260,'scatter'],[1280,630,'seeker']]
 };
 function refillTime(s,kind){return advanced(s)?supplies[kind].refill:19;}
 const rack=['standard','weapon','seeker','scatter','napalm','mortar','rail'];
@@ -285,6 +298,8 @@ function pickup(c,key,amount){
  if(key==='boost')c.boost=100;
  else if(key==='repair')c.hp=Math.min(c.maxHp,c.hp+(amount??36));
  else if(key==='overdrive'){c.overdrive=7;c.boost=100;}
+ else if(key==='cloak'){c.cloak=6.5;}
+ else if(key==='juggernaut'){c.juggernaut=7.5;c.burning=0;c.frozen=0;}
  else{
   const {field,pack,cap}=supplies[key];
   c[field]=Math.min(cap,(c[field]||0)+(amount??pack));
@@ -319,28 +334,33 @@ function lockOn(s,c){
  for(const t of s.cars){
   if(c===t||!t.hp||!sameStreet(c,t))continue;
   const dx=t.x-c.x,dy=t.y-c.y,dist=Math.hypot(dx,dy);
+  if(advanced(s)&&t.cloak>0&&dist>95)continue;
   const angle=Math.abs(gap(Math.atan2(dy,dx),c.a));
   if(dist>610||angle>.54||angle*325+dist>=cost||coverBetween(s,c,t))continue;
   cost=angle*325+dist;best=t;
  }
  return best;
 }
-function firePack(s,c,key){
+function firePack(s,c,key,angle=c.a){
  const spread=key==='scatter',seeker=key==='seeker',napalm=key==='napalm',mortar=key==='mortar',rail=key==='rail';
- const lock=seeker?lockOn(s,c):null;
+ const lock=seeker&&angle===c.a?lockOn(s,c):null;
  const od=c.overdrive>0?.68:1;
+ const ambush=advanced(s)&&c.cloak>0;
+ if(ambush)c.cloak=0;
  c[key]--;
  if(!c[key])delete c.equipped;
- c.cool=((spread?.49:napalm?.58:mortar?.78:rail?.86:.62)+(c.id?(rail?.28:mortar?.25:napalm?.22:.19):0))*od;
+ c.cool=((spread?.49:napalm?.58:mortar?.78:rail?.86:.62)+(c.id?(c.boss?.12:rail?.28:mortar?.25:napalm?.22:.19):0))*od;
  for(let i=spread?-2:0;i<=(spread?2:0);i++){
-  const a=c.a+i*spreadStep,v=rail?1250:spread?610:napalm?510:mortar?480:445;
-  const shot={x:c.x+Math.cos(c.a)*31,y:c.y+Math.sin(c.a)*31,vx:Math.cos(a)*v,vy:Math.sin(a)*v,
+  const a=angle+i*spreadStep,v=rail?1250:spread?610:napalm?510:mortar?480:445;
+  const shot={x:c.x+Math.cos(angle)*31,y:c.y+Math.sin(angle)*31,vx:Math.cos(a)*v,vy:Math.sin(a)*v,
    life:rail?.65:spread?.395:napalm?.92:mortar?1.05:1.55,owner:c.id,power:false,bounces:0,kind:key,z:c.z||0};
   if(rail){shot.pierce=true;shot.hitIds=[];}
+  if(ambush)shot.ambush=true;
   if(c.deck>=0)shot.deck=c.deck;
   if(lock)shot.lock=lock.id;
   s.shots.push(shot);
  }
+ if(ambush)event(s,'ambush',c.x,c.y,c.id);
  event(s,key+'Fire',c.x,c.y,c.id);
 }
 function guide(s,shot,dt){
@@ -421,7 +441,7 @@ function dispatch(s){
   }
  }
  if(!site)return;
- const kind=['rail','overdrive','mortar'][s.delivery%3];
+ const kind=s.delivery<3?['rail','overdrive','mortar'][s.delivery]:['cloak','juggernaut','rail','overdrive','mortar'][(s.delivery-3)%5];
  s.lastSite=site;
  s.drop={...site,z:floorAt(s,site.x,site.y),id:'cargo'+s.delivery,kind,cargo:true,permanent:false,ready:s.time+6,expires:s.time+31,
   title:'Drop · '+supplies[kind].label};
@@ -547,9 +567,11 @@ function intercept(s,c,t){
  return Arenas.passable(s,t,ahead,28)&&Math.hypot(ahead.x-c.x,ahead.y-c.y)<range*1.32?ahead:t;
 }
 function opponent(s,c){
- if(s.full&&c.id===s.chaser&&s.cars[0].hp)return s.cars[0];
+ if(s.full&&c.id===s.chaser&&s.cars[0].hp&&!(s.cars[0].cloak>0&&Math.hypot(s.cars[0].x-c.x,s.cars[0].y-c.y)>95))return s.cars[0];
  const distance=q=>Math.hypot(q.x-c.x,q.y-c.y);
- const nearest=s.cars.filter(q=>q.id!==c.id&&q.hp>0).sort((a,b)=>distance(a)-distance(b))[0];
+ const visible=s.cars.filter(q=>q.id!==c.id&&q.hp>0&&!(advanced(s)&&q.cloak>0&&distance(q)>95));
+ const pool=visible.length?visible:s.cars.filter(q=>q.id!==c.id&&q.hp>0);
+ const nearest=pool.sort((a,b)=>distance(a)-distance(b))[0];
  if(!advanced(s)||!nearest)return nearest;
  const current=s.cars[c.pursuit?.id];
  if(current?.hp&&s.time<c.pursuit.until){
@@ -813,6 +835,9 @@ function step(s,inputs,dt,onImpact){
    amount*=.25;
    event(s,'shieldHit',victim.x,victim.y,victim.id);
   }
+  if(advanced(s)&&victim.juggernaut>0&&kind!=='burn'&&amount>0){
+   amount*=.55;
+  }
   const hp=victim.hp;
   damage(s,victim,amount);
   if(!onImpact||victim.hp>=hp)return;
@@ -832,7 +857,7 @@ function step(s,inputs,dt,onImpact){
    const push=(1-d/radius)*210/c.spec.mass,nx=d>1e-3?dx/d:1,ny=d>1e-3?dy/d:0;
    if(c.id!==owner||kind==='barrel'){c.vx+=nx*push;c.vy+=ny*push;}
    if(c.id!==owner||kind==='barrel')strike(c,amt,owner,x,y,kind,c.id!==owner);
-   if(ignite&&advanced(s)&&!(c.shield>0)&&c.id!==owner){c.burning=3.2;c.burnBy=owner;event(s,'burn',c.x,c.y,c.id);}
+   if(ignite&&advanced(s)&&!(c.shield>0)&&!(c.juggernaut>0)&&c.id!==owner){c.burning=3.2;c.burnBy=owner;event(s,'burn',c.x,c.y,c.id);}
   }
   for(const p of s.props){
    if(p.broken||p.kind==='wall'||p.kind==='fountain')continue;
@@ -855,8 +880,15 @@ function step(s,inputs,dt,onImpact){
    c.shield=Math.max(0,(c.shield||0)-dt);
    c.frozen=Math.max(0,(c.frozen||0)-dt);
    c.overdrive=Math.max(0,(c.overdrive||0)-dt);
+   c.cloak=Math.max(0,(c.cloak||0)-dt);
+   c.juggernaut=Math.max(0,(c.juggernaut||0)-dt);
    c.spotted=Math.max(0,(c.spotted||0)-dt);
    c.energyCool=Math.max(0,(c.energyCool||0)-dt);
+   if(c.juggernaut>0){c.burning=0;c.frozen=0;}
+   if(c.cloak>0){
+    for(const r of s.cars)if(r.tow?.id===c.id)r.tow=null;
+    for(const sh of s.shots)if(sh.lock===c.id)delete sh.lock;
+   }
    if(c.burning>0){
     c.burning=Math.max(0,c.burning-dt);
     c.burnTick=(c.burnTick||0)+dt;
@@ -904,7 +936,7 @@ function step(s,inputs,dt,onImpact){
    // A square hit at 50 mph opens a marked shutter for any chassis.
    const shutter=p.feature==='shutter';
    if(shutter&&Math.abs(p.across?c.vy:c.vx)>=178)hitProp(s,p,p.hp,c.vx,c.vy,det);
-   else if(speed>95)hitProp(s,p,(speed-75)*.24*spec.mass*(ramb?2.2:1),c.vx,c.vy,det);
+   else if(speed>95)hitProp(s,p,(speed-75)*.24*spec.mass*(ramb?2.2:c.juggernaut>0?1.5:1),c.vx,c.vy,det);
    if(shutter&&!p.broken&&!c.id&&!(p.hintUntil>s.time)){
     event(s,'shutterHint',c.x,c.y,0);p.hintUntil=s.time+4;
    }
@@ -924,17 +956,21 @@ function step(s,inputs,dt,onImpact){
    const gun=equipped(c),breaker=!!c.breaker;
    if(!breaker&&(gun==='scatter'||gun==='seeker'||gun==='napalm'||gun==='mortar'||gun==='rail'))firePack(s,c,gun);
    else{
+   const ambush=advanced(s)&&c.cloak>0;
+   if(ambush)c.cloak=0;
    const power=!breaker&&gun==='weapon';if(power)c.ammo--;
-   c.cool=(advanced(s)?(power?.37:gunDelay[c.type])+(c.id?.4:0):power?.32:.26+(c.id?.23:0))*(od?.68:1);
+   c.cool=(advanced(s)?(power?.37:gunDelay[c.type])+(c.id?(c.boss?.22:.4):0):power?.32:.26+(c.id?.23:0))*(od?.68:1);
    const [sx,sy]=hairpin?dir(c.a):[ux,uy];
    s.shots.push({x:c.x+sx*31,y:c.y+sy*31,vx:sx*(power?620:680),vy:sy*(power?620:680),life:power?1.45:.85,owner:c.id,power,bounces:power?1:0});
    const shot=s.shots.at(-1);
+   if(ambush)shot.ambush=true;
    if(c.z)shot.z=c.z;
    if(c.deck>=0)shot.deck=c.deck;
    if(breaker){
     c.breaker=false;shot.breaker=true;
     event(s,'breaker',c.x,c.y,c.id);
    }
+   if(ambush)event(s,'ambush',c.x,c.y,c.id);
    event(s,'fire',c.x,c.y,c.id);
    }
    c.reload=c.cool;
@@ -983,6 +1019,21 @@ function step(s,inputs,dt,onImpact){
     c.boost=clamp(c.boost-30,0,100);c.energyCool=2.8;
     layMine(s,c,ux,uy,46,12,'mine');
     event(s,'mineDrop',c.x,c.y,c.id);
+   }else if(!frozen&&!air&&!(c.deck>=0)&&q.hop&&c.boost>=25){
+    c.boost=clamp(c.boost-25,0,100);c.energyCool=2.4;
+    if(s.hills?.length){c.airVz=235;}
+    else{c.flight=.48;c.flightBaseZ=c.roadZ||0;c.hopArc=true;}
+    event(s,'hop',c.x,c.y,c.id);
+   }else if(!frozen&&q.rear&&c.boost>=20){
+    c.boost=clamp(c.boost-20,0,100);c.energyCool=1.6;
+    const gun=equipped(c),back=c.a+Math.PI;
+    if(gun==='scatter'||gun==='seeker'||gun==='napalm'||gun==='mortar'||gun==='rail'){
+     firePack(s,c,gun,back);
+    }else{
+     const power=gun==='weapon';if(power)c.ammo--;
+     s.shots.push({x:c.x-ux*31,y:c.y-uy*31,vx:-ux*(power?620:680),vy:-uy*(power?620:680),life:power?1.45:.85,owner:c.id,power,bounces:power?1:0,rear:true,...(c.z?{z:c.z}:{}),...(c.deck>=0?{deck:c.deck}:{})});
+    }
+    event(s,'rearFire',c.x,c.y,c.id);
    }
   }
   for(const p of s.pickups){
@@ -990,6 +1041,8 @@ function step(s,inputs,dt,onImpact){
    const item=supplies[p.kind];
    if(p.kind==='repair'&&c.hp>=c.maxHp-2||s.full&&p.kind==='boost'&&c.boost>=98)continue;
    if(p.kind==='overdrive'&&c.overdrive>5.5)continue;
+   if(p.kind==='cloak'&&c.cloak>5)continue;
+   if(p.kind==='juggernaut'&&c.juggernaut>6)continue;
    if(advanced(s)?item.field&&c[item.field]>=item.cap:p.kind==='weapon'&&c.ammo>=9)continue;
    pickup(c,p.kind,p.amount);
    if(p.cargo){
@@ -1010,10 +1063,13 @@ function step(s,inputs,dt,onImpact){
   const da=Math.max(0,a.vx*nx+a.vy*ny),db=Math.max(0,-b.vx*nx-b.vy*ny);
   const share=da/(da+db);
   a.vx-=nx*v*.58/a.spec.mass;a.vy-=ny*v*.58/a.spec.mass;b.vx+=nx*v*.58/b.spec.mass;b.vy+=ny*v*.58/b.spec.mass;
-  if(v>105&&!a.ram&&!b.ram){const hit=(p,q)=>advanced(s)?Math.min(24,(v-75)*.045*Math.pow(p.spec.mass/q.spec.mass,.44))*(p.ramBoost>0?1.5:p.overdrive>0?1.35:1):Math.min(38,(v-75)*.09*p.spec.mass/q.spec.mass),
-    cost=(p,q)=>advanced(s)?Math.min(15,(v-80)*.018*Math.pow(q.spec.mass/p.spec.mass,.44))*(p.ramBoost>0?.65:1):Math.min(23,(v-80)*.035*q.spec.mass/p.spec.mass);
-   strike(b,share*hit(a,b)+(1-share)*cost(b,a),a.id,a.x,a.y,'ram',share>=.5);
-   strike(a,(1-share)*hit(b,a)+share*cost(a,b),b.id,b.x,b.y,'ram',share<.5);a.ram=b.ram=advanced(s)?.55:.3;burst(s,(a.x+b.x)*.5,(a.y+b.y)*.5,'#faca70',12);event(s,'ram',(a.x+b.x)*.5,(a.y+b.y)*.5,share>=.5?a.id:b.id);}
+  if(v>105&&!a.ram&&!b.ram){const ambA=advanced(s)&&a.cloak>0,ambB=advanced(s)&&b.cloak>0;
+   if(ambA){a.cloak=0;event(s,'ambush',a.x,a.y,a.id);}
+   if(ambB){b.cloak=0;event(s,'ambush',b.x,b.y,b.id);}
+   const hit=(p,q,amb)=>advanced(s)?Math.min(32,(v-75)*.045*Math.pow(p.spec.mass/q.spec.mass,.44))*(p.ramBoost>0?1.5:p.juggernaut>0?1.5:p.overdrive>0?1.35:1)*(amb?1.35:1):Math.min(38,(v-75)*.09*p.spec.mass/q.spec.mass),
+    cost=(p,q)=>advanced(s)?Math.min(15,(v-80)*.018*Math.pow(q.spec.mass/p.spec.mass,.44))*(p.ramBoost>0||p.juggernaut>0?.65:1):Math.min(23,(v-80)*.035*q.spec.mass/p.spec.mass);
+   strike(b,share*hit(a,b,ambA)+(1-share)*cost(b,a),a.id,a.x,a.y,'ram',share>=.5);
+   strike(a,(1-share)*hit(b,a,ambB)+share*cost(a,b),b.id,b.x,b.y,'ram',share<.5);a.ram=b.ram=advanced(s)?.55:.3;burst(s,(a.x+b.x)*.5,(a.y+b.y)*.5,'#faca70',12);event(s,'ram',(a.x+b.x)*.5,(a.y+b.y)*.5,share>=.5?a.id:b.id);}
  }
  for(const m of s.mines){m.life-=dt;for(const c of s.cars)if(c.hp&&Math.abs((c.z||0)-(m.z||0))<=14&&c.id!==m.owner&&m.life>0&&Math.hypot(c.x-m.x,c.y-m.y)<39){
   if(m.kind==='mine'){
@@ -1070,18 +1126,18 @@ function step(s,inputs,dt,onImpact){
     burst(s,shot.x,shot.y,'#66e3ff',12);continue;
    }
    if(shot.kind==='freeze'){
-    if(!(c.shield>0)){c.frozen=2.2;event(s,'freezeHit',c.x,c.y,c.id);}
-    strike(c,4,shot.owner,c.x-shot.vx,c.y-shot.vy,'freeze');
+    if(!(c.shield>0)&&!(c.juggernaut>0)){c.frozen=2.2;event(s,'freezeHit',c.x,c.y,c.id);}
+    strike(c,4*(shot.ambush?1.35:1),shot.owner,c.x-shot.vx,c.y-shot.vy,shot.ambush?'ambush':'freeze');
     shot.life=0;burst(s,shot.x,shot.y,'#72efff',10);continue;
    }
    if(shot.kind==='napalm'){
-    strike(c,10,shot.owner,c.x-shot.vx,c.y-shot.vy,'napalm');
-    if(!(c.shield>0)){c.burning=3.2;c.burnBy=shot.owner;event(s,'burn',c.x,c.y,c.id);}
+    strike(c,10*(shot.ambush?1.35:1),shot.owner,c.x-shot.vx,c.y-shot.vy,shot.ambush?'ambush':'napalm');
+    if(!(c.shield>0)&&!(c.juggernaut>0)){c.burning=3.2;c.burnBy=shot.owner;event(s,'burn',c.x,c.y,c.id);}
     shot.life=0;burst(s,shot.x,shot.y,'#ff5d30',14);continue;
    }
    if(shot.kind==='mortar'){shot.life=0;break;}
-   const amount=shot.breaker?20:shot.kind==='seeker'?14:shot.kind==='scatter'?3.5:shot.power?(advanced(s)?11:15):advanced(s)?4.0:6.5;
-   strike(c,amount,shot.owner,c.x-shot.vx,c.y-shot.vy,shot.kind||(shot.breaker?'breaker':shot.power?'ricochet':'shot'));
+   const amount=(shot.breaker?20:shot.kind==='seeker'?14:shot.kind==='scatter'?3.5:shot.power?(advanced(s)?11:15):advanced(s)?4.0:6.5)*(shot.ambush?1.35:1);
+   strike(c,amount,shot.owner,c.x-shot.vx,c.y-shot.vy,shot.ambush?'ambush':shot.rear?'rearFire':shot.kind||(shot.breaker?'breaker':shot.power?'ricochet':'shot'));
    shot.life=0;
    burst(s,shot.x,shot.y,shot.breaker?'#60f5ff':shot.power?'#f95db2':'#ffd997',shot.breaker?14:5);
   }
@@ -1099,7 +1155,7 @@ function step(s,inputs,dt,onImpact){
    for(const c of s.cars){
     if(!c.hp||Math.abs((c.z||0)-(f.z||0))>16||Math.hypot(c.x-f.x,c.y-f.y)>f.r+14)continue;
     if(c.id===f.owner&&f.life>4.9)continue;
-    if(!(c.shield>0)){c.burning=Math.max(c.burning||0,2.4);c.burnBy=f.owner;}
+    if(!(c.shield>0)&&!(c.juggernaut>0)){c.burning=Math.max(c.burning||0,2.4);c.burnBy=f.owner;}
    }
   }
   s.fires=s.fires.filter(f=>f.life>0);
