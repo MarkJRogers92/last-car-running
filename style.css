@@ -40,7 +40,7 @@ kbd{display:inline-block;border:1px solid #62616e;border-radius:3px;padding:0 .2
 
 /* Original lineup art, with the text and active choice legible even without the artwork. */
 #garage .vehicle{position:relative;min-height:76px;padding:.28em .42em .46em;background:linear-gradient(150deg,#26222a,#14151e)}
-#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.svg?v=30);background-repeat:no-repeat;background-size:100% 600%}
+#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.svg?v=31);background-repeat:no-repeat;background-size:100% 600%}
 #garage .vehicle[data-car="1"]::before{background-position:0 20%}
 #garage .vehicle[data-car="2"]::before{background-position:0 40%}
 #garage .vehicle[data-car="3"]::before{background-position:0 60%}
@@ -438,4 +438,23 @@ body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090
  #inventoryPanel header{margin-bottom:4px}
  #inventoryPanel .inventoryGrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
  #inventoryPanel .inventoryGrid button{min-height:26px;padding:3px;font-size:.58rem}
+}
+
+/* Build 31: rival setting, saved arena ranks, loss notes, phone layout */
+.runHead .tag{margin-right:auto}
+#menu #skillButton{font:800 .7rem var(--mono);min-height:28px;padding:5px 9px;white-space:nowrap;border-radius:4px;text-transform:uppercase;color:#ffcf89;border-color:#8b6a45;background:#2a2119}
+.arena-picker button{position:relative}
+.arena-picker button[data-rank]:not([data-rank=""])::after{content:attr(data-rank);position:absolute;top:-6px;right:-3px;min-width:16px;padding:2px 3px;border-radius:3px;font:900 .62rem/1 var(--mono);text-align:center;color:#17131d;background:#cfd3dc}
+.arena-picker button[data-rank=S]:not([data-rank=""])::after{background:#ffd84d}
+.arena-picker button[data-rank=A]:not([data-rank=""])::after{background:#6bf9c8}
+#endNote{margin:.2rem 0 .5rem;font:650 .82rem/1.4 system-ui;color:#ffcf89}
+@media(max-width:510px){.runHead{flex-wrap:wrap}#menu #skillButton,#menu #sizeButton{font-size:.6rem;min-height:25px;padding:5px 6px}#menu .runHead .tag{font-size:.58rem;letter-spacing:0}}
+@media(max-height:810px) and (min-height:516px) and (min-width:661px){
+ #menu .quick>p,#menu .keyQuick{display:none}
+ #menu #carDesc{min-height:0}
+}
+@media(max-width:600px) and (min-height:516px){
+ #tactics{bottom:98px}
+ #toast{bottom:146px}
+ #inventoryPanel{bottom:142px}
 }
