@@ -1,4 +1,4 @@
-# After Hours Circuit · Build 25
+# After Hours Circuit · Build 27
 
 Open the [game](https://markjrogers92.github.io/last-car-running/) or unzip the offline copy and open **index.html**. Choose a car first, then select **After Hours Circuit** for four bouts. The button shows your current car. Choose an arena and **Start match** for a single fight. The game runs locally with no sign-in or network services.
 
@@ -26,6 +26,7 @@ Press **M**, press View on a controller or tap the radar to pause and open the a
 - **Dead Air Drive-In** starts by Rocket Fuel. Take the Scatter in the main lane or the Ricochet on the right. The two fast bypasses run north of the transmitter and south of the freight yard. Look for a weak shutter at the tire shop.
 - **Mall After Midnight** starts between Star Lanes and the arcade. Take the north deck for a Seeker, or cut through Records toward the rink. The clock and fountain split the road at the old court. Enter the elevated loading ramp from either end to collect armor.
 - **Ironworks Scrapyard** starts west of the pipe bridge. Pass between the barrels and ram the blast door, then steer around either side of the furnace. The southern lanes hide three shortcuts. Shred Bay has a Railgun, Mill Bay has Overdrive and Slag Bay has a Mortar.
+- **Hillcrest Suburbs** is available outside the circuit. At Culvert Run, drive east or west through the Bus Barn for a Mortar. Take Midway Shed north or south for Overdrive, or Suburb Garage east or west for a Railgun. Mint lights mark an open lane. Watch for lightning on the upper roads.
 
 The double lines on the map mark bridges. Drive straight up a ramp to get the pickup on top. The road beneath carries cross traffic. Purple transfer rings carry you to their partner at the other end of the arena.
 
@@ -37,7 +38,7 @@ Press **V** or click the left stick to pin the special route on any of the first
 - **Invasion at Dead Air** lights up the lane beside Stage 3. Approach the beam from the east or west at about 47 mph or faster. Steer along the road to launch and earn a Breaker on landing. Staying in the center lane bypasses the beam.
 - **Tram Line at the mall** crosses the street north of Clock Court. Follow the gold trail in the tram’s direction at over 35 mph for just under half a second. You get a Breaker and up to 30 boost. Red marks warn you about the front of the tram. Pull out before it reverses. Spend the Breaker and wait six seconds before drafting for another.
 
-Striped squares mark side gates. Tap one on the map for directions and a preview of the drop. Ram through the center or shoot the shutter and drive through the pickup. A rival can collect it first. Each gate releases its prize once per bout.
+Striped squares mark side gates. Tap one on the map for directions and a preview of the drop. Ram through the center at 50 mph or shoot the shutter and drive through the pickup. A rival can collect it first. Each gate releases its prize once per bout.
 
 | Arena | Railgun | Overdrive | Mortar |
 | --- | --- | --- | --- |

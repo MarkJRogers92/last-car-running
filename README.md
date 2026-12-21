@@ -4,18 +4,20 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
-## Build 25 · Wrecking Grounds
+## Build 27 · Hillcrest shortcuts
+
+Choose **Hillcrest Suburbs** in Free Drive or a single match. Drive through the Bus Barn at Culvert Bay for a Mortar, cut north or south through Midway Shed for Overdrive, or cross Suburb Garage for a Railgun. Follow the mint lights through an open bay. Crates, mines, supply drops and lightning now follow the hills.
 
 Watch your mirror for pursuers and the edges of the screen for incoming fire. Use **I** or **Loadout** to see your ammunition, select a weapon with **1–7**, or cycle with **Q** or the right bumper. The loadout stays live during combat.
 
-Full arenas have 56 new breakable objects across the four maps. Shoot or ram the ribs at Fossil Falls, the screen at Dead Air, the mall’s glass entrance and the scrap presses at Ironworks. Fuel pumps explode, so give them space. Explore lets you practice demolition without rivals.
+Full arenas have breakable scenery. Shoot or ram the ribs at Fossil Falls, the screen at Dead Air, the mall’s glass entrance and the scrap presses at Ironworks. Fuel pumps explode, so give them space. Explore lets you practice demolition without rivals.
 
 In full battles, tap the gold crate on the street map to race for the incoming drop. Rivals contest the landing zone, set up crossfire and leave combat to seek repairs. Collect armor and spare rounds from their wrecks. See the [driver guide](docs/after-hours-circuit.md) for timings and controls.
 
 Choose one of six cars. **After Hours Circuit** takes you from Fossil Falls to Dead Air Drive-In, Mall After Midnight and finally Ironworks Scrapyard. You can retry the current bout after a loss. Your driver determines the ending.
 
 - **V** or a left-stick click pins a special route on the first three full maps. You can also tap ✦ on the map. Try a cooling run through the waterfall, an airborne pass under the saucer or a draft behind the mall tram.
-- Seven side gates contain one-time rewards. Tap a striped square on the map to see what’s inside. Ram the shutter at speed or shoot it open and collect the drop.
+- Thirteen side gates lead to rewards. Ten have one-time drops marked by striped squares on the map. The three Ironworks bays have pickup stands. Hit the shutter head-on at 50 mph or shoot it open and collect the drop.
 - Press **H**, click the right stick or select **Hunt rival** on the map to follow the nearest opponent. Tap a specific rival on the map to track that car instead. Gold arrows guide you along the road. The radar shows the target and distance. Tracking leaves aiming and firing in your hands.
 - Look for the pipe bridge and the illuminated blast doors at Ironworks. Smash through the three southern bays to reach a Railgun, Overdrive or Mortar. Steer away from the glowing slag vents.
 - The energy controls show boost costs and shared cooldown time. Shield can now break ice and extinguish fire. Watch for warnings when a tram, lightning strike, slag vent or Kiln charge threatens you.

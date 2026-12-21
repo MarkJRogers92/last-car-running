@@ -227,8 +227,8 @@ function eventFX(e){
  const {x,y,type}=e;
  if(type==='ram'){flash('spark',x,y,13+(state.cars[e.car]?.roadZ||0),.36,'#ffbe63');if(e.car===0||Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<260)addShake(.42);}
  if(type==='blast'){flash('blast',x,y,16,.72,'#ff7f32');if(Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<560)addShake(.72);}
- if(type==='landed')flash('dust',x,y,2,.65,'#ffb83e');
- if(type==='smash'||type==='route'||type==='cover'||type==='supply'||type==='backdrop')flash('break',x,y,21,.57,'#ffd78a');
+ if(type==='landed')flash('dust',x,y,2+(state.hills?.length?window.LCRArenas.terrainAt(state,x,y).z:0),.65,'#ffb83e');
+ if(type==='smash'||type==='route'||type==='cover'||type==='supply'||type==='backdrop')flash('break',x,y,21+(state.hills?.length?window.LCRArenas.terrainAt(state,x,y).z:0),.57,'#ffd78a');
  if(type==='wreck'){flash('wreck',x,y,18+(state.cars[e.car]?.z||0),.98,'#ff7738');if(e.car===0||Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<620)addShake(e.car===0?1:.68);}
  if(type==='freezeHit')flash('collect',x,y,15,.46,'#79f3ff');
  if(type==='shield')flash('collect',x,y,14,.42,'#70f8ff');
@@ -238,7 +238,7 @@ function eventFX(e){
  if(type==='railFire'&&e.car===0)addShake(.36);
  if(type==='emp'){flash('collect',x,y,18,.58,'#64f6ff');if(Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<360)addShake(.55);}
  if(type==='afterburn'){flash('blast',x,y,14,.42,'#ffae42');if(e.car===0)addShake(.44);}
- if(type==='lightning'){flash('spark',x,y,24,.44,'#8ceeff');if(Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<520)addShake(.5);}
+ if(type==='lightning'){flash('spark',x,y,24+(state.hills?.length?window.LCRArenas.terrainAt(state,x,y).z:0),.44,'#8ceeff');if(Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<520)addShake(.5);}
  if(type==='slag'&&Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<420)addShake(.35);
  if(W.supplies[type])flash('collect',x,y,2+(state.cars[e.car]?.roadZ||0),.48,W.supplies[type].color);
  if(type==='land'||type==='launch')flash('dust',x,y,1,.36,'#89e6f1');
@@ -548,11 +548,11 @@ function drawRearView(s,heading=s.cars[0]?.a){
   if(d+r<near||d-r>far||Math.hypot(x-p.x,y-p.y)>far+r)continue;
   if(Math.abs(local(x,y,0)[0])>Math.max(0,d)*1.25+r*1.6+40)continue;
   const height=q.height||((q.kind==='crate'||q.kind==='gate')?24:Math.min(110,Math.max(28,Math.min(q.w,q.h)*.55)));
-  box(x,y,q.w,q.h,height,0,q.feature==='barrel'||q.feature==='pump'?['#bf4332','#a12a29','#ffc543']:q.kind==='gate'?['#b76d50','#a65651','#edba88']:['#312d45','#423d53','#655a70']);
+  box(x,y,q.w,q.h,height,0,q.feature==='barrel'||q.feature==='pump'?['#bf4332','#a12a29','#ffc543']:q.kind==='gate'?['#b76d50','#a65651','#edba88']:['#312d45','#423d53','#655a70'],q.baseZ||0);
   if(q.style&&height>45&&q.style!=='ramp'&&d>near&&d<640){
    const u=x-Math.sign(x-p.x)*q.w/2,v=y-Math.sign(y-p.y)*q.h/2;
    const [x1,x2,y1,y2]=[x-q.w/2,x+q.w/2,y-q.h/2,y+q.h/2];
-   const h=height*.87;
+   const h=height*.87+(q.baseZ||0);
    for(const [a,b,c,e] of [[u,y1,u,y2],[x1,v,x2,v]]){
     const pts=[local(a,b,h),local(c,e,h),local(c,e,h+3),local(a,b,h+3)];
     faces.push({pts,depth:(pts[0][1]+pts[1][1])*.5-.2,color:mall?'#d88bd4':'#e7ab70'});
@@ -901,7 +901,7 @@ function hazardCue(s){
  for(const h of s.hazards||[]){
   const tram=h.kind==='tram',bolt=h.kind==='lightning';
   if(tram?h.cx===undefined:bolt?h.state!=='warn':h.kind!=='slagVent'||h.state==='idle'||!h.state)continue;
-  if(p.z>=(tram?28:bolt?45:30))continue;
+  if(Math.abs((p.z||0)-(h.baseZ||0))>=(tram?28:bolt?45:30))continue;
   const dx=p.x-(tram?h.cx:h.x),dy=p.y-h.y;
   const vx=p.vx-(tram?h.dir*(h.speed||220):0),vy=p.vy;
   const t=limit(-(dx*vx+dy*vy)/Math.max(1,vx*vx+vy*vy),0,.76);
@@ -973,6 +973,7 @@ function frame(t){const dt=Math.min(.065,Math.max(0,(t-last)/1000));last=t;const
    if(k.type==='freezeHit'){pushFeed(carLabel(k.car)+' FROZEN!','ice',2.4);if(k.car===0)audio?.voice?.('frozen');}
    if(k.type==='burn'&&k.car===0)pushFeed('ON FIRE! USE SHIELD','warn',2.6);
    playEvent(k);
+   if(k.type==='shutterHint')toast('SHOOT THE SHUTTER  /  OR RAM AT 50 MPH',2.5);
    if(k.type==='route'){
     const gate=state.full&&state.props.find(p=>p.kind==='gate'&&p.x+p.w/2===k.x&&p.y+p.h/2===k.y);
     if(!state.full||Math.hypot(k.x-state.cars[0].x,k.y-state.cars[0].y)<945)toast(gate?.name?gate.name+'  /  OPEN':chapters[state.chapter]?.route||'SHORTCUT OPEN',1.8,true);

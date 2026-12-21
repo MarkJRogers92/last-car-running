@@ -73,7 +73,7 @@ function blocked(x,y,z,props){
   else{const t=(p.x-cam.x)/dx,u=(p.x+p.w-cam.x)/dx;lo=Math.max(lo,Math.min(t,u));hi=Math.min(hi,Math.max(t,u));}
   if(Math.abs(dy)<.0001){if(cam.y<p.y||cam.y>p.y+p.h)continue;}
   else{const t=(p.y-cam.y)/dy,u=(p.y+p.h-cam.y)/dy;lo=Math.max(lo,Math.min(t,u));hi=Math.min(hi,Math.max(t,u));}
-  if(lo<=hi&&Math.min(ease(cam.z,z,lo),ease(cam.z,z,hi))<=(p.kind==='gate'?59:p.feature==='volcano'?76:110))return true;
+  if(lo<=hi&&Math.min(ease(cam.z,z,lo),ease(cam.z,z,hi))<=(p.baseZ||0)+(p.kind==='gate'?59:p.feature==='volcano'?76:110))return true;
  }
  return false;
 }
@@ -552,28 +552,28 @@ function parkExhibit(p,props){
  for(const v of [-4,2])box(x+86,Y+v,4,2,37,3,'#fff0cd');
 }
 function supplyCrate(p,props){
- const {x,y,w:a,h:b}=p,X=x+a/2,Y=y+b/2;
+ const {x,y,w:a,h:b}=p,X=x+a/2,Y=y+b/2,bz=p.baseZ||0;
  const repair=p.drop==='repair',item=root.Wreck?.supplies[p.drop],tint=repair?'#83f9bf':p.drop==='weapon'?'#ffd679':item?.color||'#ffd679';
- box(x,y,a,b,0,22,repair?'#375753':'#765243');
- box(x-.5,y-.5,a+1,b+1,20,3,'#2b2b39');
- box(x+2,y+2,a-4,b-4,23,1,repair?'#60ad81':p.drop==='weapon'?'#d69c50':tint);
+ box(x,y,a,b,bz,22,repair?'#375753':'#765243');
+ box(x-.5,y-.5,a+1,b+1,bz+20,3,'#2b2b39');
+ box(x+2,y+2,a-4,b-4,bz+23,1,repair?'#60ad81':p.drop==='weapon'?'#d69c50':tint);
  if(fullMap||Math.hypot(X-cam.x,Y-cam.y)<430){
   for(const d of [-1,1]){
-   box(X+10*d-1.5,y-.5,3,b+1,0,24.5,'#9d9893');
-   box(x-.5,Y+10*d-1.5,a+1,3,0,24.5,'#75737a');
+   box(X+10*d-1.5,y-.5,3,b+1,bz,24.5,'#9d9893');
+   box(x-.5,Y+10*d-1.5,a+1,3,bz,24.5,'#75737a');
   }
   if(p.feature==='reel'){
-   const reel=(r,z,col)=>face(Array.from({length:12},(_,i)=>[X+r*Math.cos(i*TAU/12),Y+r*Math.sin(i*TAU/12),z]),col);
+   const reel=(r,z,col)=>face(Array.from({length:12},(_,i)=>[X+r*Math.cos(i*TAU/12),Y+r*Math.sin(i*TAU/12),bz+z]),col);
    reel(11,25,'#342c44');reel(8,25.25,'#a1a2ab');reel(4,25.5,'#342c44');
   }
   for(const axis of [0,1]){
    const d=(axis?cam.y-Y:cam.x-X)<0?-1:1;
-   const at=(v,h)=>axis?[X+v,Y+d*(b*.5+.12),11+h]:[X+d*(a*.5+.12),Y+v,11+h];
+   const at=(v,h)=>axis?[X+v,Y+d*(b*.5+.12),bz+11+h]:[X+d*(a*.5+.12),Y+v,bz+11+h];
    const icon=repair?[[-2,6],[2,6],[2,2],[6,2],[6,-2],[2,-2],[2,-6],[-2,-6],[-2,-2],[-6,-2],[-6,2],[-2,2]]:[[0,7],[6,0],[0,-7],[-6,0]];
    face(icon.map(([v,h])=>at(v,h)),tint,1,false,1,-2,true);
   }
  }
- sign(repair?'CRATE + HP':p.drop==='weapon'?'CRATE ◇ AMMO':'CRATE  '+(item?.label||'AMMO').toUpperCase(),X,Y,34,tint,.63,props,310);
+ sign(repair?'CRATE + HP':p.drop==='weapon'?'CRATE ◇ AMMO':'CRATE  '+(item?.label||'AMMO').toUpperCase(),X,Y,bz+34,tint,.63,props,310);
 }
 function barrel(p,props){
  const {x,y,w:a,h:b}=p,X=x+a/2,Y=y+b/2,bz=p.baseZ||0;
@@ -657,8 +657,8 @@ function gatherLights(s,flashes,time,quiet){
   else if(h.kind==='beam')push(h.x,h.y,78,294,'#55ffe3',1.75,5);
   else if(h.kind==='tram')push(h.cx+h.dir*63,h.y,24,156,'#ffce67',1.45,4);
   else if(h.kind==='slagVent'&&h.state==='active')push(h.x,h.y,22,260,'#ff5d1f',1.8,7.2);
-  else if(h.kind==='lightning'&&h.state==='active')push(h.x,h.y,24,300,'#7ceeff',2.2,8);
-  else if(h.kind==='spotlight'&&h.cx!==undefined)push(h.cx,h.cy,30,200,'#ffe89a',1.0,5);
+  else if(h.kind==='lightning'&&h.state==='active')push(h.x,h.y,(h.baseZ||0)+24,300,'#7ceeff',2.2,8);
+  else if(h.kind==='spotlight'&&h.cx!==undefined)push(h.cx,h.cy,(h.baseZ||0)+30,200,'#ffe89a',1.0,5);
  }
  for(const q of s.shots){
   if(!q.kind&&!q.breaker)continue;
@@ -829,13 +829,13 @@ function drawHazards(s,time,quiet){
    face(ring(rad,.3),'#1a2b3b',1,true,.52);
    if(warn||act){
     additiveFace(ring(rad*.92,.45),act?'#a6f7ff':'#5cd8ff',act?.8:.38+.25*Math.sin(quiet?0:time*18));
-    gpu?.halo([rx,ry,act?28:12],rad*1.1,'#6beeff',act?.7:.3,true);
-    if(warn)sign('⚡',rx,ry,34,'#8ceeff',1,s.props,520);
+    gpu?.halo([rx,ry,hz+(act?28:12)],rad*1.1,'#6beeff',act?.7:.3,true);
+    if(warn)sign('⚡',rx,ry,hz+34,'#8ceeff',1,s.props,520);
    }
   }else if(h.kind==='spotlight'){
    additiveFace(ring(rad,.35),'#fff3a8',.28);
    additiveFace(ring(rad*.52,.45),'#fffbe0',.32);
-   gpu?.halo([rx,ry,16],rad*.9,'#ffe899',.25,true);
+   gpu?.halo([rx,ry,hz+16],rad*.9,'#ffe899',.25,true);
   }else if(h.kind==='tram'){
    streetcar(h,quiet?0:time);
    sign('DRAFT  /  BREAKER',h.cx-h.dir*186,h.y,31,'#ffe172',.78,s.props,465);
@@ -1100,20 +1100,20 @@ function roadMotion(s,reduce){
 // The amber landing circle remains readable under the descending crate.
 // The parachute and its lines disappear on touchdown, revealing the weapon.
 function cargoBeacon(q,s,reduce){
- const {x,y}=q,left=Math.max(0,q.ready-s.time),gold='#ffbc42';
+ const {x,y}=q,bz=q.z||0,left=Math.max(0,q.ready-s.time),gold='#ffbc42';
  const tick=reduce?0:s.time*2;
- const pt=(i,r,z)=>[x+Math.cos(i*TAU/12)*r,y+Math.sin(i*TAU/12)*r,z];
+ const pt=(i,r,z)=>[x+Math.cos(i*TAU/12)*r,y+Math.sin(i*TAU/12)*r,bz+z];
  for(let i=0;i<12;i++){
   const j=i+tick*.33;
   face([pt(j,34,.55),pt(j+.8,34,.55),pt(j+.8,39,.55),pt(j,39,.55)],i%3?'#ffad27':'#fff2b9',1,true,.93,0,true);
  }
- gpu?.halo([x,y,3],68,gold,.68);
+ gpu?.halo([x,y,bz+3],68,gold,.68);
  if(left){
   const z=reduce?47:6+left*40;
-  box(x-17,y-17,34,34,z,26,'#573b30');
+  box(x-17,y-17,34,34,bz+z,26,'#573b30');
   for(const d of [-1,1]){
-   box(x+d*10-2,y-18,4,36,z-1,28,gold);
-   box(x-18,y+d*10-2,36,4,z-1,28,gold);
+   box(x+d*10-2,y-18,4,36,bz+z-1,28,gold);
+   box(x-18,y+d*10-2,36,4,bz+z-1,28,gold);
   }
   for(let i=0;i<12;i++){
    const edge=pt(i,59,z+93),tip=pt(i,17,z+121);
@@ -1121,7 +1121,7 @@ function cargoBeacon(q,s,reduce){
    if(!(i%2))face([edge,pt(i+.065,59,z+93),pt(i+.2,17,z+23),pt(i,17,z+23)],'#ffedd1',1);
   }
   face(Array.from({length:12},(_,i)=>pt(i,17,z+121)),gold);
-  sign('DROP  /  '+Math.ceil(left)+'s',x,y,z+40,gold,1,s.props,1050);
+  sign('DROP  /  '+Math.ceil(left)+'s',x,y,bz+z+40,gold,1,s.props,1050);
  }else{
   for(let i=0;i<4;i++){
    const j=i*3+tick*.33;
@@ -1841,7 +1841,8 @@ function onRay(s,gun,angle){
  const x=p.x+Math.cos(p.a)*31,y=p.y+Math.sin(p.a)*31;
  const speed=gun==='rail'?1250:gun==='weapon'?620:gun==='scatter'?610:gun==='napalm'?510:gun==='mortar'?480:680;
  const span=s.bridges?.[p.deck];
- const height=d=>span?root.LCRArenas.elevation(span,span.vertical?y+uy*d-span.y:x+ux*d-span.x):Math.max(0,(p.z||0)-Math.max(0,d)*180/speed);
+ const grounded=s.hills?.length&&!span&&!p.flight&&Math.abs((p.z||0)-(p.roadZ||0))<10;
+ const height=d=>grounded?root.LCRArenas.terrainAt(s,x+ux*d,y+uy*d).z:span?root.LCRArenas.elevation(span,span.vertical?y+uy*d-span.y:x+ux*d-span.x):Math.max(0,(p.z||0)-Math.max(0,d)*180/speed);
  let reach=speed*(gun==='rail'?.65:gun==='weapon'?1.45:gun==='scatter'?.395:gun==='napalm'?.92:gun==='mortar'?1.05:.85),target=null;
  for(const car of s.cars){
   if(!car.id||!car.hp)continue;
@@ -1862,7 +1863,7 @@ function onRay(s,gun,angle){
    }
   }
   if((p.breaker||gun==='rail')&&q.kind!=='wall'&&q.kind!=='fountain'&&q.hp<=40)continue;
-  if((q.kind==='crate'||q.kind==='kiosk')&&height(hi)>20)continue;
+  if((q.kind==='crate'||q.kind==='kiosk')&&height(hi)-(q.baseZ||0)>20)continue;
   if(lo<=hi)return null;
  }
  return target;

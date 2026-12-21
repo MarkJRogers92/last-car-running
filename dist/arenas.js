@@ -49,9 +49,15 @@ function setup(s,arena,round=0){
    p.bridge=i;
   }
  };
- function shortcut(x,y,w,h,style,name,across=false,drop){
-  const total=across?w:h,part=(total-192)/2;
-  for(const a of [0,part+192])wall(x+(across?a:0),y+(across?0:a),across?part:w,across?h:part,style,a?'':name);
+ // A shutter owns the complete tunnel from entrance to exit. Only the
+ // two wings are solid, so the collision map and the visible opening agree.
+ function shortcut(x,y,w,h,style,name,across=false,drop,options={}){
+  const total=across?w:h,part=options.offset??(total-192)/2;
+  for(const a of [0,part+192]){
+   const span=a?total-a:part;
+   wall(x+(across?a:0),y+(across?0:a),across?span:w,across?h:span,
+    a&&options.farStyle||style,a?'':options.label||name);
+  }
   s.props.push({x:x+(across?part:0),y:y+(across?0:part),w:across?192:w,h:across?h:192,kind:'gate',feature:'shutter',name,across,drop,hp:32,broken:false});
  }
  // A layout's supply rows are deliberate strings of pickups along a run.
@@ -83,6 +89,7 @@ function setup(s,arena,round=0){
   for(const q of s.pickups)if(q.deck===undefined)q.z=terrainAt(s,q.x,q.y).z;
   for(const p of s.pads)p.z=terrainAt(s,p.x,p.y).z;
   for(const p of s.portals)p.z=terrainAt(s,p.x,p.y).z;
+  for(const h of s.hazards)h.baseZ=terrainAt(s,h.x,h.y).z;
  }
  // Known routes also appear as destinations on the paused map.
  const feature=s.hazards.find(h=>h.route);
@@ -472,17 +479,15 @@ function suburbs({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrel
  wall(3460,690,480,520,'suburb','EAST GARAGE');
  wall(-1950,690,420,480,'suburb','WEST YARD');
  wall(-1420,860,360,380,'lawn');
- wall(350,1740,560,520,'suburb','BELTWAY MOTEL');
- wall(1020,1740,480,490,'depot','BUS BARN');
+ // Leave a continuous westbound exit from the Bus Barn to the overpass.
+ wall(350,2000,560,340,'suburb','BELTWAY MOTEL');
  wall(1940,1760,460,520,'suburb','SOUTH BLOCK');
- wall(1950,-420,460,460,'suburb','RIDGE STORE');
- wall(2520,-420,500,460,'lawn');
  wall(-1050,-380,540,480,'suburb','CREEK LOT');
  wall(600,-450,460,450,'depot','SERVICE BAY');
  // Three ram-through destructible shutter shortcuts with one-time weapon drops.
- shortcut(-1050,110,72,220,'suburb','SUBURB GARAGE',false,'rail');
- shortcut(1440,1740,72,220,'depot','CULVERT BAY',false,'mortar');
- shortcut(2460,-200,72,220,'suburb','MIDWAY SHED',false,'overdrive');
+ shortcut(-1050,100,282,230,'suburb','SUBURB GARAGE',false,'rail');
+ shortcut(1020,1680,480,550,'depot','CULVERT BAY',false,'mortar',{offset:74,label:'BUS BARN'});
+ shortcut(1950,-420,1070,460,'suburb','MIDWAY SHED',true,'overdrive',{offset:450,label:'RIDGE STORE',farStyle:'lawn'});
  // Deliberate supply rows across all elevation tiers (z=0, 95, 110, 185).
  supply('SFBNHR',-2200,465,-1450,465,-700,465,650,465,1650,465,2850,465);
  supply('LOMHBS',3600,465,4050,465,4150,100,4150,950,4150,1380,3200,900);
@@ -651,16 +656,18 @@ function passable(s,a,b,r=31){
    prevZ=z;
   }
  }
- const sampleZ=hasHills?terrainAt(s,(a.x+b.x)*.5,(a.y+b.y)*.5).z:0;
  for(const p of grid(s).obstacles){
   if(a.deck===p.bridge&&a.deck>=0)continue;
-  if(hasHills&&Math.abs((p.baseZ||0)-sampleZ)>60)continue;
   const l=p.x-r,t=p.y-r,u=p.x+p.w+r,v=p.y+p.h+r;
   if((a.x<=l&&b.x<=l)||(a.x>=u&&b.x>=u)||(a.y<=t&&b.y<=t)||(a.y>=v&&b.y>=v))continue;
   let lo=0,hi=1;
   if(dx){lo=Math.max(lo,((dx>0?l:u)-a.x)/dx);hi=Math.min(hi,((dx>0?u:l)-a.x)/dx);}
   if(dy){lo=Math.max(lo,((dy>0?t:v)-a.y)/dy);hi=Math.min(hi,((dy>0?v:t)-a.y)/dy);}
-  if(lo<hi)return false;
+  if(lo>=hi)continue;
+  // A long route can climb several grades before it reaches this wall.
+  const mid=(lo+hi)*.5;
+  if(hasHills&&Math.abs((p.baseZ||0)-terrainAt(s,a.x+dx*mid,a.y+dy*mid).z)>60)continue;
+  return false;
  }
  return true;
 }

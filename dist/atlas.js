@@ -9,7 +9,7 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function view(s){
  if(!memo.has(s)){
   const gates=s.props.filter(g=>g.feature==='shutter'&&g.drop).map(g=>({
-   x:g.x+g.w/2,y:g.y+g.h/2,gate:g,title:g.name,tip:g.name+'  /  Ram through for '+W.supplies[g.drop].label+'.'
+   x:g.x+g.w/2,y:g.y+g.h/2,gate:g,title:g.name,tip:g.name+'  /  Ram at 50 mph or shoot for '+W.supplies[g.drop].label+'.'
   }));
   memo.set(s,{target:null,path:[],updated:-1,gates});
  }
