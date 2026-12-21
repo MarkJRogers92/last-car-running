@@ -151,6 +151,15 @@ function changeWeapon(){
  cv.focus();
 }
 arsenal.onclick=changeWeapon;
+// Speed and boost change almost every frame. Preserve the other HUD nodes
+// until their own readout changes, including controller hints and cooldowns.
+function hudText(id,text){
+ const el=$(id);
+ if(el&&el.textContent!==text)el.textContent=text;
+}
+function hudAttr(el,name,value){
+ if(el.getAttribute?.(name)!==value)el.setAttribute(name,value);
+}
 function updateWeapon(c){
  const key=W.equipped(c),item=W.supplies[key];
  const describe=k=>k==='standard'?'STANDARD':W.supplies[k].label.toUpperCase()+' ×'+c[W.supplies[k].field];
@@ -159,12 +168,12 @@ function updateWeapon(c){
  const next=W.nextWeapon(c),swap=next!==key;
  const button=padHint.hidden?(touchMode()?'TAP':'Q'):'RB';
  const note=ready?'THEN '+describe(key):swap?button+' ↻ '+describe(next):item?'AUTO EQUIP':'∞ AMMO';
- arsenal.disabled=!swap;
+ if(arsenal.disabled!==!swap)arsenal.disabled=!swap;
  arsenal.style.setProperty('--weapon',ready?'#65efff':item?.color||'#eff4eb');
- arsenal.setAttribute('aria-label',readout+(ready?'. Then '+describe(key):'')+(swap?'. Switch to '+describe(next):''));
- $('ammo').textContent=readout;$('reserve').textContent=note;
- $('charge').textContent=c.flight?'AIRBORNE':ready?'BREAKER':charge?'DRIFT '+charge+'%':'BOOST';
- $('charge').setAttribute('data-active',String(!!(c.flight||ready||charge)));
+ hudAttr(arsenal,'aria-label',readout+(ready?'. Then '+describe(key):'')+(swap?'. Switch to '+describe(next):''));
+ hudText('ammo',readout);hudText('reserve',note);
+ hudText('charge',c.flight?'AIRBORNE':ready?'BREAKER':charge?'DRIFT '+charge+'%':'BOOST');
+ hudAttr($('charge'),'data-active',String(!!(c.flight||ready||charge)));
 }
 const touchMode=()=>typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches;
 let intro=0;
@@ -728,10 +737,10 @@ function energyHud(v){
   const btn=$('act'+action);
   if(!btn)continue;
   const delay=Math.max(wait,action==='Shield'?v.shield||0:v.frozen||0);
-  btn.setAttribute('data-ready',String(!delay&&v.boost>=cost));
+  hudAttr(btn,'data-ready',String(!delay&&v.boost>=cost));
   btn.style.setProperty('--fill',Math.min(100,v.boost/cost*100)+'%');
-  $('key'+action).textContent=padHint.hidden?key:pad;
-  $('cost'+action).textContent=delay?(Math.ceil(delay*10)/10).toFixed(1)+'s':String(cost);
+  hudText('key'+action,padHint.hidden?key:pad);
+  hudText('cost'+action,delay?(Math.ceil(delay*10)/10).toFixed(1)+'s':String(cost));
  }
 }
 function frame(t){const dt=Math.min(.065,Math.max(0,(t-last)/1000));last=t;const actions=input();
@@ -798,15 +807,26 @@ function frame(t){const dt=Math.min(.065,Math.max(0,(t-last)/1000));last=t;const
   const incoming=state.shots.find(b=>b.lock===0);
   const cue=thaw?(touchMode()?'TAP SHIELD TO THAW':padHint.hidden?'R  /  SHIELD TO THAW':'↑  /  SHIELD TO THAW'):incoming?(incoming.kind==='freeze'?'FREEZE  /  DODGE':'SEEKER  /  TAKE COVER'):r.hp&&r.tow?.id===0?'TOW LOCK  /  FIND COVER':r.hp&&r.chargeUp?.id===0?'KILN CHARGE  /  DODGE':r.hp&&r.windup?(r.windup.side<0?'↶ HAIRPIN LEFT':'HAIRPIN RIGHT ↷'):hazardCue(state);
   if(tell.textContent!==cue){tell.textContent=cue;if(incoming&&!thaw)audio?.effect('lock');}
-  tell.hidden=!cue;
+  if(tell.hidden!==!cue)tell.hidden=!cue;
  }
  if(mode==='playing'){const p=state.cars[0];boosting=!intro&&!p.flight&&actions.boost&&actions.gas>0&&p.boost>2;audio?.engine(Math.hypot(p.vx,p.vy),p.hp>0&&!intro,p.type,boosting,p.vy*Math.cos(p.a)-p.vx*Math.sin(p.a),!!p.flight);}
- if(mode!=='garage'){const v=state.cars[0],a=state.cars.filter(c=>c.hp>0).length,left=Math.ceil(Math.max(0,300-state.time)),spd=Math.round(Math.hypot(v.vx,v.vy)*.28),stamp=Math.ceil(v.hp)+'|'+Math.round(v.boost)+'|'+v.ammo+'|'+Math.ceil(v.alt)+'|'+a+'|'+left+'|'+v.spec.name+'|'+[v.seeker,v.scatter,v.napalm,v.mortar,v.rail,v.equipped,v.breaker,!!v.flight,Math.floor((v.charge||0)*100),Math.ceil(v.frozen||0),Math.ceil(v.burning||0),Math.ceil(v.shield||0),Math.ceil(v.overdrive||0),Math.ceil(v.empStall||0),Math.ceil(v.ramBoost||0),Math.ceil(Math.max(v.energyCool||0,v.empStall||0)*10),Math.ceil((v.frozen||0)*10),Math.floor(v.boost),v.spotted>0,spd,padHint.hidden,state.chapter,visited.size].join();if(stamp!==hud){
-  hud=stamp;$('heads').setAttribute('data-low',String(v.hp<v.maxHp*.35));$('carName').textContent=v.spec.name;$('armor').value=v.hp/v.maxHp*100;$('boost').value=v.boost;$('hp').textContent=Math.ceil(v.hp)+' HP';updateWeapon(v);$('sp').textContent=v.alt?'SPECIAL '+Math.ceil(v.alt)+'s':'SPECIAL READY';$('alive').textContent=state.explore?visited.size+' / '+state.districts.length:a+' / 4';$('time').textContent=state.explore?'FREE DRIVE':left===0?'OVERTIME':Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
-  if($('mph'))$('mph').textContent=spd+' MPH';
+ if(mode!=='garage'){const v=state.cars[0],a=state.cars.filter(c=>c.hp>0).length,left=Math.ceil(Math.max(0,300-state.time)),spd=Math.round(Math.hypot(v.vx,v.vy)*.28),stamp=Math.ceil(v.hp)+'|'+Math.round(v.boost)+'|'+v.ammo+'|'+Math.ceil(v.alt)+'|'+a+'|'+left+'|'+v.spec.name+'|'+[v.seeker,v.scatter,v.napalm,v.mortar,v.rail,v.equipped,v.breaker,!!v.flight,Math.floor((v.charge||0)*100),Math.ceil(v.frozen||0),Math.ceil(v.burning||0),Math.ceil((v.shield||0)*10),Math.ceil(v.overdrive||0),Math.ceil(v.empStall||0),Math.ceil(v.ramBoost||0),Math.ceil(Math.max(v.energyCool||0,v.empStall||0)*10),Math.ceil((v.frozen||0)*10),Math.floor(v.boost),v.spotted>0,spd,padHint.hidden,state.chapter,visited.size].join();if(stamp!==hud){
+  hud=stamp;
+  hudAttr($('heads'),'data-low',String(v.hp<v.maxHp*.35));
+  hudText('carName',v.spec.name);
+  const armor=$('armor'),boost=$('boost'),health=v.hp/v.maxHp*100;
+  if(armor.value!==health)armor.value=health;
+  if(boost.value!==v.boost)boost.value=v.boost;
+  hudText('hp',Math.ceil(v.hp)+' HP');
+  updateWeapon(v);
+  hudText('sp',v.alt?'SPECIAL '+Math.ceil(v.alt)+'s':'SPECIAL READY');
+  hudText('alive',state.explore?visited.size+' / '+state.districts.length:a+' / 4');
+  hudText('time',state.explore?'FREE DRIVE':left===0?'OVERTIME':Math.floor(left/60)+':'+String(left%60).padStart(2,'0'));
+  hudText('mph',spd+' MPH');
   const badge=$('statusBadge');if(badge){
    const st=v.frozen>0?'frozen':v.empStall>0?'emp':v.burning>0?'burn':v.overdrive>0?'overdrive':v.shield>0?'shield':v.spotted>0?'spotted':'';
-   badge.hidden=!st;if(st){badge.setAttribute('data-status',st);badge.textContent=st==='frozen'?'FROZEN '+Math.ceil(v.frozen)+'s':st==='emp'?'EMP STALL':st==='burn'?'BURNING':st==='spotted'?'SPOTTED':st==='overdrive'?'OVERDRIVE '+Math.ceil(v.overdrive)+'s':('SHIELD '+Math.ceil(v.shield)+'s');}
+   if(badge.hidden!==!st)badge.hidden=!st;
+   if(st){hudAttr(badge,'data-status',st);hudText('statusBadge',st==='frozen'?'FROZEN '+Math.ceil(v.frozen)+'s':st==='emp'?'EMP STALL':st==='burn'?'BURNING':st==='spotted'?'SPOTTED':st==='overdrive'?'OVERDRIVE '+Math.ceil(v.overdrive)+'s':('SHIELD '+Math.ceil(v.shield)+'s'));}
   }
   if(state.chapter||state.full)energyHud(v);
  }}
@@ -814,7 +834,7 @@ function frame(t){const dt=Math.min(.065,Math.max(0,(t-last)/1000));last=t;const
   const p=state.cars[0];
   arsenal.style.setProperty('--loaded',p.reload?100*(1-p.cool/p.reload)+'%':'100%');
  }
- if(feed.length)renderFeed();
+ if(feed.length&&feed.some(item=>item.until<=state.time))renderFeed();
  if(state.time>toastUntil&&$('toast').textContent)$('toast').textContent='';if(mode==='playing'||dirty){draw(dt);dirty=false;}requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

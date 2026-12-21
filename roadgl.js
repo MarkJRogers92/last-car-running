@@ -66,7 +66,7 @@ const screenVS=`#version 300 es
 out vec2 uv;
 void main(){
  uv=vec2(gl_VertexID==1?2.:0.,gl_VertexID==2?2.:0.);
- gl_Position=vec4(2.*uv-1.,0.,1.);
+ gl_Position=vec4(2.*uv-1.,1.,1.);
 }`;
 const skyline=`vec3 sky(vec3 ray){
  if(venue==3){
@@ -248,6 +248,8 @@ void main(){
  if(d<attr.x)discard;
  float rangeXY=wide?length(world.xy-eye.xy):d;
  if(wide&&rangeXY>=2820.)discard;
+ // Depth-only cutaways require the same silhouette, without lighting.
+ if(presence==0.){frag=vec4(0.);return;}
  if(attr.y==3.){
   float t=max(0.,1.-length(uvLight));
   float falloff=wide?1.-smoothstep(800.,2040.,rangeXY):1.;
@@ -431,7 +433,34 @@ function pipeline(gl){
  // original order in both passes and reuse GPU storage on a change of map.
  const blocks=batch(),glows=batch();
  let recording=false,resident=null,active=false;
- const ranges=[];
+ const ranges=[],fading=[];
+ let lastBoard;
+ // Project a conservative box for each baked block. Include billboard
+ // radii and both signs of height because the mirror uses the same list.
+ function bounds(a,b){
+  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,z=0,r=0;
+  for(const batch of [blocks,glows]){
+   const v=batch.verts;
+   for(let i=(batch===blocks?a:b)*stride;i<batch.n;i+=stride){
+    x0=Math.min(x0,v[i]);x1=Math.max(x1,v[i]);
+    y0=Math.min(y0,v[i+1]);y1=Math.max(y1,v[i+1]);
+    z=Math.max(z,Math.abs(v[i+2]));
+    if(v[i+9]===3)r=Math.max(r,v[i+7]);
+   }
+  }
+  return {mx:(x0+x1)/2,my:(y0+y1)/2,rx:(x1-x0)/2,ry:(y1-y0)/2,z,r};
+ }
+ function inFrame(q){
+  const dx=q.mx-view.x,dy=q.my-view.y;
+  const x=Math.max(0,Math.abs(dx)-q.rx),y=Math.max(0,Math.abs(dy)-q.ry);
+  // Same radial limit as the fragment shader, including the fog band.
+  if(x*x+y*y>2821*2821)return false;
+  const a=dx*view.fx+dy*view.fy,side=dy*view.fx-dx*view.fy;
+  const depth=(a+view.ax*q.rx+view.ay*q.ry)*view.cp+view.eyeDepth+view.pitch*q.z;
+  const margin=view.ay*q.rx+view.ax*q.ry+q.r+2;
+  return depth>0&&side<=depth*view.right+margin&&-side<=depth*view.left+margin;
+ }
+ const view={};
  function prepare(s,build){
   if(resident===s.mapName)return;
   printSigns(s);
@@ -441,7 +470,7 @@ function pipeline(gl){
    const a=blocks.n/stride,b=glows.n/stride;
    emit();
    const count=blocks.n/stride-a,lights=glows.n/stride-b;
-   if(count||lights)ranges.push({x,y,r,a,b,count,lights,footprint});
+   if(count||lights)ranges.push({x,y,r,a,b,count,lights,footprint,box:bounds(a,b)});
   };
   try{build(group);}finally{recording=false;}
   for(const b of [blocks,glows]){
@@ -457,11 +486,16 @@ function pipeline(gl){
  function scenery(visible,obstructs,dt=1){
   active=true;
   for(const q of ranges){
-   q.show=visible(q.x,q.y,q.r);
+   q.show=visible(q.x,q.y,q.r)&&inFrame(q.box);
    if(!q.show){q.fade=undefined;continue;}
    const clear=!(q.footprint&&obstructs(q.footprint));
-   q.fade=q.fade===undefined?+clear:clear?Math.min(1,q.fade+dt/.3):Math.max(0,q.fade-dt/.15);
+   q.fade=view.reset||q.fade===undefined?+clear:clear?Math.min(1,q.fade+dt/.3):Math.max(0,q.fade-dt/.15);
+   if(q.fade>0&&q.fade<1){
+    q.distance=(q.box.mx-view.x)*view.fx+(q.box.my-view.y)*view.fy;
+    fading.push(q);
+   }
   }
+  if(fading.length>1)fading.sort((a,b)=>b.distance-a.distance);
  }
  function sceneryPass(lights){
   if(!active)return;
@@ -483,17 +517,17 @@ function pipeline(gl){
  // and cars behind them show through. A depth-only pass first keeps the far
  // walls of a fading block from showing through its near walls.
  function fadePass(){
-  if(!active)return;
-  for(const q of ranges){
-   if(!q.show||!(q.fade>0&&q.fade<1))continue;
-   gl.uniform1f(scene.presence,q.fade);
+  if(!fading.length)return;
+  for(const q of fading){
    if(q.count){
     gl.bindVertexArray(blocks.vao);
+    gl.uniform1f(scene.presence,0);
     gl.colorMask(false,false,false,false);gl.depthMask(true);
     gl.drawArrays(gl.TRIANGLES,q.a,q.count);
     gl.colorMask(true,true,true,true);gl.depthMask(false);
-    gl.drawArrays(gl.TRIANGLES,q.a,q.count);
    }
+   gl.uniform1f(scene.presence,q.fade);
+   if(q.count)gl.drawArrays(gl.TRIANGLES,q.a,q.count);
    if(q.lights){gl.bindVertexArray(glows.vao);gl.drawArrays(gl.TRIANGLES,q.b,q.lights);}
   }
   gl.uniform1f(scene.presence,1);
@@ -505,7 +539,12 @@ function pipeline(gl){
   if(!smallW||canvas.width!==output.width||canvas.height!==output.height)size(output.width,output.height);
   if(canvas.hidden)canvas.hidden=false;
   ctx.clearRect(0,0,w+1,h+1);
-  solids.n=glass.n=adds.n=material=0;active=false;
+  solids.n=glass.n=adds.n=material=0;active=false;fading.length=0;
+  view.x=cam.x;view.y=cam.y;view.fx=F[0];view.fy=F[1];
+  view.ax=Math.abs(F[0]);view.ay=Math.abs(F[1]);
+  view.left=cx/f;view.right=(w-cx)/f;view.cp=cp;
+  view.pitch=Math.abs(sp);view.eyeDepth=cam.z*sp;
+  view.reset=lastBoard!==s;lastBoard=s;
   flashPos.fill(0);flashCol.fill(0);
   if(lights?.length)for(let i=0;i<Math.min(8,lights.length);i++){
    const L=lights[i],j=i*4;
@@ -565,13 +604,17 @@ function pipeline(gl){
   gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.useProgram(scene.p);gl.uniform1f(scene.flip,-1);sceneryPass(false);submit(solids);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,canvas.width,canvas.height);
-  gl.clear(gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);
+  // Fill uncovered pixels last. Early depth rejection skips the expensive
+  // road, reflection and sky shader under opaque buildings and cars.
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.uniform1f(scene.flip,1);sceneryPass(false);submit(solids);
+  gl.depthMask(false);
   gl.useProgram(road.p);gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);
-  gl.enable(gl.DEPTH_TEST);
-  gl.useProgram(scene.p);gl.uniform1f(scene.flip,1);sceneryPass(false);submit(solids);
-  gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-  sceneryPass(true);submit(glass);fadePass();
+  gl.useProgram(scene.p);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  sceneryPass(true);submit(glass);
   if(adds.n){gl.blendFunc(gl.SRC_ALPHA,gl.ONE);submit(adds);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);}
+  // Fade depth must never mask explosions and tracers behind a translucent wall.
+  fadePass();
   gl.depthMask(true);gl.disable(gl.BLEND);gl.bindVertexArray(null);
  }
  function panel(pts,name,clip){

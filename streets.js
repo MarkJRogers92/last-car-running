@@ -770,8 +770,9 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    };
    for(let i=0;l+172*i<h;i+=6){
     const emit=()=>{for(let j=i;j<i+6&&l+172*j<h;j++)segment(j);};
-    const m=l+172*(i+3);
-    const edge=swap?{x:a,y:l,w:0,h:h-l}:{x:l,y:a,w:h-l,h:0};
+    // Only the fence section crossing the chase line should fade.
+    const start=l+172*i,length=Math.min(h-start,172*6),m=start+length/2;
+    const edge=swap?{x:a,y:start,w:0,h:length}:{x:start,y:a,w:length,h:0};
     if(fixed)group(swap?a:m,swap?m:a,780,emit,edge);else if(!obstructs(edge))emit();
    }
   }
