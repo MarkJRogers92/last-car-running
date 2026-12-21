@@ -4,9 +4,13 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
-## Build 24 · Night Routes
+## Build 25 · Wrecking Grounds
 
-Build 24 reduces work on off-screen scenery, hidden road surfaces and unchanged HUD readouts. It keeps the existing resolution, reflections and preloaded maps. In WebGL, obstructing buildings fade and only nearby fence sections move out of view. Canvas uses immediate cutaways.
+Watch your mirror for pursuers and the edges of the screen for incoming fire. Use **I** or **Loadout** to see your ammunition, select a weapon with **1–7**, or cycle with **Q** or the right bumper. The loadout stays live during combat.
+
+Full arenas have 56 new breakable objects across the four maps. Shoot or ram the ribs at Fossil Falls, the screen at Dead Air, the mall’s glass entrance and the scrap presses at Ironworks. Fuel pumps explode, so give them space. Explore lets you practice demolition without rivals.
+
+In full battles, tap the gold crate on the street map to race for the incoming drop. Rivals contest the landing zone, set up crossfire and leave combat to seek repairs. Collect armor and spare rounds from their wrecks. See the [driver guide](docs/after-hours-circuit.md) for timings and controls.
 
 Choose one of six cars. **After Hours Circuit** takes you from Fossil Falls to Dead Air Drive-In, Mall After Midnight and finally Ironworks Scrapyard. You can retry the current bout after a loss. Your driver determines the ending.
 

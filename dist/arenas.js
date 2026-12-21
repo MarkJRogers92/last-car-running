@@ -62,6 +62,13 @@ function setup(s,arena,round=0){
  const start=(...spots)=>s.starts.push(spots);
  const hazard=(h)=>s.hazards.push(h);
  cfg.build({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard});
+ // Low roadside structures are separate from the permanent buildings. Each
+ // footprint is also used for shots, rams, navigation and the pause map.
+ for(const [visual,x,y,w,h] of breakables[arena]){
+  const pump=visual==='pump';
+  s.props.push({x,y,w,h,kind:pump?'crate':'gate',feature:pump?'pump':'breakable',
+   visual,hp:pump?12:visual==='fence'?24:visual==='sign'?20:38,broken:false});
+ }
  // Known routes also appear as destinations on the paused map.
  const feature=s.hazards.find(h=>h.route);
  if(feature){
@@ -77,6 +84,30 @@ function setup(s,arena,round=0){
   if(c.rivalName){c.vx=72*Math.cos(a);c.vy=72*Math.sin(a);}
  }
 }
+// Authored clear of the roads' main lanes, pickups and starting grids.
+// Thin panels give the driver room to go around or smash through them.
+const breakables={
+ fossil:[['fence',2288,693,240,30],['sign',-1688,724,100,30],
+  ['bone',2970,762,240,30],['pump',-1550,790,30,30],['store',-1040,1373,150,30],
+  ['barrier',-1912,616,65,30],['barrier',-1672,616,65,30],['barrier',4270,602,65,30],
+  ['fence',4328,650,200,30],['barrier',-1672,2670,65,30],['barrier',-1648,2622,65,30],
+  ['store',280,-1710,150,30],['sign',-1635,1913,100,30],['fence',3500,2124,200,30]],
+ drivein:[['screen',1350,774,300,30],['fence',2000,693,220,30],
+  ['sign',-1650,618,100,30],['pump',-1670,662,30,30],['store',4580,705,150,30],
+  ['barrier',-1850,625,65,30],['barrier',-1752,625,65,30],['barrier',4400,628,65,30],
+  ['fence',4560,628,200,30],['barrier',1430,-1272,65,30],['barrier',1550,-1272,65,30],
+  ['store',140,-1282,150,30],['barrier',-2700,625,65,30],['sign',-1370,2220,100,30]],
+ mall:[['doors',538,754,180,30],['store',1850,694,200,30],
+  ['fence',-1632,589,200,30],['pump',1934,810,30,30],['sign',1000,1270,100,30],
+  ['barrier',-1850,587,65,30],['barrier',-1720,587,65,30],['barrier',3300,-1100,65,30],
+  ['fence',3430,-1100,200,30],['barrier',2924,2970,65,30],['barrier',3176,2970,65,30],
+  ['store',1800,-1110,150,30],['fence',3150,1520,200,30],['sign',-1756,1262,100,30]],
+ ironworks:[['machine',690,857,180,30],['fence',2050,622,220,30],
+  ['sign',-1500,604,160,30],['pump',3280,820,30,30],['machine',-730,1153,180,30],
+  ['barrier',-1900,587,65,30],['barrier',-1816,587,65,30],['barrier',4100,587,65,30],
+  ['fence',4230,587,200,30],['barrier',-1822,1050,65,30],['barrier',-1548,1050,65,30],
+  ['store',100,-982,150,30],['fence',4100,2094,200,30],['sign',900,2852,100,30]]
+};
 function park({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard}){
  // The bluff road runs around the lake, crosses the gorge and joins the
  // midway. The two barn doors cut across the winding outer routes.

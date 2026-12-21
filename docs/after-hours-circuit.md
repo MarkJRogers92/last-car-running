@@ -1,6 +1,18 @@
-# After Hours Circuit · Build 24
+# After Hours Circuit · Build 25
 
 Open the [game](https://markjrogers92.github.io/last-car-running/) or unzip the offline copy and open **index.html**. Choose a car first, then select **After Hours Circuit** for four bouts. The button shows your current car. Choose an arena and **Start match** for a single fight. The game runs locally with no sign-in or network services.
+
+## Wrecking Grounds
+
+**Watch your back.** The small rear-view mirror in chase mode shows nearby traffic and obstacles in a simplified view. Damage marks around the edges point toward attackers. A split window, loose bumper, sparks and thick smoke warn of severe damage. Find armor before taking another hit.
+
+**Choose your weapon.** On cars with the full rack, press **I** or tap **Loadout** to see all rounds. The fight continues while the panel is open. Press a number to select a loaded slot directly or tap its name. **1** selects the standard gun, **2** Ricochet, **3** Seeker, **4** Scatter, **5** Napalm, **6** Mortar and **7** Railgun. A charged Breaker still fires first. Your car’s special remains separate on **E** or **Y**.
+
+**Race to the drop.** In full-map battles the first alert comes 12 seconds into the fight. Each alert gives six seconds’ warning before touchdown. Open the map and tap the gold crate to pin it. The first eligible driver through the landing circle gets a Railgun pack, Overdrive or Mortar pack plus a full boost gauge. Unclaimed drops disappear after 25 seconds on the ground. The next alert arrives 40 seconds after the previous one. Rivals may cut across your path or wait to shoot as you enter a junction.
+
+**Salvage a wreck.** A defeated rival leaves up to 18 armor and, if they had rounds left, a partial or full pack of one weapon. The drops become available just under half a second after the wreck and expire after 24 seconds. Bridge wrecks leave loot on the upper road. Any surviving driver can collect it.
+
+**Make a shortcut.** Shoot or ram fence sections, construction barriers, signs, storefronts and other marked scenery. Watch for fuel pumps that explode when hit. Each full arena has 14 new breakables. Try the ribs near the gorge, the drive-in screen, the glass entrance at the mall and the industrial presses at Ironworks. Each match restores all of them. Explore includes the breakables and leaves out battle drops.
 
 ## Find your way
 
