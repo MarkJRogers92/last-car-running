@@ -4,6 +4,10 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 43 · Smooth fenders
+
+- The Tape Deck's front fenders are reshaped on both sides. The pinched, dented join beside the doors is now one smooth panel with a clean door line.
+
 ## Build 42 · Clean fenders
 
 - The Tape Deck no longer has a dark, ragged patch behind its front wheels. Both fenders and its garage picture are clean.

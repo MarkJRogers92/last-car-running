@@ -31,10 +31,10 @@ DARK, STEEL, CHROME, GLASS = '17171d', '4b4c57', 'c9c9d2', '10151f'
 # scale: game units per source unit             wheel: rear x, front x, height, radius, inner y, outer y
 # bend: source x to game x, to shorten a long middle without squashing the wheels
 # span: how far a hue may stray from the paint colour and still be repainted
-# buried: x range where a hidden panel lies just behind the skin and would share its paint
+# flank: rebuild the panel between the front door and the wheel arch, see flank()
 # plate, tail, head: height of the number plate, then |y| and height of the lamps
 CARS = {
-    'tapedeck': dict(turn=-90, keep=1, scale=(66, 68, 73), shift=1, wheel=(-.300, .329, .087, .0885, .140, .262), radius=6.5, style='twin', paint='e01818', buried=(.12, .24), plate=.192, tail=(.13, .19), head=(.15, .178)),
+    'tapedeck': dict(turn=-90, keep=1, scale=(66, 68, 73), shift=1, wheel=(-.300, .329, .087, .0885, .140, .262), radius=6.5, style='twin', paint='e01818', flank='dd060a', plate=.192, tail=(.13, .19), head=(.15, .178)),
     'repotruck': dict(turn=90, keep=1, scale=(78, 84, 70), shift=0, wheel=(-.247, .283, .101, .106, .130, .240), radius=7.8, style='steel', paint='ee7a1a', plate=.222, tail=(.14, .22), head=(.14, .26)),
     'freesample': dict(turn=90, keep=-1, scale=(70, 70, 64), shift=0, wheel=(-.276, .297, .109, .111, .160, .266), radius=7.5, style='cap', paint='1f7fd6', plate=.285, tail=(.218, .28), head=(.155, .30)),
     'switchback': dict(turn=90, keep=-1, scale=(58, 72, 70), shift=0, wheel=(-.293, .319, .080, .084, .135, .232), radius=6.0, style='mesh', paint='1d9a26', plate=.150, tail=(.10, .198), head=(.12, .195)),
@@ -123,6 +123,114 @@ def drop(mesh, test):
     bm.free()
 
 
+def flank(high, wheel, hexa):
+    """Swap the pinched join of door, fender and cowl for one smooth panel on each side.
+
+    The generated fender ends in a raised block beside the door. Each cross-section
+    is measured as a distance from a line inside the car, then eased from the
+    door's outline to the fender's. Returns the panel for the game model.
+    """
+    x0, x1, ease, inner, sill = .05, .285, .225, .172, .112
+    cy, cz = .11, .15
+    mesh, (_, front, hub, r, *_) = high.data, wheel
+    tree = BVHTree.FromPolygons([v.co[:] for v in mesh.vertices], [tuple(f.vertices) for f in mesh.polygons])
+    X, A = np.arange(x0 - .03, x1 + .03, .002), np.radians(np.arange(-40, 80, .5))
+    found = np.full((len(A), len(X)), np.nan)
+    for i, a in enumerate(A):
+        d = Vector((0, -math.cos(a), -math.sin(a)))
+        for j, x in enumerate(X):
+            hit = tree.ray_cast(Vector((x, cy, cz)) - d * .4, d, .39)[0]
+            if hit:
+                found[i, j] = (hit - Vector((x, cy, cz))).length
+    for row in found:
+        gap = np.isnan(row)
+        if gap.any() and not gap.all():
+            row[gap] = np.interp(X[gap], X[~gap], row[~gap])
+
+    def blur(g, along, around):
+        for axis, width in ((1, along), (0, around)):
+            n = int(width * 3) + 1
+            k = np.exp(-.5 * (np.arange(-n, n + 1) / width) ** 2)
+            pad = [(n, n) if i == axis else (0, 0) for i in (0, 1)]
+            g = np.apply_along_axis(lambda v: np.convolve(v, k / k.sum(), 'valid'), axis, np.pad(g, pad, 'edge'))
+        return g
+
+    def fade(v):
+        v = np.clip(v, 0, 1)
+        return v * v * v * (v * (v * 6 - 15) + 10)
+
+    belt = np.where(np.sin(A) > .05, .087 / np.maximum(np.sin(A), .05), 9)
+    door = np.minimum(np.median(found[:, (X > x0 - .012) & (X < x0 + .012)], axis=1), belt)[:, None]
+    soft = blur(found, 5, 3)
+    fender = soft[:, np.maximum(np.arange(len(X)), np.searchsorted(X, ease))]
+    k = fade((X - x0) / (ease - x0))
+    shape = blur(door * (1 - k) + fender * k, 2, 2)
+
+    def at(g, a, x):
+        i, j = np.clip((a - A[0]) / (A[1] - A[0]), 0, len(A) - 1.001), np.clip((x - X[0]) / .002, 0, len(X) - 1.001)
+        m, n = int(i), int(j)
+        u, v = i - m, j - n
+        return (g[m, n] * (1 - u) + g[m + 1, n] * u) * (1 - v) + (g[m, n + 1] * (1 - u) + g[m + 1, n + 1] * u) * v
+
+    def low_edge(x):
+        return max(sill, hub + math.sqrt(max(0, (r * 1.29) ** 2 - (x - front) ** 2)))
+
+    def ends(x):
+        ys = [cy + at(shape, a, x) * math.cos(a) for a in A]
+        zs = [cz + at(shape, a, x) * math.sin(a) for a in A]
+        first = next(i for i in range(len(A)) if zs[i] >= low_edge(x))
+        last = next(i for i in range(len(A) - 1, 0, -1) if ys[i] >= inner and A[i] < 1.2)
+        return A[first], A[last]
+
+    def panel(nx, na, name):
+        verts, faces = [], []
+        for side in (1, -1):
+            start = len(verts)
+            for i in range(nx + 1):
+                x = x0 + (x1 - x0) * i / nx
+                lo, hi = ends(x)
+                for j in range(na + 1):
+                    a = lo + (hi - lo) * j / na
+                    # settle onto the untouched body at the rim; the windshield post simply stands in it
+                    rim = min(1, (a - lo) * .1 / .014, (x1 - x) / .02)
+                    if x > .16:
+                        rim = min(rim, 1 - (1 - min(1, (hi - a) * .1 / .014)) * min(1, (x - .16) / .03))
+                    w = float(fade(rim))
+                    d = at(shape, a, x) * w + at(soft, a, x) * (1 - w) + .0004
+                    verts.append((x, side * (cy + d * math.cos(a)), cz + d * math.sin(a)))
+                # a last strip runs up inside the windshield post and cowl, so no gap shows beside them
+                top = tree.ray_cast(Vector((x, inner - .004, 1)), Vector((0, 0, -1)))[0]
+                verts.append((x, side * (inner - .004), min(top.z - .0005, .256)))
+            row = na + 2
+            for i in range(nx):
+                for j in range(na + 1):
+                    q = [start + i * row + j, start + (i + 1) * row + j, start + (i + 1) * row + j + 1, start + i * row + j + 1]
+                    faces.append(q[::-1] if side > 0 else q)
+        m = bpy.data.meshes.new(name)
+        m.from_pydata(verts, [], faces)
+        m.materials.append(flat(hexa))
+        for f in m.polygons:
+            f.use_smooth = True
+        o = bpy.data.objects.new(name, m)
+        bpy.context.scene.collection.objects.link(o)
+        return o
+
+    fine, plain = panel(120, 90, 'flank-high'), panel(18, 14, 'flank')
+
+    def depth(c):
+        if c.x < .125 and c.z > .242 or abs(c.y) < .15:
+            return -1
+        return min(c.x - x0, x1 - c.x, abs(c.y) - inner + .005, c.z - low_edge(c.x))
+
+    drop(mesh, lambda c: depth(c) > .011)
+    for v in mesh.vertices:
+        d = depth(v.co)
+        if d > 0:
+            v.co.y -= math.copysign(min(d, .008) * .4, v.co.y)
+            v.co.z -= min(d, .008) * (.4 if v.co.z > .225 else 0)
+    return fine, plain
+
+
 def details(name, p):
     """What each car needs beyond the generated shape. Returns lamp boxes as (x, y, z) ranges of |y|."""
     lamps = []
@@ -209,11 +317,8 @@ def details(name, p):
     return lamps
 
 
-def shell(obj, crumbs=True, only='', spare=None):
-    """Keep only what can be seen from outside, at road level or above.
-
-    spare: x range of side panels to keep whole, because their edge shows in a seam.
-    """
+def shell(obj, crumbs=True, only=''):
+    """Keep only what can be seen from outside, at road level or above."""
     mesh = obj.data
     tree = BVHTree.FromPolygons([v.co[:] for v in mesh.vertices], [tuple(f.vertices) for f in mesh.polygons])
     views = []
@@ -226,8 +331,6 @@ def shell(obj, crumbs=True, only='', spare=None):
         if only and not mesh.materials[f.material_index].name.startswith(only):
             continue
         n, c = f.normal, f.center
-        if spare and spare[0] < c.x < spare[1] and abs(c.y) > .15 and abs(n.y) > .5:
-            continue
         if n.z < -.7 and c.z < .13 or not any(tree.ray_cast(c + (n if n.dot(v) > 0 else -n) * .0012, v)[0] is None for v in views):
             hidden.add(f.index)
     bm = bmesh.new()
@@ -255,23 +358,6 @@ def shell(obj, crumbs=True, only='', spare=None):
     bmesh.ops.delete(bm, geom=[g for g in bm.faces if g.tag], context='FACES')
     bm.to_mesh(mesh)
     bm.free()
-
-
-def set_apart(mesh, x0, x1):
-    """Give panels that run behind the skin their own paint, so their shadow cannot land on the skin."""
-    tree = BVHTree.FromPolygons([v.co[:] for v in mesh.vertices], [tuple(f.vertices) for f in mesh.polygons])
-    uv, count, n = mesh.uv_layers.active.data, 0, 8
-    for f in mesh.polygons:
-        side = 1 if f.center.y > 0 else -1
-        if not x0 < f.center.x < x1 or abs(f.normal.y) < .5 or abs(f.center.y) < .15:
-            continue
-        a, b, c = (mesh.vertices[i].co for i in f.vertices)
-        spots = [a + (b - a) * ((i + .33) / n) + (c - a) * ((j + .33) / n) for i in range(n) for j in range(n - i)]
-        if any(tree.ray_cast(p + Vector((0, side * .001, 0)), Vector((0, side, 0)), .02)[0] for p in spots):
-            count += 1
-            for i in f.loop_indices:
-                uv[i].uv.x += 2
-    print('SET APART', count)
 
 
 def join(objects):
@@ -449,6 +535,9 @@ def build(name):
     if name == 'switchback':
         drop(high.data, lambda c: c.z > .361 and c.x < -.03)
     drop(high.data, lambda c: min(math.hypot(c.x - x, c.z - hub) for x in (rear, front)) < r * 1.05 and abs(c.y) > inner - .012)
+    fine = plain = None
+    if 'flank' in q:
+        fine, plain = flank(high, q['wheel'], q['flank'])
     p = Parts(high.data)
     lamps = details(name, p)
     def twin(o):
@@ -459,7 +548,9 @@ def build(name):
 
     # the added parts are already simple, so only the generated body is thinned
     low, extras = twin(high), [twin(o) for o in p.made]
-    high = join([high] + p.made)
+    high = join([high] + p.made + ([fine] if fine else []))
+    if plain:
+        extras.append(plain)
     join([low])
     weld = low.modifiers.new('weld', 'WELD')
     weld.merge_threshold = .0004
@@ -469,7 +560,7 @@ def build(name):
     thin.ratio = min(1, 34000 / len(low.data.polygons))
     bpy.ops.object.modifier_apply(modifier='thin')
     bpy.ops.object.modifier_apply(modifier='tri')
-    shell(low, spare=q.get('buried'))
+    shell(low)
     thin = low.modifiers.new('thin', 'DECIMATE')
     thin.ratio = min(1, 8000 / len(low.data.polygons))
     bpy.ops.object.modifier_apply(modifier='thin')
@@ -488,11 +579,6 @@ def build(name):
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=.002, area_weight=.4)
-    if 'buried' in q:
-        bpy.ops.object.mode_set(mode='OBJECT')
-        set_apart(low.data, *q['buried'])
-        bpy.ops.object.mode_set(mode='EDIT')
-        bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.pack_islands(margin=.002, rotate=True)
     bpy.ops.object.mode_set(mode='OBJECT')
     bpy.ops.object.shade_smooth_by_angle(angle=math.radians(40))
@@ -552,11 +638,18 @@ def build(name):
     ref = float(np.median(top[paint > .9])) if (paint > .9).any() else 1
     # the game multiplies in its own lights, so only a soft contact shade is kept
     soft = np.clip(shade.mean(axis=2, keepdims=True) * 1.15, 0, 1)
-    if 'buried' in q:
-        # the step beside a panel that runs behind the skin is a seam, not a hole
-        step = (x > q['buried'][0]) & (x < q['buried'][1]) & (y > .15)
-        soft[step] = np.maximum(soft[step], .75)
+    if 'flank' in q:
+        # the rim of the new panel lies on the body, so it must not be outlined
+        arch = np.maximum(.112, hub + np.sqrt(np.maximum(0, (r * 1.29) ** 2 - (x - front) ** 2)))
+        rim = np.minimum(np.minimum(x - .05, .285 - x), np.minimum(z - arch, y - .172))
+        edge = (np.abs(rim) < .007) & (y > .14) & (z < .25)
+        soft[edge] = np.maximum(soft[edge], .95)
     rgb = rgb * (.42 + .58 * soft)
+    if 'flank' in q:
+        # the door's front edge, as a fine line
+        away = np.abs(x - np.interp(z, (.113, .227), (.167, .150)))
+        line = np.exp(-(away / .0013) ** 2) * (y > .17) * np.clip((z - .108) / .006, 0, 1) * np.clip((.232 - z) / .006, 0, 1)
+        rgb = rgb * (1 - .55 * line[..., None])
     # one dark corner texel block for the underside
     rgb[-6:, :6], normal[-6:, :6], paint[-6:, :6], lamp[-6:, :6], glass[-6:, :6] = .05, (.5, .5, 1), 0, 0, 0
     # the car is stretched to its game size, so its normals are too
