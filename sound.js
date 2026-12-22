@@ -5,6 +5,7 @@ const trackUrl=key=>root.LCRTracks?.[key]||'audio/'+key+'.mp3?v=34';
 // Start Hz, end Hz, length, waveform, level. Mechanical transients use
 // the same short filtered noise buffer, created only after Sound is pressed.
 const cues={
+ tear:[480,83,.38,'sawtooth',.09],scrape:[1190,740,.15,'triangle',.048],
  airdrop:[510,1050,.48,'sine',.16],smash:[168,39,.28,'triangle',.17],landed:[170,64,.3,'triangle',.16],
  fire:[167,55,.105,'triangle',.105],ram:[106,28,.25,'triangle',.22],wreck:[94,27,.61,'triangle',.26],
  hit:[487,172,.105,'triangle',.095],finish:[232,512,.185,'sine',.12],incoming:[131,58,.16,'triangle',.105],
@@ -33,6 +34,7 @@ const cues={
  waveClear:[330,780,.42,'sine',.15],waveStart:[180,440,.28,'triangle',.13]
 };
 const texture={
+ tear:[5700,340,.52,.29],scrape:[4800,1600,.26,.18],
  smash:[4100,520,.33,.25],landed:[1200,145,.27,.17],
  fire:[1850,480,.093,.155],scatterFire:[3250,450,.22,.235],seekerFire:[5200,750,.39,.157],
  breaker:[3290,164,.34,.21],wreck:[1680,165,.83,.35],ram:[2390,234,.28,.30],land:[935,180,.19,.21],
@@ -46,7 +48,7 @@ const texture={
  remoteDet:[1600,110,.64,.36],slam:[1100,130,.36,.28],setpiece:[2200,160,.7,.34]
 };
 const sampleMap={blast:'sfx-explode',wreck:'sfx-explode',ram:'sfx-ram',railFire:'sfx-rail',emp:'sfx-emp',freezeHit:'sfx-freeze',smash:'sfx-smash',land:'sfx-drop',landed:'sfx-drop',bossMark:'sfx-mark',bossStoke:'sfx-stoke',furnace:'sfx-furnace',rare:'sfx-rare',rewind:'sfx-rewind'};
-const voList=['start','wreck','double','overdrive','frozen','win','hillcrest','airtime','warden','warden2','surveyor','surveyor2','kiln','kiln2'];
+const voList=['start','wreck','double','overdrive','frozen','win','hillcrest','airtime','warden','warden2','surveyor','surveyor2','kiln','kiln2','grudge0','grudge1','grudge2','grudge3','grudge4','grudge5'];
 function create(Context){
  let ac,mix,gain,motor,tread,filter,noise,on=false,ticket=0,last=Object.create(null),lastEngine=-1;
  let buffers=Object.create(null),samplesRequested=false,lastVoice=-10,bgm=null,musicOn=false,bgmTrack='bgm',home='bgm',bossOn=false;
