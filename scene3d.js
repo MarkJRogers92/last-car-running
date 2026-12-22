@@ -19,6 +19,8 @@ function floorLight(x,y,p){
 }
 const neon=['#ffa552','#7d9eeb','#e460b1','#6ec8b9'];
 const paintwork=['#c72c47','#dc8735','#437dbe','#72a45a','#7f4bd6','#c85a2b'];
+// Top, face and trim of each car's torn rear bumper. An empty one takes the car's paint.
+const looseBar=[['','','#1b1a22'],['#33323c','#45444f','#5b5a66'],['#8e919b','#a8abb4','#cdcfd6'],['','','#1b1a22'],['#25242d','#34333e','#b9bac6'],['','#1d1c23','#e3ad22']];
 function tint(c,k,d){const n=Math.round(limit((d-235)/770,0,.84)*16), shade=Math.round(k*20),key=c+'|'+shade+'|'+n;if(colors.has(key))return colors.get(key);let hex=c.slice(1);if(hex.length===3)hex=hex.split('').map(x=>x+x).join('');const x=parseInt(hex,16),s=shade/20,t=n/16;const out='rgb('+Math.round(ease((x>>16)*s,21,t))+','+Math.round(ease(((x>>8)&255)*s,24,t))+','+Math.round(ease((x&255)*s,39,t))+')';colors.set(key,out);return out;}
 function view(v){const x=v[0]-cam.x,y=v[1]-cam.y,z=v[2]-cam.z,a=x*F[0]+y*F[1];return [x*R[0]+y*R[1],a*sp+z*cp,a*cp-z*sp];}
 function clip(vs){const out=[];for(let i=0;i<vs.length;i++){const a=vs[i],b=vs[(i+1)%vs.length],ok=a[2]>=NEAR,next=b[2]>=NEAR;if(ok)out.push(a);if(ok!==next){const t=(NEAR-a[2])/(b[2]-a[2]);out.push([ease(a[0],b[0],t),ease(a[1],b[1],t),NEAR]);}}return out;}
@@ -1707,6 +1709,12 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
    face([arch(i,9.45,.42),arch(i+1,9.45,.42),arch(i+1,9.64,-2.66),arch(i,9.64,-2.66)],paint,.68+i*.045,false,1,-1);
   }
  }
+ // A lamp's glow is a flat disc. Held a little toward a camera it shines at,
+ // the hood or tail no longer cuts through it and leaves a hard edge.
+ const clear=(p,way)=>{
+  const x=cam.x-p[0],y=cam.y-p[1],z=cam.z-p[2],far=Math.max(20,Math.hypot(x,y,z)),k=10*Math.max(0,(x*ca+y*sa)*way/far)/far;
+  return [p[0]+x*k,p[1]+y*k,p[2]+z*k];
+ };
  const patch=(x,y,a,d,z,col,alpha)=>face(Array.from({length:8},(_,i)=>{const th=(i+.5)*TAU/8;return road(x+a*Math.cos(th),y+d*Math.sin(th),z);}),col,1,true,alpha*(1-lift*.011));
  if(!gpu&&near){
   patch(0,0,L+10,W+7,.12,'#17121e',.42);
@@ -1731,8 +1739,8 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
     const x=-L-4-i*3.3,d=1.3+(i*7%5)*.66;
     face([road(x,y-d,.25),road(x-.76,y-d,.25),road(x-.9,y+d,.25),road(x,y+d,.25)],col,1,true,.27-i*.04);
    }
-   gpu?.halo(ride?tr(ride.tail[0]-1,side*ride.tail[1],ride.tail[2]):tr(-L-3,y,14),m.brakes?15:9,'#ff2045',m.brakes?.94:.55);
-   gpu?.halo(ride?tr(ride.head[0]+1,side*ride.head[1],ride.head[2]):tr(L+1.2,y,13),13,'#ffe2a6',.64);
+   gpu?.halo(clear(ride?tr(ride.tail[0]-1,side*ride.tail[1],ride.tail[2]):tr(-L-3,y,14),-1),m.brakes?15:9,'#ff2045',m.brakes?.94:.55);
+   gpu?.halo(clear(ride?tr(ride.head[0]+1,side*ride.head[1],ride.head[2]):tr(L+1.2,y,13),1),13,'#ffe2a6',.64);
    if(boosting){
     gpu?.halo(tr(-L-8,side*W*.48,9),19,col,.9);
     const jet=(x,v,z)=>tr(-L-x,side*W*.48+v,z);
@@ -2069,9 +2077,12 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
    const wobble=calm?0:Math.sin(time*17+c.id)*.7;
    const tip=2.0+Math.max(0,wobble);
    const loose=(u,d,z)=>tr((ride?ride.lo[0]+1:-L-8)+u*(ride?3:6)-d,-W+2+u*(2*W-4),tip+7*u+z);
-   face([loose(0,0,2),loose(1,0,2),loose(1,3,2),loose(0,3,2)],'#51434a',.92,false,1,-3);
-   face([loose(0,3,2),loose(1,3,2),loose(1,3,-1.8),loose(0,3,-1.8)],'#827378',1,false,1,-4);
-   face([loose(0,3.1,1),loose(1,3.1,1),loose(1,3.1,.3),loose(0,3.1,.3)],'#d4b797',1,false,1,-5);
+   const [rim,bar,trim]=ride?looseBar[c.type].map(v=>v||c.paint||paintwork[c.type]):['#51434a','#827378','#d4b797'];
+   face([loose(0,0,2),loose(1,0,2),loose(1,3,2),loose(0,3,2)],rim,.92,false,1,-3);
+   face([loose(0,3,2),loose(1,3,2),loose(1,3,-1.8),loose(0,3,-1.8)],bar,1,false,1,-4);
+   if(ride)for(const u of [0,1])face([loose(u,0,2),loose(u,3,2),loose(u,3,-1.8),loose(u,0,-1.8)],rim,.7,false,1,-3);
+   if(ride&&c.type===5)for(let i=0;i<9;i++)face([loose((i+.1)/9,3.1,1.5),loose((i+.6)/9,3.1,1.5),loose((i+.4)/9,3.1,-1.3),loose((i-.1)/9+.012,3.1,-1.3)],trim,1,false,1,-5);
+   else face([loose(0,3.1,1),loose(1,3.1,1),loose(1,3.1,.3),loose(0,3.1,.3)],trim,1,false,1,-5);
    const speed=Math.hypot(c.vx,c.vy);
    if(!calm&&grounded&&speed>42){
     // Small grounded sparks, fixed phase per car and simulation time.
