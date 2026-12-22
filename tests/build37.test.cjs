@@ -20,9 +20,9 @@ function modelRunner(){
 }
 
 test('sky, surfaces, dressing and car models load before the scene that draws them',()=>{
- const html=source('index.html'),at=f=>html.indexOf('src="'+f+'.js?v=37"');
- assert.match(html,/BUILD 37/);
- const order=['arenas','world','sky','materials','roadgl','car-meshes','landmarks','landmark-meshes','streets','dressing','scene3d','sound','atlas','game'].map(at);
+ const html=source('index.html'),at=f=>html.indexOf('src="'+f+'.js?v=38"');
+ assert.match(html,/BUILD 38/);
+ const order=['arenas','world','sky','materials','effects','roadgl','car-meshes','landmarks','landmark-meshes','streets','dressing','scene3d','sound','atlas','game'].map(at);
  assert.ok(order.every(i=>i>0));
  assert.deepEqual(order,[...order].sort((a,b)=>a-b));
 });

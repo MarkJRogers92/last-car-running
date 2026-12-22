@@ -4,6 +4,14 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 38 · Fire and Wreckage
+
+- **Real explosions.** A rolling fireball lights up the street, cools into dark smoke and leaves soot on the road. Fuel barrels, rockets and wrecks all use it, and it shines in the wet road.
+- **Wrecks that look wrecked.** A destroyed car folds into a burnt, glowing shell and keeps burning under a column of smoke. A wheel rolls clear and torn metal scatters.
+- **Damage you can see from behind.** Struggling cars trail smoke, burning cars carry real flames, and fire pools, muzzle flashes, hits and rocket trails are redrawn. Your own smoke is kept thin so you can still see the road.
+- **Sharper for longer.** One stumble no longer leaves the picture soft for the rest of a match. The wet road keeps its reflections and costs less to draw.
+- Calm effects and reduced motion show less fire and smoke. Older devices keep the previous effects.
+
 ## Build 37 · Showroom
 
 - **Six new cars.** Every car is a detailed model with its own wheels, lamps and trim. Front wheels steer, all four roll, brake lights flare and glossy paint reflects the sky. Your paint colors, plates and weapons still fit.

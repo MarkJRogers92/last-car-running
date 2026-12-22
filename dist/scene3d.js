@@ -611,28 +611,163 @@ function additiveFace(pts,col,alpha){
 const scorchMap=new WeakMap();
 function recordScorch(s,flashes){
  let store=scorchMap.get(s);
- if(!store||s.time<store.lastTime){store={seen:new Set(),list:[],lastTime:s.time};scorchMap.set(s,store);}
+ if(!store||s.time<store.lastTime){store={seen:new Set(),list:[],down:[],lastTime:s.time};scorchMap.set(s,store);}
  store.lastTime=s.time;
  if(flashes)for(const e of flashes){
   if(e.type!=='wreck'&&e.type!=='blast'||e.time>s.time)continue;
   const key=e.time.toFixed(3)+'|'+Math.round(e.x)+'|'+Math.round(e.y);
   if(store.seen.has(key))continue;
   store.seen.add(key);
-  store.list.push({x:e.x,y:e.y,z:e.z>25?e.z-14:0,r:e.type==='wreck'?52:38,t:e.time});
+  store.list.push({x:e.x,y:e.y,z:e.z>25?e.z-14:0,r:e.type==='wreck'?52:38,t:e.time,wreck:e.type==='wreck',power:limit(e.life/(e.type==='wreck'?.98:.72),.5,1)});
  }
  while(store.list.length&&s.time-store.list[0].t>18)store.list.shift();
  if(store.list.length>36)store.list.splice(0,store.list.length-36);
  if(store.seen.size>180)store.seen.clear();
+ // When and how each wrecked car went down, so its parts can fly and settle.
+ for(const c of s.cars){
+  if(c.hp>0){store.down[c.id]=null;continue;}
+  if(store.down[c.id])continue;
+  const hit=store.list.findLast(q=>q.wreck&&s.time-q.t<1.2&&Math.hypot(q.x-c.x,q.y-c.y)<90);
+  store.down[c.id]={t:hit?hit.t:s.time-30,x:c.x,y:c.y,z:c.z||0,floor:c.roadZ||0,a:c.a,vx:c.vx||0,vy:c.vy||0,
+   parts:Array.from({length:8},(_,i)=>{const a=c.a+(i?i*2.399+c.id:.9),far=i?34+chance(i+c.id*9)*58:74;return {a,far:reach(c.x,c.y,a,far,s.props)};})};
+ }
  return store.list;
 }
+// How far something can slide from a point before it meets a wall.
+function reach(x,y,a,far,props){
+ for(let d=16;d<far;d+=8){
+  const u=x+Math.cos(a)*d,v=y+Math.sin(a)*d;
+  for(const p of props)if(!p.broken&&u>p.x-5&&u<p.x+p.w+5&&v>p.y-5&&v<p.y+p.h+5)return Math.max(10,d-10);
+ }
+ return far;
+}
+// A repeatable number from 0 to 1.
+function chance(n){const v=Math.sin(n*127.1+11.7)*43758.5453;return v-Math.floor(v);}
+// Height above the floor of something thrown up, with three dying bounces.
+function toss(t,up,from){
+ let h=from,v=up;
+ for(let i=0;i<4;i++){
+  const hit=Math.sqrt(v*v+520*h),land=(v+hit)/260;
+  if(t<land)return Math.max(0,h+v*t-130*t*t);
+  t-=land;v=hit*.36;h=0;
+ }
+ return 0;
+}
+// Simulated fire and smoke. `soft` is true once their films are on the card.
+let soft=false;
+const BLAST=0,SMOKE=1,FLAME=2;
+// Smoke that stays where it was made while the car drives on.
+function trail(c,at,n,life,o){
+ const now=scene?.time??0,m=chassis.get(c),floor=c.roadZ||0;
+ for(let i=0;i<n;i++){
+  const beat=now/life+i/n,ph=beat%1,age=ph*life,seed=Math.floor(beat)*7+i+c.id*31,past=m?.past;
+  let dx=-(c.vx||0)*age*.8,dy=-(c.vy||0)*age*.8;
+  if(past?.length){
+   let q=past[0];
+   for(let k=past.length-1;k>=0;k--)if(past[k].t<=now-age){q=past[k];break;}
+   dx=q.x-c.x;dy=q.y-c.y;
+  }
+  const drift=(chance(seed)-.5)*o.spread*(.4+ph);
+  gpu.puff(SMOKE,5+ph*40,at[0]+dx+drift+age*9,at[1]+dy+(chance(seed+.5)-.5)*o.spread*(.4+ph)-age*5,at[2]+age*o.rise,
+   ease(o.from,o.to,Math.sqrt(ph)),chance(seed+.3)*TAU,o.tint[0],o.tint[1],o.tint[2],o.alpha*Math.min(1,ph*7)*(1-ph*ph)*(1-ph*.4),0,floor);
+ }
+}
+// Tongues of fire that keep starting again, each from a different moment.
+function blaze(at,n,size,heat,o={}){
+ const now=o.quiet?0:scene?.time??0,wide=o.wide??size*.5,pull=o.pull||0;
+ if(pull)at=[at[0]-F[0]*pull,at[1]-F[1]*pull,at[2]];
+ for(let i=0;i<n;i++){
+  const beat=now/.86+i/n+(o.seed||0)*.37,ph=o.quiet?.4:beat-Math.floor(beat),k=Math.floor(beat)*5+i+(o.seed||0)*17;
+  const r=size*(.72+.5*chance(k)),a=k*2.399,d=wide*Math.sqrt(chance(k+.6));
+  gpu.puff(FLAME,chance(k+.2)*42+ph*21,at[0]+Math.cos(a)*d,at[1]+Math.sin(a)*d,at[2]+r*.82,r,(chance(k+.8)-.5)*.35,
+   .10,.085,.09,.55,heat*Math.sin(Math.min(1,ph*1.15)*Math.PI)**.6,o.floor??at[2]-4);
+ }
+}
+// Torn sheet metal: a jagged piece bent along a crease, burnt on one side.
+function scrap(x,y,z,size,turn,tip,col,alpha=1,seed=0){
+ const u=[Math.cos(turn),Math.sin(turn)],v=[-u[1]*Math.cos(tip),u[0]*Math.cos(tip)],lift=Math.sin(tip),n=k=>chance(seed*7+k)*.5-.25;
+ const at=(a,b,h)=>[x+(u[0]*a+v[0]*b)*size,y+(u[1]*a+v[1]*b)*size,z+(b*lift+h)*size+.5];
+ const A=at(-1.1,.05+n(1),.5),B=at(-.1,n(2),.62),C=at(1.15,-.1+n(3),.4);
+ face([at(-1.3+n(4),-.6,.05),at(-.3,-1+n(5),.02),B,A],col,.5,false,alpha,-2);
+ face([at(-.3,-1+n(5),.02),at(.9+n(6),-.72,.10),C,B],col,.36,false,alpha,-2);
+ face([A,B,at(.15+n(7),.95,.05),at(-.9,.6+n(8),.02)],'#2a2428',.9,false,alpha,-2);
+ face([B,C,at(.75,.5+n(9),.03),at(.15+n(7),.95,.05)],'#3b3236',.9,false,alpha,-2);
+}
+// Everything a wreck threw off. It stays on the road where it came to rest.
+function wreckParts(c,q,time,quiet){
+ const age=quiet?30:time-q.t,car=root.LCRCars?.[c.type];
+ const slide=limit(age,0,1.6),run=(1-Math.exp(-2.6*slide))/.985;
+ gpu?.body?.(true);
+ q.parts.forEach((o,i)=>{
+  const d=o.far*run,x=q.x+Math.cos(o.a)*(12+d)+q.vx*.12*run,y=q.y+Math.sin(o.a)*(12+d)+q.vy*.12*run;
+  if(!i){
+   // One wheel rolls clear, wobbles and falls flat.
+   if(!car||c.bossKind)return;
+   const fall=limit((age-.85)/.75,0,1),tip=fall*fall*(3-2*fall)*1.54,h=o.a+.5*fall,z=q.floor+toss(age,96,12);
+   const X=[Math.cos(h),Math.sin(h),0],Y=[-X[1]*Math.cos(tip),X[0]*Math.cos(tip),Math.sin(tip)],Z=[X[1]*Math.sin(tip),-X[0]*Math.sin(tip),Math.cos(tip)];
+   const up=car.radius*Math.cos(tip)+car.width*.5*Math.sin(tip),r=car.radius;
+   gpu?.wheel?.(c.type,[x-Z[0]*r,y-Z[1]*r,z+up-Z[2]*r,...X,...Y,...Z],-(d/r));
+   return;
+  }
+  const spin=(1-Math.exp(-1.7*age))*(6+i*1.7),z=q.floor+toss(age,70+chance(i+c.id)*95,14);
+  scrap(x,y,z,2.4+chance(i*3+c.id)*3.6,o.a+spin,z>q.floor+1?spin*1.6:.12,i%3===0?c.paint||paintwork[c.type]:i%3===1?'#3a3337':'#5e5350',1,i);
+ });
+ gpu?.body?.(false);
+}
+// A fireball: simulated bursts, rolling ground smoke, sparks and dark smoke
+// that lingers after the light has gone.
+function fireball(d,time,calm){
+ const age=time-d.t,k=d.power,big=d.wreck?1:.76;
+ if(age>3.1||!visible(d.x,d.y,190))return;
+ const heat=calm?.62:1,floor=d.z,seed=Math.round(d.x*3+d.y*7)%997,size=74*big*k;
+ const bursts=d.wreck?4:3;
+ for(let i=0;i<bursts;i++){
+  const t=age-i*.055;
+  if(t<0)continue;
+  const n=t*(34+i*4)/k;
+  if(n>=63)continue;
+  const a=seed+i*2.2,off=i?size*.38:0,r=size*(i?.62+.18*chance(seed+i):1);
+  gpu.puff(BLAST,n,d.x+Math.cos(a)*off,d.y+Math.sin(a)*off,floor+r*.82+i*3+t*12,r,i?(chance(seed+i*3)-.5)*.9:0,
+   .17,.145,.15,1-limit((n-38)/25,0,1),1.12*heat*Math.exp(-t*.55),floor);
+ }
+ // The pressure wave drives dust outward along the ground.
+ const ring=calm?6:10;
+ if(age<1.5)for(let i=0;i<ring;i++){
+  const a=i*TAU/ring+seed,ph=age/1.5,out=size*(.35+1.15*(1-Math.exp(-3.4*age))),r=size*(.16+.34*Math.sqrt(ph));
+  gpu.puff(SMOKE,6+ph*54,d.x+Math.cos(a)*out,d.y+Math.sin(a)*out,floor+r*.62,r,a*3,.42,.37,.35,.40*(1-ph)*Math.min(1,age*14),0,floor);
+ }
+ const column=calm?3:5;
+ for(let i=0;i<column;i++){
+  const t=age-.20-i*.10,life=2.8;
+  if(t<0||t>life)continue;
+  const ph=t/life,a=seed+i*2.4,r=size*(.38+.55*Math.sqrt(ph));
+  gpu.puff(SMOKE,6+ph*36,d.x+Math.cos(a)*size*.24+t*12,d.y+Math.sin(a)*size*.24-t*6,floor+size*.55+t*(46+i*7),r,a+t*.25,.27,.24,.255,.85*Math.min(1,t*4)*(1-ph*ph)*(1-ph*.35)*k,0,floor);
+ }
+ if(age<.16)gpu.halo([d.x,d.y,floor+size*.4],size*1.7,'#ffc27a',(1-age/.16)*.55*heat,true);
+ // White-hot fragments arc out, cool to orange and skip off the road.
+ const bits=calm?10:d.wreck?30:20;
+ if(age<1.25)for(let i=0;i<bits;i++){
+  const a=i*2.399+seed,v=(90+chance(seed+i)*210)*k,up=60+chance(seed+i*2)*150,life=.55+chance(i+seed*.7)*.7;
+  if(age>life)continue;
+  const pos=t=>{const m=v*(1-Math.exp(-1.7*t))/1.7;return [d.x+Math.cos(a)*(6+m),d.y+Math.sin(a)*(6+m),floor+1+toss(t,up,8)];};
+  const tip=pos(age),end=pos(Math.max(0,age-.045)),w=(.75*(1-age/life)+.25)*limit(((tip[0]-cam.x)*F[0]+(tip[1]-cam.y)*F[1])/170,0,1);
+  additiveFace([[end[0],end[1],end[2]],[tip[0]+R[0]*w,tip[1]+R[1]*w,tip[2]],[tip[0]+F[0],tip[1]+F[1],tip[2]+w],[tip[0]-R[0]*w,tip[1]-R[1]*w,tip[2]]],age<life*.35?'#fff0c4':age<life*.7?'#ffb04a':'#ff6a22',.95*(1-age/life*.6)*heat);
+ }
+}
 function drawScorch(s,flashes,time){
- const list=recordScorch(s,flashes);
+ const store=scorchMap.get(s),list=store?.list||recordScorch(s,flashes);
+ for(const c of s.cars)if(c.hp<=0&&store?.down[c.id]&&visible(c.x,c.y,140))wreckParts(c,store.down[c.id],time,flashes===null);
  for(const d of list){
   if(!visible(d.x,d.y,d.r+12))continue;
   const fade=limit(1-(time-d.t)/18,0,1);
-  const ring=(r,z)=>Array.from({length:10},(_,i)=>{const th=i*TAU/10;return [d.x+r*Math.cos(th),d.y+r*Math.sin(th),z];});
-  face(ring(d.r,d.z+.22),'#181116',1,true,.52*fade);
-  face(ring(d.r*.58,d.z+.26),'#090609',1,true,.72*fade);
+  // Thin layers build up toward the middle, so the soot has no hard edge.
+  const seed=Math.round(d.x+d.y*3)%991;
+  for(let k=0;k<8;k++){
+   const r=d.r*(1.22-k*.135),blot=Array.from({length:22},(_,i)=>{
+    const th=i*TAU/22,q=r*(1+.13*Math.sin(th*3+seed)+.09*Math.sin(th*5+seed*2+k*.4)+.05*Math.sin(th*8+seed+k));
+    return [d.x+q*Math.cos(th),d.y+q*Math.sin(th),d.z+.18+k*.012];});
+   face(blot,k<5?'#120c10':'#070507',1,true,(k<5?.13:.17)*fade);
+  }
  }
 }
 function hexRgb(c){
@@ -647,10 +782,16 @@ function gatherLights(s,flashes,time,quiet,calm){
   out.push({x,y,z,r,rgb:hexRgb(hex),intensity,score:prio-dist*.001});
  };
  if(s.arena==='ironworks')push(770,465,56,320,'#ff681d',(quiet?1.4:1.4+.12*Math.sin(time*6))*fx,3);
+ // A simulated fireball lights the street for as long as it burns.
+ if(soft)for(const d of scorchMap.get(s)?.list||[]){
+  const age=time-d.t;
+  if(age<1.7)push(d.x,d.y,d.z+26,(d.wreck?430:330)*d.power,age<.12?'#ffa050':'#ff6f26',(d.wreck?1.75:1.4)*Math.exp(-age*2.1)*fx,10);
+ }
  if(flashes)for(const e of flashes){
   const age=time-e.time;
   if(age<0||age>=e.life)continue;
   const end=1-age/e.life;
+  if(soft&&(e.type==='wreck'||e.type==='blast'))continue;
   if(e.type==='wreck')push(e.x,e.y,e.z+18,360,'#ff7e2e',end*1.75*fx,10);
   else if(e.type==='blast')push(e.x,e.y,e.z+14,280,'#ff9438',end*1.45*fx,9);
   else if(e.type==='spark')push(e.x,e.y,e.z+10,165,e.color||'#ffe29a',end*1.4*fx,6);
@@ -709,6 +850,14 @@ function firePools(s,time,quiet,calm){
   additiveFace(ring(f.r*.88,.44),'#ff4d1e',.30*fade*mul);
   additiveFace(ring(f.r*.52,.58),'#ff9c2e',.34*fade*mul);
   gpu?.halo([f.x,f.y,z+14],f.r*.95,'#ff6628',.28*fade*mul,true);
+  if(soft){
+   blaze([f.x,f.y,z],calm?4:7,f.r*.62,1.05*fade*mul,{wide:f.r*.72,quiet,seed:Math.round(f.x)%97,floor:z-3});
+   if(!quiet)for(let i=0;i<4;i++){
+    const beat=time/1.9+i/4,ph=beat%1,k=Math.floor(beat)*3+i;
+    gpu.puff(SMOKE,4+ph*58,f.x+(chance(k)-.5)*f.r+ph*16,f.y+(chance(k+.4)-.5)*f.r,z+f.r*.7+ph*92,f.r*(.5+.8*ph),k,.19,.17,.175,.7*fade*Math.min(1,ph*5)*(1-ph),0,z);
+   }
+   continue;
+  }
   for(let i=0;i<flames;i++){
    const ang0=i*TAU/flames+f.x*.03,dist=f.r*(.22+(i%3)*.22);
    const u=f.x+Math.cos(ang0)*dist,v=f.y+Math.sin(ang0)*dist;
@@ -1076,7 +1225,14 @@ function pose(c,m,stage,tr,axle){
  };
  const alive=c.hp>0,color=alive?c.paint||paintwork[c.type]:'#41343c',dent=DENTS[c.type],k=stage<2?0:stage===3?1.35:1;
  const dim=(alive&&stage===3?.62:1)/255,int=parseInt(color.slice(1),16);
- return {body:basis(tr),road:basis(axle),spin:m.spin,steer:m.steer||0,stage,brakes:m.brakes,alive,
+ const q=alive?null:scorchMap.get(scene)?.down[c.id],body=basis(tr),burn={};
+ if(q){
+  // The shell drops onto the corner that lost its wheel.
+  const age=scene.time-q.t,fall=limit(age/.4,0,1),front=dent[0]>0?1:-1,side=dent[2];
+  body[2]-=1.1*fall;body[5]-=front*.052*fall;body[8]-=side*.085*fall;
+  Object.assign(burn,{wreck:limit(age/.3,.15,1),ember:.16+.84*Math.exp(-age/4.5),seed:c.id*3.1+c.type,lost:(front>0?2:0)+(side>0?0:1)});
+ }
+ return {...burn,body,road:basis(axle),spin:m.spin,steer:m.steer||0,stage,brakes:m.brakes,alive,
   torn:stage>=2?(c.doorSide||-1):0,door:DOORS[c.type],coat:[(int>>16)*dim,((int>>8)&255)*dim,(int&255)*dim],
   dent:[dent[0],dent[1],k?dent[2]:0,dent[3]],push:[dent[4]*k,dent[5]*k,dent[6]*k]};
 }
@@ -1117,6 +1273,11 @@ function roadMotion(s,reduce,calm){
   m.lean=reduce?0:ease(m.lean,limit(slide*.00088,-.135,.135),k);
   if(c.hp)m.spin=(m.spin-v*dt/8)%TAU;
   m.travel=v;m.time=s.time;m.z=z;
+  if(soft&&(stage||c.burning>0)){
+   m.past??=[];
+   if(!m.past.length||s.time-m.past.at(-1).t>.05)m.past.push({t:s.time,x:c.x,y:c.y});
+   if(m.past.length>44)m.past.shift();
+  }else m.past=null;
   if(z||c.deck>=0||!c.hp||(Math.abs(slide)<62&&!(m.brakes&&v>114))){m.axle=null;continue;}
   const L=[19,24,22,16,24,26][c.type]||19,W=[13,16,15,14,15,18][c.type]||13;
   const axle={x:c.x-L*ca,y:c.y-L*sa,ca,sa,t:s.time,W};
@@ -1956,7 +2117,12 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
    face([tr(x-dx,y-dy,z),tr(x+dx,y+dy,z+1),tr(x+dy,y-dx,z+3)],i===1?'#96b4bd':paint,.94,false,1,-2);
   }
  }
- if(near&&stage===1){
+ if(soft&&stage&&stage<3&&!quiet&&Math.hypot(c.x-cam.x,c.y-cam.y)<(stage>1?1300:700)){
+  const from=tr(DENTS[c.type][0]>0?L*.5:-L*.45,DENTS[c.type][2]*4,19),weak=hp<.2;
+  trail(c,from,stage>1?(calm?5:9):4,stage>1?1.7:1.1,stage>1?{rise:34,spread:9,from:8,to:weak?44:34,tint:weak?[.19,.175,.185]:[.34,.325,.345],alpha:c.id?.9:.42}:{rise:26,spread:6,from:5,to:19,tint:[.62,.62,.66],alpha:c.id?.34:.2});
+  if(weak&&!(c.burning>0))blaze(from,2,8,1.05*(calm?.6:1),{wide:4,pull:4,seed:c.id,floor:-99});
+ }
+ if(!soft&&near&&stage===1){
   // A light trail precedes the dark smoke of a critically damaged car.
   for(let i=0;i<2;i++){
    const t=((quiet?0:time)*.67+i/2+c.id*.13)%1,p=tr(-L*.30-t*11,0,22+t*30),r=2+t*5;
@@ -1969,7 +2135,7 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
   const end=c.type===2?-L+2:L-2, y=c.type===0?-W+2:W-3, z=c.type===2?36:c.type===1?17:18, dir=c.type===2?-1:1;
   if(!ride)face([skin(end-6*dir,y-3,z-3),skin(end+3*dir,y,z+2),skin(end+1*dir,y+4,z-4)],'#251f29',.93,false,1,-4);
   if(!ride)face([skin(end-6*dir,y-3,z-3),skin(end+3*dir,y,z+2),skin(end*1.01,y+1,z+1)],'#997e77',.89,false,1,-6);
-  if(near)for(let i=0;i<6;i++){
+  if(near&&!soft)for(let i=0;i<6;i++){
    const phase=((quiet?0:time)*(stage===3?.62:.91)+i/6+c.id*.13)%1, z=18+phase*51, x=9-phase*25, y=Math.sin(6*phase+c.id)*7;
    const center=tr(x,y,z),radius=2+phase*10, rr=R;
    const smoke=Array.from({length:7},(_,j)=>{const a=j*TAU/7;return [center[0]+rr[0]*Math.cos(a)*radius,center[1]+rr[1]*Math.cos(a)*radius,center[2]+Math.sin(a)*radius];});
@@ -2156,7 +2322,24 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
   drawKit('wingman',(x,y,z)=>tr(x+dx,y+dy,z+dz),[eyeX-dx,eyeY-dy,eyeZ-dz],1);
   gpu?.halo(tr(dx,dy,dz-2),17,'#58d8ff',.5,true);
  }
- if(c.hp<=0&&Math.hypot(c.x-cam.x,c.y-cam.y)<820){
+ const gone=Math.hypot(c.x-cam.x,c.y-cam.y);
+ if(soft&&c.hp<=0&&gone<1700){
+  // The fire settles from a blaze to a few stubborn flames. Its smoke stands
+  // over the streets, so a wreck can be read from a long way off.
+  const age=scene?.time-(scorchMap.get(scene)?.down[c.id]?.t??-30),left=.45+.55*Math.exp(-age/9),k=calm?.62:1,high=root.LCRCars?.[c.type]?.hi[2]??28,seat=tr(-2,0,high*.52);
+  gpu.halo(tr(5,0,24),50,'#f56928',.42*left*k,true);
+  if(gone<900){
+   blaze(seat,calm?3:5,25*(.62+.38*left),1.15*(.55+.45*left)*k,{wide:14,pull:9,quiet,seed:c.id,floor:(c.roadZ||0)-6});
+   blaze(tr(L*.62,-4,15),2,13,1.05*(.5+.5*left)*k,{wide:4,quiet,seed:c.id+7,floor:(c.roadZ||0)-6});
+  }
+  const n=gone<900?(calm?6:10):5,life=3.6;
+  for(let i=0;i<n;i++){
+   const beat=(quiet?.4:time)/life+i/n,ph=beat%1,j=Math.floor(beat)*3+i+c.id*13,lit=Math.max(0,1-ph*5);
+   gpu.puff(SMOKE,5+ph*42,seat[0]+(chance(j)-.5)*12+ph*ph*58,seat[1]+(chance(j+.5)-.5)*12-ph*ph*28,seat[2]+14+ph*165,20+ph*62,chance(j+.2)*TAU,
+    .175+.34*lit*left,.158+.10*lit*left,.172,1.1*Math.min(1,ph*8)*(1-ph*ph)*(1-ph*.35)*(.62+.38*left),0,c.roadZ||0);
+  }
+ }
+ if(!soft&&c.hp<=0&&gone<820){
   gpu?.halo(tr(5,0,26),54,'#f56928',.58,true);
   for(let i=0;i<9;i++){
    const ph=((quiet?.3:time)*1.4+i/9+c.id*.17)%1;
@@ -2173,12 +2356,16 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
  }
  if(c.hp>0&&c.burning>0){
   gpu?.halo(tr(0,0,22),46,'#ff5d28',.52,true);
+  if(soft){
+   blaze(tr(-3,0,(root.LCRCars?.[c.type]?.hi[2]??26)*.62),calm?3:7,19,1.1*(calm?.62:1),{wide:18,pull:17,quiet,seed:c.id+3,floor:-99});
+   if(!quiet)trail(c,tr(-6,0,26),calm?4:7,1.3,{rise:44,spread:10,from:10,to:40,tint:[.18,.16,.165],alpha:c.id?.8:.4});
+  }else
   for(let i=0;i<7;i++){
    const ph=((quiet?.3:time)*2.4+i/7+c.id*.21)%1;
    const x=(i%4-1.5)*9,y=((i%2)-.5)*14,z=15+ph*34,r=6+5*(1-ph);
    additiveFace([tr(x-r*.6,y,z),tr(x+r*.6,y,z),tr(x,y,z+r*1.9)],i%2?'#ff6d24':'#ffe168',.78*(1-ph*.45));
   }
-  if(!quiet)for(let i=0;i<4;i++){
+  if(!quiet&&!soft)for(let i=0;i<4;i++){
    const ph=(time*.9+i/4)%1,center=tr(-6-ph*16,Math.sin(ph*6+i)*7,25+ph*48),rad=4+ph*11;
    const smoke=Array.from({length:6},(_,j)=>{const a=j*TAU/6;return [center[0]+R[0]*Math.cos(a)*rad,center[1]+R[1]*Math.cos(a)*rad,center[2]+Math.sin(a)*rad];});
    face(smoke,'#382c2c',1,false,.3*(1-ph));
@@ -2236,7 +2423,11 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
  if(chapter&&c.hp>0&&!whole)weaponPods(c,time,quiet,near,W,tr,b);
  if(c.hp>0&&c.visualFire>time){
   gpu?.halo(tr(L+7,0,16),24,c.visualBreaker>time?'#66f6ff':'#ffb545',.93);
-  face([tr(L+2,-3,14),tr(L+15,0,17),tr(L+2,3,14),tr(L+3,0,10)],'#ffd799',1.35,false,.84,-5);
+  if(soft&&!quiet){
+   const cold=c.visualBreaker>time,at=tr(L+9,0,15),j=Math.floor(time*34)+c.id*7,k=calm?.6:1;
+   gpu.puff(BLAST,2+chance(j)*5,at[0],at[1],at[2]+3,13+chance(j+.5)*5,chance(j+.2)*TAU,...(cold?[.25,.85,1]:[.5,.42,.4]),.25,(cold?-1.5:1.35)*k,-99);
+   additiveFace([tr(L+2,-1.6,14.5),tr(L+17+chance(j)*9,0,15),tr(L+2,1.6,14.5)],cold?'#8ff8ff':'#ffe2a0',.8*k);
+  }else face([tr(L+2,-3,14),tr(L+15,0,17),tr(L+2,3,14),tr(L+3,0,10)],'#ffd799',1.35,false,.84,-5);
  }
  if(c.hp>0&&c.id&&!cam.replay)sign(c.tow?'TOW LOCK':c.chargeUp?'RAM CHARGE!':c.windup?(c.windup.side<0?'↶ HAIRPIN':'HAIRPIN ↷'):c.vendetta?'× '+(c.rivalName||c.spec.name).toUpperCase():c.rivalName?.toUpperCase()||'RIVAL '+c.id,c.x,c.y,lift+(c.bossKind?78:c.rivalName&&c.type===2?76:c.rivalName?61:top+12),c.windup||c.chargeUp?'#ffbc50':c.vendetta?'#ff9c45':'#ffd5cb',c.windup||c.chargeUp?.94:.56,props,670,hp);
 }
@@ -2357,6 +2548,7 @@ function gateLights(gate,col){
 }
 function combatEffects(flashes,time,quiet,calm){
  const mul=calm?.6:1;
+ if(soft&&!quiet)for(const d of scorchMap.get(scene)?.list||[])fireball(d,time,calm);
  for(const e of flashes){
   const {x,y,z,color,type}=e;
   if(!visible(x,y,Math.max(135,e.r||0)))continue;
@@ -2373,6 +2565,7 @@ function combatEffects(flashes,time,quiet,calm){
    gpu?.halo([x,y,z+6],(e.r||170)*.55,color,end*.3*mul,true);
    continue;
   }
+  if(soft&&!quiet&&(type==='wreck'||type==='blast'))continue;
   const wreck=type==='wreck',blast=type==='blast',loot=type==='collect',dust=type==='dust';
   const radius=quiet?23:loot?19+t*16:wreck?17+t*72:blast?14+t*62:dust?8+t*44:4+t*26;
   if(type!=='spark'){
@@ -2409,6 +2602,17 @@ function combatEffects(flashes,time,quiet,calm){
     const u=x+dx*r,v=y+dy*r,h=Math.max(1,z+(32+i*4)*Math.sin(t*Math.PI)-z*t*t);
     const spin=a+t*13,ax=Math.cos(spin)*4,ay=Math.sin(spin)*4;
     face([[u-ax,v-ay,h],[u+ax,v+ay,h+2],[u+ay*.6,v-ax*.6,h+4]],i%3?'#a79483':'#9bc4ce',1,false,end,-2);
+   }
+  }
+  if(soft&&!loot){
+   const seed=Math.round(x*3+y)%997,cold=/^#[4-9]/.test(color),ground=Math.max(0,z-(dust?2:14));
+   if(dust||type==='break')for(let i=0;i<(calm?5:9);i++){
+    const a=i*2.399+seed,d=8+(dust?46:34)*(1-Math.exp(-3*t))*(.5+chance(seed+i)*.6),q=(dust?6:9)+17*Math.sqrt(t);
+    gpu.puff(SMOKE,8+t*50,x+Math.cos(a)*d,y+Math.sin(a)*d,ground+q*.6+(dust?0:12*chance(i+seed)),q,a,.46,.42,.40,.46*end*Math.min(1,t*12),0,ground);
+   }else{
+    // A hit flashes, spits hot metal and leaves a wisp of smoke.
+    gpu.puff(BLAST,t*20,x,y,z+3,11+t*9,seed,...(cold?[.35,.9,1]:[.4,.36,.36]),.5*end,(cold?-1.5:1.25)*end*mul,-99);
+    for(let i=0;i<3;i++)gpu.puff(SMOKE,8+t*44,x+(i-1)*5,y+(chance(seed+i)-.5)*9,z+4+t*16,4+t*10,seed+i*2,.44,.42,.44,.30*end,0,-99);
    }
   }
   if(loot||dust)continue;
@@ -2519,8 +2723,10 @@ function draw(g,s,o){
  }
  const calm=!!o.calm||!!o.reduce;
  const storm=stormFlash(s,o.mode,calm);
+ if(!isGarage)recordScorch(s,o.flashes);
  const lights=o.mode==='garage'?[]:gatherLights(s,o.flashes,s.time,o.reduce,calm);
  gpu=root.LCRRoad?.begin({ctx,w,h,cx,cy,f,F,sp,cp,cam,s,boosting:o.boosting,lights,storm,calm:calm||o.reduce,dt:o.dt},bake);
+ soft=!!gpu?.films?.()&&!isGarage;scene=s;
  // WebGL blends completely into the horizon at 2,820 units. Keep the
  // bounds check outside that band, even on the broadest streets.
  horizon=s.full?(gpu?2860:1580):1180;
@@ -2607,7 +2813,7 @@ function draw(g,s,o){
  }
  for(const pad of s.pads||[])if(!s.full||visible(pad.x,pad.y,180))jumpLane(pad,o.reduce?0:s.time,s.props);
  roadMotion(s,o.reduce,calm);
- drawScorch(s,o.flashes,s.time);
+ drawScorch(s,o.reduce?null:o.flashes,s.time);
  firePools(s,s.time,o.reduce,calm);
  drawHazards(s,s.time,o.reduce);
  scene=s;bossWarnings(s,s.time,o.reduce);
@@ -2705,7 +2911,14 @@ function draw(g,s,o){
     additiveFace([at(8,-2,0),at(38,-4,0),at(55,0,0),at(12,2,0)],tail,.68);
     additiveFace([at(8,0,-2),at(38,0,-3),at(55,0,0),at(12,0,2)],tail,.56);
    }
-   if(!o.reduce)for(let k=1;k<=3;k++){
+   if(soft&&!o.reduce){
+    const hot=q.kind==='mortar'?[.75,.95,.2]:null,seed=Math.round((q.x+q.y)/9);
+    gpu.puff(FLAME,20+seed*7%40,q.x-dx*12,q.y-dy*12,z+2,8,seed,...(hot||[.2,.15,.14]),.2,hot?-1.3:1.2,-99);
+    for(let k=1;k<=(calm?5:9);k++){
+     const age=k/9,j=seed-k;
+     gpu.puff(SMOKE,6+age*46,q.x-dx*(8+k*12)+(chance(j)-.5)*5*k*.5,q.y-dy*(8+k*12)+(chance(j+.5)-.5)*5*k*.5,z+age*7,3+age*9.5,j*1.7,...(q.kind==='napalm'?[.30,.17,.12]:[.50,.48,.52]),.52*(1-age),0,-99);
+    }
+   }else if(!o.reduce)for(let k=1;k<=3;k++){
     const tx=q.x-dx*(14+k*13),ty=q.y-dy*(14+k*13),r=3.5+k*2.6;
     const puff=Array.from({length:6},(_,j)=>{const a=j*TAU/6;return [tx+R[0]*r*Math.cos(a),ty+R[1]*r*Math.cos(a),z+r*Math.sin(a)];});
     face(puff,q.kind==='napalm'?'#ff8a34':'#7f7882',1,false,.34-.08*k,0,q.kind==='napalm');
