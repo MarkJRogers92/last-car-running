@@ -813,6 +813,7 @@ function gatherLights(s,flashes,time,quiet,calm){
   else if(h.kind==='lightning'&&h.state==='active')push(h.x,h.y,(h.baseZ||0)+24,300,'#7ceeff',2.2*fx,8);
   else if(h.kind==='spotlight'&&h.cx!==undefined)push(h.cx,h.cy,(h.baseZ||0)+30,200,'#ffe89a',1.0,5);
  }
+ root.LCRShowFX?.lights(s,push,time,fx);
  for(const k of s.strikes||[])push(k.x,k.y,18+(k.z||0),k.r*2.4,k.kind==='survey'?'#ffb22f':'#ff5a1f',.45,7.4);
  for(const c of s.cars)if(c.hp>0&&c.bossAct)push(c.x,c.y,30+(c.z||0),c.bossAct.r*1.7,c.bossKind==='kiln'?'#ff6a1f':c.bossKind==='warden'?'#5c7dff':'#ffb22f',c.bossKind==='surveyor'?.7:1.25,8.2);
  for(const q of s.shots){
@@ -955,6 +956,12 @@ function streetcar(h,time){
   ground(u-4,y-26,7,52,.95,'#ff5349',1,true,.53+.24*Math.cos(time*7-i));
  }
 }
+// What the arena events in show-fx.js are allowed to draw with.
+function showKit(s,quiet,calm){
+ return {s,cam,F,R,face,box,scrap,blaze,chance,toss,visible,additiveFace,time:s.time,quiet,calm,
+  puff:soft?gpu.puff:null,smooth:gpu?.smooth,halo:(at,r,col,k)=>gpu?.halo(at,r,col,k,true),
+  floor:(x,y)=>s.hills?.length?root.LCRArenas?.terrainAt?.(s,x,y).z||0:0};
+}
 function drawHazards(s,time,quiet){
  if(!s.hazards?.length)return;
  for(const h of s.hazards){
@@ -1095,6 +1102,7 @@ function drawProp(p,props,admission,time,quiet){
  if(p.feature==='speakers')return speakers(p);
  if(admission&&p.feature?.startsWith('shop-'))return parkFront(p);
  if(p.feature==='barrel')return barrel(p,props);
+ if(p.feature==='container')return root.LCRShowFX?.prop(showKit(scene,quiet),p);
  if(p.feature==='setpiece'){
   const {x,y,w:a,h:b}=p,X=x+a/2,Y=y+b/2,bz=p.baseZ||0;
   if(p.broken){ground(x-6,y-6,a+12,b+12,bz+.35,'#1e1614',1,false,.75);return;}
@@ -2816,6 +2824,7 @@ function draw(g,s,o){
  drawScorch(s,o.reduce?null:o.flashes,s.time);
  firePools(s,s.time,o.reduce,calm);
  drawHazards(s,s.time,o.reduce);
+ if(s.show)root.LCRShowFX?.draw(showKit(s,o.reduce,calm));
  scene=s;bossWarnings(s,s.time,o.reduce);
  const truck=s.cars[1];
  if(truck?.hp&&truck.tow){

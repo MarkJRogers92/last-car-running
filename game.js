@@ -522,7 +522,7 @@ function beginFinale(which){
  clearInput();closeInventory();
  toast(which==='win'?'LAST CAR RUNNING':which==='draw'?'NO SURVIVORS':'WRECKED',3);
 }
-const blowNames={ram:'RAM',overkill:'OVERKILL',slam:'AIR-SLAM',shot:'GUNFIRE',rearFire:'REAR-FIRE',weapon:'RICOCHET',rail:'RAILGUN',burn:'FIRE',decoy:'DECOY',special:'SPECIAL',barrel:'FUEL BARREL',remote:'REMOTE BOMB',setpiece:'SET PIECE',survey:'SURVEY STRIKE',furnace:'FURNACE BLAST',slagshot:'FALLING SLAG',nova:'NOVA SHIELD',demolition:'DEMOLITION',livewire:'LIVE WIRE',wheel:'FLAMING WHEEL',slag:'SLAG VENT'};
+const blowNames={ram:'RAM',overkill:'OVERKILL',slam:'AIR-SLAM',shot:'GUNFIRE',rearFire:'REAR-FIRE',weapon:'RICOCHET',rail:'RAILGUN',burn:'FIRE',decoy:'DECOY',special:'SPECIAL',barrel:'FUEL BARREL',remote:'REMOTE BOMB',setpiece:'SET PIECE',survey:'SURVEY STRIKE',furnace:'FURNACE BLAST',slagshot:'FALLING SLAG',nova:'NOVA SHIELD',demolition:'DEMOLITION',livewire:'LIVE WIRE',wheel:'FLAMING WHEEL',slag:'SLAG VENT',eruption:'FALLING ROCK',crane:'FALLING CONTAINER',saucer:'TRACTOR BEAM',bowl:'BOWLING BALL',twister:'TWISTER'};
 const blowTips={
  ram:'Raise Shield before contact. It absorbs most of a ram.',slam:'Raise Shield when a rival leaves a ramp above you.',
  burn:'Shield puts out a fire.',napalm:'Shield puts out a fire.',slag:'Steer wide when a vent starts to glow.',
@@ -530,7 +530,9 @@ const blowTips={
  barrel:'Keep your distance from red fuel barrels.',remote:'Keep moving. A planted bomb needs you close.',mortar:'Keep moving. A mortar lands where you were.',
  freeze:'Shield breaks you out of ice.',special:'Keep your distance. Specials only reach nearby cars.',
  survey:'Drive off the painted cross before it fills.',furnace:'Back away while the ring under Kiln fills.',slagshot:'Drive out of the orange circles.',
- rail:'Buildings stop the bolt.',lightning:'Move when the ground lights up.',wheel:'Get off its line and let it roll past.'
+ rail:'Buildings stop the bolt.',lightning:'Move when the ground lights up.',wheel:'Get off its line and let it roll past.',
+ eruption:'Keep moving and drive out of the orange circles.',crane:'Watch for the shadow and drive out from under it.',saucer:'The beam turns slowly. Swerve across its path.',
+ bowl:'Leave the lane with the pink arrows. The ball comes back.',twister:'Drive straight away from it before it pulls you in.'
 };
 // Say what finished the player, plus one thing that counters it.
 function lossNote(){
@@ -557,6 +559,7 @@ function film(){
  if((tapeSkip=!tapeSkip)||!canReplay())return;
  const q={time:state.time,cars:state.cars.map(c=>({...c}))};
  for(const k of filmed)if(state[k])q[k]=state[k].map(o=>({...o}));
+ if(state.shows)q.show=state.show&&{...state.show,...(state.show.marks?{marks:state.show.marks.map(o=>({...o}))}:{})};
  tape.push(q);
  while(tape[0].time<state.time-3)tape.shift();
 }
@@ -606,6 +609,7 @@ function closeReplay(){
 function drawReplay(delta){
  const r=replay,i=filmAt(r.now),a=tape[i],b=tape[i+1]||a,gap=Math.max(0,r.now-a.time),k=b===a?0:limit(gap/(b.time-a.time),0,1);
  for(const q of filmed)r.view[q]=a[q]&&(q==='shots'||q==='crumbs'?a[q].map(o=>({...o,x:o.x+(o.vx||0)*gap,y:o.y+(o.vy||0)*gap})):a[q]);
+ if('show' in a)r.view.show=a.show;
  r.view.time=r.now;
  r.cars.forEach((c,j)=>{
   const from=a.cars[j],to=b.cars[j];
@@ -635,7 +639,7 @@ function playEvent(e){
  if(e.type==='airdrop'){audio.effect('airdrop');return;}
  if(e.car===0){audio.effect(e.type==='transfer'||e.type==='beam'?'launch':e.type==='spray'?'boost':e.type);return;}
  const p=state.cars[0],dx=e.x-p.x,dy=e.y-p.y,d=Math.max(1,Math.hypot(dx,dy));
- if(e.car!==undefined&&!['wreck','blast','ram','seekerFire','scatterFire','napalmFire','mortarFire','railFire','emp','afterburn','freezeFire','freezeHit','shield','breaker','land','slag','lightning','bossMark','bossStoke','bossRage','bossBroken','furnace'].includes(e.type))return;
+ if(e.car!==undefined&&!['bowled','beamed','twisted','wreck','blast','ram','seekerFire','scatterFire','napalmFire','mortarFire','railFire','emp','afterburn','freezeFire','freezeHit','shield','breaker','land','slag','lightning','bossMark','bossStoke','bossRage','bossBroken','furnace'].includes(e.type))return;
  const pan=(dy*Math.cos(p.a)-dx*Math.sin(p.a))/d;
  // Explosions carry much further than gunfire, but arrive quiet and dull.
  const far=d/(window.LCRAudio.reach?.[e.type]||790),near=Math.max(0,1-far);
@@ -657,6 +661,12 @@ function fireSound(){
 function eventFX(e){
  const {x,y,type}=e;
  if(type==='ram'){flash('spark',x,y,13+(state.cars[e.car]?.roadZ||0),.36,'#ffbe63');if(e.car===0||Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<260)addShake(.42);}
+ if(type==='showStart')addShake(.55);
+ if(type==='container'){
+  const near=1-Math.hypot(x-state.cars[0].x,y-state.cars[0].y)/900,z=state.hills?.length?window.LCRArenas.terrainAt(state,x,y).z:0;
+  flash('spark',x,y,8+z,.36,'#ffcf8a');if(near>0)addShake(.35+.6*near);
+ }
+ if(type==='bowled'||type==='beamed'||type==='twisted'){flash('spark',x,y,16+(state.cars[e.car]?.roadZ||0),.36,type==='beamed'?'#8affc9':'#ffd6ec');if(e.car===0)addShake(.8);}
  if(type==='blast'&&e.ring){if(Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<560)addShake(.5);}
  else if(type==='blast'){flash('blast',x,y,16,.72,'#ff7f32');if(Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<560)addShake(.72);}
  if(type==='landed')flash('dust',x,y,2+(state.hills?.length?window.LCRArenas.terrainAt(state,x,y).z:0),.65,'#ffb83e');
@@ -872,8 +882,12 @@ function toggleHelp(){
 }
 $('controls').setAttribute('aria-controls','help');$('controls').setAttribute('aria-expanded','false');
 $('controls').onclick=toggleHelp;$('helpClose').onclick=toggleHelp;
+// The next rumble from an arena event that is under way.
+let nextQuake=0;
 function start(explore=false,onslaught=false){
  restoreAudio();if(looksOpen)toggleLooks(false);lesson=nextLesson;nextLesson=null;perkDue=0;won=false;finale=null;lastBlow=null;labelArena();state=newBoard(true,explore===true&&full&&bout<0&&!onslaught,onslaught===true&&bout<0);acc=0;
+ if(state.full&&!lesson&&window.LCRShows)state.shows=window.LCRShows.setup(Math.floor(Math.random()*4294967296));
+ nextQuake=0;
  if(state.onslaught){
   state.perkSeed=Math.floor(Math.random()*4294967296);
   // The three bosses take turns. Any of them can open the run.
@@ -1612,6 +1626,7 @@ function drawTactical(delta){
   else if(h.kind==='spotlight'&&h.cx!==undefined){circle(h.cx,h.cy,h.r||82,'#fff2a644');}
   else if(h.kind==='tram'&&h.cx!==undefined){g.fillStyle='#ffb642';g.fillRect(h.cx-56,h.y-22,112,44);}
  }
+ window.LCRShows?.mark(state,circle);
  for(const a of state.arcs||[]){
   g.strokeStyle=a.color||'#66e3ff';g.lineWidth=3.5;g.beginPath();g.moveTo(a.x1,a.y1);g.lineTo(a.x2,a.y2);g.stroke();
  }
@@ -1778,6 +1793,8 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
    if(k.car===0&&k.type==='remotePlant')toast('C4 ARMED  /  FIRE TO DETONATE',1.4);
    if(k.car===0&&k.type==='remoteDet'){toast('BOOM!',1.0);addShake(.65);}
    if(k.car===0&&k.type==='slam'){match.score+=150;toast('AIR-SLAM!',1.1);addShake(.52);}
+   if(k.type==='showWarn'){const plan=window.LCRShows.planOf(state);toast(plan.call,3);pushFeed(plan.name,'warn',4);addShake(.3);}
+   if(k.type==='showEnd'&&k.clean&&!state.explore){match.score+=200;toast('UNTOUCHED  /  +200 AND FULL BOOST',1.8);}
    if(k.type==='setpiece'){if(k.by===0)match.score+=300;toast(k.name+' TRIGGERED!',2.2);addShake(.82);}
    if(k.type==='waveClear'){match.score+=600*k.wave;toast('WAVE '+k.wave+' CLEAR  /  +35 HP',1.8);if(W.perkOffer)perkDue=state.time+.9;}
    if(k.car===0&&k.type==='revive'){toast('SECOND WIND  /  +35 HP',2);addShake(.6);}
@@ -1834,13 +1851,16 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
  if(mode==='playing'&&(state.chapter||state.full||state.boss)&&!state.explore){
   const [p,r]=state.cars;
   const thaw=p.frozen>0&&p.boost>=(W.energyCost?.(state,p,'shield')??40)&&!p.energyCool&&!p.empStall;
-  const bossWarn=bossCue(state);
+  const bossWarn=bossCue(state)||window.LCRShows?.cue(state)||'';
   const incoming=state.shots.find(b=>b.lock===0);
   const cue=bossWarn||(incoming?(incoming.kind==='freeze'?'FREEZE  /  DODGE':'SEEKER  /  TAKE COVER'):r.hp&&r.tow?.id===0?'TOW LOCK  /  FIND COVER':r.hp&&r.chargeUp?.id===0?'KILN CHARGE  /  DODGE':r.hp&&r.windup?(r.windup.side<0?'↶ HAIRPIN LEFT':'HAIRPIN RIGHT ↷'):hazardCue(state))||(thaw?(touchMode()?'TAP SHIELD TO THAW':padHint.hidden?'R  /  SHIELD TO THAW':'↑  /  SHIELD TO THAW'):'');
   if(tell.textContent!==cue){tell.textContent=cue;if(incoming&&!bossWarn)audio?.effect('lock');}
   if(tell.hidden!==!cue)tell.hidden=!cue;
  }
- if(mode==='playing'){const p=state.cars[0];boosting=!intro&&!p.flight&&actions.boost&&actions.gas>0&&p.boost>2;audio?.engine(Math.hypot(p.vx,p.vy),p.hp>0&&!intro,p.type,boosting,p.vy*Math.cos(p.a)-p.vx*Math.sin(p.a),!!p.flight);fireSound();}
+ if(mode==='playing'){const p=state.cars[0];boosting=!intro&&!p.flight&&actions.boost&&actions.gas>0&&p.boost>2;audio?.engine(Math.hypot(p.vx,p.vy),p.hp>0&&!intro,p.type,boosting,p.vy*Math.cos(p.a)-p.vx*Math.sin(p.a),!!p.flight);fireSound();
+  const q=state.show;
+  if(q&&state.time>=q.at&&state.time<q.until-.8&&state.time>nextQuake){nextQuake=state.time+2.6;playEvent({type:q.kind==='saucer'?'hum':'quake',x:q.x,y:q.y});}
+ }
  if(mode!=='garage'){const v=state.cars[0],boss=state.boss&&state.cars[1];let a=0;for(let i=0;i<state.cars.length;i++)if(state.cars[i].hp>0)a++;const left=Math.ceil(Math.max(0,300-state.time)),spd=Math.round(Math.hypot(v.vx,v.vy)*.28),stamp=Math.ceil(v.hp)+'|'+Math.round(v.boost)+'|'+v.ammo+'|'+Math.ceil(v.alt)+'|'+a+'|'+left+'|'+v.spec.name+'|'+[v.seeker,v.scatter,v.napalm,v.mortar,v.rail,v.remote,v.armedRemote,v.equipped,v.breaker,!!v.flight,Math.floor((v.charge||0)*100),Math.ceil(v.frozen||0),Math.ceil(v.burning||0),Math.ceil((v.shield||0)*10),Math.ceil(v.overdrive||0),Math.ceil(v.cloak||0),Math.ceil(v.juggernaut||0),Math.ceil(v.empStall||0),Math.ceil(v.ramBoost||0),Math.ceil(Math.max(v.energyCool||0,v.empStall||0)*10),Math.ceil((v.frozen||0)*10),Math.floor(v.boost),v.spotted>0,spd,Math.round(v.roadZ||0),Math.round(match.score),boss?Math.ceil(boss.hp):0,state.wave||0,padHint.hidden,state.chapter,visited.size].join();if(stamp!==hud){
   hud=stamp;
   hudAttr($('heads'),'data-low',String(v.hp<v.maxHp*.35));

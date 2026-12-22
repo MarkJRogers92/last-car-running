@@ -216,6 +216,7 @@ function tactical(g,s){
    dot(g,h.x,h.y,h.r,h.color+'66');routeMark(g,h.x,h.y,34,h.color);
   }
  }
+ root.LCRShows?.mark(s,(x,y,r,c)=>dot(g,x,y,r,c));
  const v=navigate(s);
  if(v.target)guidance(g,s,v,1,0,0,5);
  g.restore();
@@ -312,6 +313,7 @@ function map(g,s,v,ox,oy,k,width,height,big){
   else if(h.kind==='wheel'){dot(g,X(h.x),Y(h.y),Math.max(6,(h.r||58)*k),'#ff6a22cc');dot(g,X(h.x),Y(h.y),Math.max(3,(h.r||58)*k*.45),'#ffe066');}
   else if(h.kind==='tram'&&h.cx!==undefined){track(g,[X(h.x1),Y(h.y),X(h.x2),Y(h.y)],'#ffbd5680',2);g.fillStyle='#ffb84d';g.fillRect(X(h.cx-58),Y(h.y-24),Math.max(6,116*k),Math.max(3,48*k));}
  }
+ root.LCRShows?.mark(s,(x,y,r,c)=>dot(g,X(x),Y(y),Math.max(r>40?5:1.4,r*k),c));
  for(const p of s.props)if(p.feature==='setpiece'&&!p.broken){
   const x=X(p.x+p.w/2),y=Y(p.y+p.h/2),r=big?6.5:4.5;
   g.fillStyle='#ffaa38';g.beginPath();g.moveTo(x,y-r);g.lineTo(x+r,y);g.lineTo(x,y+r);g.lineTo(x-r,y);g.closePath();g.fill();

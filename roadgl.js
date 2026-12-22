@@ -1288,6 +1288,12 @@ function pipeline(gl){
   }
   b.n=k;
  }
+ // A four-cornered face with its own colour at each corner, already lit.
+ function smooth(q,tones,clip=7){
+  face(q,'#ffffff',1,1,0,true,clip);
+  const v=solids.verts,from=solids.n-6*stride;
+  [0,1,2,0,2,3].forEach((c,i)=>{for(let j=0;j<3;j++)v[from+i*stride+3+j]=tones[c][j];});
+ }
  // Finished car models live on the graphics card. Only a transform and a
  // few settings per car change from frame to frame.
  function carModels(){
@@ -1415,7 +1421,7 @@ function pipeline(gl){
  }
  return {begin,prepare,face,finish,panel,scenery,sharpness:()=>fineScreen()?scale:1,car(type,pose){return garage?garage.add(type,pose):null;},wheel(type,at,spin){garage?.wheel(type,at,spin);},
   // Fire and smoke are ready to draw.
-  films:()=>!!films?.ready(),puff(...p){films.add(...p);},body(on,finish=1){material=on?finish:0;},
+  smooth,films:()=>!!films?.ready(),puff(...p){films.add(...p);},body(on,finish=1){material=on?finish:0;},
   add(pts,color,alpha,clip=7){face(pts,color,1,Math.min(.99,alpha),0,true,clip,false,false,true);},
   halo(pos,radius,color,alpha,additive=false){face([pos,pos,pos,pos],color,1,Math.min(.99,alpha),0,false,radius,true,false,additive);}
  };
