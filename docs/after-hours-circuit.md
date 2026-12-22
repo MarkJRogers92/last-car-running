@@ -66,6 +66,20 @@ Striped squares mark side gates. Tap one on the map for directions and a preview
 | Dead Air Drive-In | Tire Shop | Back Lot | — |
 | Mall After Midnight | B Exit | Records | Night Shift |
 
+## Main events
+
+Each full map has one big event. It starts about half a minute in, comes to wherever you are and returns a minute or so after it ends. A horn and a line of text warn you three to four seconds ahead.
+
+| Arena | Event | How to survive it |
+| --- | --- | --- |
+| Mall After Midnight | Giant bowling ball | Leave the street with the pink arrows. The ball comes back. |
+| Fossil Falls | Eruption | Drive out of the orange circles and avoid the fires they leave. |
+| Dead Air Drive-In | Flying saucer | The beam follows the nearest car but turns slowly. Swerve across it. |
+| Ironworks Scrapyard | Crane drop | Get out from under the shadows. Break a container for a power-up. |
+| Hillcrest Suburbs | Twister | Drive straight away before it pulls you in. |
+
+Stay untouched for 200 points and a full boost. Rivals dodge too, but late when they are right on your bumper.
+
 ## The run
 
 - **Last Admission** starts at Fossil Falls. Bait the Surveyor’s amber pivot. Smash the gift-shop shutter, collect the repair and hook left for breakable photo cover or right for the exposed shortcut.

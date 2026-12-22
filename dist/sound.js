@@ -31,7 +31,9 @@ const cues={
  slam:[88,26,.34,'triangle',.24],setpiece:[150,36,.62,'sawtooth',.25],
  bossMark:[1240,620,.3,'sine',.1],bossStoke:[70,210,.7,'sawtooth',.12],furnace:[120,30,.6,'sawtooth',.2],bossRage:[90,320,.6,'sawtooth',.17],bossBroken:[900,240,.4,'triangle',.13],
  nova:[240,60,.5,'triangle',.22],livewire:[1900,240,.24,'sawtooth',.12],wingman:[620,240,.08,'triangle',.05],rare:[440,1320,.6,'sine',.14],rewind:[900,140,.45,'sawtooth',.06],
- waveClear:[330,780,.42,'sine',.15],waveStart:[180,440,.28,'triangle',.13]
+ waveClear:[330,780,.42,'sine',.15],waveStart:[180,440,.28,'triangle',.13],
+ showWarn:[330,520,.8,'triangle',.16],showStart:[70,30,.9,'triangle',.2],quake:[52,34,.9,'triangle',.12],hum:[150,190,.8,'sine',.1],
+ container:[110,30,.6,'triangle',.25],bowled:[190,48,.4,'triangle',.24],beamed:[240,900,.5,'sine',.14],twisted:[420,90,.5,'triangle',.18]
 };
 const texture={
  tear:[5700,340,.52,.29],scrape:[4800,1600,.26,.18],
@@ -55,12 +57,12 @@ const voList=['start','wreck','double','overdrive','frozen','win','hillcrest','a
 const RATE=32000;
 // Browsers turn a limited signal back up; this undoes it for ordinary sounds.
 const TRIM=.6;
-const sheets=[['boom',1],['wreck',5],['crunch',9],['boom2',3],['crunch2',14],['blaze',21]];
-const loud={blast:'boom',remoteDet:'boom',furnace:'boom',wreck:'wreck',setpiece:'wreck',ram:'crunch',slam:'crunch'};
+const sheets=[['boom',1],['wreck',5],['crunch',9],['boom2',3],['crunch2',14],['blaze',21],['siren',31],['quake',33],['hum',35],['pins',37]];
+const loud={blast:'boom',remoteDet:'boom',furnace:'boom',wreck:'wreck',setpiece:'wreck',ram:'crunch',slam:'crunch',showWarn:'siren',quake:'quake',showStart:'quake',hum:'hum',beamed:'hum',container:'wreck',bowled:'pins',twisted:'crunch'};
 // How far off each can still be heard; everything else fades out by 790.
-const reach={blast:2100,remoteDet:2100,furnace:1700,wreck:2400,setpiece:2400,slam:1300,ram:900};
+const reach={blast:2100,remoteDet:2100,furnace:1700,wreck:2400,setpiece:2400,slam:1300,ram:900,quake:2600,showStart:4000,hum:1500,container:1900,bowled:1300,beamed:900,twisted:900};
 function paint(kind,seed){
- const base=kind.replace(/\d$/,''),length={boom:2.5,wreck:3.3,crunch:.8,blaze:4.4}[base],n=Math.round(length*RATE);
+ const base=kind.replace(/\d$/,''),length={boom:2.5,wreck:3.3,crunch:.8,blaze:4.4,siren:2.9,quake:3.4,hum:2.7,pins:1.5}[base],n=Math.round(length*RATE);
  const L=new Float32Array(n),R=new Float32Array(n),TAU=2*Math.PI;
  let q=(seed*2654435761)>>>0;
  const rnd=()=>{q=(Math.imul(1664525,q)+1013904223)>>>0;return q/4294967296;},hiss=()=>rnd()*2-1;
@@ -121,6 +123,43 @@ function paint(kind,seed){
     out[i]=b*1.7*(1+Math.max(-.7,Math.min(.9,sway*26)))+snap*.75;
    }
   }
+ }
+ // Two horns a fifth apart wind up and down, with an echo off the buildings.
+ if(base==='siren'){
+  let p1=0,p2=0;const echo=Math.round(.19*RATE);
+  for(let i=0;i<n;i++){
+   const t=i/RATE,hz=235+175*Math.sin(Math.min(1,t/1.15)*Math.PI*.5)*(t<1.7?1:Math.exp(-(t-1.7)*1.5)),k=Math.min(1,t*7)*Math.min(1,Math.max(0,2.6-t)*2);
+   p1+=TAU*hz/RATE;p2+=TAU*hz*1.498/RATE;
+   const v=(Math.tanh(2.2*Math.sin(p1))+.6*Math.tanh(2*Math.sin(p2)))*.2*k;
+   L[i]+=v+(i>echo?R[i-echo]*.3:0);R[i]+=v*.92+(i>echo*1.4?L[Math.round(i-echo*1.4)]*.3:0);
+  }
+ }
+ // Ground rumble: two layers of slow noise that swell and die away.
+ if(base==='quake')for(const out of [L,R]){
+  let a=0,b=0,c=0,sway=0;const k1=low(95),k2=low(420),ks=low(6);
+  for(let i=0;i<n;i++){
+   const t=i/RATE,w=hiss();a+=(w-a)*k1;b+=(a-b)*k1;c+=(w-c)*k2;sway+=(w-sway)*ks;
+   out[i]=Math.tanh((b*15+c*.55*(1+Math.max(-1,Math.min(1,sway*30))))*Math.min(1,t*3)*Math.pow(Math.sin(Math.PI*Math.min(1,t/3.4)),.6))*.72;
+  }
+ }
+ // A wavering chord for the saucer.
+ if(base==='hum')for(const [out,side] of [[L,-1],[R,1]]){
+  const ph=[0,0,0];
+  for(let i=0;i<n;i++){
+   const t=i/RATE,k=Math.pow(Math.sin(Math.PI*Math.min(1,t/2.7)),.7);let v=0;
+   [[112,.5],[224.8,.26],[449,.17]].forEach(([hz,a],j)=>{ph[j]+=TAU*hz*(1+.035*Math.sin(TAU*(5.2+j*.7)*t+side*.6))/RATE;v+=a*Math.sin(ph[j]);});
+   out[i]=v*k*.62*(.72+.28*Math.sin(TAU*9*t+side));
+  }
+ }
+ // A heavy knock, then wood scattering in every direction.
+ if(base==='pins'){
+  let ph=0;
+  for(let i=0;i<n;i++){const t=i/RATE;ph+=TAU*(60+120*Math.exp(-t/.025))/RATE;const v=Math.sin(ph)*.9*Math.min(1,t*500)*Math.exp(-t/.11);L[i]+=v;R[i]+=v;}
+  for(let k=0;k<15;k++){
+   const at=Math.round((.01+rnd()*rnd()*.75)*RATE),hz=620+rnd()*900,side=hiss(),a=.5*(1-k/22);
+   for(let i=at;i<Math.min(n,at+.14*RATE);i++){const t=(i-at)/RATE,v=a*(Math.sin(TAU*hz*t)+.6*Math.sin(TAU*hz*2.71*t)+.5*hiss()*Math.exp(-t/.004))*Math.exp(-t/.022);L[i]+=v*(1-.6*side);R[i]+=v*(1+.6*side);}
+  }
+  for(let i=0;i<n;i++){L[i]=Math.tanh(L[i]*1.2)*.88;R[i]=Math.tanh(R[i]*1.2)*.88;}
  }
  // Loops join up; everything else ends in silence.
  const join=Math.round((base==='blaze'?.4:.12)*RATE);

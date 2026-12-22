@@ -4,6 +4,19 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 41 · Main Events
+
+Every full map now has one big moment of its own. A horn sounds, you get about three to four seconds of warning, and then it hits you and your rivals alike. The first comes about half a minute in.
+
+- **Mall: giant bowling ball.** It rolls down the street marked with pink arrows, flattens ten pins, then rolls all the way back.
+- **Fossil Falls: eruption.** The volcano blows and burning rock lands in the orange circles. Each one leaves a fire.
+- **Drive-in: flying saucer.** A green beam hunts the nearest car, lifts it and drops it with a stalled engine. It turns slowly, so swerve.
+- **Ironworks: crane drop.** Containers come down on their own shadows and stay as cover. Break one open for a Railgun, Overdrive or Juggernaut.
+- **Suburbs: twister.** It follows you, pulls cars in and throws them. Drive straight away from it.
+- Finish an event untouched for 200 points and a full boost. Rivals dodge too, but one that is right on your bumper looks up late, so lead it in.
+- Events show on the radar and the map. They wait for boss waves and the last half minute, and do no damage in Explore. Compact arenas are unchanged.
+- Warnings now sit below the car counter instead of over it.
+
 ## Build 40 · Heard Across the Map
 
 - Explosions have a crack, a thump and a long rumble. Wrecks add torn metal and falling pieces, and rams crunch.

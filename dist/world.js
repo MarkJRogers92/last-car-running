@@ -1,4 +1,4 @@
-(function(root, factory){const api=factory(typeof module==='object'?require('./arenas.js'):root.LCRArenas);if(typeof module==='object')module.exports=api;else root.Wreck=api;})(typeof globalThis==='undefined'?this:globalThis, function(Arenas){
+(function(root, factory){const node=typeof module==='object',api=factory(node?require('./arenas.js'):root.LCRArenas,node?require('./shows.js'):root.LCRShows);if(typeof module==='object')module.exports=api;else root.Wreck=api;})(typeof globalThis==='undefined'?this:globalThis, function(Arenas,Shows){
 'use strict';
 const WIDTH=1540,HEIGHT=930,TAU=2*Math.PI,HAIRPIN=1.92,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),gap=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b)),dir=a=>[Math.cos(a),Math.sin(a)];
 const block={left:0,top:0,right:WIDTH,bottom:HEIGHT,width:WIDTH,height:HEIGHT};
@@ -207,13 +207,13 @@ function charge(s,c){
 function stunt(s,c,q,ox,dt){
  if(c.flight>0){
   c.flight=Math.max(0,c.flight-dt);
-  const span=c.hopArc?.48:hangTime;
+  const span=c.fling?.span||(c.hopArc?.48:hangTime);
   const t=c.flight/span;
   const base=c.flightBaseZ||0;
-  c.z=base+4*(c.hopArc?42:63)*t*(1-t);
+  c.z=base+4*(c.fling?.rise||(c.hopArc?42:63))*t*(1-t);
   if(!c.flight){
    const wasHop=!!c.hopArc;
-   delete c.hopArc;
+   delete c.hopArc;delete c.fling;
    const floor=s.hills?.length?Arenas.terrainAt(s,c.x,c.y).z:0;
    c.z=c.roadZ=floor;c.flightBaseZ=0;c.airVz=0;
    event(s,'land',c.x,c.y,c.id);
@@ -595,7 +595,7 @@ function arrivals(s,n){
 }
 // Everything a wreck was in the middle of doing. A new arrival starts clean.
 function refit(c){
- for(const k of ['exit','way','wayId','pursuit','detour','chargeUp','windup','tow','hopArc','slamDue','equipped','grudge','doorSide','burnBy','bossKind','bossAct','bossNext','enraged'])delete c[k];
+ for(const k of ['exit','way','wayId','pursuit','detour','chargeUp','windup','tow','hopArc','fling','slamDue','equipped','grudge','doorSide','burnBy','bossKind','bossAct','bossNext','enraged'])delete c[k];
  for(const k of ['stuck','recoveryUntil','routeUntil','retry','rethink','nextPass','flight','flightBaseZ','charge','burnTick','energyCool','overdrive','ramBoost','spotted','ammo','seeker','scatter','napalm','mortar','rail','remote','armedRemote','hit','ram','warp','grade'])c[k]=0;
  c.breaker=false;c.boost=100;
 }
@@ -873,6 +873,10 @@ function ai(s,c){
    goal=point;ambush=true;
   }
  }
+ // An arena event matters more than the chase, but a rival who is right on
+ // somebody's bumper looks up late, so the player can lead them into it.
+ const danger=s.show?Shows?.flee(s,c,({easy:.7,normal:.85}[s.skill]||1)*(d<270?.5:1)):null;
+ if(danger){goal=danger;ambush=false;}
  const aim=gap(Math.atan2(goal.y-c.y,goal.x-c.x),c.a);
  // Reverse for a finite interval, then reacquire the route. Reverse steering
  // must compensate for the sign change in the vehicle's own steering model.
@@ -891,7 +895,7 @@ function ai(s,c){
    return {gas:0,steer,special:true,fire:Math.abs(gap(face,exitHeading))<.24&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y)};
   }
  }
- const gas=escape?-.85:ambush?0:goal===c.exit?(Math.abs(aim)>1.2?.35:1):goal===nearest&&d<125&&Math.abs(aim)>.32?0:(Math.abs(aim)>2.05||d<175&&Math.abs(aim)>.65)?0:Math.abs(aim)>1.1?.55:1;
+ const gas=escape?-.85:danger?1:ambush?0:goal===c.exit?(Math.abs(aim)>1.2?.35:1):goal===nearest&&d<125&&Math.abs(aim)>.32?0:(Math.abs(aim)>2.05||d<175&&Math.abs(aim)>.65)?0:Math.abs(aim)>1.1?.55:1;
  const backing=gas<-.1&&c.vx*Math.cos(c.a)+c.vy*Math.sin(c.a)<22;
  const laneProp=s.props.find(p=>!p.broken&&p.kind!=='wall'&&p.kind!=='fountain'&&
   intersects(c.x+Math.cos(c.a)*54,c.y+Math.sin(c.a)*54,p,13));
@@ -1483,6 +1487,28 @@ function step(s,inputs,dt,onImpact){
   }
   s.strikes=s.strikes.filter(k=>s.time<k.at&&s.cars[k.owner].hp>0);
  }
+ if(s.shows)Shows?.step(s,dt,{
+  strike:(c,n,x,y,kind)=>strike(c,n,-1,x,y,kind,false),blast:b=>blasts.push(b),
+  event:(type,x,y,id)=>event(s,type,x,y,id),floor:(x,y)=>floorAt(s,x,y),
+  fire:(x,y,z)=>spawnFire(s,x,y,z,-1),
+  smash:(p,x,y)=>hitProp(s,p,p.hp,x,y,queueBlast(-1)),
+  // Hills already have falling; flat maps borrow the arc of a hop.
+  fling:(c,rise,span)=>{
+   if(c.deck>=0)return;
+   if(s.hills?.length)c.airVz=Math.max(c.airVz||0,Math.sqrt(1040*rise));
+   else{c.fling={rise,span};c.flight=span;c.flightBaseZ=c.roadZ||0;c.hopArc=true;}
+  },
+  // Move cars off the spot where something solid has just come to rest.
+  clear:p=>{
+   const X=p.x+p.w/2,Y=p.y+p.h/2;
+   for(const c of s.cars){
+    if(!intersects(c.x,c.y,p)||Math.abs((c.z||0)-(p.baseZ||0))>34)continue;
+    const a=Math.atan2(c.y-Y,c.x-X);let out=false;
+    for(let i=0;i<8&&!out;i++)for(let d=40;d<130&&!out;d+=15){const t=a+(i%2?-1:1)*Math.ceil(i/2)*.7;out=safePush(s,c,X+Math.cos(t)*d,Y+Math.sin(t)*d);}
+    if(!out)hitProp(s,p,p.hp,0,0);
+   }
+  }
+ });
  while(blasts.length){const b=blasts.shift();explode(b.x,b.y,b.z,b.r,b.maxDmg,b.owner,b.kind,b.ignite);}
  s.shots=s.shots.filter(b=>b.life>0);
  if(s.fires?.length){
