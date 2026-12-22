@@ -40,7 +40,7 @@ kbd{display:inline-block;border:1px solid #62616e;border-radius:3px;padding:0 .2
 
 /* Original lineup art, with the text and active choice legible even without the artwork. */
 #garage .vehicle{position:relative;min-height:76px;padding:.28em .42em .46em;background:linear-gradient(150deg,#26222a,#14151e)}
-#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.webp?v=43);background-repeat:no-repeat;background-size:100% 600%}
+#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.webp?v=44);background-repeat:no-repeat;background-size:100% 600%}
 #garage .vehicle[data-car="1"]::before{background-position:0 20%}
 #garage .vehicle[data-car="2"]::before{background-position:0 40%}
 #garage .vehicle[data-car="3"]::before{background-position:0 60%}
@@ -360,15 +360,17 @@ body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090
 
 
 .matchActions{display:flex;align-items:stretch;gap:7px}
-#menu #start{flex:1;min-width:0;margin:0}
+#menu #start{flex:1;min-width:0;margin:0;flex-wrap:wrap;align-content:center;gap:2px 7px;padding-inline:.45em;white-space:nowrap}
+#menu #start span{font-size:.6rem}
 #menu #explore{font:800 .76rem var(--mono);text-transform:uppercase;color:var(--pale);padding:6px 11px;border:1px solid var(--border);background:var(--surface-2)}
 #menu #explore:hover{background:#23293a;border-color:var(--mint);color:var(--ink)}
 @media(max-width:495px),(max-height:465px){
- #menu #explore{font-size:.69rem;padding:5px 8px}
+ #menu #explore,#menu #onslaught{font-size:.69rem;padding:5px 8px}
  #menu #start span{font-size:.52rem}
  #menu #start{font-size:.95rem;padding-inline:7px}
 }
 @media(max-width:390px),(max-height:410px){#menu .matchActions:has(#explore:not([hidden])) #start span{display:none}}
+@media(max-height:515px) and (min-width:620px) and (max-width:760px){.matchActions{flex-wrap:wrap}#menu #start{flex-basis:100%}#menu #explore,#menu #onslaught{flex:1}}
 
 @media(max-width:600px){
  #tactics button{flex-direction:column;gap:3px;width:clamp(54px,17vw,76px);min-height:38px}

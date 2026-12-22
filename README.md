@@ -4,6 +4,10 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 44 · Tidy buttons
+
+- The words on the Start match button no longer break onto extra lines. On small landscape windows it gets its own row, and Explore is no longer cut off at the edge.
+
 ## Build 43 · Smooth fenders
 
 - The Tape Deck's front fenders are reshaped on both sides. The pinched, dented join beside the doors is now one smooth panel with a clean door line.
