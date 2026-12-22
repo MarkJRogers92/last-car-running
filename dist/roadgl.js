@@ -736,22 +736,28 @@ function triangulate(points){
 // are being capped by something else (a battery saver, for instance), so full
 // detail comes back.
 function pacer(count){
- let mean=1/60,real=1/60,uneven=0,level=0,held=0,behind=0,missed=0,rest=0,wait=4,climbed=false;
+ let mean=1/60,real=1/60,uneven=0,level=0,held=0,behind=0,missed=0,wait=4,climbed=false,capped=false,trial=false,even=0;
  const go=n=>{level=n;held=behind=missed=0;};
  return dt=>{
   if(!(dt>0)||dt>.12)return level;
   const beat=Math.min(dt,.036);
   mean+=(beat-mean)*.06;real+=(dt-real)*.06;uneven+=(Math.abs(dt-real)-uneven)*.06;held+=dt;
-  if(rest>0){rest-=dt;return level;}
-  behind=mean>.0205?behind+dt:0;
+  even=Math.abs(dt-1/30)<.0025?even+1:0;
+  // Safari holds every page to 30 frames a second in Low Power Mode. A smaller
+  // picture cannot help with that, so once it is known, 30 counts as on time.
+  if(capped&&mean<.024)capped=false;
+  behind=(capped?real>.038:mean>.0205)?behind+dt:0;
   // A frame missed here and there for seconds on end is worth one small step.
-  missed=!level&&mean>.0182&&uneven>.0015?missed+dt:0;
+  missed=!level&&!capped&&mean>.0182&&uneven>.0015?missed+dt:0;
+  if(trial&&held>1.5){trial=false;if(even>14){capped=true;go(0);return level;}}
   if(behind>.7||missed>3){
-   if(level<count-1){
+   // Perfectly even and exactly 30: try the smallest size once to find out why.
+   if(!level&&!capped&&even>14){trial=true;go(count-1);}
+   else if(level<count-1){
     if(climbed&&held<8)wait=Math.min(60,wait*2.5);
     climbed=false;go(level+1);
-   }else if(held>3&&uneven<.0015){go(0);rest=60;}
-  }else if(level&&mean<.0174&&held>wait){climbed=true;go(level-1);}
+   }else if(held>3&&uneven<.0015&&!capped){capped=true;go(0);}
+  }else if(level&&(capped?real<.035:mean<.0174)&&held>wait){climbed=true;go(level-1);}
   else if(held>45)wait=4;
   return level;
  };

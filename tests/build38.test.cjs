@@ -34,6 +34,9 @@ test('missing every sixth frame for seconds costs one small step and no more',()
 
 test('an even cap from outside keeps full detail, a struggling machine stays small',()=>{
  assert.equal(play(30,()=>1/30).end,0);
+ const capped=play(200,()=>1/30);
+ assert.ok(capped.log.filter(([,level])=>level).length/capped.log.length<.02,'Low Power Mode in Safari keeps a sharp picture');
+ assert.ok(play(40,(t,i,level)=>t>20&&level<2?(i%2?.045:.06):1/30).at(24)>0,'a fight that is slow even for 30 still gets help');
  assert.equal(play(30,()=>1/50).worst,0,'a 50 Hz screen is not late');
  assert.equal(play(20,(t,i)=>i%2?.03:.05).end,3);
 });

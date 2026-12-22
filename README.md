@@ -4,6 +4,13 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 40 · Heard Across the Map
+
+- Explosions have a crack, a thump and a long rumble. Wrecks add torn metal and falling pieces, and rams crunch.
+- Distant wrecks and explosions reach you quieter and duller, from the right side. Fires crackle when you drive near them.
+- The engine dips under a close explosion, and a pile-up no longer gets harsh when everything goes off together.
+- In Safari on a Mac in Low Power Mode, the picture no longer turns soft once a minute.
+
 ## Build 39 · Steady walls
 
 - The flashing along the bottom of warehouses and garages is gone. Bridge ramps, roadside fences and a few landmark signs had the same fault and are fixed too.
