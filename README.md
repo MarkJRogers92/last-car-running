@@ -4,6 +4,10 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 39 · Steady walls
+
+- The flashing along the bottom of warehouses and garages is gone. Bridge ramps, roadside fences and a few landmark signs had the same fault and are fixed too.
+
 ## Build 38 · Fire and Wreckage
 
 - **Real explosions.** A rolling fireball lights up the street, cools into dark smoke and leaves soot on the road. Fuel barrels, rockets and wrecks all use it, and it shines in the wet road.

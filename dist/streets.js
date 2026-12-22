@@ -134,7 +134,7 @@ function lanes(s){
 function placed(item){
  if(meshCache.has(item))return meshCache.get(item);
  const {v,p,f}=root.LCRMeshes[item.mesh],c=Math.cos(item.angle),a=Math.sin(item.angle),k=item.size*.001;
- const vs=[],faces=[];
+ const vs=[],faces=[],planes=new Map();
  for(let i=0;i<v.length;i+=3)vs.push([item.x+(c*v[i]-a*v[i+1])*k,item.y+(a*v[i]+c*v[i+1])*k,item.z+v[i+2]*k]);
  const colors=p.map(code=>({lit:code[0]==='+',color:'#'+code.replace('+','')}));
  for(let j=0;j<f.length;){
@@ -143,8 +143,22 @@ function placed(item){
   const [x,y,z]=pts[0],[x1,y1,z1]=pts[1],[x2,y2,z2]=pts[2];
   const nx=(y1-y)*(z2-z)-(y2-y)*(z1-z),ny=(z1-z)*(x2-x)-(z2-z)*(x1-x),nz=(x1-x)*(y2-y)-(x2-x)*(y1-y);
   const l=Math.max(.001,Math.hypot(nx,ny,nz)),brightness=.78+.34*Math.max(-.48,(nz*.88-nx*.37+ny*.31)/l);
-  faces.push({pts,color,lit,brightness:lit?1:brightness});
+  const q={pts,color,lit,brightness:lit?1:brightness,bias:0};
+  faces.push(q);
+  // Panels and lettering set flush in a wall go a hair in front of it, or the
+  // two flicker as you drive. The largest face of each plane stays put.
+  const side=(Math.abs(nz)>.01*l?nz:Math.abs(ny)>.01*l?ny:nx)<0?-l:l,plane=[nx/side,ny/side,nz/side];
+  const key=[...plane.map(u=>Math.round(u*50)),Math.round((plane[0]*x+plane[1]*y+plane[2]*z)*10+.137)].join();
+  let size=0;
+  for(let i=2;i<n;i++){
+   const [a,b,c]=[0,i-1,i].map(t=>pts[t]);
+   size+=Math.hypot((b[1]-a[1])*(c[2]-a[2])-(c[1]-a[1])*(b[2]-a[2]),(b[2]-a[2])*(c[0]-a[0])-(c[2]-a[2])*(b[0]-a[0]),(b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]));
+  }
+  const top=planes.get(key);
+  if(!top||size>top.size){if(top)top.face.bias=-1;planes.set(key,{size,face:q});}
+  else q.bias=-1;
  }
+ for(const q of faces)if(q.lit)q.bias=-2;
  meshCache.set(item,faces);return faces;
 }
 // All placements are authored and independent of the driver and start grid.
@@ -204,7 +218,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    const ax=flat?v/flat:1,ay=flat?-u/flat:0;
    const ribbon=(x,y,z)=>{
     const move=(p,k)=>[p[0]+k*x,p[1]+k*y,p[2]+k*z];
-    face([move(a,-r),move(a,r),move(b,r),move(b,-r)],c,1,false,1,-1,lit);
+    face([move(a,-r),move(a,r),move(b,r),move(b,-r)],c,1,false,1,lit?-2:-1,lit);
    };
    ribbon(ax,ay,0);ribbon(-ay*w/len,ax*w/len,(ay*u-ax*v)/len);
    return;
@@ -237,7 +251,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   box(x-2.5,y-2.5,5,5,z-2.5,5,color);
  }
  function statue(item){
-  for(const f of placed(item))face(f.pts,f.color,f.brightness,false,1,0,f.lit);
+  for(const f of placed(item))face(f.pts,f.color,f.brightness,false,1,f.bias,f.lit);
   const {x,y,mesh}=item;
   if(mesh==='gallery'||mesh==='ribcage'){
    const shop=mesh==='gallery',u=x+(shop?-51:18),z=shop?214:237,width=shop?208:151;
@@ -293,7 +307,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   const at=(u,v,d=0)=>[b.x+(b.vertical?v:u),b.y+(b.vertical?u:v),d+root.LCRArenas.elevation(b,u)];
   const aboard=!fixed&&s.bridges[s.cars[0].deck]===b;
   const sheet=(a,c,l,r,h,col)=>deckFace([at(a,l,h),at(a,r,h),at(c,r,h),at(c,l,h)],col,aboard);
-  const panelSide=(a,c,v,z,h,col,lit=false)=>face([at(a,v,z),at(c,v,z),at(c,v,h),at(a,v,h)],col,1,false,1,0,lit);
+  const panelSide=(a,c,v,z,h,col,lit=false)=>face([at(a,v,z),at(c,v,z),at(c,v,h),at(a,v,h)],col,1,false,1,lit?-2:-1,lit);
   const col=park?'#4ec0ba':lot?'#ff945e':'#75bce3';
   const {half:L,reach:R,r}=b;
   function section(lo,hi){
@@ -423,7 +437,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   }
   if(trees){
    const bz=p.baseZ||0;
-   skin(ROCK);box(x,y,w,h,bz,19,'#46544f');skin(0);
+   skin(ROCK);box(x+.6,y+.6,w-1.2,h-1.2,bz,19,'#46544f');skin(0);
    skin(EARTH);ground(x+3,y+3,w-6,h-6,bz+19.3,'#2c4a3c',1,false);skin(0);
    const cols=Math.max(1,Math.floor(w/99)),rows=Math.max(1,Math.floor(h/91));
    for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
@@ -574,7 +588,8 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
     const a=L+j*dx+5,b=dx-10,seed=Math.abs(x+y+j*17);
     if(!visible(...at(a+b*.5,15).slice(0,2),b))continue;
     if(garage){
-     skin(STEEL);rect(at,a,0,b,height-47,fixed?paint:base,1);skin(0);
+     // Starts above the skirting: two faces in one plane flicker as you drive.
+     skin(STEEL);rect(at,a,13,b,height-60,fixed?paint:base,1);skin(0);
      if(!fixed)for(let z=4;z<height-50;z+=10)rect(at,a+2,z,b-4,2,'#777381',1.5);
      rect(at,a+6,32,b-12,11,'#181e32',2);
      if(iron){
@@ -946,10 +961,10 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   for(const d of [-1,1]){
    if(style==='forest'||style==='pine'||style==='camp'){
     const at=facade(x+w*.5,y+(d+1)*h/2,0,d);
-    for(const z of [25,39])stroke(at(-w/2,z,-3),at(w/2,z,-3),2.7,'#855d43');
+    for(const z of [25,39])stroke(at(-w/2,z,-3.8),at(w/2,z,-3.8),2.7,'#855d43');
     for(let j=-w/2+8;j<w/2-3;j+=58){
      stroke(at(j,0,-3),at(j,46,-3),4,'#5a4a3f');
-     stroke(at(j,41,-3),at(j,45,-3),4.1,'#ce9b5d');
+     stroke(at(j,41,-2.4),at(j,45,-2.4),4.1,'#ce9b5d');
     }
    }
    if(style==='garage'||style==='diner'||style==='motel'||style==='station'||style==='bowling'){
@@ -1000,7 +1015,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
     if(park){
      for(let m=0;m<3;m++)tree(...pt(start+m*55,0,72+m*23),136+rand(718*i+2221*m)*175,i+3*m,false);
     }else if(lot){
-     for(const t of [start,mid])stroke(pt(t,30),pt(t,84),2.4,'#6f4f56');
+     stroke(pt(mid,30),pt(mid,84),2.4,'#6f4f56');
      for(const z of [53,69,78])stroke(pt(start,z),pt(end,z),1,'#ac6d66');
      if(i%3===0)light(...pt(mid,82),'#ffa041',21);
     }else{
@@ -1033,7 +1048,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
     [[x+w,y+dh],[x,y+dh],.92],[[x,y+dh],[x,y],.78]
    ];
    for(const [a,b,sh] of sides){
-    skin(CONCRETE);face([[a[0],a[1],0],[b[0],b[1],0],[b[0],b[1],z],[a[0],a[1],z]],fixed?'#3e465a':wallCol,sh);skin(0);
+    skin(CONCRETE);face([[a[0],a[1],0],[b[0],b[1],0],[b[0],b[1],z-6],[a[0],a[1],z-6]],fixed?'#3e465a':wallCol,sh);skin(0);
     face([[a[0],a[1],z-6],[b[0],b[1],z-6],[b[0],b[1],z],[a[0],a[1],z]],bandCol,sh);
     stroke([a[0],a[1],z+1],[b[0],b[1],z+1],2.4,trimCol,true);
    }
