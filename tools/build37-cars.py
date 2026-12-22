@@ -31,9 +31,10 @@ DARK, STEEL, CHROME, GLASS = '17171d', '4b4c57', 'c9c9d2', '10151f'
 # scale: game units per source unit             wheel: rear x, front x, height, radius, inner y, outer y
 # bend: source x to game x, to shorten a long middle without squashing the wheels
 # span: how far a hue may stray from the paint colour and still be repainted
+# buried: x range where a hidden panel lies just behind the skin and would share its paint
 # plate, tail, head: height of the number plate, then |y| and height of the lamps
 CARS = {
-    'tapedeck': dict(turn=-90, keep=1, scale=(66, 68, 73), shift=1, wheel=(-.300, .329, .087, .0885, .140, .262), radius=6.5, style='twin', paint='e01818', plate=.192, tail=(.13, .19), head=(.15, .178)),
+    'tapedeck': dict(turn=-90, keep=1, scale=(66, 68, 73), shift=1, wheel=(-.300, .329, .087, .0885, .140, .262), radius=6.5, style='twin', paint='e01818', buried=(.12, .24), plate=.192, tail=(.13, .19), head=(.15, .178)),
     'repotruck': dict(turn=90, keep=1, scale=(78, 84, 70), shift=0, wheel=(-.247, .283, .101, .106, .130, .240), radius=7.8, style='steel', paint='ee7a1a', plate=.222, tail=(.14, .22), head=(.14, .26)),
     'freesample': dict(turn=90, keep=-1, scale=(70, 70, 64), shift=0, wheel=(-.276, .297, .109, .111, .160, .266), radius=7.5, style='cap', paint='1f7fd6', plate=.285, tail=(.218, .28), head=(.155, .30)),
     'switchback': dict(turn=90, keep=-1, scale=(58, 72, 70), shift=0, wheel=(-.293, .319, .080, .084, .135, .232), radius=6.0, style='mesh', paint='1d9a26', plate=.150, tail=(.10, .198), head=(.12, .195)),
@@ -208,8 +209,11 @@ def details(name, p):
     return lamps
 
 
-def shell(obj, crumbs=True, only=''):
-    """Keep only what can be seen from outside, at road level or above."""
+def shell(obj, crumbs=True, only='', spare=None):
+    """Keep only what can be seen from outside, at road level or above.
+
+    spare: x range of side panels to keep whole, because their edge shows in a seam.
+    """
     mesh = obj.data
     tree = BVHTree.FromPolygons([v.co[:] for v in mesh.vertices], [tuple(f.vertices) for f in mesh.polygons])
     views = []
@@ -222,6 +226,8 @@ def shell(obj, crumbs=True, only=''):
         if only and not mesh.materials[f.material_index].name.startswith(only):
             continue
         n, c = f.normal, f.center
+        if spare and spare[0] < c.x < spare[1] and abs(c.y) > .15 and abs(n.y) > .5:
+            continue
         if n.z < -.7 and c.z < .13 or not any(tree.ray_cast(c + (n if n.dot(v) > 0 else -n) * .0012, v)[0] is None for v in views):
             hidden.add(f.index)
     bm = bmesh.new()
@@ -249,6 +255,23 @@ def shell(obj, crumbs=True, only=''):
     bmesh.ops.delete(bm, geom=[g for g in bm.faces if g.tag], context='FACES')
     bm.to_mesh(mesh)
     bm.free()
+
+
+def set_apart(mesh, x0, x1):
+    """Give panels that run behind the skin their own paint, so their shadow cannot land on the skin."""
+    tree = BVHTree.FromPolygons([v.co[:] for v in mesh.vertices], [tuple(f.vertices) for f in mesh.polygons])
+    uv, count, n = mesh.uv_layers.active.data, 0, 8
+    for f in mesh.polygons:
+        side = 1 if f.center.y > 0 else -1
+        if not x0 < f.center.x < x1 or abs(f.normal.y) < .5 or abs(f.center.y) < .15:
+            continue
+        a, b, c = (mesh.vertices[i].co for i in f.vertices)
+        spots = [a + (b - a) * ((i + .33) / n) + (c - a) * ((j + .33) / n) for i in range(n) for j in range(n - i)]
+        if any(tree.ray_cast(p + Vector((0, side * .001, 0)), Vector((0, side, 0)), .02)[0] for p in spots):
+            count += 1
+            for i in f.loop_indices:
+                uv[i].uv.x += 2
+    print('SET APART', count)
 
 
 def join(objects):
@@ -446,7 +469,7 @@ def build(name):
     thin.ratio = min(1, 34000 / len(low.data.polygons))
     bpy.ops.object.modifier_apply(modifier='thin')
     bpy.ops.object.modifier_apply(modifier='tri')
-    shell(low)
+    shell(low, spare=q.get('buried'))
     thin = low.modifiers.new('thin', 'DECIMATE')
     thin.ratio = min(1, 8000 / len(low.data.polygons))
     bpy.ops.object.modifier_apply(modifier='thin')
@@ -465,6 +488,11 @@ def build(name):
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=.002, area_weight=.4)
+    if 'buried' in q:
+        bpy.ops.object.mode_set(mode='OBJECT')
+        set_apart(low.data, *q['buried'])
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.pack_islands(margin=.002, rotate=True)
     bpy.ops.object.mode_set(mode='OBJECT')
     bpy.ops.object.shade_smooth_by_angle(angle=math.radians(40))
@@ -523,7 +551,12 @@ def build(name):
         glass[x < .04] = 0
     ref = float(np.median(top[paint > .9])) if (paint > .9).any() else 1
     # the game multiplies in its own lights, so only a soft contact shade is kept
-    rgb = rgb * (.42 + .58 * np.clip(shade.mean(axis=2, keepdims=True) * 1.15, 0, 1))
+    soft = np.clip(shade.mean(axis=2, keepdims=True) * 1.15, 0, 1)
+    if 'buried' in q:
+        # the step beside a panel that runs behind the skin is a seam, not a hole
+        step = (x > q['buried'][0]) & (x < q['buried'][1]) & (y > .15)
+        soft[step] = np.maximum(soft[step], .75)
+    rgb = rgb * (.42 + .58 * soft)
     # one dark corner texel block for the underside
     rgb[-6:, :6], normal[-6:, :6], paint[-6:, :6], lamp[-6:, :6], glass[-6:, :6] = .05, (.5, .5, 1), 0, 0, 0
     # the car is stretched to its game size, so its normals are too

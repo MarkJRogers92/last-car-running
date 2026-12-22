@@ -19,7 +19,7 @@ Plain HTML, CSS, and vanilla JavaScript. **No bundler, no package install, no bu
 | `dist/sky.js`, `dist/materials.js`, `dist/dressing.js` | Sky painter (one GLSL painting per arena, baked when the arena loads), embedded surface textures (made by `tools/build37-materials.py`), and static roof/wall/skyline dressing recorded once per map |
 | `dist/streets.js`, `dist/landmarks.js`, `dist/landmark-meshes.js` | Full-map blocks, animated landmarks, and exported Blender geometry |
 | `dist/sound.js` | Opt-in procedural Web Audio synthesizer (single continuous engine oscillator + one-shot SFX) |
-| `tests/` | Node test runner suite (`node --test`), 329 tests in Build 41 |
+| `tests/` | Node test runner suite (`node --test`), 329 tests in Build 42 |
 | `tools/` | Blender exporter and optional browser/playtest helpers |
 | `docs/` | Driver guide (`after-hours-circuit.md`) and playtest docs |
 

@@ -4,6 +4,10 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 42 · Clean fenders
+
+- The Tape Deck no longer has a dark, ragged patch behind its front wheels. Both fenders and its garage picture are clean.
+
 ## Build 41 · Main Events
 
 Every full map now has one big moment of its own. A horn sounds, you get about three to four seconds of warning, and then it hits you and your rivals alike. The first comes about half a minute in.
