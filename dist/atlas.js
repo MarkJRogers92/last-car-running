@@ -346,11 +346,14 @@ function map(g,s,v,ox,oy,k,width,height,big){
  for(const q of s.cars){
   if(!q.id||!q.hp)continue;
   let x=X(q.x),y=Y(q.y);
-  const color=q.rivalName?'#ffb754':rival;
+  const color=q.vendetta?'#ff9c45':q.rivalName?'#ffb754':rival;
   if(!big&&(x<6||y<6||x>width-6||y>height-6)){
    const angle=Math.atan2(y-height/2,x-width/2);
    const m=Math.min((width/2-7)/Math.abs(x-width/2),(height/2-7)/Math.abs(y-height/2));
    pointer(g,width/2+(x-width/2)*m,height/2+(y-height/2)*m,angle,5.2,color);
+  }else if(q.vendetta){
+   dot(g,x,y,6.3,'#101421');
+   for(const d of [-1,1])track(g,[x-3.6,y-d*3.6,x+3.6,y+d*3.6],color,2.4);
   }else{
    dot(g,x,y,q.boss?7.2:5.1,q.boss?'#ffd84d':'#101421');dot(g,x,y,q.boss?4.9:3.9,q.boss?'#ff3c4f':color);
   }

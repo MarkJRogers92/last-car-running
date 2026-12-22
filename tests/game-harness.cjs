@@ -1,0 +1,36 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const dist=process.env.LCR_DIST||path.resolve(__dirname,'../dist');
+const W=require(path.join(dist,'world.js')),A=require(path.join(dist,'arenas.js'));
+const source=f=>fs.readFileSync(path.join(dist,f),'utf8');
+
+function setup({saved={},pad=null,reduce=false,coarse=false,render=false,audio=null}={}){
+ const els=new Map(),storage=new Map(Object.entries(saved)),listeners={};let next=null,now=0;
+ const draws=[],rumbles=[];
+ const g=new Proxy({},{get:(o,k)=>k in o?o[k]:/Gradient$/.test(String(k))?()=>({addColorStop(){}}):k==='measureText'?t=>({width:t.length*7}):()=>{},set:(o,k,v)=>(o[k]=v,true)});
+ const el=()=>({hidden:false,disabled:false,textContent:'',value:0,scrollTop:0,dataset:{},children:[],attrs:{},style:{setProperty(){}},
+  classList:{add(){},remove(){},contains:()=>false},setAttribute(k,v){this.attrs[k]=String(v);},getAttribute(k){return this.attrs[k]??null;},
+  append(...q){this.children.push(...q);},after(){},focus(){this.focused=true;},click(){if(!this.disabled)this.onclick?.();},querySelectorAll:()=>[],addEventListener(){},
+  getBoundingClientRect:()=>({left:0,top:0,width:900,height:600,right:900,bottom:600}),getContext:()=>g});
+ const id=k=>{if(!els.has(k))els.set(k,el());return els.get(k);};
+ id('menu').firstElementChild=el();
+ id('sizeButton').setAttribute('aria-pressed','true');
+ const win={document:{getElementById:id,createElement:el,addEventListener(){}},navigator:{getGamepads:()=>pad?[pad]:[]},console,
+  requestAnimationFrame:f=>{next=f;return 1;},addEventListener:(k,f)=>(listeners[k]??=[]).push(f),dispatchEvent(){},devicePixelRatio:1,
+  ResizeObserver:class{observe(){}},localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v))},
+  matchMedia:q=>({matches:(reduce&&/reduced-motion/.test(q))||(coarse&&/pointer:\s*coarse/.test(q))}),LCRArenas:A,Wreck:W};
+ if(render)win.LCR3D={draw(_g,s,o){draws.push({calm:o.calm,reduce:o.reduce,shake:o.shake,mode:o.mode,time:s.time});return {heading:0};}};
+ if(audio)win.LCRAudio={create:()=>audio};
+ win.window=win;win.globalThis=win;
+ const ctx=vm.createContext(win);
+ vm.runInContext(source('atlas.js'),ctx);
+ vm.runInContext(source('game.js'),ctx);
+ const run=s=>vm.runInContext(s,ctx);
+ const key=(k,type='keydown')=>{let stop=false;const e={key:k,repeat:false,preventDefault(){},stopImmediatePropagation(){stop=true;}};for(const f of listeners[type]||[]){if(stop)break;f(e);}};
+ const go=(n=1)=>{for(let i=0;i<n;i++){const f=next;next=null;assert.ok(f,'the game loop stopped');f(now+=1000/60);}};
+ if(pad)pad.vibrationActuator={playEffect:(_t,opts)=>rumbles.push(opts)};
+ return {id,run,storage,key,go,draws,rumbles};
+}
+
+module.exports={setup,source,W,A};

@@ -58,7 +58,9 @@ async function check(browser,width,height){
    assert.ok(initial.geometry&&initial.textures,'garage must load scenery before the first frame');
    assert.deepEqual(await counts(),initial);
   }
+  await click('#settingsOpen');
   assert.equal(await page.getAttribute('#sizeButton','aria-pressed'),'true');
+  await click('#settingsClose');
   assert.equal(await page.evaluate(()=>Object.keys(LCRMeshes).length),24);
   await snap('garage');
   await click('#fossilArena');
@@ -117,7 +119,7 @@ async function check(browser,width,height){
   await page.evaluate(()=>{window.padOn=false;advance()});
   await click('#mallArena');await click('#start');
   assert.deepEqual(await page.evaluate(()=>[!!state.full,!!state.chapter,state.cars[0].x]),[false,false,170]);
-  await click('#pause');await click('#back');await click('#sizeButton');await click('#circuit');
+  await click('#pause');await click('#back');await click('#settingsOpen');await click('#sizeButton');await click('#settingsClose');await click('#circuit');
   assert.ok(await page.evaluate(()=>state.full&&state.chapter==='last-admission'));
   await press('Enter');
   // Inspect the actual retry flow after a knockout.

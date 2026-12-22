@@ -1,0 +1,569 @@
+"""Blender 5+ • Turn the Build 37 Tripo cars into game models.
+
+Each GLB is squared up, mirrored from its better side, given clean lamps, new
+wheels and any missing parts, then thinned out. The fine detail of the original
+is baked into a colour picture, a normal map and a mask (paint, lamps, glass).
+
+blender -b --factory-startup --python-exit-code 1 --python tools/build37-cars.py -- SOURCE_DIR WORK_DIR car [car ...]
+Then: python3 tools/build37-pack.py WORK_DIR dist/car-meshes.js
+"""
+import colorsys
+import json
+import math
+import sys
+from pathlib import Path
+
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
+
+argv = sys.argv[sys.argv.index('--') + 1:]
+source, work = Path(argv[0]), Path(argv[1])
+work.mkdir(parents=True, exist_ok=True)
+SIZE = 1024
+RED, AMBER, WARM = 'ff1c2e', 'ff9a2e', 'fff0cf'
+DARK, STEEL, CHROME, GLASS = '17171d', '4b4c57', 'c9c9d2', '10151f'
+
+# Source space: 1 unit long, +x forward, z = 0 on the road.
+# turn: degrees that bring the front to +x      keep: the side that is mirrored
+# scale: game units per source unit             wheel: rear x, front x, height, radius, inner y, outer y
+# bend: source x to game x, to shorten a long middle without squashing the wheels
+# span: how far a hue may stray from the paint colour and still be repainted
+# plate, tail, head: height of the number plate, then |y| and height of the lamps
+CARS = {
+    'tapedeck': dict(turn=-90, keep=1, scale=(66, 68, 73), shift=1, wheel=(-.300, .329, .087, .0885, .140, .262), radius=6.5, style='twin', paint='e01818', plate=.192, tail=(.13, .19), head=(.15, .178)),
+    'repotruck': dict(turn=90, keep=1, scale=(78, 84, 70), shift=0, wheel=(-.247, .283, .101, .106, .130, .240), radius=7.8, style='steel', paint='ee7a1a', plate=.222, tail=(.14, .22), head=(.14, .26)),
+    'freesample': dict(turn=90, keep=-1, scale=(70, 70, 64), shift=0, wheel=(-.276, .297, .109, .111, .160, .266), radius=7.5, style='cap', paint='1f7fd6', plate=.285, tail=(.218, .28), head=(.155, .30)),
+    'switchback': dict(turn=90, keep=-1, scale=(58, 72, 70), shift=0, wheel=(-.293, .319, .080, .084, .135, .232), radius=6.0, style='mesh', paint='1d9a26', plate=.150, tail=(.10, .198), head=(.12, .195)),
+    'flatliner': dict(turn=90, keep=-1, scale=(96, 130, 118), shift=0, bend=((-.5, -.24, .31, .5), (-40, -15, 21.8, 40)), wheel=(-.317, .390, .054, .062, .068, .130), radius=6.3, style='wire', paint='8030b8', plate=.102, tail=(.10, .14), head=(.085, .11)),
+    'ironclad': dict(turn=90, keep=-1, scale=(88, 122, 170), shift=0, bend=((-.5, -.24, .24, .385, .5), (-40, -17, 13, 33, 47)), floor=1.3, wheel=(-.304, .312, .058, .058, .131, .187), radius=9.4, style='heavy', paint='dc4a1c', span=(.024, .010), plate=.073, tail=(.09, .072), head=(.075, .085)),
+}
+
+
+def linear(hexa):
+    return [(((int(hexa[i:i + 2], 16) / 255 + .055) / 1.055) ** 2.4 if int(hexa[i:i + 2], 16) > 10 else int(hexa[i:i + 2], 16) / 255 / 12.92) for i in (0, 2, 4)]
+
+
+def flat(hexa):
+    name = 'flat-' + hexa
+    m = bpy.data.materials.get(name)
+    if not m:
+        m = bpy.data.materials.new(name)
+        m.use_nodes = True
+        next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Base Color'].default_value = linear(hexa) + [1]
+    return m
+
+
+class Parts:
+    """Small hard-edged parts placed on the car, always in left/right pairs."""
+
+    def __init__(self, mesh):
+        self.tree = BVHTree.FromPolygons([v.co[:] for v in mesh.vertices], [tuple(p.vertices) for p in mesh.polygons])
+        self.made = []
+        self.plate = None
+
+    def surface(self, y, z, d):
+        hit = self.tree.ray_cast(Vector((-2 * d, y, z)), Vector((d, 0, 0)))[0]
+        return hit.x if hit else None
+
+    def box(self, lo, hi, hexa, bevel=.0025, tilt=0, pair=True):
+        for side in ((1, -1) if pair else (1,)):
+            bpy.ops.mesh.primitive_cube_add(size=1)
+            o = bpy.context.object
+            size = [b - a for a, b in zip(lo, hi)]
+            mid = [(a + b) / 2 for a, b in zip(lo, hi)]
+            o.data.transform(Matrix.Diagonal(size + [1]))
+            if bevel:
+                m = o.modifiers.new('b', 'BEVEL')
+                m.width = min(bevel, min(size) * .35)
+                m.segments = 1
+                bpy.ops.object.modifier_apply(modifier='b')
+            o.data.transform(Matrix.Translation((mid[0], mid[1] * side, mid[2])) @ Matrix.Rotation(tilt, 4, 'Y'))
+            o.data.materials.append(flat(hexa))
+            self.made.append(o)
+
+    def tube(self, a, b, r, hexa, n=14, r2=None, pair=True):
+        a, b = Vector(a), Vector(b)
+        for side in ((1, -1) if pair else (1,)):
+            u, v = Vector((a.x, a.y * side, a.z)), Vector((b.x, b.y * side, b.z))
+            bpy.ops.mesh.primitive_cone_add(vertices=n, radius1=r, radius2=r if r2 is None else r2, depth=(v - u).length)
+            o = bpy.context.object
+            o.data.transform(Matrix.Translation((u + v) / 2) @ (v - u).to_track_quat('Z', 'Y').to_matrix().to_4x4())
+            o.data.materials.append(flat(hexa))
+            self.made.append(o)
+
+    def on(self, d, y, z, hexa, out=.004, deep=.012, bevel=.0025, pair=True, base=None):
+        """A panel set on the tail (d=1) or nose (d=-1) over a y and z range.
+
+        base: an earlier panel to sit on, for lamps that would sink into a recess.
+        """
+        hits = [(self.surface(q, h, d), h) for q in (y[0], sum(y) / 2, y[1]) for h in z]
+        hits = [(x, h) for x, h in hits if x is not None]
+        low = [x for x, h in hits if h == z[0]]
+        high = [x for x, h in hits if h == z[1]]
+        x0, x1 = (min(low), min(high)) if d > 0 else (max(low), max(high))
+        if base:
+            (a, b), (u, v) = base
+            x0, x1 = (a + (b - a) * (h - u) / (v - u) for h in z)
+        tilt = math.atan2(x1 - x0, z[1] - z[0]) if abs(x1 - x0) < .05 else 0
+        x = (x0 + x1) / 2
+        self.box((x - out if d > 0 else x - deep, y[0], z[0]), (x + deep if d > 0 else x + out, y[1], z[1]), hexa, bevel, tilt, pair)
+        self.last = ((x0, x1), z)
+        return x
+
+
+def drop(mesh, test):
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if test(f.calc_center_median())], context='FACES')
+    bm.to_mesh(mesh)
+    bm.free()
+
+
+def details(name, p):
+    """What each car needs beyond the generated shape. Returns lamp boxes as (x, y, z) ranges of |y|."""
+    lamps = []
+
+    def tail(y, z, hexa=RED, **k):
+        x = p.on(1, y, z, hexa, **k)
+        lamps.append(((x - .03, x + .03), y, z))
+
+    def nose(y, z, hexa=WARM, **k):
+        x = p.on(-1, y, z, hexa, **k)
+        lamps.append(((x - .03, x + .03), y, z))
+
+    if name == 'tapedeck':
+        p.on(1, (0, .180), (.166, .216), DARK, out=.001)
+        back = p.plate = p.last
+        for i in range(3):
+            tail((.090 + i * .029, .115 + i * .029), (.173, .209), out=.006, base=back)
+        p.on(1, (0, .180), (.216, .220), CHROME, out=.003, bevel=0, base=back)
+        p.on(1, (0, .180), (.162, .166), CHROME, out=.003, bevel=0, base=back)
+        p.tube((-.45, .135, .098), (-.512, .135, .098), .0165, CHROME)
+        p.tube((-.508, .135, .098), (-.5135, .135, .098), .0125, DARK)
+        p.on(-1, (.115, .185), (.158, .196), DARK, out=.001)
+        face = p.last
+        nose((.122, .149), (.164, .190), out=.004, base=face)
+        nose((.153, .179), (.164, .190), out=.004, base=face)
+    if name == 'repotruck':
+        # The recovery boom now leans over the tail, with a hook on a cable.
+        p.box((-.49, 0, .282), (.035, .195, .307), '2b2f44', pair=True)
+        for z in (.330, .352):
+            p.tube((-.47, .188, z), (.02, .188, z), .0045, 'c8761f')
+        for x in (-.465, -.3, -.14, .01):
+            p.tube((x, .188, .30), (x, .188, .357), .006, STEEL)
+        p.box((-.17, .0, .30), (-.02, .075, .345), STEEL)
+        p.tube((-.095, .06, .372), (-.095, 0, .372), .034, '8b6a3c')
+        p.tube((-.06, .085, .315), (-.44, .018, .520), .0135, 'e8872a')
+        p.tube((-.27, .095, .305), (-.33, .036, .458), .0105, STEEL)
+        p.tube((-.44, .034, .520), (-.44, 0, .520), .021, DARK)
+        p.tube((-.455, 0, .515), (-.462, 0, .405), .0035, 'b9b4ac', pair=False)
+        p.box((-.476, 0, .368), (-.450, .012, .408), 'd8a13a')
+        tail((.112, .166), (.196, .244))
+        tail((.178, .196), (.196, .244), AMBER)
+        p.on(1, (.0, .19), (.253, .264), 'f0b13a', out=.003, bevel=0)
+        lamps.append(((.12, .20), (.10, .20), (.548, .60)))
+    if name == 'freesample':
+        p.on(1, (0, .2125), (.388, .421), 'e0529a', out=.0022, bevel=0)
+        p.on(1, (0, .2125), (.357, .388), '3cc9a4', out=.0022, bevel=0)
+        p.on(1, (.012, .176), (.455, .610), CHROME, out=.003)
+        p.on(1, (.024, .164), (.467, .598), GLASS, out=.006)
+        p.on(1, (0, .003), (.225, .640), '8a8c93', out=.005, bevel=0)
+        p.on(1, (.010, .020), (.330, .420), CHROME, out=.012)
+        for z in (.26, .60):
+            p.on(1, (.182, .208), (z, z + .02), CHROME, out=.007)
+        p.on(1, (.196, .240), (.240, .352), DARK, out=.004)
+        box = p.last
+        tail((.202, .234), (.247, .312), out=.009, base=box)
+        tail((.202, .234), (.318, .345), AMBER, out=.009, base=box)
+        for y in (.03, .085, .14):
+            tail((y, y + .028), (.648, .660), AMBER)
+    if name == 'switchback':
+        p.on(1, (0, .175), (.176, .221), DARK, out=.001)
+        back = p.last
+        tail((.060, .128), (.182, .215), out=.006, base=back)
+        tail((.133, .165), (.182, .215), AMBER, out=.006, base=back)
+        p.tube((-.46, .095, .098), (-.505, .095, .098), .013, CHROME)
+        p.tube((-.502, .095, .098), (-.5065, .095, .098), .0095, DARK)
+        # a proper hatch wing on struts, and a clean roof where the old one sat
+        p.box((-.225, 0, .340), (-.03, .118, .3625), '1d9a26', .006)
+        p.box((-.345, 0, .352), (-.272, .158, .362), 'e0a92e', .003, tilt=.12)
+        p.box((-.350, .152, .325), (-.262, .160, .378), DARK)
+        p.box((-.318, .078, .285), (-.292, .088, .356), DARK)
+        for x in (-.06, .035):
+            p.box((x - .012, .055, .372), (x + .012, .105, .402), DARK)
+            p.box((x + .010, .060, .376), (x + .016, .100, .398), WARM)
+    if name == 'ironclad':
+        p.on(1, (0, .108), (.0585, .0875), DARK, out=.004)
+        back = p.plate = p.last
+        tail((.062, .080), (.062, .084), out=.009, base=back)
+        tail((.083, .101), (.062, .084), out=.009, base=back)
+        tail((.046, .058), (.062, .084), AMBER, out=.009, base=back)
+        p.on(1, (0, .105), (.030, .050), DARK, out=.006, bevel=0)
+        step = p.last
+        for i in range(5):
+            p.on(1, (.004 + i * .021, .014 + i * .021), (.032, .048), 'f2b01e', out=.009, bevel=0, base=step)
+    return lamps
+
+
+def shell(obj, crumbs=True, only=''):
+    """Keep only what can be seen from outside, at road level or above."""
+    mesh = obj.data
+    tree = BVHTree.FromPolygons([v.co[:] for v in mesh.vertices], [tuple(f.vertices) for f in mesh.polygons])
+    views = []
+    for i in range(44):
+        z = -.12 + 1.12 * (i + .5) / 44
+        a, s = i * 2.39996, math.sqrt(max(0, 1 - z * z))
+        views.append(Vector((s * math.cos(a), s * math.sin(a), z)))
+    hidden = set()
+    for f in mesh.polygons:
+        if only and not mesh.materials[f.material_index].name.startswith(only):
+            continue
+        n, c = f.normal, f.center
+        if n.z < -.7 and c.z < .13 or not any(tree.ray_cast(c + (n if n.dot(v) > 0 else -n) * .0012, v)[0] is None for v in views):
+            hidden.add(f.index)
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.faces.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[bm.faces[i] for i in hidden], context='FACES')
+    # crumbs too small to read at any distance
+    seen = set()
+    for f in bm.faces[:]:
+        if f in seen:
+            continue
+        island, queue = [], [f]
+        seen.add(f)
+        while queue:
+            g = queue.pop()
+            island.append(g)
+            for e in g.edges:
+                for h in e.link_faces:
+                    if h not in seen:
+                        seen.add(h)
+                        queue.append(h)
+        if crumbs and sum(g.calc_area() for g in island) < .00009:
+            for g in island:
+                g.tag = True
+    bmesh.ops.delete(bm, geom=[g for g in bm.faces if g.tag], context='FACES')
+    bm.to_mesh(mesh)
+    bm.free()
+
+
+def join(objects):
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objects:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objects[0]
+    if len(objects) > 1:
+        bpy.ops.object.join()
+    return bpy.context.object
+
+
+def bake(kind, low, high, **options):
+    image = bpy.data.images.new(kind, SIZE, SIZE, float_buffer=True, is_data=True)
+    nodes = low.data.materials[0].node_tree.nodes
+    slot = next((n for n in nodes if n.type == 'TEX_IMAGE'), None) or nodes.new('ShaderNodeTexImage')
+    slot.image = image
+    nodes.active = slot
+    bpy.ops.object.select_all(action='DESELECT')
+    if high:
+        high.select_set(True)
+    low.select_set(True)
+    bpy.context.view_layer.objects.active = low
+    bpy.ops.object.bake(type=kind, use_selected_to_active=bool(high), cage_extrusion=.012, max_ray_distance=.03, margin=10, **options)
+    px = np.empty(SIZE * SIZE * 4, dtype=np.float32)
+    image.pixels.foreach_get(px)
+    return px.reshape(SIZE, SIZE, 4)[::-1, :, :3]
+
+
+def wheel(style):
+    """One wheel of radius 1 and width 1 around the y axis, outside face at +y."""
+    verts, faces, tints = [], [], []
+
+    def ring(profile, tint, n=30, lug=0):
+        first = len(verts)
+        for i in range(n):
+            a = i * math.tau / n
+            for r, y in profile:
+                q = r - (lug if i % 2 and r > .94 else 0)
+                verts.append((q * math.cos(a), y, q * math.sin(a)))
+        k = len(profile)
+        for i in range(n):
+            for j in range(k - 1):
+                a, b = first + i * k + j, first + (i + 1) % n * k + j
+                faces.append((a, a + 1, b + 1, b))
+                tints.append(tint)
+
+    def disc(r, y, tint, n=30, bulge=0):
+        ring([(r, y), (r * .55, y + bulge * .8), (.001, y + bulge)], tint, n)
+
+    def spoke(a, r0, r1, w0, w1, y0, y1, thick, tint):
+        first = len(verts)
+        c, s = math.cos(a), math.sin(a)
+        for r, w, y in ((r0, w0, y0), (r1, w1, y1)):
+            for u, h in ((-w, y - thick), (w, y - thick), (w * .72, y), (-w * .72, y)):
+                verts.append((r * c - u * s, h, r * s + u * c))
+        for q in ((3, 2, 6, 7), (0, 3, 7, 4), (2, 1, 5, 6)):
+            faces.append(tuple(first + i for i in q))
+            tints.append(tint)
+
+    rubber, tread, metal, dim, hole = '1b1b20', '141418', 'c4c5cd', '5a5b66', '0c0c10'
+    heavy = style in ('steel', 'heavy')
+    rim = .60 if heavy else .68
+    ring([(rim, -.40), (.84, -.50), (.95, -.46), (1, -.36)], rubber)
+    ring([(1, -.36), (1, -.13), (.965, -.12), (.965, -.08), (1, -.07), (1, .07), (.965, .08), (.965, .12), (1, .13), (1, .36)], tread, 36 if heavy else 30, .055 if heavy else 0)
+    ring([(1, .36), (.95, .46), (.84, .50), (rim, .42)], rubber)
+    if style == 'twin':
+        metal, dim = 'd9dae2', '6d6e7a'
+        ring([(rim, .43), (rim - .05, .45), (rim - .08, .36), (rim - .10, .02)], metal)
+        disc(rim - .10, .02, hole)
+        ring([(.46, .06), (.46, .10), (.18, .10)], dim)
+        for i in range(5):
+            for d in (-.13, .13):
+                spoke(i * math.tau / 5 + d, .12, rim - .05, .055, .05, .30, .40, .16, metal)
+        disc(.17, .32, metal, 16, .05)
+        disc(.07, .375, 'd8203a', 12, .02)
+    elif style == 'mesh':
+        metal, dim = 'e0b04a', '8f6a22'
+        ring([(rim, .43), (rim - .05, .46), (rim - .09, .34), (rim - .10, .05)], 'ecd9a0')
+        disc(rim - .10, .03, hole)
+        for i in range(12):
+            for d in (-.16, .16):
+                a = i * math.tau / 12
+                spoke(a, .14, rim - .06, .028, .026, .30, .36 + d * .1, .10, metal)
+        ring([(.36, .27), (.36, .345), (.31, .345), (.31, .27)], dim)
+        disc(.17, .33, metal, 16, .07)
+    elif style == 'cap':
+        ring([(rim, .43), (rim - .06, .46), (rim - .10, .33)], 'e9e6dc')
+        disc(rim - .10, .33, 'cfd2d8', 30, .10)
+        ring([(.42, .405), (.40, .43), (.30, .432), (.28, .41)], '3f86c9')
+        disc(.16, .435, metal, 16, .05)
+    elif style == 'wire':
+        ring([(rim, .43), (rim + .13, .505), (rim + .02, .47)], 'eee9dc')
+        ring([(rim, .43), (rim - .05, .46), (rim - .09, .30), (rim - .10, .05)], 'dcdde6')
+        disc(rim - .10, .04, hole)
+        for i in range(18):
+            spoke(i * math.tau / 18, .12, rim - .07, .02, .02, .36, .32, .06, 'd2d3dc')
+        disc(.17, .35, 'e6e7ee', 16, .10)
+    else:
+        base = 'b8a48c' if style == 'steel' else '6b6460'
+        ring([(rim, .42), (rim - .05, .45), (rim - .10, .30), (.36, .16), (.30, .26)], base)
+        for i in range(8):
+            a = (i + .5) * math.tau / 8
+            spoke(a - .08, .40, .48, .045, .045, .225, .265, .03, hole)
+        disc(.30, .26, base, 20, .03)
+        for i in range(6):
+            a = i * math.tau / 6
+            first = len(verts)
+            for r, y in ((.045, .27), (.045, .34), (.0, .34)):
+                for j in range(6):
+                    verts.append((.22 * math.cos(a) + r * math.cos(j * math.tau / 6), y, .22 * math.sin(a) + r * math.sin(j * math.tau / 6)))
+            for k in range(2):
+                for j in range(6):
+                    b = (j + 1) % 6
+                    faces.append((first + k * 6 + j, first + k * 6 + 6 + j, first + k * 6 + 6 + b, first + k * 6 + b))
+                    tints.append('d9d2c6')
+        disc(.13, .28, 'd06a2a' if style == 'steel' else 'e2a033', 14, .10)
+    mesh = bpy.data.meshes.new('wheel')
+    mesh.from_pydata(verts, [], faces)
+    slots = {}
+    for t in tints:
+        if t not in slots:
+            slots[t] = len(slots)
+            mesh.materials.append(flat(t))
+    for f, t in zip(mesh.polygons, tints):
+        f.material_index = slots[t]
+    obj = bpy.data.objects.new('wheel', mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    join([obj])
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.quads_convert_to_tris()
+    bpy.ops.object.mode_set(mode='OBJECT')
+    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(38))
+    return obj, list(slots)
+
+
+def corners(mesh):
+    """Per-corner position, normal and uv, three corners to a face."""
+    n = len(mesh.loops)
+    co = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+    mesh.vertices.foreach_get('co', co)
+    at = np.empty(n, dtype=np.int32)
+    mesh.loops.foreach_get('vertex_index', at)
+    nor = np.empty(n * 3, dtype=np.float32)
+    mesh.corner_normals.foreach_get('vector', nor)
+    uv = np.zeros(n * 2, dtype=np.float32)
+    if mesh.uv_layers.active:
+        mesh.uv_layers.active.data.foreach_get('uv', uv)
+    return co.reshape(-1, 3)[at], nor.reshape(-1, 3), uv.reshape(-1, 2)
+
+
+def build(name):
+    q = CARS[name]
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=str(source / f'{name}.glb'))
+    high = join([o for o in bpy.context.scene.objects if o.type == 'MESH'])
+    high.data.transform(Matrix.Rotation(math.radians(q['turn']), 4, 'Z') @ high.matrix_world)
+    high.parent = None
+    high.matrix_world = Matrix()
+    # one good half, mirrored
+    bm = bmesh.new()
+    bm.from_mesh(high.data)
+    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, 0), plane_no=(0, -q['keep'], 0), clear_outer=True)
+    bm.to_mesh(high.data)
+    bm.free()
+    m = high.modifiers.new('mirror', 'MIRROR')
+    m.use_axis = (False, True, False)
+    m.merge_threshold = .0015
+    bpy.ops.object.modifier_apply(modifier='mirror')
+    rear, front, hub, r, inner, outer = q['wheel']
+    if name == 'repotruck':
+        drop(high.data, lambda c: c.z > .288 and c.x < .036)
+        drop(high.data, lambda c: abs(c.y) < .07 and c.z > .548 and c.x < .19)
+    if name == 'switchback':
+        drop(high.data, lambda c: c.z > .361 and c.x < -.03)
+    drop(high.data, lambda c: min(math.hypot(c.x - x, c.z - hub) for x in (rear, front)) < r * 1.05 and abs(c.y) > inner - .012)
+    p = Parts(high.data)
+    lamps = details(name, p)
+    def twin(o):
+        c = o.copy()
+        c.data = o.data.copy()
+        bpy.context.scene.collection.objects.link(c)
+        return c
+
+    # the added parts are already simple, so only the generated body is thinned
+    low, extras = twin(high), [twin(o) for o in p.made]
+    high = join([high] + p.made)
+    join([low])
+    weld = low.modifiers.new('weld', 'WELD')
+    weld.merge_threshold = .0004
+    thin = low.modifiers.new('thin', 'DECIMATE')
+    tri = low.modifiers.new('tri', 'TRIANGULATE')
+    bpy.ops.object.modifier_apply(modifier='weld')
+    thin.ratio = min(1, 34000 / len(low.data.polygons))
+    bpy.ops.object.modifier_apply(modifier='thin')
+    bpy.ops.object.modifier_apply(modifier='tri')
+    shell(low)
+    thin = low.modifiers.new('thin', 'DECIMATE')
+    thin.ratio = min(1, 8000 / len(low.data.polygons))
+    bpy.ops.object.modifier_apply(modifier='thin')
+    low = join([low] + extras)
+    tri = low.modifiers.new('tri', 'TRIANGULATE')
+    bpy.ops.object.modifier_apply(modifier='tri')
+    shell(low, crumbs=False, only='flat-')
+    low.data.materials.clear()
+    plain = flat('808080')
+    low.data.materials.append(plain)
+    for f in low.data.polygons:
+        f.material_index = 0
+    while low.data.uv_layers:
+        low.data.uv_layers.remove(low.data.uv_layers[0])
+    low.data.uv_layers.new(name='game')
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=.002, area_weight=.4)
+    bpy.ops.uv.pack_islands(margin=.002, rotate=True)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(40))
+
+    scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'
+    scene.cycles.samples = 1
+    scene.cycles.use_denoising = False
+    scene.render.threads_mode = 'FIXED'
+    scene.render.threads = 4
+    color = bake('DIFFUSE', low, high, pass_filter={'COLOR'})
+    normal = bake('NORMAL', low, high, normal_space='OBJECT', normal_r='POS_X', normal_g='POS_Y', normal_b='POS_Z')
+    high.hide_render = True
+    scene.cycles.samples = 16
+    shade = bake('AO', low, None)
+    scene.cycles.samples = 1
+    # where every texel sits on the car
+    tree = plain.node_tree
+    glow = tree.nodes.new('ShaderNodeEmission')
+    where = tree.nodes.new('ShaderNodeNewGeometry')
+    out = next(n for n in tree.nodes if n.type == 'OUTPUT_MATERIAL')
+    lift = tree.nodes.new('ShaderNodeVectorMath')
+    lift.inputs[1].default_value = (1, 1, 1)
+    tree.links.new(where.outputs['Position'], lift.inputs[0])
+    tree.links.new(lift.outputs[0], glow.inputs['Color'])
+    tree.links.new(glow.outputs[0], out.inputs['Surface'])
+    spot = bake('EMIT', low, None) - 1
+
+    rgb = np.where(color <= .0031308, color * 12.92, 1.055 * np.power(np.maximum(color, 1e-6), 1 / 2.4) - .055).clip(0, 1)
+    top, bottom = rgb.max(axis=2), rgb.min(axis=2)
+    sat = (top - bottom) / np.maximum(top, 1e-4)
+    want = colorsys.rgb_to_hsv(*[int(q['paint'][i:i + 2], 16) / 255 for i in (0, 2, 4)])
+    c = np.maximum(top - bottom, 1e-5)
+    hue = np.where(top == rgb[..., 0], ((rgb[..., 1] - rgb[..., 2]) / c) % 6, np.where(top == rgb[..., 1], (rgb[..., 2] - rgb[..., 0]) / c + 2, (rgb[..., 0] - rgb[..., 1]) / c + 4)) / 6
+    away = np.abs((hue - want[0] + .5) % 1 - .5)
+    paint = (np.clip((q.get('span', (.075, .025))[0] - away) / q.get('span', (.075, .025))[1], 0, 1) * np.clip((sat - .42) / .14, 0, 1) * np.clip((top - .16) / .1, 0, 1))
+    lamp = np.zeros_like(paint)
+    x, y, z = spot[..., 0], np.abs(spot[..., 1]), spot[..., 2]
+    for (x0, x1), (y0, y1), (z0, z1) in lamps:
+        inside = (x > x0) & (x < x1) & (y > y0 - .001) & (y < y1 + .001) & (z > z0 - .001) & (z < z1 + .001)
+        lamp[inside & (top > .45)] = 1
+    # glass already in the picture: bright lamps on the nose, dark panes above the belt
+    if name in ('repotruck', 'freesample', 'switchback', 'flatliner', 'ironclad'):
+        lamp[(x > .38) & (top > .62) & (sat < .26) & (y > .07) & (y < .2) & (z > hub) & (z < hub * 3.4) & (name != 'freesample' or y > .118)] = 1
+    if name == 'flatliner':
+        lamp[(x < -.43) & (top > .5) & (sat > .5) & (np.minimum(hue, 1 - hue) < .05)] = 1
+        lamp[(z > .222) & (top > .45) & (sat > .3) & (np.abs(hue - .5) < .06)] = 1
+    if name == 'ironclad':
+        lamp[(x > .29) & (top > .62) & (sat < .4) & (y > .03) & (y < .11) & (z > .06)] = 1
+        lamp[(x > .2) & (z > .138) & (top > .5) & (sat > .5) & (hue > .075) & (hue < .17)] = 1
+        lamp[(x < -.44) & (z > .12) & (y > .07) & (top > .5) & (sat > .75) & (np.minimum(hue, 1 - hue) < .02)] = 1
+    paint[lamp > 0] = 0
+    belt = dict(tapedeck=.235, repotruck=.36, freesample=.40, switchback=.235, flatliner=.142).get(name, .2)
+    glass = ((z > belt) & (top < .44) & (sat < .5) & (paint < .2)).astype(np.float32)
+    if name == 'repotruck':
+        glass[x < .04] = 0
+    ref = float(np.median(top[paint > .9])) if (paint > .9).any() else 1
+    # the game multiplies in its own lights, so only a soft contact shade is kept
+    rgb = rgb * (.42 + .58 * np.clip(shade.mean(axis=2, keepdims=True) * 1.15, 0, 1))
+    # one dark corner texel block for the underside
+    rgb[-6:, :6], normal[-6:, :6], paint[-6:, :6], lamp[-6:, :6], glass[-6:, :6] = .05, (.5, .5, 1), 0, 0, 0
+    # the car is stretched to its game size, so its normals are too
+    n = (normal * 2 - 1) / np.array(q['scale'], dtype=np.float32)
+    normal = n / np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-9) * .5 + .5
+    np.savez_compressed(work / f'{name}.npz', color=(rgb * 255).round().astype(np.uint8),
+                        normal=(normal.clip(0, 1) * 255).round().astype(np.uint8),
+                        mask=(np.stack([paint, lamp, glass], axis=2) * 255).round().astype(np.uint8))
+
+    sx, sy, sz = q['scale']
+    S = np.array([sx, sy, sz], dtype=np.float32)
+    co, _, uv = corners(low.data)
+    # dark underside, so nothing shows through the wheel arches
+    a, b = np.array([rear - r * 1.2, .022 - inner, hub * .7]), np.array([front + r * 1.15, inner - .022, hub * q.get('floor', 1.9)])
+    quads = [((0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)), ((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)), ((0, 1, 0), (1, 1, 0), (1, 1, 1), (0, 1, 1)),
+             ((0, 0, 0), (0, 1, 0), (0, 1, 1), (0, 0, 1)), ((1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1)), ((0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0))]
+    under = np.array([a + (b - a) * np.array(g[i]) for g in quads for i in (0, 1, 2, 0, 2, 3)], dtype=np.float32)
+    co = np.concatenate([co, under])
+    uv = np.concatenate([uv, np.full((len(under), 2), .003, dtype=np.float32)])
+    along = (lambda v: np.interp(v, *q['bend'])) if 'bend' in q else (lambda v: np.asarray(v) * sx + q['shift'])
+    body = co * S
+    body[:, 0] = along(co[:, 0])
+    tyre, names = wheel(q['style'])
+    wp, wn, _ = corners(tyre.data)
+    tints = [names[f.material_index] for f in tyre.data.polygons for _ in range(3)]
+    np.savez_compressed(work / f'{name}-mesh.npz', body=body, uv=uv, wheel=wp, wheelN=wn,
+                        tint=np.array([[int(t[i:i + 2], 16) for i in (0, 2, 4)] for t in tints], dtype=np.uint8))
+    h = q['plate']
+    px = [float(along(p.surface(0, z, 1) or -.48)) for z in (h - 1.6 / sz, h + 1.6 / sz)]
+    if p.plate:
+        (a, b), (u, v) = p.plate
+        px = [float(along(a + (b - a) * (z - u) / (v - u) - .005)) for z in (h - 1.6 / sz, h + 1.6 / sz)]
+    ends = [p.surface(*q['tail'], 1), p.surface(*q['head'], -1)]
+    json.dump(dict(ref=ref, radius=q['radius'], width=(outer - inner) * sy * .96,
+                   axles=[float(along(rear)), float(along(front)), (inner + outer) / 2 * sy],
+                   lo=body.min(axis=0).tolist(), hi=body.max(axis=0).tolist(), plate=[px[0], px[1], h * sz],
+                   tail=[float(along(ends[0] or -.48)), q['tail'][0] * sy, q['tail'][1] * sz],
+                   head=[float(along(ends[1] or .48)), q['head'][0] * sy, q['head'][1] * sz]), open(work / f'{name}.json', 'w'))
+    print('BUILT', name, 'body', len(low.data.polygons), 'wheel', len(tyre.data.polygons), 'paint', round(float(paint.mean()), 3), 'lamp', round(float(lamp.mean()), 4), 'size', body.min(axis=0).round(1), body.max(axis=0).round(1))
+
+
+for car in argv[2:]:
+    build(car)

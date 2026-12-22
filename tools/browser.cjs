@@ -13,7 +13,9 @@ async function check(){
    await page.goto(pathToFileURL(path.resolve(dir,'index.html')).href);
    const click=selector=>phone?page.tap(selector):page.click(selector);
    // Preserve the fixed compact Surveyor encounter and its exact gate.
+   await click('#settingsOpen');
    if(await page.locator('#sizeButton[aria-pressed="true"]').count())await click('#sizeButton');
+   await click('#settingsClose');
    await click('#fossilArena');await click('#fossilRival');await click('#start');
    const shot=name=>page.screenshot({path:path.join(out,name+'-'+width+'.png')});
    await shot('radio');assert.ok(await page.isVisible('#radio'));

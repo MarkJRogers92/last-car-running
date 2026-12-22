@@ -14,15 +14,16 @@ Plain HTML, CSS, and vanilla JavaScript. **No bundler, no package install, no bu
 | `dist/arenas.js` | Full-map bounds, districts, roads, bridges, jumps, portals, breakable shutters, pickups, and explosive FUEL barrels |
 | `dist/atlas.js` | North-up radar, interactive pause map, route pins, and pickup/barrel icons |
 | `dist/scene3d.js` | Chase camera, 3D geometry, dynamic combat lights, scorch decals, fire/smoke/ice/shield FX, weather, reticle telemetry, Canvas 2D fallback |
-| `dist/roadgl.js` | WebGL 2 pipeline: road/puddle reflections, `flashPos[8]`/`flashCol[8]` dynamic point lights, `storm` flash, preloaded static scenery buffers, additive `adds` blend pass |
+| `dist/roadgl.js` | WebGL 2 pipeline: road/puddle reflections, `flashPos[8]`/`flashCol[8]` dynamic point lights, `storm` flash, preloaded static scenery buffers, additive `adds` blend pass, surface kinds set with `gpu.body(on,kind)` (8 shop room, 9 lit window, 10+ texture layer), and `pace()`, which lowers the drawing size when frames run late |
+| `dist/sky.js`, `dist/materials.js`, `dist/dressing.js` | Sky painter (one GLSL painting per arena, baked when the arena loads), embedded surface textures (made by `tools/build37-materials.py`), and static roof/wall/skyline dressing recorded once per map |
 | `dist/streets.js`, `dist/landmarks.js`, `dist/landmark-meshes.js` | Full-map blocks, animated landmarks, and exported Blender geometry |
 | `dist/sound.js` | Opt-in procedural Web Audio synthesizer (single continuous engine oscillator + one-shot SFX) |
-| `tests/` | Node test runner suite (`node --test`), 278 tests in Build 34 |
+| `tests/` | Node test runner suite (`node --test`), 304 tests in Build 37 |
 | `tools/` | Blender exporter and optional browser/playtest helpers |
 | `docs/` | Driver guide (`after-hours-circuit.md`) and playtest docs |
 
 Script load order in `dist/index.html` must remain:
-`arenas.js` → `world.js` → `roadgl.js` → `landmarks.js` → `landmark-meshes.js` → `streets.js` → `scene3d.js` → `sound.js` → `atlas.js` → `game.js`.
+`arenas.js` → `world.js` → `sky.js` → `materials.js` → `roadgl.js` → `car-meshes.js` → `landmarks.js` → `landmark-meshes.js` → `streets.js` → `dressing.js` → `scene3d.js` → `sound.js` → `atlas.js` → `game.js`.
 
 ## Run & Test
 
@@ -59,6 +60,8 @@ git diff --check
    - Rare upgrades live in `RARES` and Onslaught bosses in `BOSSES` in `dist/world.js`. `start()` in `dist/game.js` sets `state.bossLine`; a state without it must keep The Warden on every boss wave and never offer rares.
    - Boss bodies (`bossWarden`, `bossSurveyor`, `bossKiln`) come from Tripo GLBs through `tools/build34-tripo.py`; the source files are kept outside the repository. `tools/build34-wingman.py` makes the drone.
    - The final-hit replay draws from `tape` in `dist/game.js` through `o.lens` in `LCR3D.draw()`. It must never touch `state`, and it is skipped for reduced motion and the flat fallback.
+   - The six car models live in `dist/car-meshes.js`, built by `tools/build37-cars.py` (Blender), `tools/build37-lineup.py` and `tools/build37-pack.py` from Tripo GLBs kept outside the repository. `roadgl.js` draws them through the optional `gpu.car()`, which returns nothing until every picture is ready. The panel-built cars in `model()` are the fallback for that moment, Canvas and older cards, so keep both working.
+   - The glow pass (`glowPass()` in `dist/roadgl.js`) needs `EXT_color_buffer_float`. Without it the scene must still draw straight to the screen.
    - Paint, underglow and plates live in `LOOKS` in `dist/game.js` and reach the renderer as `cars[0].paint/glow/plate`. They must never affect the simulation. A new plate name also needs adding to the plate list in `dist/roadgl.js`.
    - The driving lesson (`LESSON` in `dist/game.js`) is an Explore match. `leaveLesson()` restores the player's arena and map size.
    - Full maps finish through `beginFinale()` in `dist/game.js`; compact maps go straight to `result()`.

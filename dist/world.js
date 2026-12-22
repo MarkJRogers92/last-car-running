@@ -243,7 +243,7 @@ function stunt(s,c,q,ox,dt){
   if(c.charge>=1)charge(s,c);
  }
 }
-function create(choice=0,arena='mall',match='classic',size='compact',round=0){const full=size==='full';const s={time:0,cars:[],shots:[],crumbs:[],props:[
+function create(choice=0,arena='mall',match='classic',size='compact',round=0,rematch=null){const full=size==='full';const s={time:0,cars:[],shots:[],crumbs:[],props:[
  rect(360,207,50,168,'wall'),rect(360,553,50,169,'wall'),rect(360,375,50,178,'gate'),
  rect(1128,207,50,168,'wall'),rect(1128,553,50,169,'wall'),rect(1128,375,50,178,'gate'),
  rect(575,254,115,54,'kiosk'),rect(850,624,115,54,'kiosk'),rect(535,509,35,35,'crate','repair'),rect(1000,386,35,35,'crate','weapon'),
@@ -285,9 +285,20 @@ function create(choice=0,arena='mall',match='classic',size='compact',round=0){co
   const offset=({mall:0,fossil:1,drivein:2,ironworks:3,suburbs:4}[arena]+2*round)%guests.length;
   guests.push(...guests.splice(0,offset));
  }
+ // Keep the featured driver and rotate only the guest needed for a rematch.
+ const returning=match==='classic'&&Number.isInteger(rematch)&&rematch>=0&&rematch<GARAGE.length;
+ if(returning&&rematch!==featured){
+  const slot=featured===null?2:1;
+  if(rematch===choice||guests.indexOf(rematch)>slot)guests[slot]=rematch;
+ }
  const lineup=featured!==null?[choice,featured,...guests.slice(0,2)]:
-  full||choice>=4?[choice,...guests.slice(0,3)]:null;
+  returning||full||choice>=4?[choice,...guests.slice(0,3)]:null;
  s.cars=spots.map(([x,y,a],i)=>{const k=lineup?lineup[i]:i===0?choice:(choice+i-Number(choice===3))%3,spec=GARAGE[k];return {id:i,x,y,a,vx:0,vy:0,hp:spec.hp,maxHp:spec.hp,spec,type:k,boost:100,cool:0,alt:0,ammo:0,hit:0,ram:0,stuck:0,route:0,lap:0};});
+ if(returning){
+  const rival=s.cars.find(c=>c.id&&c.type===rematch);
+  s.vendetta=rival.id;
+  rival.vendetta=true;
+ }
  if(s.chapter||full){
   const set=s.chapter||(arena==='mall'?'lost-property':arena==='ironworks'?'meltdown':arena==='suburbs'?'hillcrest':arena==='drivein'?'dead-air':'last-admission');
   s.pads=lanes[set].map(([x,y,dir])=>({x,y,dir}));
@@ -541,7 +552,14 @@ function deliveries(s){
   }
  }
 }
-function damage(s,c,n){if(s.explore||c.hp<=0||n<=0)return; c.hp=Math.max(0,c.hp-n);c.hit=.15;
+function damage(s,c,n,sx=c.x,sy=c.y){
+ if(s.explore||c.hp<=0||n<=0)return;
+ const hp=c.hp;
+ c.hp=Math.max(0,c.hp-n);c.hit=.15;
+ // Freeze the impact side at the tear, also for final-hit replays.
+ if(hp>=c.maxHp*.35&&c.hp<c.maxHp*.35){
+  c.doorSide=(sy-c.y)*Math.cos(c.a)-(sx-c.x)*Math.sin(c.a)>0?1:-1;
+ }
  if(c.hp===0&&perk(s,c,'revive')){
   s.perks={...s.perks,revive:0};c.hp=Math.min(35,c.maxHp);c.burning=0;
   if(advanced(s)){c.shield=2.3;c.frozen=0;}
@@ -577,7 +595,7 @@ function arrivals(s,n){
 }
 // Everything a wreck was in the middle of doing. A new arrival starts clean.
 function refit(c){
- for(const k of ['exit','way','wayId','pursuit','detour','chargeUp','windup','tow','hopArc','slamDue','equipped','grudge','burnBy','bossKind','bossAct','bossNext','enraged'])delete c[k];
+ for(const k of ['exit','way','wayId','pursuit','detour','chargeUp','windup','tow','hopArc','slamDue','equipped','grudge','doorSide','burnBy','bossKind','bossAct','bossNext','enraged'])delete c[k];
  for(const k of ['stuck','recoveryUntil','routeUntil','retry','rethink','nextPass','flight','flightBaseZ','charge','burnTick','energyCool','overdrive','ramBoost','spotted','ammo','seeker','scatter','napalm','mortar','rail','remote','armedRemote','hit','ram','warp','grade'])c[k]=0;
  c.breaker=false;c.boost=100;
 }
@@ -679,15 +697,18 @@ function assignHunters(s){
  if(s.hunters&&s.time<s.checkHunters)return;
  s.checkHunters=s.time+.6;
  const p=s.cars[0],old=s.hunters||[];
- const cost=c=>Math.hypot(c.x-p.x,c.y-p.y)-(old.includes(c.id)?170:0)-(c.id===s.chaser?400:0)-(c.grudge>s.time?600:0);
+ const cost=c=>c.vendetta?-Infinity:Math.hypot(c.x-p.x,c.y-p.y)-(old.includes(c.id)?170:0)-(c.id===s.chaser?400:0)-(c.grudge>s.time?600:0);
  s.hunters=s.cars.filter(c=>c.id&&c.hp>0).sort((a,b)=>cost(a)-cost(b)).slice(0,cap).map(c=>c.id);
 }
 function opponent(s,c){
- if(s.full&&c.id===s.chaser&&s.cars[0].hp&&!(s.cars[0].cloak>0&&Math.hypot(s.cars[0].x-c.x,s.cars[0].y-c.y)>95))return s.cars[0];
+ // A grudge uses one of the allowed hunter slots, even at long range.
+ const eligible=!s.hunters||s.hunters.includes(c.id);
+ if((c.vendetta||s.full&&c.id===s.chaser)&&(!s.vendetta||eligible)&&s.cars[0].hp&&!(s.cars[0].cloak>0&&Math.hypot(s.cars[0].x-c.x,s.cars[0].y-c.y)>95))return s.cars[0];
  const distance=q=>Math.hypot(q.x-c.x,q.y-c.y);
  const visible=s.cars.filter(q=>q.id!==c.id&&q.hp>0&&!(advanced(s)&&q.cloak>0&&distance(q)>95));
  let pool=visible.length?visible:s.cars.filter(q=>q.id!==c.id&&q.hp>0);
- if(s.hunters&&!s.hunters.includes(c.id)&&pool.length>1)pool=pool.filter(q=>q.id);
+ if(!eligible&&(pool.length>1||s.vendetta))pool=pool.filter(q=>q.id);
+ if(s.vendetta&&advanced(s)&&s.cars[0].cloak>0&&distance(s.cars[0])>95)pool=pool.filter(q=>q.id);
  const nearest=pool.sort((a,b)=>distance(a)-distance(b))[0];
  if(!advanced(s)||!nearest)return nearest;
  const current=s.cars[c.pursuit?.id];
@@ -1036,7 +1057,7 @@ function step(s,inputs,dt,onImpact){
    if(perk(s,s.cars[0],'hotrod')&&!(victim.shield>0)&&!(victim.juggernaut>0)){victim.burning=3.2;victim.burnBy=0;}
   }
   const hp=victim.hp;
-  damage(s,victim,amount);
+  damage(s,victim,amount,sx,sy);
   if(s.perks){
    const me=s.cars[0];
    if(by===0&&victim.id&&kind==='ram'&&me.hp>0&&perk(s,me,'leech'))me.hp=Math.min(me.maxHp,me.hp+.5*(hp-victim.hp));

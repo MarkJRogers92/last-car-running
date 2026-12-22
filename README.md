@@ -4,6 +4,26 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 37 · Showroom
+
+- **Six new cars.** Every car is a detailed model with its own wheels, lamps and trim. Front wheels steer, all four roll, brake lights flare and glossy paint reflects the sky. Your paint colors, plates and weapons still fit.
+- **Damage you can read.** Paint scrapes and scorches, glass cracks and then breaks, the struck corner crumples, its lamp goes out and a torn door leaves a gap.
+- **Glow.** Signs, lamps, weapons and fire now light up the air around them and shine in the wet road. Boosting softly blurs the edges of the screen; Calm effects and reduced motion turn that off.
+- **Five painted skies.** Each arena has its own sky and horizon: a neon city, a valley with a volcano and aurora, a desert sunset, a steelworks and a moonlit suburb. The same sky shines in the paint and the wet road.
+- **Real surfaces.** Asphalt, brick, concrete, tile, steel, boards and rock have texture and relief. Shop windows look into lit rooms, houses glow from inside, and roofs, walls and the skyline beyond the fence are filled in.
+- **Steadier on sharp screens.** If frames run late, the picture is drawn slightly smaller and returns to full sharpness when there is room.
+- Older devices keep the previous cars, scenery and lighting.
+
+## Build 36 · Heavy Metal + Grudge Match
+
+- **Heavy Metal.** Cracks appear below 70% armor. Below 35%, the impact tears a door off the struck side, shatters glass and bends the rear bumper. Below 20%, the muffler drags and throws sparks as you drive. Repairs restore parts as armor recovers. These changes leave handling and collision shapes alone. Calm effects and reduced motion keep the visible damage and suppress flying debris and scraping sparks.
+- **Grudge Match.** Finish a single match after wrecking a rival. Choose **Run it back** or return to the same arena later. One driver per arena remembers, returns to the grid and hunts you within the existing difficulty limit. Look for the orange ×. Turn on Sound to hear the six cars’ different radio taunts.
+- A direct knockout by either driver settles the score. A different rival you wreck can take their place. The last qualifying knockout wins the slot. Results save in the current browser. Quitting mid-match and playing the campaign, circuit, Last Admission, lesson, Explore or Onslaught leave these grudges alone.
+
+## Build 35 · Quieter controls
+
+Settings groups the options, including the optional rear-view mirror, screen shake and Calm effects. Combat notices are shorter and the loadout is available from Pause.
+
 ## Build 34 · Three Bosses
 
 - **Two new Onslaught bosses.** The Surveyor marks the road with crosses, then hits them. Kiln charges a ring of fire and leaves the ground burning. They take turns with The Warden every third wave, each in their own vehicle with their own voice, and boss waves have their own music.
