@@ -4,6 +4,15 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 45 · Body shop
+
+- **Switchback:** the roof is whole again, its four lamps sit on a bar instead of floating, the number plate can be read, and both bumpers have clean lower corners.
+- **Flatliner:** both rear wheel arches are smooth, with a chrome edge.
+- **Repo Truck:** the tow bed has no hole, and the back of the cab roof is clean.
+- **Ironclad:** the scraps of old tire around its wheels are gone.
+- **Free Sample:** nothing covers the tail lights, and the glowing patches on the front bumper and the marks on the hood are gone.
+- **All six cars:** a torn rear bumper now matches the car it hangs from, and the lamps no longer leave hard-edged dark patches on the hood and tail.
+
 ## Build 44 · Tidy buttons
 
 - The words on the Start match button no longer break onto extra lines. On small landscape windows it gets its own row, and Explore is no longer cut off at the edge.

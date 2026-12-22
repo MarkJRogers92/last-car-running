@@ -25,6 +25,7 @@ work.mkdir(parents=True, exist_ok=True)
 SIZE = 1024
 RED, AMBER, WARM = 'ff1c2e', 'ff9a2e', 'fff0cf'
 DARK, STEEL, CHROME, GLASS = '17171d', '4b4c57', 'c9c9d2', '10151f'
+PAINT = 'ff00ff'  # marks a patch that takes the car's own colour
 
 # Source space: 1 unit long, +x forward, z = 0 on the road.
 # turn: degrees that bring the front to +x      keep: the side that is mirrored
@@ -32,12 +33,15 @@ DARK, STEEL, CHROME, GLASS = '17171d', '4b4c57', 'c9c9d2', '10151f'
 # bend: source x to game x, to shorten a long middle without squashing the wheels
 # span: how far a hue may stray from the paint colour and still be repainted
 # flank: rebuild the panel between the front door and the wheel arch, see flank()
+# mend: (x, y, z) ranges to repaint in the car's own colour, where an original part was taken away
+# level: the same ranges with the direction the smoothed surface faces
+# chin: how far out the floor is cut away, for bumpers that curl under
 # plate, tail, head: height of the number plate, then |y| and height of the lamps
 CARS = {
     'tapedeck': dict(turn=-90, keep=1, scale=(66, 68, 73), shift=1, wheel=(-.300, .329, .087, .0885, .140, .262), radius=6.5, style='twin', paint='e01818', flank='dd060a', plate=.192, tail=(.13, .19), head=(.15, .178)),
     'repotruck': dict(turn=90, keep=1, scale=(78, 84, 70), shift=0, wheel=(-.247, .283, .101, .106, .130, .240), radius=7.8, style='steel', paint='ee7a1a', plate=.222, tail=(.14, .22), head=(.14, .26)),
-    'freesample': dict(turn=90, keep=-1, scale=(70, 70, 64), shift=0, wheel=(-.276, .297, .109, .111, .160, .266), radius=7.5, style='cap', paint='1f7fd6', plate=.285, tail=(.218, .28), head=(.155, .30)),
-    'switchback': dict(turn=90, keep=-1, scale=(58, 72, 70), shift=0, wheel=(-.293, .319, .080, .084, .135, .232), radius=6.0, style='mesh', paint='1d9a26', plate=.150, tail=(.10, .198), head=(.12, .195)),
+    'freesample': dict(turn=90, keep=-1, scale=(70, 70, 64), shift=0, wheel=(-.276, .297, .109, .111, .160, .266), radius=7.5, style='cap', paint='1f7fd6', mend=[((-.5, -.41), (.2405, .30), (.262, .334))], level=[(((.286, .341), (0, .113), (.39, .43)), (.2, 0, .975))], plate=.285, tail=(.218, .28), head=(.155, .30)),
+    'switchback': dict(turn=90, keep=-1, scale=(58, 72, 70), shift=0, wheel=(-.293, .319, .080, .084, .135, .232), radius=6.0, style='mesh', paint='1d9a26', mend=[((-.224, -.046), (0, .150), (.3475, .3615))], chin=.40, plate=.150, tail=(.10, .198), head=(.12, .195)),
     'flatliner': dict(turn=90, keep=-1, scale=(96, 130, 118), shift=0, bend=((-.5, -.24, .31, .5), (-40, -15, 21.8, 40)), wheel=(-.317, .390, .054, .062, .068, .130), radius=6.3, style='wire', paint='8030b8', plate=.102, tail=(.10, .14), head=(.085, .11)),
     'ironclad': dict(turn=90, keep=-1, scale=(88, 122, 170), shift=0, bend=((-.5, -.24, .24, .385, .5), (-40, -17, 13, 33, 47)), floor=1.3, wheel=(-.304, .312, .058, .058, .131, .187), radius=9.4, style='heavy', paint='dc4a1c', span=(.024, .010), plate=.073, tail=(.09, .072), head=(.075, .085)),
 }
@@ -95,6 +99,22 @@ class Parts:
             o.data.materials.append(flat(hexa))
             self.made.append(o)
 
+    def sheet(self, rows, hexa, out):
+        """A smooth patch through rows of points, facing the out direction."""
+        n = len(rows[0])
+        faces = [(i * n + j, (i + 1) * n + j, (i + 1) * n + j + 1, i * n + j + 1) for i in range(len(rows) - 1) for j in range(n - 1)]
+        a, b, c = Vector(rows[0][0]), Vector(rows[1][0]), Vector(rows[1][1])
+        if (b - a).cross(c - a).dot(Vector(out)) < 0:
+            faces = [f[::-1] for f in faces]
+        mesh = bpy.data.meshes.new('sheet')
+        mesh.from_pydata([q for r in rows for q in r], [], faces)
+        mesh.materials.append(flat(hexa))
+        for f in mesh.polygons:
+            f.use_smooth = True
+        o = bpy.data.objects.new('sheet', mesh)
+        bpy.context.scene.collection.objects.link(o)
+        self.made.append(o)
+
     def on(self, d, y, z, hexa, out=.004, deep=.012, bevel=.0025, pair=True, base=None):
         """A panel set on the tail (d=1) or nose (d=-1) over a y and z range.
 
@@ -121,6 +141,78 @@ def drop(mesh, test):
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if test(f.calc_center_median())], context='FACES')
     bm.to_mesh(mesh)
     bm.free()
+
+
+def mend(name, mesh, wheel):
+    """Clear away what the generated car had where the game's own parts go.
+
+    Returns smooth patches for the gaps, as (rows of points, colour, direction).
+    """
+    tree = BVHTree.FromPolygons([v.co[:] for v in mesh.vertices], [tuple(f.vertices) for f in mesh.polygons])
+    sheets = []
+
+    def hit(start, way):
+        return tree.ray_cast(Vector(start), Vector(way))[0]
+
+    if name == 'switchback':
+        # the old wing grew out of the roof, so the roof above the windows is redrawn from just behind it to just ahead
+        x0, x1, low, across = -.220, -.048, .349, np.linspace(-1, 1, 29)
+        wide = [hit((x, 2, low), (0, -1, 0)).y for x in (x0, x1)]
+        ends = [[low if abs(k) == 1 else hit((x, abs(k) * w, 2), (0, 0, -1)).z for k in across] for x, w in zip((x0, x1), wide)]
+        drop(mesh, lambda c: x0 + .001 < c.x < x1 - .001 and c.z > .3515)
+        rows = []
+        for t in np.linspace(0, 1, 9):
+            w = wide[0] * (1 - t) + wide[1] * t + .0005
+            rows.append([(x0 + (x1 - x0) * t, k * w, a * (1 - t) + b * t + .0004) for k, a, b in zip(across, *ends)])
+        sheets.append((rows, PAINT, (0, 0, 1)))
+    if name == 'repotruck':
+        # the old mast ran along the cab roof, so that strip is redrawn from the back lip forward
+        drop(mesh, lambda c: abs(c.y) < .0325 and c.z > .5262 and c.x < .1775)
+        lip = [(.0492, .5252), (.0494, .5275), (.0497, .530), (.0510, .534), (.0530, .5362), (.0562, .538), (.0620, .5387), (.07, .5389), (.12, .5375), (.179, .5350)]
+        sheets.append(([[(x, y, z + .0003) for y in np.linspace(-.034, .034, 7)] for x, z in lip], PAINT, (0, 0, 1)))
+    if name == 'freesample':
+        # marker lamps wrapped round the corner where the tail lamps go, so press them back onto the body
+        turns = np.radians(np.linspace(-4, 84, 45))
+
+        def corner(z):
+            return [math.hypot(h.x + .40, h.y - .19) for h in (hit((-.40 - math.cos(a), .19 + math.sin(a), z), (math.cos(a), -math.sin(a), 0)) for a in turns)]
+        under, over = corner(.262), corner(.334)
+        for v in mesh.vertices:
+            u, w, z = v.co.x + .40, abs(v.co.y) - .19, v.co.z
+            a, far = math.atan2(w, -u), math.hypot(u, w)
+            if .262 < z < .334 and turns[0] < a < turns[-1] and .055 < far < .12:
+                t = (z - .262) / .072
+                k = min(1, float(np.interp(a, turns, under) * (1 - t) + np.interp(a, turns, over) * t) / far)
+                v.co.x, v.co.y = u * k - .40, math.copysign(w * k + .19, v.co.y)
+    if name == 'ironclad':
+        # tread standing outside the usual cut
+        drop(mesh, lambda c: abs(c.y) > .1055 and math.hypot(c.x + .300, c.z - .0625) < .0615)
+        drop(mesh, lambda c: abs(c.y) > .1118 and math.hypot(c.x - .318, c.z - .0615) < .066)
+    if name == 'flatliner':
+        # the game's rear wheel is taller than the old arch, so the arch is cut again and trimmed
+        x, z, rx, rz = wheel[0], wheel[2], .0700, .0578
+        zs = np.linspace(.0505, .126, 40)
+        cols = [[hit((at, 2, h), (0, -1, 0)).y for h in zs] for at in (-.402, -.225)]
+
+        def side(u, h):
+            t = min(1, max(0, (u + .402) / .177))
+            return float(np.interp(h, zs, cols[0]) * (1 - t) + np.interp(h, zs, cols[1]) * t)
+        drop(mesh, lambda c: abs(c.y) > .056 and c.z > .04 and math.hypot((c.x - x) / (rx + .010), (c.z - z) / (rz + .0085)) < 1)
+        turn = np.linspace(-.09, math.pi + .09, 33)
+        for way in (1, -1):
+            rows, trim = [], []
+            for a in turn:
+                at = [(x + (rx + .014 * k) * math.cos(a), z + (rz + .0125 * k) * math.sin(a)) for k in (0, .5, 1)]
+                rows.append([(u, way * (side(u, h) + .0005), h) for u, h in at])
+                ring = []
+                for b in np.linspace(0, 2 * math.pi, 7):
+                    u, h = x + (rx + .0036 * math.cos(b)) * math.cos(a), z + (rz + .0032 * math.cos(b)) * math.sin(a)
+                    ring.append((u, way * (side(u, h) + .0028 * math.sin(b)), h))
+                trim.append(ring)
+            sheets.append((rows, PAINT, (0, way, 0)))
+            u, y, h = trim[0][0]
+            sheets.append((trim, CHROME, (u - x, 0, h - z)))
+    return sheets
 
 
 def flank(high, wheel, hexa):
@@ -258,12 +350,12 @@ def details(name, p):
         nose((.153, .179), (.164, .190), out=.004, base=face)
     if name == 'repotruck':
         # The recovery boom now leans over the tail, with a hook on a cable.
-        p.box((-.49, 0, .282), (.035, .195, .307), '2b2f44', pair=True)
+        p.box((-.49, -.195, .282), (.047, .195, .307), '2b2f44', pair=False)
         for z in (.330, .352):
             p.tube((-.47, .188, z), (.02, .188, z), .0045, 'c8761f')
         for x in (-.465, -.3, -.14, .01):
             p.tube((x, .188, .30), (x, .188, .357), .006, STEEL)
-        p.box((-.17, .0, .30), (-.02, .075, .345), STEEL)
+        p.box((-.17, -.075, .30), (-.02, .075, .345), STEEL, pair=False)
         p.tube((-.095, .06, .372), (-.095, 0, .372), .034, '8b6a3c')
         p.tube((-.06, .085, .315), (-.44, .018, .520), .0135, 'e8872a')
         p.tube((-.27, .095, .305), (-.33, .036, .458), .0105, STEEL)
@@ -282,7 +374,7 @@ def details(name, p):
         p.on(1, (0, .003), (.225, .640), '8a8c93', out=.005, bevel=0)
         p.on(1, (.010, .020), (.330, .420), CHROME, out=.012)
         for z in (.26, .60):
-            p.on(1, (.182, .208), (z, z + .02), CHROME, out=.007)
+            p.on(1, (.168, .194), (z, z + .02), CHROME, out=.007)
         p.on(1, (.196, .240), (.240, .352), DARK, out=.004)
         box = p.last
         tail((.202, .234), (.247, .312), out=.009, base=box)
@@ -296,14 +388,19 @@ def details(name, p):
         tail((.133, .165), (.182, .215), AMBER, out=.006, base=back)
         p.tube((-.46, .095, .098), (-.505, .095, .098), .013, CHROME)
         p.tube((-.502, .095, .098), (-.5065, .095, .098), .0095, DARK)
-        # a proper hatch wing on struts, and a clean roof where the old one sat
-        p.box((-.225, 0, .340), (-.03, .118, .3625), '1d9a26', .006)
-        p.box((-.345, 0, .352), (-.272, .158, .362), 'e0a92e', .003, tilt=.12)
+        # the plate stands on a holder in front of the bumper's ledge
+        p.box((-.5015, -.066, .1225), (-.470, .066, .1775), DARK, pair=False)
+        p.plate = (-.4965, -.4965), (.1225, .1775)
+        # a proper hatch wing on struts
+        p.box((-.345, -.158, .352), (-.272, .158, .362), 'e0a92e', .003, tilt=.12, pair=False)
         p.box((-.350, .152, .325), (-.262, .160, .378), DARK)
         p.box((-.318, .078, .285), (-.292, .088, .356), DARK)
-        for x in (-.06, .035):
-            p.box((x - .012, .055, .372), (x + .012, .105, .402), DARK)
-            p.box((x + .010, .060, .376), (x + .016, .100, .398), WARM)
+        # four lamps on a bar across the front of the roof
+        p.tube((.031, .112, .3495), (.031, -.112, .3495), .0045, DARK, pair=False)
+        for y in (.033, .088):
+            p.box((.025, y - .007, .336), (.037, y + .007, .354), DARK)
+            p.box((.018, y - .023, .351), (.043, y + .023, .381), DARK)
+            p.box((.041, y - .019, .355), (.047, y + .019, .377), WARM)
     if name == 'ironclad':
         p.on(1, (0, .108), (.0585, .0875), DARK, out=.004)
         back = p.plate = p.last
@@ -317,7 +414,7 @@ def details(name, p):
     return lamps
 
 
-def shell(obj, crumbs=True, only=''):
+def shell(obj, crumbs=True, only='', chin=1):
     """Keep only what can be seen from outside, at road level or above."""
     mesh = obj.data
     tree = BVHTree.FromPolygons([v.co[:] for v in mesh.vertices], [tuple(f.vertices) for f in mesh.polygons])
@@ -331,7 +428,9 @@ def shell(obj, crumbs=True, only=''):
         if only and not mesh.materials[f.material_index].name.startswith(only):
             continue
         n, c = f.normal, f.center
-        if n.z < -.7 and c.z < .13 or not any(tree.ray_cast(c + (n if n.dot(v) > 0 else -n) * .0012, v)[0] is None for v in views):
+        # one long face of an added part can be covered in the middle and still show at its ends
+        spots = [c] + ([c.lerp(mesh.vertices[i].co, .75) for i in f.vertices] if only else [])
+        if n.z < -.7 and c.z < .13 and abs(c.x) < chin or not any(tree.ray_cast(at + (n if n.dot(v) > 0 else -n) * .0012, v)[0] is None for at in spots for v in views):
             hidden.add(f.index)
     bm = bmesh.new()
     bm.from_mesh(mesh)
@@ -529,17 +628,17 @@ def build(name):
     m.merge_threshold = .0015
     bpy.ops.object.modifier_apply(modifier='mirror')
     rear, front, hub, r, inner, outer = q['wheel']
+    sheets = mend(name, high.data, q['wheel'])
     if name == 'repotruck':
         drop(high.data, lambda c: c.z > .288 and c.x < .036)
-        drop(high.data, lambda c: abs(c.y) < .07 and c.z > .548 and c.x < .19)
-    if name == 'switchback':
-        drop(high.data, lambda c: c.z > .361 and c.x < -.03)
     drop(high.data, lambda c: min(math.hypot(c.x - x, c.z - hub) for x in (rear, front)) < r * 1.05 and abs(c.y) > inner - .012)
     fine = plain = None
     if 'flank' in q:
         fine, plain = flank(high, q['wheel'], q['flank'])
     p = Parts(high.data)
     lamps = details(name, p)
+    for s in sheets:
+        p.sheet(*s)
     def twin(o):
         c = o.copy()
         c.data = o.data.copy()
@@ -560,7 +659,7 @@ def build(name):
     thin.ratio = min(1, 34000 / len(low.data.polygons))
     bpy.ops.object.modifier_apply(modifier='thin')
     bpy.ops.object.modifier_apply(modifier='tri')
-    shell(low)
+    shell(low, chin=q.get('chin', 1))
     thin = low.modifiers.new('thin', 'DECIMATE')
     thin.ratio = min(1, 8000 / len(low.data.polygons))
     bpy.ops.object.modifier_apply(modifier='thin')
@@ -608,6 +707,8 @@ def build(name):
     spot = bake('EMIT', low, None) - 1
 
     rgb = np.where(color <= .0031308, color * 12.92, 1.055 * np.power(np.maximum(color, 1e-6), 1 / 2.4) - .055).clip(0, 1)
+    same = (rgb[..., 0] > .9) & (rgb[..., 1] < .1) & (rgb[..., 2] > .9)
+    rgb[same] = [int(q['paint'][i:i + 2], 16) / 255 for i in (0, 2, 4)]
     top, bottom = rgb.max(axis=2), rgb.min(axis=2)
     sat = (top - bottom) / np.maximum(top, 1e-4)
     want = colorsys.rgb_to_hsv(*[int(q['paint'][i:i + 2], 16) / 255 for i in (0, 2, 4)])
@@ -617,12 +718,30 @@ def build(name):
     paint = (np.clip((q.get('span', (.075, .025))[0] - away) / q.get('span', (.075, .025))[1], 0, 1) * np.clip((sat - .42) / .14, 0, 1) * np.clip((top - .16) / .1, 0, 1))
     lamp = np.zeros_like(paint)
     x, y, z = spot[..., 0], np.abs(spot[..., 1]), spot[..., 2]
+
+    def within(box):
+        (x0, x1), (y0, y1), (z0, z1) = box
+        return (x > x0) & (x < x1) & (y >= y0) & (y < y1) & (z > z0) & (z < z1)
+    for box in q.get('mend', []) + [b for b, _ in q.get('level', [])]:
+        same |= within(box)
+    if same.any():
+        beside = (paint > .9) & ~same
+        rgb[same] = np.median(rgb[beside], axis=0)
+        for box in q.get('mend', []) + [b for b, _ in q.get('level', [])]:
+            near = beside & within([(a - .03, b + .03) for a, b in box])
+            if near.sum() > 200:
+                rgb[within(box)] = np.median(rgb[near], axis=0)
+        paint[same] = 1
+        top, bottom = rgb.max(axis=2), rgb.min(axis=2)
+        sat = (top - bottom) / np.maximum(top, 1e-4)
+    for box, way in q.get('level', []):
+        normal[within(box)] = np.array(Vector(way).normalized()) * .5 + .5
     for (x0, x1), (y0, y1), (z0, z1) in lamps:
         inside = (x > x0) & (x < x1) & (y > y0 - .001) & (y < y1 + .001) & (z > z0 - .001) & (z < z1 + .001)
         lamp[inside & (top > .45)] = 1
     # glass already in the picture: bright lamps on the nose, dark panes above the belt
     if name in ('repotruck', 'freesample', 'switchback', 'flatliner', 'ironclad'):
-        lamp[(x > .38) & (top > .62) & (sat < .26) & (y > .07) & (y < .2) & (z > hub) & (z < hub * 3.4) & (name != 'freesample' or y > .118)] = 1
+        lamp[(x > .38) & (top > .62) & (sat < .26) & (y > .07) & (y < .2) & (z > (.235 if name == 'freesample' else hub)) & (z < hub * 3.4) & (name != 'freesample' or y > .118)] = 1
     if name == 'flatliner':
         lamp[(x < -.43) & (top > .5) & (sat > .5) & (np.minimum(hue, 1 - hue) < .05)] = 1
         lamp[(z > .222) & (top > .45) & (sat > .3) & (np.abs(hue - .5) < .06)] = 1
@@ -644,6 +763,8 @@ def build(name):
         rim = np.minimum(np.minimum(x - .05, .285 - x), np.minimum(z - arch, y - .172))
         edge = (np.abs(rim) < .007) & (y > .14) & (z < .25)
         soft[edge] = np.maximum(soft[edge], .95)
+    # a patch lies on the body, so its rim must not be outlined
+    soft[same] = np.maximum(soft[same], .9)
     rgb = rgb * (.42 + .58 * soft)
     if 'flank' in q:
         # the door's front edge, as a fine line
