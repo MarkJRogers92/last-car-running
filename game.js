@@ -637,8 +637,22 @@ function playEvent(e){
  const p=state.cars[0],dx=e.x-p.x,dy=e.y-p.y,d=Math.max(1,Math.hypot(dx,dy));
  if(e.car!==undefined&&!['wreck','blast','ram','seekerFire','scatterFire','napalmFire','mortarFire','railFire','emp','afterburn','freezeFire','freezeHit','shield','breaker','land','slag','lightning','bossMark','bossStoke','bossRage','bossBroken','furnace'].includes(e.type))return;
  const pan=(dy*Math.cos(p.a)-dx*Math.sin(p.a))/d;
- const volume=(e.type==='wreck'?.95:.7)*Math.max(0,1-d/790);
- if(volume>.035)audio.effect(e.type,pan*.83,volume);
+ // Explosions carry much further than gunfire, but arrive quiet and dull.
+ const far=d/(window.LCRAudio.reach?.[e.type]||790),near=Math.max(0,1-far);
+ const volume=(e.type==='wreck'?.95:.7)*(window.LCRAudio.reach?.[e.type]?near*near:near);
+ if(volume>.035)audio.effect(e.type,pan*.83,volume,Math.min(1,far));
+}
+// How much fire is burning around the player, and on which side.
+function fireSound(){
+ if(!audio?.enabled||!audio.fire)return;
+ const p=state.cars[0],fx=Math.cos(p.a),fy=Math.sin(p.a);let level=0,side=0;
+ const add=(q,size)=>{
+  const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy),k=Math.max(0,1-d/520),v=size*k*k;
+  level+=v;side+=v*(dy*fx-dx*fy)/Math.max(60,d);
+ };
+ for(const f of state.fires||[])add(f,Math.min(1,f.life));
+ for(const c of state.cars)if(c.hp<=0)add(c,.8);else if(c.burning>0)add(c,.6);
+ audio.fire(level,level?side/level*.8:0);
 }
 function eventFX(e){
  const {x,y,type}=e;
@@ -1826,7 +1840,7 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
   if(tell.textContent!==cue){tell.textContent=cue;if(incoming&&!bossWarn)audio?.effect('lock');}
   if(tell.hidden!==!cue)tell.hidden=!cue;
  }
- if(mode==='playing'){const p=state.cars[0];boosting=!intro&&!p.flight&&actions.boost&&actions.gas>0&&p.boost>2;audio?.engine(Math.hypot(p.vx,p.vy),p.hp>0&&!intro,p.type,boosting,p.vy*Math.cos(p.a)-p.vx*Math.sin(p.a),!!p.flight);}
+ if(mode==='playing'){const p=state.cars[0];boosting=!intro&&!p.flight&&actions.boost&&actions.gas>0&&p.boost>2;audio?.engine(Math.hypot(p.vx,p.vy),p.hp>0&&!intro,p.type,boosting,p.vy*Math.cos(p.a)-p.vx*Math.sin(p.a),!!p.flight);fireSound();}
  if(mode!=='garage'){const v=state.cars[0],boss=state.boss&&state.cars[1];let a=0;for(let i=0;i<state.cars.length;i++)if(state.cars[i].hp>0)a++;const left=Math.ceil(Math.max(0,300-state.time)),spd=Math.round(Math.hypot(v.vx,v.vy)*.28),stamp=Math.ceil(v.hp)+'|'+Math.round(v.boost)+'|'+v.ammo+'|'+Math.ceil(v.alt)+'|'+a+'|'+left+'|'+v.spec.name+'|'+[v.seeker,v.scatter,v.napalm,v.mortar,v.rail,v.remote,v.armedRemote,v.equipped,v.breaker,!!v.flight,Math.floor((v.charge||0)*100),Math.ceil(v.frozen||0),Math.ceil(v.burning||0),Math.ceil((v.shield||0)*10),Math.ceil(v.overdrive||0),Math.ceil(v.cloak||0),Math.ceil(v.juggernaut||0),Math.ceil(v.empStall||0),Math.ceil(v.ramBoost||0),Math.ceil(Math.max(v.energyCool||0,v.empStall||0)*10),Math.ceil((v.frozen||0)*10),Math.floor(v.boost),v.spotted>0,spd,Math.round(v.roadZ||0),Math.round(match.score),boss?Math.ceil(boss.hp):0,state.wave||0,padHint.hidden,state.chapter,visited.size].join();if(stamp!==hud){
   hud=stamp;
   hudAttr($('heads'),'data-low',String(v.hp<v.maxHp*.35));

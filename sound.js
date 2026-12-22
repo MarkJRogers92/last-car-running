@@ -49,7 +49,91 @@ const texture={
 };
 const sampleMap={blast:'sfx-explode',wreck:'sfx-explode',ram:'sfx-ram',railFire:'sfx-rail',emp:'sfx-emp',freezeHit:'sfx-freeze',smash:'sfx-smash',land:'sfx-drop',landed:'sfx-drop',bossMark:'sfx-mark',bossStoke:'sfx-stoke',furnace:'sfx-furnace',rare:'sfx-rare',rewind:'sfx-rewind'};
 const voList=['start','wreck','double','overdrive','frozen','win','hillcrest','airtime','warden','warden2','surveyor','surveyor2','kiln','kiln2','grudge0','grudge1','grudge2','grudge3','grudge4','grudge5'];
+// The big sounds are composed once, when Sound is first turned on, and then
+// played back like recordings: layers of noise, a falling thump and ringing
+// metal. Two channels of samples each, at a rate every browser accepts.
+const RATE=32000;
+// Browsers turn a limited signal back up; this undoes it for ordinary sounds.
+const TRIM=.6;
+const sheets=[['boom',1],['wreck',5],['crunch',9],['boom2',3],['crunch2',14],['blaze',21]];
+const loud={blast:'boom',remoteDet:'boom',furnace:'boom',wreck:'wreck',setpiece:'wreck',ram:'crunch',slam:'crunch'};
+// How far off each can still be heard; everything else fades out by 790.
+const reach={blast:2100,remoteDet:2100,furnace:1700,wreck:2400,setpiece:2400,slam:1300,ram:900};
+function paint(kind,seed){
+ const base=kind.replace(/\d$/,''),length={boom:2.5,wreck:3.3,crunch:.8,blaze:4.4}[base],n=Math.round(length*RATE);
+ const L=new Float32Array(n),R=new Float32Array(n),TAU=2*Math.PI;
+ let q=(seed*2654435761)>>>0;
+ const rnd=()=>{q=(Math.imul(1664525,q)+1013904223)>>>0;return q/4294967296;},hiss=()=>rnd()*2-1;
+ const low=hz=>1-Math.exp(-TAU*hz/RATE);
+ // Struck metal: a handful of unrelated tones, each dying at its own speed.
+ function clang(at,size,level,side=0){
+  const start=Math.round(at*RATE),tones=Array.from({length:7},()=>[(260+rnd()*2300)/size,.02+rnd()*.13*size,.4+rnd()*.6,rnd()*TAU]);
+  const end=Math.min(n,start+Math.round(.7*size*RATE)),l=level*(1-.45*side),rr=level*(1+.45*side);
+  let smooth=0;const k=low(3800/size);
+  for(let i=start;i<end;i++){
+   const t=(i-start)/RATE;let v=0;
+   for(const [hz,fade,a,ph] of tones)v+=a*Math.sin(TAU*hz*t+ph)*Math.exp(-t/fade);
+   smooth+=(hiss()-smooth)*k;v=(v*.2+smooth*1.5*Math.exp(-t/(.022*size)))*Math.min(1,t*1800);
+   L[i]+=v*l;R[i]+=v*rr;
+  }
+ }
+ function burst(power,tail){
+  for(const [out,shift] of [[L,0],[R,1]]){
+   q=((seed+shift*77)*2654435761)>>>0;
+   let a=0,b=0,c=0,d=0,e=0,f=0,sway=0,ph=0;const kr=low(210),ks=low(5);
+   for(let i=0;i<n;i++){
+    const t=i/RATE,w=hiss();
+    // Crack, then a body whose brightness collapses as the fireball cools.
+    f+=(w-f)*.35;
+    const kb=low(170+3600*Math.exp(-t/.11)+520*Math.exp(-t/.5));
+    a+=(w-a)*kb;b+=(a-b)*kb;
+    c+=(w-c)*kr;d+=(c-d)*kr;e+=(w-e)*ks;sway=e*22;
+    ph+=TAU*(38+92*Math.exp(-t/.085))/RATE;
+    const v=(w-f)*.62*Math.exp(-t/.011)
+     +b*3.1*Math.min(1,t*420)*(.80*Math.exp(-t/.17)+.20*Math.exp(-t/.62))
+     +Math.sin(ph)*.95*Math.min(1,t*260)*Math.exp(-t/.31)
+     +d*3.4*tail*(1-Math.exp(-t/.10))*Math.exp(-t/.72)*(1+.6*Math.max(-1,Math.min(1,sway)));
+    out[i]+=Math.tanh(v*1.75*power)*.86;
+   }
+  }
+ }
+ if(base==='boom')burst(1,1);
+ if(base==='wreck'){
+  burst(1.05,.85);
+  clang(.012,1.5,.42);clang(.05,1.1,.30,-.6);clang(.11,.8,.26,.6);
+  // Glass, then the pieces come down: fewer and quieter each time.
+  for(let i=0;i<16;i++)clang(.07+rnd()*.6,.2+rnd()*.1,.075*(1-i/24),hiss());
+  for(let i=0,t=.5;i<9;i++,t+=.09+rnd()*.26)clang(t,.55+rnd()*.7,.30*Math.pow(.84,i),hiss());
+ }
+ if(base==='crunch'){
+  let ph=0;
+  for(let i=0;i<n;i++){const t=i/RATE;ph+=TAU*(52+95*Math.exp(-t/.03))/RATE;const v=Math.sin(ph)*.8*Math.min(1,t*400)*Math.exp(-t/.085);L[i]+=v;R[i]+=v;}
+  for(let i=0,t=0;i<7;i++,t+=.008+rnd()*.032)clang(t,.55+rnd()*.95,.5*Math.pow(.86,i),hiss()*.6);
+  for(let i=0;i<n;i++){L[i]=Math.tanh(L[i]*1.5)*.85;R[i]=Math.tanh(R[i]*1.5)*.85;}
+ }
+ if(base==='blaze'){
+  for(const out of [L,R]){
+   let a=0,b=0,sway=0,pop=0,snap=0,k=.3;const kr=low(330),ks=low(3);
+   for(let i=0;i<n;i++){
+    const w=hiss();a+=(w-a)*kr;b+=(a-b)*kr;sway+=(w-sway)*ks;
+    if(rnd()<11/RATE){pop=.25+rnd()*rnd()*1.1;k=.12+rnd()*.5;}
+    pop*=.9935;snap+=(w*pop-snap)*k;
+    out[i]=b*1.7*(1+Math.max(-.7,Math.min(.9,sway*26)))+snap*.75;
+   }
+  }
+ }
+ // Loops join up; everything else ends in silence.
+ const join=Math.round((base==='blaze'?.4:.12)*RATE);
+ if(base==='blaze'){
+  const keep=n-join,out=[L,R].map(x=>{for(let i=0;i<join;i++){const u=i/join;x[i]=x[i]*Math.sqrt(u)+x[keep+i]*Math.sqrt(1-u);}return x.subarray(0,keep);});
+  return out;
+ }
+ if(base==='wreck')for(const x of [L,R])for(let i=0;i<n;i++)x[i]=Math.tanh(x[i]*1.15)*.95;
+ for(let i=0;i<join;i++){const u=i/join;L[n-1-i]*=u;R[n-1-i]*=u;}
+ return [L,R];
+}
 function create(Context){
+ let bed,flame,flameSide,lastFlame=-1,busy=[],painted=Object.create(null);
  let ac,mix,gain,motor,tread,filter,noise,on=false,ticket=0,last=Object.create(null),lastEngine=-1;
  let buffers=Object.create(null),samplesRequested=false,lastVoice=-10,bgm=null,musicOn=false,bgmTrack='bgm',home='bgm',bossOn=false;
  function loadSamples(){
@@ -59,6 +143,18 @@ function create(Context){
   for(const key of all){
    fetch(trackUrl(key)).then(r=>r.ok?r.arrayBuffer():null).then(buf=>buf&&ac.decodeAudioData(buf)).then(decoded=>{if(decoded)buffers[key]=decoded;}).catch(()=>{});
   }
+ }
+ // One sheet at a time, so turning Sound on never holds up a frame for long.
+ function compose(list=sheets.slice()){
+  const next=list.shift();
+  if(!next||typeof setTimeout!=='function'||!ac.createBuffer||!ac.createBufferSource)return;
+  setTimeout(()=>{
+   try{
+    const data=paint(...next),b=ac.createBuffer(2,data[0].length,RATE);
+    data.forEach((x,i)=>b.getChannelData(i).set(x));painted[next[0]]=b;
+   }catch(_){return;}
+   compose(list);
+  },30);
  }
  function playBuffer(key,output,vol=.75){
   const buf=buffers[key];
@@ -72,14 +168,16 @@ function create(Context){
  }
  function flush(){
   if(!gain)return;
-  for(const channel of [gain,tread])if(channel){
+  for(const channel of [gain,tread,flame])if(channel){
    channel.gain.cancelScheduledValues(ac.currentTime);
    channel.gain.setTargetAtTime(0,ac.currentTime,.029);
   }
-  lastEngine=-1;
+  lastEngine=lastFlame=-1;
  }
  function buildEngine(){
-  gain=ac.createGain();gain.gain.value=0;gain.connect(mix);
+  // Engine and tires share a channel that dips under a nearby explosion.
+  bed=ac.createGain();bed.gain.value=1;bed.connect(mix);
+  gain=ac.createGain();gain.gain.value=0;gain.connect(bed);
   motor=ac.createOscillator();motor.type='triangle';motor.frequency.value=35;
   if(ac.createPeriodicWave){
    const harmonics=Float32Array.from([0,.82,.32,.14,.36,.06,.125,.07,.08,.036,.061,.022,.037]);
@@ -97,7 +195,7 @@ function create(Context){
   const loop=ac.createBufferSource();loop.buffer=noise;loop.loop=true;
   filter=ac.createBiquadFilter();filter.type='bandpass';filter.Q.value=2.4;
   tread=ac.createGain();tread.gain.value=0;
-  loop.connect(filter);filter.connect(tread);tread.connect(mix);loop.start();
+  loop.connect(filter);filter.connect(tread);tread.connect(bed);loop.start();
  }
  async function toggle(){
   const id=++ticket;on=!on;
@@ -109,8 +207,14 @@ function create(Context){
   try{
    if(!Context)throw new Error('No audio');
    if(!ac){
-    ac=new Context();mix=ac.createGain();mix.gain.value=.52;mix.connect(ac.destination);
-    buildEngine();
+    ac=new Context();mix=ac.createGain();mix.gain.value=.52;
+    // Several explosions at once are held just under full volume.
+    if(ac.createDynamicsCompressor){
+     const limit=ac.createDynamicsCompressor(),out=ac.createGain();
+     limit.threshold.value=-9;limit.knee.value=6;limit.ratio.value=12;limit.attack.value=.003;limit.release.value=.18;
+     out.gain.value=TRIM;mix.connect(limit);limit.connect(out);out.connect(ac.destination);
+    }else mix.connect(ac.destination);
+    buildEngine();compose();
    }
    mix.gain.setTargetAtTime(.52,ac.currentTime,.015);
    await ac.resume();
@@ -134,15 +238,23 @@ function create(Context){
    tread.gain.setTargetAtTime((air?0:.033*v)+(boost?.099:0)+slip*.32,t,.04);
   }
  }
- function effect(name,pan=0,level=1){
+ // `far` runs from 0 beside the car to 1 at the edge of hearing.
+ function effect(name,pan=0,level=1,far=0){
   if(!on||ac?.state!=='running'||!cues[name])return;
   const t=ac.currentTime;
-  if(t-(last[name]??-1)<.058)return;
-  last[name]=t;
+  // A distant bang must not swallow a close one a moment later.
+  const before=last[name];
+  if(before&&t-before[0]<.058&&level<=before[1]*1.5)return;
+  last[name]=[t,level];
   let output=mix;
   if(pan&&ac.createStereoPanner){
    output=ac.createStereoPanner();output.pan.value=Math.max(-1,Math.min(1,pan));output.connect(mix);
   }
+  if(far>.02&&ac.createBiquadFilter){
+   const air=ac.createBiquadFilter();air.type='lowpass';air.Q.value=.4;
+   air.frequency.value=260+15000*Math.pow(1-Math.min(1,far),3);air.connect(output);output=air;
+  }
+  if(blow(name,output,level))return;
   function envelope(source,start,length,volume){
    const g=ac.createGain();
    g.gain.setValueAtTime(volume*level,start);
@@ -159,6 +271,40 @@ function create(Context){
    band.frequency.setValueAtTime(hz,t);band.frequency.exponentialRampToValueAtTime(end,t+duration);
    burst.connect(band);envelope(band,t,duration,volume);burst.start(t);burst.stop(t+duration);
   }
+ }
+ // Plays a composed sound, slightly different each time. False until ready.
+ function blow(name,output,level){
+  const kind=loud[name];
+  if(!kind)return false;
+  const choice=painted[kind+'2']&&Math.random()<.5?kind+'2':kind,b=painted[choice];
+  if(!b)return false;
+  const t=ac.currentTime;busy=busy.filter(q=>q>t);
+  if(busy.length>6&&level<.5)return true;
+  busy.push(t+1.1);
+  const src=ac.createBufferSource(),g=ac.createGain(),crash=kind==='crunch';
+  src.buffer=b;src.playbackRate.value=(name==='furnace'?.8:name==='slam'?.78:1)*(.9+Math.random()*.2);
+  g.gain.value=(crash?.9:.95)*level;src.connect(g);g.connect(output);src.start(t);
+  if(sampleMap[name])playBuffer(sampleMap[name],output,.3*level);
+  if(!crash&&level>.3&&bed){
+   bed.gain.cancelScheduledValues(t);
+   bed.gain.setTargetAtTime(1-.6*Math.min(1,level),t,.012);bed.gain.setTargetAtTime(1,t+.3,.3);
+  }
+  return true;
+ }
+ // The crackle of whatever burns nearby, as one quiet loop.
+ function fire(level,pan=0){
+  if(!on||ac?.state!=='running'||!painted.blaze)return;
+  const t=ac.currentTime;
+  if(t-lastFlame<.05||!flame&&level<.01)return;
+  lastFlame=t;
+  if(!flame){
+   const loop=ac.createBufferSource();loop.buffer=painted.blaze;loop.loop=true;
+   flame=ac.createGain();flame.gain.value=0;loop.connect(flame);
+   if(ac.createStereoPanner){flameSide=ac.createStereoPanner();flame.connect(flameSide);flameSide.connect(mix);}else flame.connect(mix);
+   loop.start();
+  }
+  flame.gain.setTargetAtTime(.5*Math.min(1,Math.max(0,level)),t,.12);
+  flameSide?.pan.setTargetAtTime(Math.max(-1,Math.min(1,pan)),t,.12);
  }
  function voice(name){
   if(!on||ac?.state!=='running')return false;
@@ -198,8 +344,8 @@ function create(Context){
   else{try{bgm.pause();}catch(_){}}
   return musicOn;
  }
- return {toggle,toggleMusic,setArena,setBoss,voice,engine,effect,get enabled(){return on;},get musicEnabled(){return musicOn;}};
+ return {toggle,toggleMusic,setArena,setBoss,voice,engine,effect,fire,get enabled(){return on;},get musicEnabled(){return musicOn;}};
 }
-const api={create};
+const api={create,paint,sheets,reach,RATE};
 if(typeof module==='object')module.exports=api;else root.LCRAudio=api;
 })(typeof globalThis==='object'?globalThis:this);
