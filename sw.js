@@ -1,11 +1,11 @@
 'use strict';
-const CACHE='lcr-v58',ASSETS_CACHE='lcr-assets-v58',AUDIO_CACHE='lcr-audio-v34';
+const CACHE='lcr-v59',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
 const version=CACHE.slice('lcr-v'.length),assetsVersion=ASSETS_CACHE.slice('lcr-assets-v'.length),audioVersion=AUDIO_CACHE.slice('lcr-audio-v'.length);
 const shellAssets=[
  'style.css','garage-lineup.webp','manifest.webmanifest','icon.png',
  ...'arenas shows world sky roadgl landmarks props streets dressing show-fx scene3d sound atlas sprint game'.split(' ').map(name=>name+'.js')
 ];
-const heavyAssets='materials effects car-meshes prop-models landmark-meshes'.split(' ').map(name=>name+'.js');
+const heavyAssets='materials effects car-meshes prop-models yard-models landmark-meshes'.split(' ').map(name=>name+'.js');
 const audio=[
  'bgm','bgm-boss','bgm-suburbs',
  ...'drop emp explode freeze furnace mark rail ram rare rewind smash stoke'.split(' ').map(name=>'sfx-'+name),

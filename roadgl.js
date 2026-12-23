@@ -1258,7 +1258,7 @@ function pipeline(gl){
    const count=blocks.n/stride-a,lights=glows.n/stride-b;
    if(count||lights)ranges.push({x,y,r,a,b,count,lights,footprint,standin,only,box:bounds(a,b)});
   };
-  standing=root.LCRProps?.fixed(s)||[];stock?.fill(standing);
+  standing=[...(root.LCRProps?.fixed(s)||[]),...(root.LCRProps?.cover?.(s)||[])];stock?.fill(standing);
   sheets=new Map();try{build(group);}finally{recording=false;sheets=null;}
   for(const b of [blocks,glows]){
    gl.bindBuffer(gl.ARRAY_BUFFER,b.buffer);
@@ -1528,6 +1528,7 @@ function pipeline(gl){
   if(!stock&&root.LCRPropModels){
    try{stock=propModels();if(stock){looks.push(stock.look);stock.fill(standing);changed=true;}}catch(e){console.warn('Simple scenery enabled.',e.message);}
   }
+  if(stock&&stock.unpack())changed=true;
   if(changed)redraw();
  }
  let stock=null;
@@ -1713,7 +1714,8 @@ function pipeline(gl){
   return {look,add,wheel,draw,waiting};
  }
  function propModels(){
-  const kit=root.LCRPropModels;
+  // Two files hold the models, and the second may land later than the first.
+  const packs=()=>[root.LCRPropModels,root.LCRYardModels].filter(Boolean),kit=root.LCRPropModels;
   if(!kit||typeof Image!=='function'||typeof atob!=='function')return null;
   const look=program(propVS,propFS),SIZE=12,MOST=4096;
   gl.uniform1i(look.skin,14);gl.uniform1f(look.hdr,post?1:0);
@@ -1746,9 +1748,9 @@ function pipeline(gl){
   function get(name){
    let m=models.get(name);
    if(m!==undefined)return m;
-   const q=kit.models[name];
-   if(!q){models.set(name,null);return null;}
-   const skin=picture(q.skin?name:'kit',q.skin||kit.kit,!q.skin),far=q.far?picture(name+' far',q.far):skin;
+   const pack=packs().find(k=>k.models[name]),q=pack?.models[name];
+   if(!q){if(root.LCRYardModels!==undefined)models.set(name,null);return null;}
+   const skin=picture(q.skin?name:pack===kit?'kit':'yard',q.skin||pack.kit,!q.skin),far=q.far?picture(name+' far',q.far):skin;
    m={name,unit:q.unit,skins:[skin,far],lod:q.lod.map(([rows,order,count],i)=>{
     const vao=gl.createVertexArray();gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,bytes(rows),gl.STATIC_DRAW);
@@ -1766,9 +1768,12 @@ function pipeline(gl){
   // Nothing changes at once on screen: a piece coming into range fades in, and
   // a new level of detail fades in over the old one before that one goes.
   function pick(o,obstructs,dt){
+   // Ground cover is only drawn close by, and most of it is far away.
+   const skip=o.reach?o.reach+140:3200;
+   if(Math.abs(o.x-view.x)>skip||Math.abs(o.y-view.y)>skip){o.fade=undefined;return;}
    const m=get(o.m);
    if(!ready(m))return;
-   const k=o.k||1,r=m.r*k,dx=o.x-view.x,dy=o.y-view.y,d=Math.hypot(dx,dy),reach=Math.min(2821,900+r*40);
+   const k=o.k||1,r=m.r*k,dx=o.x-view.x,dy=o.y-view.y,d=Math.hypot(dx,dy),reach=o.reach||Math.min(2821,900+r*40);
    const a=dx*view.fx+dy*view.fy,side=dy*view.fx-dx*view.fy,depth=a*view.cp+view.eyeDepth+r+view.pitch*(Math.abs(o.z)+m.z*k);
    if(d-r>2821||depth<=0||side>depth*view.right+r*1.6||-side>depth*view.left+r*1.6){o.fade=undefined;return;}
    const fresh=view.reset||o.fade===undefined,near=d-r<reach*(fresh||!o.fade?1:1.05),clear=near&&!(o.own&&obstructs(o.own));
@@ -1799,10 +1804,17 @@ function pipeline(gl){
   let extra=[];
   // Unpack every shape in small steps while the garage is up, so that the
   // level is complete before the first drive and nothing swaps in later.
-  const waiting=Object.keys(kit.models);
-  const unpack=()=>{if(gl.isContextLost()||!waiting.length)return;get(waiting.shift());setTimeout(unpack,16);};
-  if(typeof setTimeout==='function')setTimeout(unpack,60);
-  return {look,has,
+  const waiting=[],listed=new Set();
+  const step=()=>{if(gl.isContextLost()||!waiting.length)return;get(waiting.shift());setTimeout(step,16);};
+  // Lists what each file brings, once. True when there was something new.
+  function unpack(){
+   const fresh=packs().filter(k=>!listed.has(k)),idle=!waiting.length;
+   for(const k of fresh){listed.add(k);waiting.push(...Object.keys(k.models));}
+   if(fresh.length&&idle&&typeof setTimeout==='function')setTimeout(step,60);
+   return !!fresh.length;
+  }
+  unpack();
+  return {look,has,unpack,
    waiting:list=>list.some(o=>{const m=get(o.m);return !!m&&!ready(m)&&!m.skins.some(q=>q.failed);}),
    fill(list){fixed=list;for(const o of list){o.fade=o.lod=undefined;get(o.m);}},
    loose(list){extra=list;},
@@ -1898,14 +1910,14 @@ function pipeline(gl){
   return root.LCRMaterials===undefined||matLoaded&&!fine&&!matFailed||
    root.LCREffects===undefined||!!films?.waiting()||
    root.LCRCars===undefined||!!garage?.waiting(s.cars.filter(c=>!c.bossKind).map(c=>c.type))||
-   !!s.full&&(root.LCRPropModels===undefined||resident!==s.mapName||!!stock?.waiting(standing)||!!stock?.waiting(root.LCRProps?.layout(s)||[]));
+   !!s.full&&(root.LCRPropModels===undefined||root.LCRYardModels===undefined||resident!==s.mapName||!!stock?.waiting(standing)||!!stock?.waiting(root.LCRProps?.layout(s)||[]));
  }
  function progress(s){
   const total=s.full?4:3;
   const done=(root.LCRMaterials!==undefined&&(!matLoaded||fine||matFailed)?1:0)+
    (root.LCREffects!==undefined&&!films?.waiting()?1:0)+
    (root.LCRCars!==undefined&&!garage?.waiting(s.cars.filter(c=>!c.bossKind).map(c=>c.type))?1:0)+
-   (s.full&&root.LCRPropModels!==undefined&&resident===s.mapName&&!stock?.waiting(standing)&&!stock?.waiting(root.LCRProps?.layout(s)||[])?1:0);
+   (s.full&&root.LCRPropModels!==undefined&&root.LCRYardModels!==undefined&&resident===s.mapName&&!stock?.waiting(standing)&&!stock?.waiting(root.LCRProps?.layout(s)||[])?1:0);
   return [done,total];
  }
  return {begin,prepare,face,finish,panel,scenery,syncAssets,waiting,progress,shade,loose(list){stock?.loose(list);},sharpness:()=>fineScreen()?scale:1,car(type,pose){return garage?garage.add(type,pose):null;},wheel(type,at,spin){garage?.wheel(type,at,spin);},
@@ -1948,14 +1960,14 @@ root.LCRRoad={
  // False on Canvas and older cards, which draw the plain shapes anyway.
  waiting(s){
   if(lost)return false;
-  if(!renderer)return root.LCRMaterials===undefined||root.LCREffects===undefined||root.LCRCars===undefined||(!!s.full&&root.LCRPropModels===undefined);
+  if(!renderer)return root.LCRMaterials===undefined||root.LCREffects===undefined||root.LCRCars===undefined||(!!s.full&&(root.LCRPropModels===undefined||root.LCRYardModels===undefined));
   return !!renderer.waiting(s);
  },
  progress(s){
   if(lost)return [s.full?4:3,s.full?4:3];
   if(!renderer){
    const total=s.full?4:3;
-   const done=(root.LCRMaterials!==undefined?1:0)+(root.LCREffects!==undefined?1:0)+(root.LCRCars!==undefined?1:0)+(s.full&&root.LCRPropModels!==undefined?1:0);
+   const done=(root.LCRMaterials!==undefined?1:0)+(root.LCREffects!==undefined?1:0)+(root.LCRCars!==undefined?1:0)+(s.full&&root.LCRPropModels!==undefined&&root.LCRYardModels!==undefined?1:0);
    return [done,total];
   }
   return renderer.progress(s);
