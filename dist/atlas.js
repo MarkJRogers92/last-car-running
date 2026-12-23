@@ -72,12 +72,13 @@ function mark(s,x,y){
 }
 function navigate(s){
  const p=s.cars[0],v=view(s);
+ if(s.sprint&&v.target!==s.sprint.gate){v.target=s.sprint.gate;v.updated=-1;v.center=null;}
  const t=v.target;
- if(t&&(t.spec?t.hp<=0:t.cargo?t!==s.drop:t.gate?.broken||t.ready>s.time||!t.moving&&distance(p,t)<41&&(!(t.deck>=0)||t.deck===p.deck)))clear(s);
+ if(t&&!t.checkpoint&&(t.spec?t.hp<=0:t.cargo?t!==s.drop:t.gate?.broken||t.ready>s.time||!t.moving&&distance(p,t)<41&&(!(t.deck>=0)||t.deck===p.deck)))clear(s);
  if(s.time<v.updated)return v;
  const near=v.target?null:nearest(s);
  const target=v.target||(near&&distance(near,p)>656?near:null);
- v.updated=s.time+(v.target?.spec||v.target?.moving ? .18 : .38);
+ v.updated=s.time+(s.sprint||v.target?.spec||v.target?.moving ? .18 : .38);
  if(!target){v.path=[];return v;}
  let start=p;v.path=[];
  if(p.deck>=0&&p.deck!==target.deck){
@@ -223,6 +224,14 @@ function tactical(g,s){
  root.LCRShows?.mark(s,(x,y,r,c)=>dot(g,x,y,r,c));
  const v=navigate(s);
  if(v.target)guidance(g,s,v,1,0,0,5);
+ if(s.sprint?.gate){
+  const q=s.sprint.gate;
+  g.strokeStyle=pin;g.lineWidth=7;g.beginPath();g.arc(q.x,q.y,root.LCRSprint.radius,0,TAU);g.stroke();
+  g.font='900 31px '+TYPE;g.textAlign='center';g.fillStyle=pin;
+  g.fillText(q.cue.toUpperCase(),q.x,q.y-55);
+  const echo=s.sprint.echo;
+  if(echo)pointer(g,echo.x,echo.y,echo.a,24,'#ff58af');
+ }
  g.restore();
 }
 function guidance(g,s,v,k,ox,oy,width){
@@ -285,7 +294,7 @@ function map(g,s,v,ox,oy,k,width,height,big){
   const size=small?8.5:width<720?10:11.5;
   g.font='800 '+size+'px '+TYPE;g.textAlign='center';g.textBaseline='middle';
   const district=A.district(s,p.x,p.y),labels=[];
-  const pins=[...s.cars,...s.portals,...s.pickups.filter(q=>q.ready<=s.time)].map(q=>[X(q.x),Y(q.y)]);
+  const pins=[...(s.sprint?.gates||[]),...s.cars,...s.portals,...s.pickups.filter(q=>q.ready<=s.time)].map(q=>[X(q.x),Y(q.y)]);
   for(const q of s.districts){
    const active=q.name===district,maxW=Math.min(width/(s.arena==='drivein'?5.4:3.4),g.measureText(q.name).width+9);
    let x,y,best=Infinity;
@@ -344,8 +353,25 @@ function map(g,s,v,ox,oy,k,width,height,big){
   const q=s.attraction;
   routeMark(g,X(q.x),Y(q.y),big?7:5,q.color);
  }
+ if(s.sprint){
+  const r=s.sprint;
+  if(big){
+   g.setLineDash([4,5]);
+   track(g,r.gates.flatMap(q=>[X(q.x),Y(q.y)]),'#d6dcee99',1.75);
+   g.setLineDash([]);
+  }
+  if(r.echo)pointer(g,X(r.echo.x),Y(r.echo.y),r.echo.a,big?8:5,'#ff58af');
+ }
  if(v.target||!big)guidance(g,s,v,k,ox,oy,big?2.3:1.6);
- if(v.target){
+ if(s.sprint){
+  g.font='900 '+(big?12:10)+'px '+TYPE;g.textAlign='center';g.textBaseline='middle';
+  for(const q of s.sprint.gates){
+   const x=X(q.x),y=Y(q.y),active=q===v.target,done=q.checkpoint<=s.sprint.splits.length;
+   const r=big?10:7;
+   dot(g,x,y,r+2,'#07121f');dot(g,x,y,r,active?pin:done?aqua:'#b1bdd2');
+   g.fillStyle='#111724';g.fillText(String(q.checkpoint),x,y+.5);
+  }
+ }else if(v.target){
   const x=X(v.target.x),y=Y(v.target.y);
   g.strokeStyle=pin;g.lineWidth=2.4;g.beginPath();g.arc(x,y,8,0,TAU);g.stroke();
  }
@@ -401,7 +427,9 @@ function radar(g,s,w,h,device,tactical){
 }
 function chart(s){
  const btn=$('mapRoute');
- btn.hidden=!s.attraction;
+ btn.hidden=!s.attraction||!!s.sprint;
+ $('mapClear').hidden=$('mapKey').hidden=!!s.sprint;
+ $('mapPanel').setAttribute('data-sprint',String(!!s.sprint));
  if(s.attraction){
   btn.textContent='✦ '+s.attraction.title;
   btn.style.setProperty('--route',s.attraction.color);
@@ -429,6 +457,10 @@ function chart(s){
  $('mapHunt').hidden=!!s.explore;
  $('mapHunt').setAttribute('aria-pressed',String(!!v.target?.spec));
  $('mapHunt').textContent=v.target?.spec?'Tracking':'Hunt rival';
+ if(s.sprint){
+  $('mapStatus').textContent='Next · '+v.target.title+' / '+A.district(s,v.target.x,v.target.y)+' · '+v.target.cue;
+  return;
+ }
  const area=v.target&&A.district(s,v.target.x,v.target.y);
  $('mapStatus').textContent=v.target===s.drop&&s.drop?s.drop.title+'  /  '+area+(s.drop.landed?'  ·  Landed':'  ·  '+Math.ceil(s.drop.ready-s.time)+'s'):s.drop&&!v.target?'Tap the gold crate to track the '+W.supplies[s.drop.kind].label+' drop.':v.target?.tip|| (v.target?.spec?'Tracking  /  '+name(s,v.target)+'  ·  '+area:v.target?'Pinned  /  '+(v.target.kind||v.target.other!==undefined?name(s,v.target)+'  ·  ':'')+area:v.zoom?'Drag to pan. Tap a road to pin it.':v.gates.length?'Tap a striped gate to see its reward.':'Tap a road, rival or supply to set a route.');
  for(const btn of $('mapKey').children){

@@ -1359,7 +1359,7 @@ function pipeline(gl){
  }
  // Surface textures arrive as two grey strips, eight pictures tall. Slope math
  // runs with flat array indexing, sliced per layer so first load never hitches.
- let fine=0,matTex=null,matLoaded=false;
+ let fine=0,matTex=null,matLoaded=false,matFailed=false;
  const spans=new Float32Array(8).fill(100);
  function initMaterials(){
   if(matLoaded)return;
@@ -1415,6 +1415,7 @@ function pipeline(gl){
   };
   ['height','tone'].forEach((kind,i)=>{
    const picture=new Image();
+   picture.onerror=()=>{matFailed=true;};
    picture.onload=()=>{
     const sheet=document.createElement('canvas');sheet.width=n;sheet.height=n*8;
     const g=sheet.getContext('2d',{willReadFrequently:true});g.drawImage(picture,0,0);
@@ -1442,12 +1443,13 @@ function pipeline(gl){
   }
   gl.bindVertexArray(null);
   const list=new Float32Array(SIZE*MOST),sorted=new Float32Array(SIZE*MOST),far=new Float32Array(MOST),order=[];
-  let count=0,left=0;
+  let count=0,left=0,failed=false;
   const sheets=[['blast',0],['smoke',1],['flame',2]],grey=sheets.map(()=>[]),wanted=[];
   for(const [name,i] of sheets)['Cover','Light','Heat'].forEach((kind,k)=>{if(kit[name+kind])wanted.push([i,k,kit[name+kind]]);});
   left=wanted.length;
   for(const [i,k,source] of wanted){
    const picture=new Image();
+   picture.onerror=()=>{failed=true;};
    picture.onload=()=>{
     const n=picture.width,sheet=document.createElement('canvas');sheet.width=sheet.height=n;
     const g=sheet.getContext('2d',{willReadFrequently:true});g.drawImage(picture,0,0);
@@ -1467,7 +1469,7 @@ function pipeline(gl){
    picture.src=source;
   }
   let ready=false;
-  return {look,clear(){count=0;},ready:()=>ready,
+  return {look,clear(){count=0;},ready:()=>ready,waiting:()=>!ready&&!failed&&wanted.length>0,
    add(sheet,frame,x,y,z,size,turn,red,green,blue,alpha,heat,floor){
     const depth=(x-view.x)*view.fx+(y-view.y)*view.fy;
     if(count>=MOST||depth<-size||!(size>0)||alpha<=0&&!heat||!Number.isFinite(x+y+z+frame+turn+alpha+heat))return;
@@ -1707,6 +1709,7 @@ function pipeline(gl){
    if(skins.has(key))return skins.get(key);
    const skin={map:null};skins.set(key,skin);
    const image=new Image();
+   image.onerror=()=>{skin.failed=true;};
    image.onload=()=>{
     if(gl.isContextLost())return;
     skin.map=gl.createTexture();
@@ -1783,7 +1786,7 @@ function pipeline(gl){
   const unpack=()=>{if(gl.isContextLost()||!waiting.length)return;get(waiting.shift());setTimeout(unpack,16);};
   if(typeof setTimeout==='function')setTimeout(unpack,60);
   return {look,has,
-   waiting:list=>list.some(o=>{const m=get(o.m);return !!m&&!ready(m);}),
+   waiting:list=>list.some(o=>{const m=get(o.m);return !!m&&!ready(m)&&!m.skins.some(q=>q.failed);}),
    fill(list){fixed=list;for(const o of list){o.fade=o.lod=undefined;get(o.m);}},
    loose(list){extra=list;},
    choose(obstructs,dt){
@@ -1875,8 +1878,8 @@ function pipeline(gl){
  // True while anything this level shows is still on its way. A file that is
  // lost sets its name to 0 in index.html, so only `undefined` means it may come.
  function waiting(s){
-  return root.LCRMaterials===undefined||matLoaded&&!fine||
-   root.LCREffects===undefined||!!films&&!films.ready()||
+  return root.LCRMaterials===undefined||matLoaded&&!fine&&!matFailed||
+   root.LCREffects===undefined||!!films?.waiting()||
    root.LCRCars===undefined||!!garage?.waiting(s.cars.filter(c=>!c.bossKind).map(c=>c.type))||
    !!s.full&&(root.LCRPropModels===undefined||resident!==s.mapName||!!stock?.waiting(standing)||!!stock?.waiting(root.LCRProps?.layout(s)||[]));
  }

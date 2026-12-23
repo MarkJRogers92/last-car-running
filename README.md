@@ -4,6 +4,24 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 57 · Night Sprint
+
+Choose a car and a **Full** arena, then select **Sprint**, press **T** or flick the right stick up. The clock starts when you accelerate. Follow the gold arrows through six gates in order. Each gate refills your boost. You can cut corners, jump and shoot through shutters. The map pauses the clock and shows the whole course. Pause to restart.
+
+| Arena | Course | Gold | Silver | Bronze |
+| --- | --- | ---: | ---: | ---: |
+| Mall After Midnight | Closing Time | 0:31 | 0:39 | 0:50 |
+| Fossil Falls | Spillway Run | 0:30 | 0:38 | 0:48 |
+| Dead Air Drive-In | Last Showing | 0:40 | 0:50 | 1:04 |
+| Ironworks Scrapyard | Gantry Express | 0:33 | 0:41 | 0:53 |
+| Hillcrest Suburbs | Summit Run | 0:32 | 0:40 | 0:51 |
+| Blackwater Pier | High Roller | 0:34 | 0:43 | 0:54 |
+
+- **Race again** to chase your pink ghost. Each split shows how far ahead or behind your best you are. This browser keeps one best time per arena across all cars. Ghosts record runs up to three minutes when storage is available. Longer runs still count.
+- **Next course** keeps your car and goes to an unfinished course first. Finish all six to unlock **Afterimage** underglow. Sprints leave combat scores, grudges and mastery alone.
+- **Loading fixes** let play begin with simpler graphics when a downloaded picture fails to decode. Map and loadout shortcuts stay behind the loading screen.
+- **Visibility fixes** keep the clock clear of the rearview mirror and put route arrows on the surface of hills and raised boardwalks.
+
 ## Build 56 · Ready to Roll
 
 - **No more plain cars or buildings at the start.** On a slow connection a level now waits behind a short loading screen, with the clock stopped, until its finished models have arrived. If the wait is long you can start anyway.

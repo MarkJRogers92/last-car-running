@@ -5,7 +5,7 @@ const dist=process.env.LCR_DIST||path.resolve(__dirname,'../dist');
 const W=require(path.join(dist,'world.js')),A=require(path.join(dist,'arenas.js'));
 const source=f=>fs.readFileSync(path.join(dist,f),'utf8');
 
-function setup({saved={},pad=null,reduce=false,coarse=false,render=false,audio=null}={}){
+function setup({saved={},pad=null,reduce=false,coarse=false,render=false,audio=null,sprint=true}={}){
  const els=new Map(),storage=new Map(Object.entries(saved)),listeners={};let next=null,now=0;
  const draws=[],rumbles=[];
  const g=new Proxy({},{get:(o,k)=>k in o?o[k]:/Gradient$/.test(String(k))?()=>({addColorStop(){}}):k==='measureText'?t=>({width:t.length*7}):()=>{},set:(o,k,v)=>(o[k]=v,true)});
@@ -25,6 +25,7 @@ function setup({saved={},pad=null,reduce=false,coarse=false,render=false,audio=n
  win.window=win;win.globalThis=win;
  const ctx=vm.createContext(win);
  vm.runInContext(source('atlas.js'),ctx);
+ if(sprint)vm.runInContext(source('sprint.js'),ctx);
  vm.runInContext(source('game.js'),ctx);
  const run=s=>vm.runInContext(s,ctx);
  const key=(k,type='keydown')=>{let stop=false;const e={key:k,repeat:false,preventDefault(){},stopImmediatePropagation(){stop=true;}};for(const f of listeners[type]||[]){if(stop)break;f(e);}};
