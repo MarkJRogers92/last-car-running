@@ -1,0 +1,656 @@
+"""Blender 5+ • Turn the Tripo scenery (Build 54) into game models, and build the street furniture.
+
+Each GLB is turned to face +x, stripped of what nobody can see and thinned to
+three levels of detail that share one picture. The picture holds colour with
+soft shading baked in; its alpha says what may be repainted and what glows:
+255 takes the tint, 191 keeps its own colour, 128 is a light.
+
+blender -b --factory-startup --python-exit-code 1 --python tools/build54-props.py -- SOURCE_DIR WORK_DIR name [name ...]
+The name `kit` builds the street furniture, which needs no source files.
+Then: python3 tools/build54-pack.py WORK_DIR dist/prop-models.js
+"""
+import colorsys
+import json
+import math
+import sys
+from pathlib import Path
+
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
+
+argv = sys.argv[sys.argv.index('--') + 1:]
+source, work = Path(argv[0]), Path(argv[1])
+work.mkdir(parents=True, exist_ok=True)
+
+# size: game units for one source unit (cars are about 66 long, so 14.6 to a metre)
+# faces: triangles near, middle and far      skin: picture size
+# paint: 'pale' repaints light grey, 'all' everything, (low, high) a range of hues
+# glow: hue range, least saturation, least brightness, height range
+# soft: how far the shading follows a round shape instead of every leaf
+# mute: colour kept, brightness, and a hue to lean towards
+MODELS = {
+    'sedan': dict(size=66, faces=(2600, 700, 170), skin=512, paint='pale'),
+    'van': dict(size=74, faces=(2400, 650, 170), skin=512, paint='pale'),
+    'caravan': dict(size=84, faces=(2600, 650, 170), skin=512, glow=((.10, .18), .35, .55, (.25, .55))),
+    'cart': dict(size=46, faces=(3000, 700, 160), skin=512, glow=((.08, .19), .22, .75, (.42, .66))),
+    'booth': dict(size=38, faces=(1700, 420, 90), skin=512, glow=((.44, .56), .30, .60, (.80, 1.0))),
+    'dumpster': dict(size=26, faces=(1300, 340, 90), skin=384),
+    'planter': dict(size=62, faces=(2600, 620, 150), skin=512, soft=.45, mute=(.72, .80, None)),
+    'tank': dict(size=118, faces=(3800, 950, 220), skin=768, glow=((.04, .12), .75, .80, (.74, 1.0))),
+    'scrap': dict(size=104, faces=(3800, 950, 240), skin=768),
+    'rocks': dict(size=190, faces=(2000, 600, 180), skin=768, paint='all'),
+    'fir': dict(size=170, faces=(3200, 620, 130), skin=512, paint=(.30, .72), soft=.72, mute=(.42, .84, .43)),
+    'maple': dict(size=122, faces=(3000, 620, 130), skin=512, paint=(.14, .45), soft=.72, mute=(.66, .72, .27)),
+    'cactus': dict(size=78, faces=(2200, 520, 130), skin=512, soft=.2, mute=(.78, .82, None)),
+    'house': dict(size=236, faces=(5200, 1300, 260), skin=1024, paint='pale', glow=((.08, .17), .38, .62, (.05, .95))),
+    'bungalow': dict(size=262, faces=(5200, 1300, 260), skin=1024, paint='pale', glow=((.08, .17), .38, .62, (.05, .95))),
+    'cabin': dict(size=226, faces=(5200, 1300, 260), skin=1024, glow=((.07, .16), .55, .78, (.05, .95))),
+    'diner': dict(size=300, faces=(5200, 1300, 260), skin=1024, glow=((.09, .17), .30, .66, (.05, .95))),
+}
+
+
+def linear(hexa):
+    return [(((int(hexa[i:i + 2], 16) / 255 + .055) / 1.055) ** 2.4 if int(hexa[i:i + 2], 16) > 10 else int(hexa[i:i + 2], 16) / 255 / 12.92) for i in (0, 2, 4)]
+
+
+def apply(obj, name):
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.modifier_apply(modifier=name)
+
+
+def visible_only(obj):
+    """Drop faces no camera in the game can reach, and crumbs too small to read."""
+    mesh = obj.data
+    tree = BVHTree.FromPolygons([v.co[:] for v in mesh.vertices], [tuple(f.vertices) for f in mesh.polygons])
+    views = []
+    for i in range(40):
+        z = -.04 + 1.04 * (i + .5) / 40
+        a, s = i * 2.39996, math.sqrt(max(0, 1 - z * z))
+        views.append(Vector((s * math.cos(a), s * math.sin(a), z)))
+    hidden = [f.index for f in mesh.polygons if f.normal.z < -.8 and f.center.z < .03
+              or not any(tree.ray_cast(f.center + (f.normal if f.normal.dot(v) > 0 else -f.normal) * .0012, v)[0] is None for v in views)]
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.faces.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[bm.faces[i] for i in hidden], context='FACES')
+    bm.to_mesh(mesh)
+    bm.free()
+
+
+def thin(obj, count):
+    m = obj.modifiers.new('thin', 'DECIMATE')
+    m.ratio = min(1, count / max(1, len(obj.data.polygons)))
+    m.use_collapse_triangulate = True
+    apply(obj, 'thin')
+
+
+def twin(obj):
+    o = obj.copy()
+    o.data = obj.data.copy()
+    bpy.context.scene.collection.objects.link(o)
+    return o
+
+
+def corners(mesh):
+    """Per-corner position, normal and uv, three corners to a face."""
+    n = len(mesh.loops)
+    co = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+    mesh.vertices.foreach_get('co', co)
+    at = np.empty(n, dtype=np.int32)
+    mesh.loops.foreach_get('vertex_index', at)
+    nor = np.empty(n * 3, dtype=np.float32)
+    mesh.corner_normals.foreach_get('vector', nor)
+    uv = np.zeros(n * 2, dtype=np.float32)
+    mesh.uv_layers.active.data.foreach_get('uv', uv)
+    return co.reshape(-1, 3)[at], nor.reshape(-1, 3), uv.reshape(-1, 2)
+
+
+def shell(obj, count):
+    """A closed skin over a shape made of many loose bits, such as leaves or
+    pipes, which cannot be thinned any further. Each face borrows one texel
+    from the detailed model, so it needs no picture of its own."""
+    o = twin(obj)
+    size = max(max(v.co[k] for v in obj.data.vertices) - min(v.co[k] for v in obj.data.vertices) for k in range(3))
+    m = o.modifiers.new('skin', 'REMESH')
+    m.mode, m.voxel_size, m.adaptivity = 'VOXEL', size / (52 if count > 300 else 30), 0
+    apply(o, 'skin')
+    thin(o, count)
+    mesh, near = o.data, obj.data
+    tree = BVHTree.FromPolygons([v.co[:] for v in near.vertices], [tuple(f.vertices) for f in near.polygons])
+    at = near.uv_layers.active.data
+    while mesh.uv_layers:
+        mesh.uv_layers.remove(mesh.uv_layers[0])
+    uv = mesh.uv_layers.new(name='game').data
+    for f in mesh.polygons:
+        hit = tree.ray_cast(f.center + f.normal * size * .03, -f.normal, size * .2)[2]
+        if hit is None:
+            hit = tree.find_nearest(f.center)[2]
+        loops = near.polygons[hit].loop_indices
+        mid = sum((at[i].uv for i in loops), Vector((0, 0))) / len(loops)
+        for i in f.loop_indices:
+            uv[i].uv = mid
+    return o
+
+
+def smooth_by_angle(obj, degrees):
+    bpy.ops.object.select_all(action='DESELECT')
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(degrees))
+
+
+def build(name):
+    q = MODELS[name]
+    size = q['skin']
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=str(source / f'{name}.glb'))
+    parts = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in parts:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    if len(parts) > 1:
+        bpy.ops.object.join()
+    high = bpy.context.object
+    high.data.transform(Matrix.Rotation(math.radians(90), 4, 'Z') @ high.matrix_world)
+    high.parent = None
+    high.matrix_world = Matrix()
+    low = twin(high)
+    m = low.modifiers.new('weld', 'WELD')
+    m.merge_threshold = .0006
+    apply(low, 'weld')
+    visible_only(low)
+    thin(low, q['faces'][0])
+    low.data.materials.clear()
+    plain = bpy.data.materials.new('plain')
+    plain.use_nodes = True
+    low.data.materials.append(plain)
+    for f in low.data.polygons:
+        f.material_index = 0
+    while low.data.uv_layers:
+        low.data.uv_layers.remove(low.data.uv_layers[0])
+    low.data.uv_layers.new(name='game')
+    bpy.ops.object.select_all(action='DESELECT')
+    low.select_set(True)
+    bpy.context.view_layer.objects.active = low
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=.003, area_weight=.4)
+    bpy.ops.uv.pack_islands(margin=.004, rotate=True)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    smooth_by_angle(low, 50 if 'soft' in q else 38)
+
+    scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'
+    scene.cycles.use_denoising = False
+    scene.render.threads_mode = 'FIXED'
+    scene.render.threads = 3
+
+    def bake(kind, samples, over, **options):
+        image = bpy.data.images.new(kind, size, size, float_buffer=True, is_data=True)
+        nodes = plain.node_tree.nodes
+        slot = next((n for n in nodes if n.type == 'TEX_IMAGE'), None) or nodes.new('ShaderNodeTexImage')
+        slot.image = image
+        nodes.active = slot
+        bpy.ops.object.select_all(action='DESELECT')
+        if over:
+            high.select_set(True)
+        low.select_set(True)
+        bpy.context.view_layer.objects.active = low
+        scene.cycles.samples = samples
+        bpy.ops.object.bake(type=kind, use_selected_to_active=over, cage_extrusion=.018, max_ray_distance=.05, margin=6, **options)
+        px = np.empty(size * size * 4, dtype=np.float32)
+        image.pixels.foreach_get(px)
+        return px.reshape(size, size, 4)[::-1, :, :3]
+
+    color = bake('DIFFUSE', 2, True, pass_filter={'COLOR'})
+    fine = bake('NORMAL', 1, True, normal_space='OBJECT', normal_r='POS_X', normal_g='POS_Y', normal_b='POS_Z') * 2 - 1
+    flat = bake('NORMAL', 1, False, normal_space='OBJECT', normal_r='POS_X', normal_g='POS_Y', normal_b='POS_Z') * 2 - 1
+    high.hide_render = True
+    shade = bake('AO', 24, False)[..., 0]
+    # where every texel sits on the model
+    tree = plain.node_tree
+    glow = tree.nodes.new('ShaderNodeEmission')
+    where = tree.nodes.new('ShaderNodeNewGeometry')
+    out = next(n for n in tree.nodes if n.type == 'OUTPUT_MATERIAL')
+    lift = tree.nodes.new('ShaderNodeVectorMath')
+    lift.inputs[1].default_value = (1, 1, 1)
+    tree.links.new(where.outputs['Position'], lift.inputs[0])
+    tree.links.new(lift.outputs[0], glow.inputs['Color'])
+    tree.links.new(glow.outputs[0], out.inputs['Surface'])
+    z = (bake('EMIT', 1, False) - 1)[..., 2]
+    z = z / max(v.co.z for v in low.data.vertices)
+
+    rgb = np.where(color <= .0031308, color * 12.92, 1.055 * np.power(np.maximum(color, 1e-6), 1 / 2.4) - .055).clip(0, 1)
+    top, bottom = rgb.max(axis=2), rgb.min(axis=2)
+    c = np.maximum(top - bottom, 1e-5)
+    sat = c / np.maximum(top, 1e-4)
+    hue = np.where(top == rgb[..., 0], ((rgb[..., 1] - rgb[..., 2]) / c) % 6, np.where(top == rgb[..., 1], (rgb[..., 2] - rgb[..., 0]) / c + 2, (rgb[..., 0] - rgb[..., 1]) / c + 4)) / 6
+
+    def ramp(a, b, v):
+        t = np.clip((v - a) / (b - a), 0, 1)
+        return t * t * (3 - 2 * t)
+
+    paint = np.zeros_like(top)
+    kind = q.get('paint')
+    if kind == 'all':
+        paint[:] = 1
+    elif kind == 'pale':
+        paint = ramp(.50, .64, top) * ramp(.20, .12, sat)
+    elif kind:
+        paint = ramp(kind[0] - .03, kind[0], hue) * ramp(kind[1] + .03, kind[1], hue) * ramp(.14, .26, sat)
+    light = np.zeros_like(top)
+    if 'glow' in q:
+        (h0, h1), s0, v0, (z0, z1) = q['glow']
+        light = ((hue > h0) & (hue < h1) & (z > z0) & (z < z1)) * ramp(s0 - .06, s0 + .06, sat) * ramp(v0 - .08, v0 + .08, top)
+        if name == 'diner':  # the neon tubes along the roof as well
+            light = np.maximum(light, ((hue > .84) & (hue < .97) & (z > .45)) * ramp(.30, .42, sat) * ramp(.66, .78, top))
+        paint = paint * (1 - light)
+    if 'mute' in q:
+        keep, bright, lean = q['mute']
+        lum = (rgb * [.2126, .7152, .0722]).sum(axis=2, keepdims=True)
+        toned = (lum + (rgb - lum) * keep) * bright
+        if lean is not None:
+            to = np.array(colorsys.hsv_to_rgb(lean, .55, 1)).reshape(1, 1, 3)
+            to = to / (to * [.2126, .7152, .0722]).sum()
+            toned = toned * (1 - .62 * paint[..., None]) + lum * to * bright * .62 * paint[..., None]
+        rgb = toned.clip(0, 1)
+    # Folds and rivets that the thin model has lost, lit from above, stay as shading.
+    crease = 1 + .55 * ((fine * [.25, -.2, .75]).sum(axis=2) - (flat * [.25, -.2, .75]).sum(axis=2))
+    dim = (.40 + .60 * shade.clip(0, 1)) * crease.clip(.55, 1.4)
+    dim = dim + (1 - dim) * light
+    rgb = (rgb * dim[..., None]).clip(0, 1)
+    alpha = 191 + 64 * paint - 63 * light
+    picture = np.dstack([rgb * 255, alpha]).round().clip(0, 255).astype(np.uint8)
+
+    scale = q['size']
+    levels = []
+    middle = Vector((0, 0, .55 * max(v.co.z for v in low.data.vertices)))
+    for i, count in enumerate(q['faces']):
+        o = low if not i else twin(low)
+        if i:
+            thin(o, count)
+            if len(o.data.polygons) > count * 1.15:
+                o = shell(low, count)
+            smooth_by_angle(o, 50 if 'soft' in q else 38)
+        else:
+            t = o.modifiers.new('tri', 'TRIANGULATE')
+            apply(o, 'tri')
+        p, n, uv = corners(o.data)
+        if 'soft' in q:
+            around = p - np.array(middle)
+            around /= np.maximum(np.linalg.norm(around, axis=1, keepdims=True), 1e-4)
+            k = q['soft'] * (p[:, 2:3] > .12)
+            n = n * (1 - k) + around * k
+            n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-4)
+        levels.append((p * scale, n, uv))
+    save(name, levels, picture)
+
+
+def save(name, levels, picture):
+    data = {}
+    for i, (p, n, uv) in enumerate(levels):
+        data[f'p{i}'], data[f'n{i}'], data[f'uv{i}'] = p.astype(np.float32), n.astype(np.float32), uv.astype(np.float32)
+    np.savez_compressed(work / f'{name}.npz', color=picture, **data)
+    p = levels[0][0]
+    info = dict(lo=[round(float(v), 1) for v in p.min(axis=0)], hi=[round(float(v), 1) for v in p.max(axis=0)], faces=[len(l[0]) // 3 for l in levels])
+    print('BUILT', name, json.dumps(info), 'paint', round(float((picture[..., 3] > 230).mean()), 3), 'glow', round(float((picture[..., 3] < 150).mean()), 3))
+
+
+# ---------------------------------------------------------------- street furniture
+# Every piece shares one small sheet of flat colours, so all of them together
+# cost one picture. '+' marks a light and '*' takes the tint of each copy.
+class Piece:
+    sheet = {}
+
+    def __init__(self):
+        self.p, self.n, self.uv = [], [], []
+
+    def quad(self, pts, color, normal=None):
+        cell = Piece.sheet.setdefault(color, len(Piece.sheet))
+        u, v = (cell % 8 + .5) / 8, 1 - (cell // 8 + .5) / 8
+        a, b, c = (Vector(p) for p in pts[:3])
+        n = Vector(normal) if normal else (b - a).cross(c - a).normalized()
+        for i in range(1, len(pts) - 1):
+            for q in (pts[0], pts[i], pts[i + 1]):
+                self.p.append(tuple(q))
+                self.n.append(tuple(n))
+                self.uv.append((u, v))
+
+    def box(self, x, y, z, a, b, c, color, top=None, taper=0):
+        """Centred on x and y, standing on z. taper draws the top in."""
+        t = 1 - taper
+        lo = [(x - a / 2, y - b / 2, z), (x + a / 2, y - b / 2, z), (x + a / 2, y + b / 2, z), (x - a / 2, y + b / 2, z)]
+        hi = [(x - a * t / 2, y - b * t / 2, z + c), (x + a * t / 2, y - b * t / 2, z + c), (x + a * t / 2, y + b * t / 2, z + c), (x - a * t / 2, y + b * t / 2, z + c)]
+        for i in range(4):
+            j = (i + 1) % 4
+            self.quad([lo[i], lo[j], hi[j], hi[i]], color)
+        self.quad(hi, top or color)
+        if z > 1:
+            self.quad(lo[::-1], color)
+
+    def drum(self, x, y, z, r, c, color, r2=None, n=10, top=None, lid=True):
+        r2 = r if r2 is None else r2
+        ring = [(math.cos(i * math.tau / n), math.sin(i * math.tau / n)) for i in range(n)]
+        for i in range(n):
+            (a, b), (d, e) = ring[i], ring[(i + 1) % n]
+            pts = [(x + a * r, y + b * r, z), (x + d * r, y + e * r, z), (x + d * r2, y + e * r2, z + c), (x + a * r2, y + b * r2, z + c)]
+            self.quad(pts if r2 > .01 else pts[:3], color)
+        if lid and r2 > .01:
+            self.quad([(x + a * r2, y + b * r2, z + c) for a, b in ring], top or color)
+
+    def rod(self, a, b, r, color):
+        a, b = Vector(a), Vector(b)
+        d = (b - a).normalized()
+        u = d.cross(Vector((0, 0, 1)) if abs(d.z) < .9 else Vector((1, 0, 0))).normalized() * r
+        v = d.cross(u)
+        k = [u + v, v - u, -u - v, u - v]
+        for i in range(4):
+            j = (i + 1) % 4
+            self.quad([a + k[i], a + k[j], b + k[j], b + k[i]][::-1], color)
+
+    def level(self):
+        """Soft shading from the piece itself, kept in the fourth normal value."""
+        p, n = np.array(self.p, np.float32), np.array(self.n, np.float32)
+        tree = BVHTree.FromPolygons([tuple(v) for v in p], [(i, i + 1, i + 2) for i in range(0, len(p), 3)])
+        ways = []
+        for i in range(24):
+            z = (i + .5) / 24
+            s = math.sqrt(1 - z * z)
+            ways.append(Vector((s * math.cos(i * 2.39996), s * math.sin(i * 2.39996), z)))
+        ao = np.ones(len(p), np.float32)
+        for i in range(len(p)):
+            face = p[i - i % 3:i - i % 3 + 3].mean(axis=0)
+            at, normal = Vector(p[i] * .9 + face * .1), Vector(n[i])
+            spin = normal.to_track_quat('Z', 'Y')
+            open_ = 0
+            for w in ways:
+                d = spin @ w
+                hit = tree.ray_cast(at + normal * .05, d, 14)[0]
+                open_ += hit is None and not (d.z < 0 and at.z + d.z * 14 < 0)
+            ao[i] = .42 + .58 * open_ / len(ways)
+        return p, np.hstack([n, ao[:, None]]), np.array(self.uv, np.float32)
+
+
+WOOD, PALE, IRON, STEEL, DARK, STONE = '8a5f3e', 'b58a5c', '34343f', '7d8291', '22222b', '9a968f'
+
+
+def kit():
+    made = {}
+
+    def piece(name):
+        made[name] = Piece()
+        return made[name]
+
+    # A park bench. The front of every piece faces +x.
+    o = piece('bench')
+    for y in (-13, 13):
+        o.box(-1, y, 0, 10, 2, 6.2, IRON)
+        o.box(-5.4, y, 6, 1.8, 2, 8.6, IRON)
+    for i in range(3):
+        o.box(-3.4 + 3.4 * i, 0, 6.2, 2.7, 34, 1.3, WOOD, PALE)
+    for i in range(2):
+        o.box(-5 - .5 * i, 0, 9 + 3.5 * i, 1.2, 34, 2.8, WOOD, PALE)
+
+    o = piece('bin')
+    o.drum(0, 0, 0, 4.4, 1.4, DARK)
+    o.drum(0, 0, 1.4, 4.5, 11, '2f5a4a', 5)
+    o.drum(0, 0, 9.2, 5.1, 1.4, 'd9a441', lid=False)
+    o.drum(0, 0, 12.4, 5.4, 1.6, DARK, 4.2)
+    o.drum(0, 0, 14, 2.4, 1.6, DARK, .8)
+
+    o = piece('hydrant')
+    o.drum(0, 0, 0, 3.8, 1.4, 'a02c2c')
+    o.drum(0, 0, 1.4, 2.6, 7.4, 'd43c34', n=8)
+    o.drum(0, 0, 8.8, 3.3, 1.2, 'a02c2c', n=8)
+    o.drum(0, 0, 10, 2.7, 2.6, 'd43c34', .9, n=8)
+    for a, b in ((0, 3.6), (0, -3.6), (3.6, 0)):
+        o.rod((0, 0, 6.6), (a, b, 6.6), 1.3, 'c9c2b4')
+
+    o = piece('mailbox')
+    for x, y in ((-3, -3), (3, -3), (-3, 3), (3, 3)):
+        o.box(x, y, 0, 1.3, 1.3, 3, DARK)
+    o.box(0, 0, 2.6, 9, 9, 10.6, '*4c78c8')
+    for i in range(6):
+        a, b = math.pi * i / 6, math.pi * (i + 1) / 6
+        f = lambda t, y: (4.5 * math.cos(t), y, 13.2 + 4 * math.sin(t))
+        o.quad([f(a, -4.5), f(a, 4.5), f(b, 4.5), f(b, -4.5)], '*4c78c8')
+    for y in (-4.5, 4.5):
+        cap = [(4.5 * math.cos(math.pi * i / 6), y, 13.2 + 4 * math.sin(math.pi * i / 6)) for i in range(7)]
+        o.quad(cap if y < 0 else cap[::-1], '*4c78c8')
+    o.box(4.6, 0, 13, .5, 6, 1.6, DARK)
+    o.box(4.6, 0, 6.4, .5, 5, 4, 'e8e2d0')
+
+    o = piece('bollard')
+    o.drum(0, 0, 0, 2.6, 1, DARK, n=8)
+    o.drum(0, 0, 1, 1.9, 10, IRON, n=8)
+    o.drum(0, 0, 9, 2.1, 1.6, '+ffcf7a', n=8, lid=False)
+    o.drum(0, 0, 11, 2.3, 1.8, IRON, .9, n=8)
+
+    o = piece('cafe')
+    o.drum(0, 0, 0, 4.6, 1, DARK)
+    o.drum(0, 0, 1, .8, 33, 'd8d2c4', n=6)
+    o.drum(0, 0, 10.4, 9.4, 1, 'cfc6b4', n=12)
+    n = 8
+    for i in range(n):
+        a, b = i * math.tau / n, (i + 1) * math.tau / n
+        color = '*d9574e' if i % 2 else 'f1e6cd'
+        o.quad([(19 * math.cos(a), 19 * math.sin(a), 28), (19 * math.cos(b), 19 * math.sin(b), 28), (0, 0, 36)], color)
+        o.quad([(19 * math.cos(a), 19 * math.sin(a), 25.6), (19 * math.cos(b), 19 * math.sin(b), 25.6), (19 * math.cos(b), 19 * math.sin(b), 28), (19 * math.cos(a), 19 * math.sin(a), 28)], color)
+        o.quad([(19 * math.cos(b), 19 * math.sin(b), 27.9), (19 * math.cos(a), 19 * math.sin(a), 27.9), (0, 0, 35.8)], '7a4a48')
+    for t in (.5, 2.6, 4.7):
+        x, y = 14 * math.cos(t), 14 * math.sin(t)
+        o.box(x, y, 0, 5.4, 5.4, 6.4, IRON, '*d9574e', .1)
+        o.box(x + 2.6 * math.cos(t), y + 2.6 * math.sin(t), 6.4, 1.4 + 3.4 * abs(math.sin(t)), 1.4 + 3.4 * abs(math.cos(t)), 6, IRON)
+
+    o = piece('shelter')
+    for y in (-27, 27):
+        for x in (-8, 8):
+            o.box(x, y, 0, 1.8, 1.8, 36, STEEL)
+    o.box(1, 0, 36, 23, 62, 2.6, IRON, '565c6b')
+    o.box(12.6, 0, 35.4, .8, 62, 3.6, '+8fe6ff')
+    o.box(-8, 0, 5, .8, 53, 28, '4f6f86')
+    for y in (-13, 0, 13):
+        o.box(-7.4, y, 5, .6, 1, 28, STEEL)
+    o.box(-3.6, -5, 7.2, 7, 36, 1.4, WOOD, PALE)
+    for y in (-20, 10):
+        o.box(-3.6, y, 0, 5, 1.6, 7.2, IRON)
+    o.box(0, 27, 6, 13, 2, 27, DARK)
+    o.box(0, 28.2, 7.6, 10.6, .5, 23.6, '+ffd9a0')
+    o.box(0, 25.8, 7.6, 10.6, .5, 23.6, '+ff9fc4')
+
+    o = piece('hedge')
+    rng = np.random.default_rng(54)
+    nx, ny, nz = 3, 9, 3
+    grid = {}
+
+    def leaf(i, j, k):
+        if (i, j, k) not in grid:
+            jig = rng.uniform(-1.1, 1.1, 3)
+            grid[i, j, k] = (-7 + 14 * i / nx + jig[0], -30 + 60 * j / ny + (jig[1] if 0 < j < ny else 0), max(0, 19 * k / nz + (jig[2] if k else 0)))
+        return grid[i, j, k]
+    greens = ('*3f6b45', '*4b7b4c', '*355c40', '*568a52')
+    for j in range(ny):
+        for k in range(nz):
+            for i in (0, nx):
+                s = [leaf(i, j, k), leaf(i, j + 1, k), leaf(i, j + 1, k + 1), leaf(i, j, k + 1)]
+                o.quad(s if i else s[::-1], greens[int(rng.integers(0, 3)) + (k == nz - 1)])
+        for i in range(nx):
+            o.quad([leaf(i, j, nz), leaf(i + 1, j, nz), leaf(i + 1, j + 1, nz), leaf(i, j + 1, nz)], greens[int(rng.integers(1, 4))])
+    for i in range(nx):
+        for k in range(nz):
+            for j in (0, ny):
+                s = [leaf(i, j, k), leaf(i + 1, j, k), leaf(i + 1, j, k + 1), leaf(i, j, k + 1)]
+                o.quad(s[::-1] if j else s, greens[int(rng.integers(0, 3))])
+
+    # Picket fence, 60 long, running along y.
+    o = piece('picket')
+    for i in range(9):
+        y = -26.7 + 6.67 * i
+        o.box(.9, y, 1, 1, 3.6, 13, '*efe9dc')
+        for x in (.4, 1.4):
+            o.quad([(x, y - 1.8, 14), (x, y + 1.8, 14), (x, y, 16.4)] if x > 1 else [(x, y + 1.8, 14), (x, y - 1.8, 14), (x, y, 16.4)], '*efe9dc')
+    for z in (4, 10.4):
+        o.box(-.2, 0, z, 1, 60, 1.6, '*d8d0c0')
+    for y in (-29, 29):
+        o.box(-.4, y, 0, 2.4, 2.4, 17, '*efe9dc')
+
+    o = piece('cone')
+    o.box(0, 0, 0, 8, 8, 1, DARK)
+    o.drum(0, 0, 1, 3, 3.4, 'f0692c', 2.25, n=8, lid=False)
+    o.drum(0, 0, 4.4, 2.25, 2.4, 'f4efe4', 1.7, n=8, lid=False)
+    o.drum(0, 0, 6.8, 1.7, 3.6, 'f0692c', .7, n=8)
+
+    o = piece('pots')  # lobster pots and a coil of rope
+    for x, y, z in ((0, -7, 0), (0, 7, 0), (0, 0, 8.6)):
+        o.box(x, y, z, 11, 12.6, 1, WOOD)
+        for i in range(5):
+            a = math.pi * i / 5
+            b = math.pi * (i + 1) / 5
+            f = lambda t, v: (5.4 * math.cos(t), y + v, z + 1 + 7.2 * math.sin(t))
+            o.quad([f(a, -6), f(a, 6), f(b, 6), f(b, -6)], '6f5540' if i % 2 else PALE)
+        for v in (-6, 6):
+            cap = [(5.4 * math.cos(math.pi * i / 5), y + v, z + 1 + 7.2 * math.sin(math.pi * i / 5)) for i in range(6)]
+            o.quad(cap if v < 0 else cap[::-1], '43403f')
+    o.drum(12, 3, 0, 5, 2.6, 'd8b878', n=9)
+    o.drum(12, -8, 0, 2.6, 6.4, '*e85c4a', 1.4, n=7)
+
+    o = piece('newsbox')
+    o.box(0, 0, 0, 7, 7, 4.4, DARK, taper=.2)
+    o.box(0, 0, 4.4, 8.6, 9, 12, '*d8b13c')
+    o.box(4.5, 0, 9, .5, 7, 6, 'dfe6ea')
+    o.box(3.4, 0, 16.4, 2, 9, 1.6, '*d8b13c')
+
+    o = piece('meter')
+    o.drum(0, 0, 0, .8, 15, STEEL, n=6)
+    o.box(0, 0, 15, 3, 4, 5, '5b6478')
+    o.drum(0, 0, 20, 2, 2, '5b6478', .8, n=8)
+    o.box(1.7, 0, 17.4, .3, 2.6, 1.9, '+9ff0c0')
+
+    o = piece('tub')  # half barrel of flowers
+    o.drum(0, 0, 0, 7, 9, WOOD, 8, n=10, top='3a2c26')
+    for z in (1.4, 6.4):
+        o.drum(0, 0, z, 7.4 + z * .09, 1, IRON, n=10, lid=False)
+    for i in range(9):
+        a, r = i * 2.4, 2.1 * math.sqrt(i)
+        o.drum(r * math.cos(a), r * math.sin(a), 8.6, 2.8, 4.6 + (i * 7 % 4), '4f7f4c', .6, n=6)
+        o.drum(r * math.cos(a), r * math.sin(a), 12.2 + (i * 7 % 4), 1.7, 1.5, '*f28cb4', 1, n=6)
+
+    # Traffic signal: a mast by the kerb with an arm over the road along +x.
+    o = piece('signal')
+    o.drum(0, 0, 0, 3.6, 3, DARK, n=8)
+    o.drum(0, 0, 3, 1.9, 108, IRON, 1.5, n=8)
+    o.rod((0, 0, 104), (74, 0, 109), 1.3, IRON)
+    o.rod((0, 0, 88), (26, 0, 105), .9, IRON)
+    for x, z in ((40, 88), (70, 90)):
+        o.rod((x, 0, z + 17), (x, 0, z + 21), .6, IRON)
+        o.box(x, 0, z, 7, 5, 18, 'd8a83a')
+        for y, s in ((2.9, 1), (-2.9, -1)):
+            o.box(x, y, z + .6, 6, .6, 16.8, DARK)
+            for i, color in enumerate(('2c5a48', '+ffb43c', '5a2a2a')):
+                o.box(x, y + .5 * s, z + 2 + 5.2 * i, 3.6, .5, 3.6, color)
+    o.box(0, 2.4, 34, 3.4, 2.4, 7, 'd8a83a')
+    o.box(12, 0, 91, 21, 1, 6, '2f6a52')
+
+    o = piece('picnic')
+    for y in (-11, 11):
+        o.rod((-9, y, 0), (4, y, 11), .9, WOOD)
+        o.rod((9, y, 0), (-4, y, 11), .9, WOOD)
+    for i in range(4):
+        o.box(-5.4 + 3.6 * i, 0, 11, 3.1, 34, 1.2, WOOD, PALE)
+    for x in (-12, 12):
+        o.box(x, 0, 6, 5, 34, 1.2, WOOD, PALE)
+        o.rod((x * .6, -11, 6), (x, -11, 6), .7, WOOD)
+        o.rod((x * .6, 11, 6), (x, 11, 6), .7, WOOD)
+
+    o = piece('lounger')  # striped deck chair
+    for y in (-5, 5):
+        o.rod((-8, y, 0), (6, y, 10), .6, PALE)
+        o.rod((8, y, 0), (-7, y, 13.5), .6, PALE)
+    for i in range(5):
+        y = -4 + 2 * i
+        c = '*e8685a' if i % 2 else 'f4ead2'
+        o.quad([(5.6, y - 1, 9.4), (5.6, y + 1, 9.4), (-1, y + 1, 5.6), (-1, y - 1, 5.6)], c)
+        o.quad([(-1, y - 1, 5.6), (-1, y + 1, 5.6), (-7, y + 1, 13.6), (-7, y - 1, 13.6)], c)
+        o.quad([(-7.2, y - 1, 13.5), (-7.2, y + 1, 13.5), (-1.2, y + 1, 5.4), (-1.2, y - 1, 5.4)], c)
+
+    o = piece('drums')  # oil drums on a pallet
+    for i in range(3):
+        o.box(0, -10 + 10 * i, 0, 26, 3, 2, WOOD)
+    for i in range(5):
+        o.box(-11 + 5.5 * i, 0, 2, 4.4, 26, 1, PALE)
+    for x, y, c in ((-6, -6, '*3f7a8c'), (6.4, -5.6, 'a8472e'), (-5.6, 6.6, 'c98f2e'), (6.4, 6.4, '*3f7a8c')):
+        o.drum(x, y, 3, 5.7, 15.6, c, n=10, top='4a4a52')
+        for z in (7.6, 13):
+            o.drum(x, y, z, 6, .9, DARK, n=10, lid=False)
+
+    o = piece('barrier')  # concrete road barrier, 44 long
+    for y in (-22, 22):
+        side = [(-6, y, 0), (6, y, 0), (6, y, 2.4), (2.6, y, 7), (1.9, y, 14), (-1.9, y, 14), (-2.6, y, 7), (-6, y, 2.4)]
+        o.quad(side if y < 0 else side[::-1], STONE)
+    for s in (1, -1):
+        for (a, b), (c, d), color in (((6, 0), (6, 2.4), STONE), ((6, 2.4), (2.6, 7), STONE), ((2.6, 7), (1.9, 14), STONE)):
+            pts = [(s * a, -22, b), (s * a, 22, b), (s * c, 22, d), (s * c, -22, d)]
+            o.quad(pts if s > 0 else pts[::-1], color)
+        for i in range(3):
+            y = -15 + 13 * i
+            pts = [(s * 2.75, y, 8), (s * 2.75, y + 5, 8), (s * 2.3, y + 8, 12.6), (s * 2.3, y + 3, 12.6)]
+            o.quad(pts if s > 0 else pts[::-1], 'e08a35')
+    o.quad([(-1.9, -22, 14), (1.9, -22, 14), (1.9, 22, 14), (-1.9, 22, 14)], 'b4b0a8')
+
+    o = piece('speaker')  # drive-in cinema speaker post
+    o.drum(0, 0, 0, 3.4, 1.4, STONE, n=8)
+    o.drum(0, 0, 1.4, 1, 21, STEEL, n=6)
+    for y in (-3.4, 3.4):
+        o.box(0, y, 15, 3.6, 5, 6.4, '*d85a48', taper=.12)
+        for z in (16.6, 18.2):
+            o.box(1.9, y, z, .3, 3.4, .7, DARK)
+    o.drum(0, 0, 22.4, 1.8, 2.4, '+ffcf7a', 1, n=8)
+
+    o = piece('pallets')
+    for k in range(5):
+        for i in range(3):
+            o.box(.8 * (k % 2), -10 + 10 * i, 3.2 * k, 25, 2.6, 2, WOOD)
+        for i in range(5):
+            o.box(-10.5 + 5.3 * i + .8 * (k % 2), 0, 3.2 * k + 2, 4.2, 25, 1.2, PALE)
+
+    o = piece('sacks')  # grain or cement on a pallet, tied down
+    for k in range(3):
+        for i in range(2):
+            for j in range(3):
+                o.box(-6 + 12 * i + (k % 2), -10 + 10 * j, 5.2 * k, 11.4, 9.4, 5, '*c8b48c' if (i + j + k) % 3 else '*b39d76', taper=.12)
+
+    o = piece('chair')  # garden chair
+    for x in (-3.4, 3.4):
+        for y in (-4, 4):
+            o.box(x, y, 0, 1, 1, 6, 'e8e4da')
+    o.box(0, 0, 6, 8.4, 9.4, 1.2, '*e8e4da')
+    o.box(-4, 0, 7, 1.2, 9.4, 8.6, '*e8e4da')
+    for y in (-4.6, 4.6):
+        o.box(0, y, 10, 8, 1.2, 1, '*e8e4da')
+
+    o = piece('grill')
+    for x, y in ((-3, -3), (3, -3), (0, 4)):
+        o.rod((x * 1.5, y * 1.5, 0), (x * .6, y * .6, 9), .6, STEEL)
+    o.drum(0, 0, 8, 3.4, 3.4, '*c23b34', 6, n=10)
+    o.drum(0, 0, 11.4, 6, 3.6, '*c23b34', 2.4, n=10)
+    o.drum(0, 0, 15, .8, 1, DARK, n=6)
+
+    names = list(made)
+    for name in names:
+        save(name, [made[name].level()], np.zeros((1, 1, 4), np.uint8))
+    cell = np.zeros((128, 128, 4), np.uint8)
+    for color, i in Piece.sheet.items():
+        code, alpha = color[-6:], 128 if color[0] == '+' else 255 if color[0] == '*' else 191
+        assert i < 64, 'too many colours'
+        # Tinted parts are stored pale, so the tint decides the colour.
+        cell[i // 8 * 16:i // 8 * 16 + 16, i % 8 * 16:i % 8 * 16 + 16] = [int(code[j:j + 2], 16) for j in (0, 2, 4)] + [alpha]
+    np.savez_compressed(work / 'kit.npz', color=cell, names=np.array(names))
+    print('BUILT kit', len(names), 'pieces', len(Piece.sheet), 'colours')
+
+
+for name in argv[2:]:
+    kit() if name == 'kit' else build(name)

@@ -1,0 +1,84 @@
+"""Pack the scenery made by build54-props.py into one script the game can load.
+
+python3 tools/build54-pack.py WORK_DIR dist/prop-models.js
+
+Everything is inline, as for the cars: pictures from separate files would be
+refused by WebGL when the game is opened straight from disk. Twelve bytes to a
+corner: place, picture position, and direction folded onto a square.
+"""
+import base64
+import io
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+work, out = Path(sys.argv[1]), Path(sys.argv[2])
+NAMES = ['house', 'bungalow', 'cabin', 'diner', 'sedan', 'van', 'caravan', 'cart', 'booth', 'dumpster', 'planter', 'tank', 'scrap', 'rocks', 'fir', 'maple', 'cactus']
+
+
+def b64(data):
+    return base64.b64encode(data).decode()
+
+
+def picture(pixels, **options):
+    f = io.BytesIO()
+    Image.fromarray(pixels).save(f, 'WEBP', method=6, exact=True, **options)
+    return 'data:image/webp;base64,' + b64(f.getvalue())
+
+
+def level(p, n, uv, unit):
+    rows = np.zeros(len(p), dtype=[('p', '<i2', 3), ('n', 'i1', 2), ('uv', '<u2', 2)])
+    rows['p'] = (p / unit).round()
+    fold = n[:, :2] / np.maximum(np.abs(n).sum(axis=1, keepdims=True), 1e-6)
+    under = n[:, 2] < 0
+    turned = (1 - np.abs(fold[:, ::-1])) * np.where(fold >= 0, 1, -1)
+    fold[under] = turned[under]
+    rows['n'] = (fold * 127).round()
+    rows['uv'] = (uv.clip(0, 1) * 65535).round()
+    data, order = np.unique(rows.view(np.dtype((np.void, rows.dtype.itemsize))), return_inverse=True)
+    assert len(data) < 65536
+    order = order.reshape(-1)
+    # Neighbouring corners sit together, which the graphics card prefers.
+    first = np.full(len(data), len(order))
+    np.minimum.at(first, order, np.arange(len(order)))
+    place = np.argsort(first)
+    where = np.empty(len(data), int)
+    where[place] = np.arange(len(data))
+    return [b64(data[place].tobytes()), b64(where[order].astype('<u2').tobytes()), len(order)]
+
+
+def model(q, count, cell=None):
+    levels = [(q[f'p{i}'], q[f'n{i}'], q[f'uv{i}']) for i in range(count)]
+    p = levels[0][0]
+    unit = float(np.abs(p).max()) / 32000
+    made = []
+    for p1, n, uv in levels:
+        uv = np.stack([uv[:, 0], 1 - uv[:, 1]], axis=1)
+        if cell:  # each flat colour is a strip from shaded to open
+            uv[:, 0] += (n[:, 3] - .5) * .72 / cell
+        made.append(level(p1.clip(-unit * 32000, unit * 32000), n[:, :3], uv, unit))
+    return dict(unit=round(unit, 8), lo=[round(float(v), 1) for v in p.min(axis=0)], hi=[round(float(v), 1) for v in p.max(axis=0)], lod=made)
+
+
+rows = []
+for name in NAMES:
+    q = np.load(work / f'{name}.npz')
+    m = model(q, 3)
+    big = q['color'].shape[0]
+    m['skin'] = picture(q['color'], quality=76 if big > 800 else 80, alpha_quality=70)
+    rows.append((name, m))
+    print(name, 'faces', [l[2] // 3 for l in m['lod']], 'KB', [sum(map(len, l[:2])) // 1024 for l in m['lod']], 'picture', len(m['skin']) // 1024)
+sheet = np.load(work / 'kit.npz')
+flat = sheet['color'].astype(float)
+strip = .30 + .70 * ((np.arange(128) % 16 + .5) / 16 - .14).clip(0, .72) / .72
+flat[..., :3] *= np.where(flat[..., 3:4] == 128, 1, strip[None, :, None])
+kit = picture(flat.round().astype(np.uint8), lossless=True)
+for name in sheet['names']:
+    rows.append((str(name), model(np.load(work / f'{name}.npz'), 1, 8)))
+text = "'use strict';\n// Scenery models for the WebGL renderer. Built by tools/build54-props.py and tools/build54-pack.py.\nwindow.LCRPropModels={\nkit:" + json.dumps(kit) + ',\nmodels:{\n'
+text += ',\n'.join(json.dumps(name) + ':' + json.dumps(m, separators=(',', ':')) for name, m in rows) + '\n}};\n'
+out.write_text(text)
+print('pieces', len(rows), 'KB', len(text) // 1024)

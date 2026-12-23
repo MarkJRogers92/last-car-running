@@ -5,9 +5,9 @@ const {source,W}=require('./game-harness.cjs');
 // Two different faces in one plane flicker as the camera moves, because the
 // graphics card cannot tell which is in front. Collects the upright faces of a
 // map that streets.js places one by one (solid boxes meet only inside walls).
-function upright(id){
+function upright(id,models){
  const root={LCRArenas:require('../dist/arenas.js')};root.window=root;const box=vm.createContext(root);
- for(const f of ['landmark-meshes','streets','dressing'])vm.runInContext(source(f+'.js'),box);
+ for(const f of ['landmark-meshes',...(models?['props']:[]),'streets','dressing'])vm.runInContext(source(f+'.js'),box);
  const s=W.create(0,id,'explore','full'),planes=new Map();
  const none=()=>{};
  root.LCRStreets.prepare(s);
@@ -28,8 +28,9 @@ function upright(id){
 }
 
 test('no two wall pieces share a plane in any arena, so nothing flickers while driving',()=>{
- for(const id of ['mall','fossil','drivein','ironworks','suburbs','pier']){
-  const planes=upright(id);let faces=0;const bad=[];
+ // With the placed models too: they add banks, kerbs and rails of their own.
+ for(const models of [false,true])for(const id of ['mall','fossil','drivein','ironworks','suburbs','pier']){
+  const planes=upright(id,models);let faces=0;const bad=[];
   for(const list of planes.values())for(let i=0;i<list.length;i++){
    faces++;
    for(let j=0;j<i;j++){

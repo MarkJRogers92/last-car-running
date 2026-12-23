@@ -236,6 +236,7 @@ function draw({s,face,box,stroke,group,halo}){
   if(style==='smelter'||style==='foundry')for(let i=0;i<(style==='smelter'?3:1);i++){
    const u=x+w*.62+51*(i-1),v=y+h*.36;blocked.push([u-25,v-25,u+25,v+25]);
   }
+  for(const q of root.LCRStreets?.storeys?.(s,p)||[])blocked.push([q.x-6,q.y-6,q.x+q.w+6,q.y+q.h+6]);
   const near=solids.filter(q=>q[4]>rz-6&&q[0]<x+w&&q[2]>x&&q[1]<y+h&&q[3]>y);
   const free=(a,b,c,d,list)=>!list.some(q=>a<q[2]&&c>q[0]&&b<q[3]&&d>q[1]);
   const inx=stacked?14:12,iny=stacked?10:12;
@@ -552,7 +553,7 @@ function draw({s,face,box,stroke,group,halo}){
    const rz=(p.baseZ||0)+height+(stacked?29:4);
    parapet(p,r,height,rz);
    roof(p,r,height,rz);
-  },p);
+  },p,root.LCRProps?.standin(s,p));
  }
  skyline();
 

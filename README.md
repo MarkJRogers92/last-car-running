@@ -4,6 +4,13 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 54 · Finished Streets
+
+- **All six levels have been rebuilt around real models.** Houses with picket fences and lit porches in the suburbs, log cabins and fir woods at Fossil Falls, chrome diners, caravans and a wrecking yard at the drive-in, crushed-car stacks at the ironworks. Flats, pitched sheds and sawtooth mill roofs break up the long flat buildings.
+- **The ground reads as streets.** Pavements, kerbs, crossings, lane arrows, parking bays, patched tarmac and manholes now follow every road, including the ones on the hills.
+- **Street furniture you can smash.** Benches, bins, cones, café tables, mailboxes, drums and hundreds more fly when you hit them or blow them up, and stay where they land. They never slow your car or change a match.
+- **Molten slag** now glows in its pits at the ironworks. Loon Lake has rippling water, a rocky shore and a jetty.
+
 ## Build 53 · High Tide
 
 - **Blackwater Pier has height.** Three timber piers climb over the water to a raised boardwalk with a crest in the middle. Inland there is a hill on Arcade Row, an overpass, and a terrace beside Midway Drive.
