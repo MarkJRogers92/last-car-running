@@ -1,9 +1,15 @@
 """Blender 5+ • Turn the Tripo scenery (Build 54) into game models, and build the street furniture.
 
-Each GLB is turned to face +x, stripped of what nobody can see and thinned to
-three levels of detail that share one picture. The picture holds colour with
-soft shading baked in; its alpha says what may be repainted and what glows:
-255 takes the tint, 191 keeps its own colour, 128 is a light.
+Each GLB is turned to face +x and stripped of what nobody can see. The near
+level is the model itself, thinned. The middle and far levels are cut from one
+closed skin drawn over it, because thinning a mesh with holes and loose parts
+that far tears it apart. They share a second, smaller picture copied from the
+finished near one, so colour, paint and lights match at every distance.
+
+A picture holds colour with soft shading baked in; its alpha says what may be
+repainted and what glows: 255 takes the tint, 191 keeps its own colour, 128 is
+a light. Each model is saved to WORK_DIR as NAME.npz: `color` is the near
+picture, `far` the one for levels 1 and 2, and p, n and uv 0 to 2 the levels.
 
 blender -b --factory-startup --python-exit-code 1 --python tools/build54-props.py -- SOURCE_DIR WORK_DIR name [name ...]
 The name `kit` builds the street furniture, which needs no source files.
@@ -18,6 +24,7 @@ from pathlib import Path
 import bmesh
 import bpy
 import numpy as np
+import openvdb
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
@@ -26,29 +33,32 @@ source, work = Path(argv[0]), Path(argv[1])
 work.mkdir(parents=True, exist_ok=True)
 
 # size: game units for one source unit (cars are about 66 long, so 14.6 to a metre)
-# faces: triangles near, middle and far      skin: picture size
+# faces: triangles near, middle and far      skin: near picture size      far: the other picture
 # paint: 'pale' repaints light grey, 'all' everything, (low, high) a range of hues
 # glow: hue range, least saturation, least brightness, height range
 # soft: how far the shading follows a round shape instead of every leaf
 # mute: colour kept, brightness, and a hue to lean towards
+# seal: gaps up to twice this wide are closed in the skin (1 is the whole model)
+# blunt: the same for the far level, where railings and ladders may fill in
+# solid: windows and doorways count as closed, so the skin has no inside
 MODELS = {
-    'sedan': dict(size=66, faces=(2600, 700, 170), skin=512, paint='pale'),
-    'van': dict(size=74, faces=(2400, 650, 170), skin=512, paint='pale'),
-    'caravan': dict(size=84, faces=(2600, 650, 170), skin=512, glow=((.10, .18), .35, .55, (.25, .55))),
-    'cart': dict(size=46, faces=(3000, 700, 160), skin=512, glow=((.08, .19), .22, .75, (.42, .66))),
-    'booth': dict(size=38, faces=(1700, 420, 90), skin=512, glow=((.44, .56), .30, .60, (.80, 1.0))),
-    'dumpster': dict(size=26, faces=(1300, 340, 90), skin=384),
-    'planter': dict(size=62, faces=(2600, 620, 150), skin=512, soft=.45, mute=(.72, .80, None)),
-    'tank': dict(size=118, faces=(3800, 950, 220), skin=768, glow=((.04, .12), .75, .80, (.74, 1.0))),
-    'scrap': dict(size=104, faces=(3800, 950, 240), skin=768),
-    'rocks': dict(size=190, faces=(2000, 600, 180), skin=768, paint='all'),
-    'fir': dict(size=170, faces=(3200, 620, 130), skin=512, paint=(.30, .72), soft=.72, mute=(.42, .84, .43)),
-    'maple': dict(size=122, faces=(3000, 620, 130), skin=512, paint=(.14, .45), soft=.72, mute=(.66, .72, .27)),
-    'cactus': dict(size=78, faces=(2200, 520, 130), skin=512, soft=.2, mute=(.78, .82, None)),
-    'house': dict(size=236, faces=(5200, 1300, 260), skin=1024, paint='pale', glow=((.08, .17), .38, .62, (.05, .95))),
-    'bungalow': dict(size=262, faces=(5200, 1300, 260), skin=1024, paint='pale', glow=((.08, .17), .38, .62, (.05, .95))),
-    'cabin': dict(size=226, faces=(5200, 1300, 260), skin=1024, glow=((.07, .16), .55, .78, (.05, .95))),
-    'diner': dict(size=300, faces=(5200, 1300, 260), skin=1024, glow=((.09, .17), .30, .66, (.05, .95))),
+    'sedan': dict(size=66, faces=(4300, 1400, 480), skin=640, far=320, paint='pale', solid=True),
+    'van': dict(size=74, faces=(4300, 1400, 480), skin=640, far=320, paint='pale', solid=True),
+    'caravan': dict(size=84, faces=(4300, 1400, 600), skin=512, far=320, solid=True, glow=((.10, .18), .35, .55, (.25, .55))),
+    'cart': dict(size=46, faces=(4000, 1600, 900), skin=512, far=256, glow=((.08, .19), .22, .75, (.42, .66))),
+    'booth': dict(size=38, faces=(2600, 1400, 900), skin=512, far=256, glow=((.44, .56), .30, .60, (.80, 1.0))),
+    'dumpster': dict(size=26, faces=(1800, 900, 440), skin=384, far=192),
+    'planter': dict(size=62, faces=(3200, 1200, 460), skin=512, far=256, solid=True, soft=.45, mute=(.72, .80, None)),
+    'tank': dict(size=118, faces=(4600, 1700, 760), skin=768, far=320, blunt=.03, glow=((.04, .12), .75, .80, (.74, 1.0))),
+    'scrap': dict(size=104, faces=(4600, 1700, 700), skin=768, far=320, solid=True, seal=.014, blunt=.022),
+    'rocks': dict(size=190, faces=(2400, 1000, 460), skin=768, far=320, paint='all'),
+    'fir': dict(size=170, faces=(5400, 1500, 700), skin=512, far=256, paint=(.30, .72), soft=.72, seal=.015, mute=(.42, .84, .43)),
+    'maple': dict(size=122, faces=(3400, 1300, 440), skin=512, far=256, paint=(.14, .45), soft=.72, seal=.026, mute=(.66, .72, .27)),
+    'cactus': dict(size=78, faces=(2600, 1300, 640), skin=512, far=256, solid=True, soft=.2, mute=(.78, .82, None)),
+    'house': dict(size=236, faces=(5800, 1500, 680), skin=1024, far=512, paint='pale', glow=((.08, .17), .38, .62, (.05, .95))),
+    'bungalow': dict(size=262, faces=(5800, 1500, 680), skin=1024, far=512, paint='pale', glow=((.08, .17), .38, .62, (.05, .95))),
+    'cabin': dict(size=226, faces=(5800, 1600, 800), skin=1024, far=512, blunt=.018, glow=((.07, .16), .55, .78, (.05, .95))),
+    'diner': dict(size=300, faces=(5800, 1500, 680), skin=1024, far=512, glow=((.09, .17), .30, .66, (.05, .95))),
 }
 
 
@@ -62,16 +72,25 @@ def apply(obj, name):
 
 
 def visible_only(obj):
-    """Drop faces no camera in the game can reach, and crumbs too small to read."""
+    """Drop faces no camera in the game can reach."""
     mesh = obj.data
     tree = BVHTree.FromPolygons([v.co[:] for v in mesh.vertices], [tuple(f.vertices) for f in mesh.polygons])
     views = []
-    for i in range(40):
-        z = -.04 + 1.04 * (i + .5) / 40
+    for i in range(96):
+        z = (i * 7 % 96 + .5) / 96
         a, s = i * 2.39996, math.sqrt(max(0, 1 - z * z))
         views.append(Vector((s * math.cos(a), s * math.sin(a), z)))
-    hidden = [f.index for f in mesh.polygons if f.normal.z < -.8 and f.center.z < .03
-              or not any(tree.ray_cast(f.center + (f.normal if f.normal.dot(v) > 0 else -f.normal) * .0012, v)[0] is None for v in views)]
+
+    def seen(f):
+        # A long face may show only one of its ends.
+        spots = [f.center] + [f.center.lerp(mesh.vertices[i].co, .8) for i in f.vertices]
+        for v in views:
+            lift = (f.normal if f.normal.dot(v) > 0 else -f.normal) * .0012
+            if any(tree.ray_cast(p + lift, v)[0] is None for p in spots):
+                return True
+        return False
+
+    hidden = [f.index for f in mesh.polygons if f.normal.z < -.8 and f.center.z < .03 or not seen(f)]
     bm = bmesh.new()
     bm.from_mesh(mesh)
     bm.faces.ensure_lookup_table()
@@ -81,6 +100,8 @@ def visible_only(obj):
 
 
 def thin(obj, count):
+    obj.modifiers.new('tri', 'TRIANGULATE')
+    apply(obj, 'tri')
     m = obj.modifiers.new('thin', 'DECIMATE')
     m.ratio = min(1, count / max(1, len(obj.data.polygons)))
     m.use_collapse_triangulate = True
@@ -108,31 +129,306 @@ def corners(mesh):
     return co.reshape(-1, 3)[at], nor.reshape(-1, 3), uv.reshape(-1, 2)
 
 
-def shell(obj, count):
-    """A closed skin over a shape made of many loose bits, such as leaves or
-    pipes, which cannot be thinned any further. Each face borrows one texel
-    from the detailed model, so it needs no picture of its own."""
-    o = twin(obj)
-    size = max(max(v.co[k] for v in obj.data.vertices) - min(v.co[k] for v in obj.data.vertices) for k in range(3))
-    m = o.modifiers.new('skin', 'REMESH')
-    m.mode, m.voxel_size, m.adaptivity = 'VOXEL', size / (52 if count > 300 else 30), 0
-    apply(o, 'skin')
-    thin(o, count)
-    mesh, near = o.data, obj.data
-    tree = BVHTree.FromPolygons([v.co[:] for v in near.vertices], [tuple(f.vertices) for f in near.polygons])
-    at = near.uv_layers.active.data
-    while mesh.uv_layers:
-        mesh.uv_layers.remove(mesh.uv_layers[0])
-    uv = mesh.uv_layers.new(name='game').data
-    for f in mesh.polygons:
-        hit = tree.ray_cast(f.center + f.normal * size * .03, -f.normal, size * .2)[2]
-        if hit is None:
-            hit = tree.find_nearest(f.center)[2]
-        loops = near.polygons[hit].loop_indices
-        mid = sum((at[i].uv for i in loops), Vector((0, 0))) / len(loops)
-        for i in f.loop_indices:
-            uv[i].uv = mid
+def polygons(obj):
+    mesh = obj.data
+    return BVHTree.FromPolygons([v.co[:] for v in mesh.vertices], [tuple(f.vertices) for f in mesh.polygons])
+
+
+def spread(mask, steps):
+    """Grow a set of grid cells by whole steps in every direction."""
+    for _ in range(steps):
+        for axis in range(3):
+            m = np.moveaxis(mask, axis, 0)
+            grown = m.copy()
+            grown[1:] |= m[:-1]
+            grown[:-1] |= m[1:]
+            mask = np.moveaxis(grown, 0, axis)
+    return mask
+
+
+def outside(free):
+    """The free cells that can be reached from the edge of the grid."""
+    shape, flat = free.shape, free.reshape(-1)
+    seen = np.zeros(flat.size, bool)
+    front = np.zeros(1, int)
+    seen[0] = True
+    steps = [shape[1] * shape[2], shape[2], 1]
+    while len(front):
+        found = []
+        for step in steps:
+            for way in (front + step, front - step):
+                way = way[(way >= 0) & (way < flat.size)]
+                way = np.unique(way[flat[way] & ~seen[way]])
+                seen[way] = True
+                found.append(way)
+        front = np.concatenate(found)
+    return seen.reshape(shape)
+
+
+def surface(field, corner, step, name):
+    """The skin around the cells of a grid that are below nought."""
+    grid = openvdb.FloatGrid(1e3)
+    grid.copyFromArray(field.astype(np.float32))
+    p, tri, quad = grid.convertToPolygons(isovalue=0, adaptivity=0)
+    p = p * step + corner
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(p.tolist(), [], [f[::-1] for f in tri.tolist() + quad.tolist()])
+    o = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(o)
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    if bm.calc_volume(signed=True) < 0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
     return o
+
+
+def closed_skin(obj, seal, solid, cells=140, slim=.0052):
+    """One watertight skin over a shape made of many loose or open parts.
+
+    The shape is swollen until its gaps close, the inside is filled, and the
+    result is shrunk again. Sheets and poles keep a thickness of twice `slim`."""
+    mesh = obj.data
+    mesh.calc_loop_triangles()
+    co = np.array([v.co[:] for v in mesh.vertices])
+    tri = np.array([t.vertices[:] for t in mesh.loop_triangles])
+    step = float((co.max(axis=0) - co.min(axis=0)).max()) / cells
+    rim = int(math.ceil(seal / step)) + 3
+    corner = co.min(axis=0) - rim * step
+    shape = tuple(np.ceil((co.max(axis=0) - corner) / step).astype(int) + rim + 1)
+    # which cells touch a face
+    near = np.zeros(shape, bool)
+    a, b, c = co[tri[:, 0]], co[tri[:, 1]], co[tri[:, 2]]
+    parts = np.maximum(1, np.ceil(np.maximum(np.linalg.norm(b - a, axis=1), np.linalg.norm(c - a, axis=1)) / step * 1.5).astype(int))
+    for n in np.unique(parts):
+        i, j = np.meshgrid(np.arange(n + 1), np.arange(n + 1))
+        ok = i + j <= n
+        u, v = (i[ok] / n)[None, :, None], (j[ok] / n)[None, :, None]
+        k = parts == n
+        spots = a[k][:, None] * (1 - u - v) + b[k][:, None] * u + c[k][:, None] * v
+        at = ((spots.reshape(-1, 3) - corner) / step).round().astype(int)
+        near[at[:, 0], at[:, 1], at[:, 2]] = True
+    tree = polygons(obj)
+    band = np.argwhere(spread(near, rim - 1))
+    far = np.full(shape, 9.)
+    far[tuple(band.T)] = [tree.find_nearest(p)[3] for p in (band * step + corner).tolist()]
+    free = far > seal
+    if solid:
+        # something above and on four of the other five sides: that is indoors
+        wall = far < step * .75
+        ways = []
+        for axis in range(3):
+            ways += [np.maximum.accumulate(wall, axis=axis), np.flip(np.maximum.accumulate(np.flip(wall, axis), axis=axis), axis)]
+        indoors = ways[5] & (sum(w.astype(int) for w in ways) >= 5)
+        free &= ~indoors
+    out = outside(free)
+    swollen = np.where(out, far - seal, np.where(far <= seal, far - seal, -seal))
+    first = surface(swollen, corner, step, 'swollen')
+    reach = seal - slim
+    if reach > step * .5:
+        edge = polygons(first)
+        band = np.argwhere(spread(near | (spread(~out, 1) & spread(out, 1)), rim - 1))
+        field = np.where(out, 1., -1.)
+        away = np.array([edge.find_nearest(p)[3] for p in (band * step + corner).tolist()])
+        at = tuple(band.T)
+        field[at] = np.where(swollen[at] < 0, reach - away, reach + away)
+        skin = surface(field, corner, step, 'skin')
+        bpy.data.objects.remove(first)
+    else:
+        skin = first
+    # Drop bubbles.
+    bm = bmesh.new()
+    bm.from_mesh(skin.data)
+    seen, crumbs = set(), []
+    for f in bm.faces:
+        if f in seen:
+            continue
+        shell, todo = [], [f]
+        seen.add(f)
+        while todo:
+            g = todo.pop()
+            shell.append(g)
+            for e in g.edges:
+                for h in e.link_faces:
+                    if h not in seen:
+                        seen.add(h)
+                        todo.append(h)
+        volume = sum(g.calc_center_median().dot(g.normal) * g.calc_area() for g in shell) / 3
+        if volume < (step * 2) ** 3:
+            crumbs += shell
+    bmesh.ops.delete(bm, geom=crumbs, context='FACES')
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    bm.normal_update()
+    bm.to_mesh(skin.data)
+    bm.free()
+    return skin
+
+
+def settle(obj, shape, reach, slim=.0052):
+    """Lay a thinned skin back on the shape it was drawn over, except where
+    that would press a sheet or a pole flat."""
+    inner = polygons(obj)
+    moved = []
+    for v in obj.data.vertices:
+        p, _, _, d = shape.find_nearest(v.co)
+        if d < reach and inner.ray_cast(v.co - v.normal * slim * .1, -v.normal, slim * 4)[0] is None:
+            moved.append((v, p))
+    for v, p in moved:
+        v.co = p
+
+
+def fit(obj, lo, hi):
+    """Stretch a thinned level so that it fills the same box as the near one."""
+    p = np.array([v.co[:] for v in obj.data.vertices])
+    a, b = p.min(axis=0), p.max(axis=0)
+    grow = (hi - lo) / (b - a)
+    for v in obj.data.vertices:
+        v.co = [lo[k] + (v.co[k] - a[k]) * grow[k] for k in range(3)]
+    return [round(float(g), 3) for g in grow]
+
+
+def unwrap(obj, margin, **options):
+    while obj.data.uv_layers:
+        obj.data.uv_layers.remove(obj.data.uv_layers[0])
+    obj.data.uv_layers.new(name='game')
+    bpy.ops.object.select_all(action='DESELECT')
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=margin * .75, **options)
+    bpy.ops.uv.select_all(action='SELECT')
+    bpy.ops.uv.pack_islands(margin=margin, rotate=True)
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+
+def share(middle, far, size):
+    """Lay both levels out on one picture, the far one at a smaller scale."""
+    for o in (middle, far):
+        unwrap(o, .01, area_weight=.3)
+    both = [twin(middle), twin(far)]
+    for uv in both[1].data.uv_layers.active.data:
+        uv.uv *= .62
+    # equal shapes get equal room, whatever each layout was scaled by
+    for o, k in zip(both, (1, .62)):
+        p, _, uv = corners(o.data)
+        p, uv = p.reshape(-1, 3, 3), uv.reshape(-1, 3, 2)
+        real = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1).sum()
+        e, f = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
+        flat = np.abs(e[:, 0] * f[:, 1] - e[:, 1] * f[:, 0]).sum()
+        by = k * .3 * math.sqrt(real / flat)
+        for d in o.data.uv_layers.active.data:
+            d.uv *= by
+    for uv in both[1].data.uv_layers.active.data:
+        uv.uv.x += 3
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in both:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = both[0]
+    bpy.ops.object.join()
+    sheet = bpy.context.object
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.select_all(action='SELECT')
+    bpy.ops.uv.pack_islands(margin=1.6 / size, rotate=True)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    laid = [Vector(d.uv) for d in sheet.data.uv_layers.active.data]
+    n = len(middle.data.loops)
+    for o, part in ((middle, laid[:n]), (far, laid[n:])):
+        assert len(o.data.loops) == len(part)
+        for d, uv in zip(o.data.uv_layers.active.data, part):
+            d.uv = uv
+    bpy.data.objects.remove(sheet)
+
+
+def sample(picture, uv):
+    """Read a picture (top row first) at many places, blending four texels."""
+    h, w = picture.shape[:2]
+    x, y = (uv[:, 0] * w - .5).clip(0, w - 1.001), ((1 - uv[:, 1]) * h - .5).clip(0, h - 1.001)
+    i, j = x.astype(int), y.astype(int)
+    fx, fy = (x - i)[:, None], (y - j)[:, None]
+    q = picture.astype(np.float64)
+    return (q[j, i] * (1 - fx) + q[j, i + 1] * fx) * (1 - fy) + (q[j + 1, i] * (1 - fx) + q[j + 1, i + 1] * fx) * fy
+
+
+def flood(picture, known):
+    """Carry colour into the unused parts, so smaller copies stay clean."""
+    if picture.shape[0] < 2 or known.min() >= .999:
+        return picture
+    h, w = picture.shape[:2]
+    H, W = (h + 1) // 2, (w + 1) // 2
+    total, count = np.zeros((H, W, picture.shape[2])), np.zeros((H, W))
+    for a in (0, 1):
+        for b in (0, 1):
+            q, k = picture[a::2, b::2], known[a::2, b::2]
+            total[:q.shape[0], :q.shape[1]] += q * k[..., None]
+            count[:q.shape[0], :q.shape[1]] += k
+    small = flood(total / np.maximum(count, 1e-6)[..., None], np.minimum(count, 1))
+    big = np.repeat(np.repeat(small, 2, axis=0), 2, axis=1)[:h, :w]
+    return picture * known[..., None] + big * (1 - known[..., None])
+
+
+def copy_picture(near, picture, levels, size, fine=3):
+    """Paint the picture the two skins share from the finished near level."""
+    mesh = near.data
+    tree = polygons(near)
+    p, _, uv = corners(mesh)
+    p, uv = p.reshape(-1, 3, 3), uv.reshape(-1, 3, 2)
+    big = size * fine
+    total, count = np.zeros((size, size, 4)), np.zeros((size, size))
+    for o, lift in levels:
+        mp, _, muv = corners(o.data)
+        at, spot, face = [], [], []
+        for f, (q, t) in enumerate(zip(mp.reshape(-1, 3, 3), muv.reshape(-1, 3, 2) * big)):
+            lo, hi = np.floor(t.min(axis=0) - .5).astype(int), np.ceil(t.max(axis=0) + .5).astype(int)
+            x, y = np.meshgrid(np.arange(max(lo[0], 0), min(hi[0], big)), np.arange(max(lo[1], 0), min(hi[1], big)))
+            x, y = x.ravel(), y.ravel()
+            e, g = t[1] - t[0], t[2] - t[0]
+            area = e[0] * g[1] - e[1] * g[0]
+            if abs(area) < 1e-9 or not len(x):
+                continue
+            dx, dy = x + .5 - t[0][0], y + .5 - t[0][1]
+            u, v = (dx * g[1] - dy * g[0]) / area, (dy * e[0] - dx * e[1]) / area
+            ok = (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6)
+            u, v = u[ok][:, None], v[ok][:, None]
+            at.append(np.stack([x[ok], y[ok]], axis=1))
+            spot.append(q[0] * (1 - u - v) + q[1] * u + q[2] * v)
+            face += [f] * int(ok.sum())
+        at, spot = np.concatenate(at), np.concatenate(spot)
+        way = [f.normal.copy() for f in o.data.polygons]
+        hits, where = np.empty(len(spot), int), np.empty((len(spot), 3))
+        for i, s in enumerate(spot):
+            s, n = Vector(s), way[face[i]]
+            start, left, hit = s + n * lift, lift * 2.6, None
+            for _ in range(4):  # skip faces that look the other way
+                got, turn, k, d = tree.ray_cast(start, -n, left)
+                if got is None:
+                    break
+                if turn.dot(n) > .15:
+                    hit = got, k
+                    break
+                start, left = got - n * 1e-4, left - d - 1e-4
+            if hit is None:  # a flat face can cut below a rounded surface
+                got, turn, k, d = tree.ray_cast(s, n, .08)
+                if got is not None and turn.dot(n) > .15:
+                    hit = got, k
+            if hit is None:  # a window: look inside, as the near level does
+                got, turn, k, d = tree.find_nearest(s)
+                deep = tree.ray_cast(s, -n, .6) if d > lift else (None,) * 4
+                hit = (deep[0], deep[2]) if deep[0] is not None else (got, k)
+            where[i], hits[i] = hit
+        a, b, c = p[hits, 0], p[hits, 1], p[hits, 2]
+        e, g, r = b - a, c - a, where - a
+        ee, eg, gg, re, rg = [(m * n).sum(axis=1) for m, n in ((e, e), (e, g), (g, g), (r, e), (r, g))]
+        den = np.maximum(ee * gg - eg * eg, 1e-18)
+        v, w = ((gg * re - eg * rg) / den).clip(0, 1)[:, None], ((ee * rg - eg * re) / den).clip(0, 1)[:, None]
+        texel = sample(picture, uv[hits, 0] * (1 - v - w) + uv[hits, 1] * v + uv[hits, 2] * w)
+        x, y = at[:, 0] // fine, size - 1 - at[:, 1] // fine
+        np.add.at(total, (y, x), texel)
+        np.add.at(count, (y, x), 1)
+    known = np.minimum(count, 1)
+    return flood(total / np.maximum(count, 1)[..., None], known).round().clip(0, 255).astype(np.uint8)
 
 
 def smooth_by_angle(obj, degrees):
@@ -163,6 +459,7 @@ def build(name):
     m.merge_threshold = .0006
     apply(low, 'weld')
     visible_only(low)
+    whole = twin(low)
     thin(low, q['faces'][0])
     low.data.materials.clear()
     plain = bpy.data.materials.new('plain')
@@ -172,16 +469,17 @@ def build(name):
         f.material_index = 0
     while low.data.uv_layers:
         low.data.uv_layers.remove(low.data.uv_layers[0])
-    low.data.uv_layers.new(name='game')
-    bpy.ops.object.select_all(action='DESELECT')
-    low.select_set(True)
-    bpy.context.view_layer.objects.active = low
-    bpy.ops.object.mode_set(mode='EDIT')
-    bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=.003, area_weight=.4)
-    bpy.ops.uv.pack_islands(margin=.004, rotate=True)
-    bpy.ops.object.mode_set(mode='OBJECT')
+    unwrap(low, .004, area_weight=.4)
     smooth_by_angle(low, 50 if 'soft' in q else 38)
+
+    # Chrome has no colour of its own to bake, which would leave it black.
+    for m in high.data.materials:
+        for node in m.node_tree.nodes:
+            if node.type == 'BSDF_PRINCIPLED':
+                metal = node.inputs['Metallic']
+                for link in list(metal.links):
+                    m.node_tree.links.remove(link)
+                metal.default_value = 0
 
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
@@ -190,7 +488,8 @@ def build(name):
     scene.render.threads = 3
 
     def bake(kind, samples, over, **options):
-        image = bpy.data.images.new(kind, size, size, float_buffer=True, is_data=True)
+        image = bpy.data.images.new(kind, size, size, alpha=True, float_buffer=True, is_data=True)
+        image.generated_color = (0, 0, 0, 0)
         nodes = plain.node_tree.nodes
         slot = next((n for n in nodes if n.type == 'TEX_IMAGE'), None) or nodes.new('ShaderNodeTexImage')
         slot.image = image
@@ -204,13 +503,17 @@ def build(name):
         bpy.ops.object.bake(type=kind, use_selected_to_active=over, cage_extrusion=.018, max_ray_distance=.05, margin=6, **options)
         px = np.empty(size * size * 4, dtype=np.float32)
         image.pixels.foreach_get(px)
-        return px.reshape(size, size, 4)[::-1, :, :3]
+        return px.reshape(size, size, 4)[::-1]
 
     color = bake('DIFFUSE', 2, True, pass_filter={'COLOR'})
-    fine = bake('NORMAL', 1, True, normal_space='OBJECT', normal_r='POS_X', normal_g='POS_Y', normal_b='POS_Z') * 2 - 1
-    flat = bake('NORMAL', 1, False, normal_space='OBJECT', normal_r='POS_X', normal_g='POS_Y', normal_b='POS_Z') * 2 - 1
-    high.hide_render = True
-    shade = bake('AO', 24, False)[..., 0]
+    known = (color[..., 3] > .5).astype(float)
+    color = flood(color[..., :3].astype(float), known)
+    fine = bake('NORMAL', 1, True, normal_space='OBJECT', normal_r='POS_X', normal_g='POS_Y', normal_b='POS_Z')[..., :3] * 2 - 1
+    flat = bake('NORMAL', 1, False, normal_space='OBJECT', normal_r='POS_X', normal_g='POS_Y', normal_b='POS_Z')[..., :3] * 2 - 1
+    high.hide_render = whole.hide_render = True
+    shade = bake('AO', 24, False)
+    used = (shade[..., 3] > .5).astype(float)
+    shade = shade[..., 0]
     # where every texel sits on the model
     tree = plain.node_tree
     glow = tree.nodes.new('ShaderNodeEmission')
@@ -259,26 +562,32 @@ def build(name):
             toned = toned * (1 - .62 * paint[..., None]) + lum * to * bright * .62 * paint[..., None]
         rgb = toned.clip(0, 1)
     # Folds and rivets that the thin model has lost, lit from above, stay as shading.
-    crease = 1 + .55 * ((fine * [.25, -.2, .75]).sum(axis=2) - (flat * [.25, -.2, .75]).sum(axis=2))
+    crease = 1 + .55 * known * ((fine * [.25, -.2, .75]).sum(axis=2) - (flat * [.25, -.2, .75]).sum(axis=2))
     dim = (.40 + .60 * shade.clip(0, 1)) * crease.clip(.55, 1.4)
     dim = dim + (1 - dim) * light
     rgb = (rgb * dim[..., None]).clip(0, 1)
     alpha = 191 + 64 * paint - 63 * light
-    picture = np.dstack([rgb * 255, alpha]).round().clip(0, 255).astype(np.uint8)
+    picture = flood(np.dstack([rgb * 255, alpha]), used).round().clip(0, 255).astype(np.uint8)
 
     scale = q['size']
     levels = []
     middle = Vector((0, 0, .55 * max(v.co.z for v in low.data.vertices)))
-    for i, count in enumerate(q['faces']):
-        o = low if not i else twin(low)
-        if i:
-            thin(o, count)
-            if len(o.data.polygons) > count * 1.15:
-                o = shell(low, count)
-            smooth_by_angle(o, 50 if 'soft' in q else 38)
-        else:
-            t = o.modifiers.new('tri', 'TRIANGULATE')
-            apply(o, 'tri')
+    skin = closed_skin(whole, q.get('seal', .011), q.get('solid', False))
+    shape = polygons(whole)
+    box = np.array([v.co[:] for v in low.data.vertices])
+    coarse = closed_skin(whole, q['blunt'], q.get('solid', False)) if 'blunt' in q else skin
+    made, grown = [low], []
+    for cut, count in zip((skin, coarse), q['faces'][1:]):
+        o = twin(cut)
+        thin(o, count)
+        settle(o, shape, .012)
+        grown.append(fit(o, box.min(axis=0), box.max(axis=0)))
+        smooth_by_angle(o, 50 if 'soft' in q else 38)
+        made.append(o)
+    share(made[1], made[2], q['far'])
+    small = copy_picture(low, picture, ((made[1], .012), (made[2], .024)), q['far'])
+    print('FIT', name, len(skin.data.polygons), grown)
+    for o in made:
         p, n, uv = corners(o.data)
         if 'soft' in q:
             around = p - np.array(middle)
@@ -287,11 +596,11 @@ def build(name):
             n = n * (1 - k) + around * k
             n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-4)
         levels.append((p * scale, n, uv))
-    save(name, levels, picture)
+    save(name, levels, picture, small)
 
 
-def save(name, levels, picture):
-    data = {}
+def save(name, levels, picture, far=None):
+    data = {} if far is None else {'far': far}
     for i, (p, n, uv) in enumerate(levels):
         data[f'p{i}'], data[f'n{i}'], data[f'uv{i}'] = p.astype(np.float32), n.astype(np.float32), uv.astype(np.float32)
     np.savez_compressed(work / f'{name}.npz', color=picture, **data)

@@ -1366,7 +1366,9 @@ function supplyStand(q,s,reduce){
  if(q.cargo&&q.ready!==Infinity)cargoBeacon(q,s,reduce);
  if(!active&&!q.permanent)return;
  const pos=view([x,y,18+rise]);
- if(pos[2]<cam.back-13||pos[2]>(s.full?horizon:990)||Math.abs(pos[0])>pos[2]*w/(2*f)+80)return;
+ // Stays until it has slid off the picture. Only its glow eases off near the lens.
+ const near=Math.max(0,Math.min(1,(pos[2]-30)/80));
+ if(pos[2]<14||pos[2]>(s.full?horizon:990)||Math.abs(pos[0])>pos[2]*w/(2*f)+80)return;
  const item=root.Wreck?.supplies[kind],color=item?.color||(kind==='repair'?'#63ffc1':'#ffd16a');
  const t=reduce?0:time,phase=t*3.8+x;
  const point=(i,r,z)=>[x+Math.cos(i*TAU/12)*r,y+Math.sin(i*TAU/12)*r,z+rise];
@@ -1394,8 +1396,7 @@ function supplyStand(q,s,reduce){
   }
   face(pts,tint,1,false,1,-1-layer,true);
  }
- gpu?.halo([x,y,11+rise],34,color,.44);
- gpu?.halo([x,y,1+rise],38,color,.45);
+ if(near){gpu?.halo([x,y,11+rise],34,color,.44*near);gpu?.halo([x,y,1+rise],38,color,.45*near);}
  if(kind==='repair'){
   emblem([[-11,4],[-4,4],[-4,11],[4,11],[4,4],[11,4],[11,-4],[4,-4],[4,-11],[-4,-11],[-4,-4],[-11,-4]],color,0,4);
   emblem([[-9,1],[9,1],[9,-1],[-9,-1]],'#eaffef',.5);
@@ -2937,8 +2938,8 @@ function draw(g,s,o){
    if(loose){
     gpu.loose?.(loose);
     for(const q of loose){
-     const dx=q.x-cam.x,dy=q.y-cam.y;
-     if(dx*dx+dy*dy<810000&&dx*F[0]+dy*F[1]>-30)gpu.shade?.(q.cx??q.x,q.cy??q.y,q.live?q.z-Math.max(0,q.z):q.home?q.z:0,q.a||0,q.r*1.25,q.r*1.1,.42);
+     const dx=q.x-cam.x,dy=q.y-cam.y,away=Math.hypot(dx,dy);
+     if(away<1500&&dx*F[0]+dy*F[1]>-30)gpu.shade?.(q.cx??q.x,q.cy??q.y,q.live?q.z-Math.max(0,q.z):q.home?q.z:0,q.a||0,q.r*1.25,q.r*1.1,.42*Math.min(1,(1500-away)/500));
     }
    }
   }

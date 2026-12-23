@@ -198,7 +198,7 @@ vec3 surface(vec2 p,float depth,vec3 ray){
   }
  }
  base*=(.60+.80*skin.a)*(1.02+.52*wear)*(fine>0.?1.:.86+.28*grit);
- if(venue==0)base*=.93+.14*noiseAt(floor(p/28.)+.5);
+ if(venue==0)base*=1.+.14*(texture(grain,(floor(p/28.)+.5)/256.,-16.).r-.5)*clamp(1.3-depth/700.,0.,1.);
  base*=mix(1.,.62,water*.8);
  vec2 slope=(skin.rg*2.-1.)*fine*(1.-water);
  vec2 swell=vec2(rippleAt(p*.31),rippleAt(p*vec2(.35,.07)+61.5))*.8+vec2(grit,noiseAt(p*vec2(.63,.11)))*.2-.5;
@@ -255,7 +255,7 @@ void main(){
  vec3 d=vec3(pos.xy,pos.z*flip)-eye;
  float a=dot(d.xy,forward),side=dot(d.xy,vec2(-forward.y,forward.x));
  float up=a*tilt.x+d.z*tilt.y,depth=a*tilt.y-d.z*tilt.x;
- gl_Position=vec4(lens.xy*depth+vec2(side,up)*lens.zw,((wide?1.0034:1.009)+clamp(info.y,-160.,32.)*.000002)*depth-12.,depth);
+ gl_Position=vec4(lens.xy*depth+vec2(side,up)*lens.zw,((wide?1.0034:1.009)+clamp(info.y,-160.,32.)*.000002)*depth-12.+clamp(info.y,-12.,12.)*.0008,depth);
  uvLight=vec2(0.);
  if(info.z==3.){
   uvLight=vec2(info.y==1.||info.y==2.?1.:-1.,info.y>1.?1.:-1.);
@@ -275,6 +275,9 @@ in vec4 paint;
 in vec2 uvLight;
 flat in vec2 attr;
 out vec4 frag;
+// Steel ribs, bricks and boards repeat every few pixels in the distance and
+// would beat against the pixel grid, so their pictures soften a little earlier.
+vec4 wallAt(vec2 p,int layer){return fine>0.?texture(detail,vec3(p.x,-p.y,0.)/span[layer]+vec3(0.,0.,layer),(layer==4?1.2:.6)*smoothstep(1.1,2.6,length(fwidth(p))*512./span[layer])):vec4(.5);}
 // A furnished room behind each pane of a shop window. The view ray is traced
 // to the walls of a box, so the shelves shift as you drive past.
 vec3 shopRoom(vec2 q,vec3 d,vec3 tint){
@@ -308,7 +311,7 @@ void main(){
  float d=1./gl_FragCoord.w;
  if(d<attr.x)discard;
  float rangeXY=wide?length(world.xy-eye.xy):d;
- if(wide&&rangeXY>=2820.)discard;
+ if(wide&&(rangeXY>=2820.||world.z<-.05))discard;
  // Depth-only cutaways require the same silhouette, without lighting.
  if(presence==0.){frag=vec4(0.);return;}
  if(attr.y==3.){
@@ -341,7 +344,7 @@ void main(){
    float edge=1.-clamp(dot(viewDir,n),0.,1.);edge*=edge;edge*=edge;
    if(attr.y==8.)col=shopRoom(plane,vec3(side.x>side.y?d.y:d.x,d.z,max(.05,side.x>side.y?abs(d.x):abs(d.y))),col)*.92;
    else{
-    float drape=.72+.28*sin(plane.x*1.9),room=noiseAt(floor(plane/30.)*9.+.5);
+    float drape=.72+.28*sin(plane.x*1.9)*(1.-smoothstep(1.,2.6,fwidth(plane.x)*1.9)),room=noiseAt(floor(plane/30.)*9.+.5);
     col=vec3(1.18,.74,.36)*(.55+.65*room)*drape*(.75+.5*smoothstep(0.,1.,fract(plane.y/30.)));
    }
    col=mix(col,seen,.07+.62*edge)+bounce*.10;
@@ -394,7 +397,7 @@ void main(){
    vec3 base=col,bump=n;
    float grime=.82+.12*mottling+(layer<0||fine==0.?.14*noiseAt(plane*.87):.07);
    if(layer>=0){
-    vec4 skin=detailAt(turned?plane.yx:plane,layer);
+    vec4 skin=wallAt(turned?plane.yx:plane,layer);
     vec2 slope=(skin.rg*2.-1.)*fine*1.25;
     if(turned)slope=slope.yx;
     bump=side.z>max(side.x,side.y)?vec3(slope,0.):side.x>side.y?vec3(0.,slope):vec3(slope.x,0.,slope.y);
@@ -600,16 +603,16 @@ in vec3 world,local,normal,color;
 in vec2 st;
 in float crush;
 out vec4 frag;
-vec3 around(vec3 r){
+vec3 around(vec3 r,float rough){
  // What the lacquer sees: the real sky above, wet road below, and two long
  // rows of lamps that slide over the bodywork as the car turns.
  vec3 low=haze*.42+vec3(.012,.011,.02);
- vec3 c=r.z>-.03?skyAt(r,2.2)*1.15:low;
- c=mix(low,c,smoothstep(-.10,.03,r.z));
+ vec3 c=r.z>-.03?skyAt(r,2.2+3.8*rough)*1.15:low;
+ c=mix(low,c,smoothstep(-.10-.6*rough,.03+.6*rough,r.z));
  vec3 tone=venue==2?vec3(1.,.66,.46):venue==3?vec3(1.,.68,.40):vec3(.70,.88,1.);
  float over=smoothstep(.30,.92,r.z);
  float lamp=smoothstep(.80,1.,sin(r.x*9.+.6))*smoothstep(.18,.5,r.z)*(1.-smoothstep(.72,.95,abs(r.y)));
- return c+tone*(.20*over+1.05*lamp);
+ return c+tone*(.20*over+mix(1.05*lamp,.12*over,rough));
 }
 void main(){
  float d=1./gl_FragCoord.w;
@@ -624,7 +627,9 @@ void main(){
   col=texture(skin,st).rgb;
   mask=texture(parts,st).rgb;
   // Panes reflect as one smooth sheet; fine louvres would only shimmer.
-  if(mask.b>.5)n=texture(bump,st,2.5).xyz*2.-1.;
+  // Glass takes the shape of the pane itself. The noise in its picture only sparkles.
+  vec3 pane=normalize(cross(dFdx(local),dFdy(local)));
+  if(mask.b>.5){n=dot(pane,n)<0.?-pane:pane;}
   // Crumpled sheet metal keeps its paint but loses its smooth face.
   if(crush>0.)n+=crush*1.5*vec3(noiseAt(local.xz*.5+29.)-.5,noiseAt(local.yz*.7+11.)-.5,noiseAt(local.xy*.6+53.)-.5);
  }else{
@@ -636,6 +641,9 @@ void main(){
  float grit=noiseAt(sheet*1.9),coarse=noiseAt(sheet*.31+7.)*.6+noiseAt(sheet*.72+31.)*.4;
  n=normalize(at[1]*n.x+at[2]*n.y+at[3]*n.z);
  if(dot(n,view)<0.)n=normalize(n-view*dot(n,view)*1.02);
+ // Where the bump map turns faster than the pixels can follow, soften the shine.
+ vec3 bx=dFdx(n),by=dFdy(n);
+ float rough=smoothstep(.02,.45,dot(bx,bx)+dot(by,by));
  float bright=max(col.r,max(col.g,col.b));
  float stage=state.x;
  float gloss=0.,metal=0.;
@@ -671,11 +679,11 @@ void main(){
  float nv=clamp(dot(n,view),0.,1.),f=1.-nv;
  float fresnel=f*f;fresnel*=fresnel*f;
  vec3 r=reflect(-view,n);
- float glint=pow(max(0.,dot(r,key)),70.);
+ float glint=pow(max(0.,dot(r,key)),mix(70.,8.,rough))*(1.-.85*rough);
  vec3 lit=col*light;
  float shine=gloss+metal+mask.b;
  if(shine>.02){
-  vec3 seen=around(r);
+  vec3 seen=around(r,rough);
   // Lacquer: deep colour underneath, a clear reflection that grows at the edges.
   vec3 deep=lit*mix(vec3(1.),col*1.25,.35)*(.78+.34*nv);
   lit=mix(lit,deep*.92+seen*(.26+.74*fresnel)+warm*glint*1.1,gloss);
@@ -704,7 +712,7 @@ void main(){
   float power=rear&&red?mix(.95,2.3,state.y):rear?.95:1.35;
   vec3 hot=col*power*on;
   hot+=vec3(.55,.30,.20)*on*state.y*(rear&&red?1.:0.);
-  lit=mix(lit,col*light*.32+hot*(1.+hdr*.55)+around(r)*.12,lamp);
+  lit=mix(lit,col*light*.32+hot*(1.+hdr*.55)+around(r,rough)*.12,lamp);
  }
  // Sills and wheel arches sit in the car's own shadow.
  lit*=.60+.40*smoothstep(0.,13.,local.z);
@@ -717,7 +725,7 @@ void main(){
   shell=mix(shell,vec3(.24,.225,.23),ash*smoothstep(.1,.9,n.z)*.75);
   shell=mix(shell,col*.55,(1.-char)*.45*(body?1.:0.));
   if(mask.b>.5)shell=vec3(.006,.005,.008);
-  vec3 burnt=shell*light*1.15+around(r)*.035*(1.-ash);
+  vec3 burnt=shell*light*1.15+around(r,rough)*.035*(1.-ash);
   float seam=(1.-smoothstep(.0,.035,abs(coarse-.47)))*smoothstep(.45,.8,grit)*.8+(mask.b>.5?.40*noiseAt(local.xz*.8+wreck.z*9.):0.)+.10*smoothstep(.55,.9,crush)*grit;
   burnt+=vec3(1.9,.42,.05)*seam*wreck.y*(1.+hdr*.6);
   lit=mix(lit,burnt,min(1.,wreck.x*1.4));
@@ -835,7 +843,7 @@ function triangulate(points){
 // are being capped by something else (a battery saver, for instance), so full
 // detail comes back.
 function pacer(count){
- let mean=1/60,real=1/60,uneven=0,level=0,held=0,behind=0,missed=0,wait=4,climbed=false,capped=false,trial=false,even=0;
+ let mean=1/60,real=1/60,uneven=0,level=0,held=0,behind=0,missed=0,wait=4,climbed=false,failed=false,capped=false,trial=false,even=0;
  const go=n=>{level=n;held=behind=missed=0;};
  return dt=>{
   if(!(dt>0)||dt>.12)return level;
@@ -853,11 +861,13 @@ function pacer(count){
    // Perfectly even and exactly 30: try the smallest size once to find out why.
    if(!level&&!capped&&even>14){trial=true;go(count-1);}
    else if(level<count-1){
-    if(climbed&&held<8)wait=Math.min(60,wait*2.5);
+    // A size that has just proved too much is left alone for longer each time.
+    if(climbed&&held<8){wait=Math.min(90,wait*5);failed=true;}
     climbed=false;go(level+1);
    }else if(held>3&&uneven<.0015&&!capped){capped=true;go(0);}
-  }else if(level&&(capped?real<.035:mean<.0174)&&held>wait){climbed=true;go(level-1);}
-  else if(held>45)wait=4;
+  }else if(level&&(capped?real<.035:mean<.0174)&&held>(climbed?8:wait)){climbed=true;go(level-1);}
+  // The slowdown has passed once a larger size holds.
+  else if(held>45&&(climbed||!failed)){wait=4;failed=false;}
   return level;
  };
 }
@@ -887,7 +897,7 @@ void main(){
  gl_Position=vec4(lens.xy*depth+vec2(side,up)*lens.zw,(wide?1.0034:1.009)*depth-12.,depth);
 }`;
 const propFS=common+skyline+`
-uniform float flip,hdr;
+uniform float flip,hdr,smoothed;
 uniform sampler2D skin,street;
 uniform vec4 limits;
 in vec3 world,normal;
@@ -898,11 +908,14 @@ void main(){
  float rangeXY=length(world.xy-eye.xy);
  // The road is a backdrop without depth, so buried parts must hide themselves.
  if(rangeXY>=2820.||world.z<0.)discard;
+ float thin=1.;
  if(tint.a<1.){
   // Screen-door fade: needs no sorting and still hides what is behind it.
   ivec2 q=ivec2(gl_FragCoord.xy)&3;
   int a=q.x^q.y,b=((a&1)<<3)|((q.y&1)<<2)|(a&2)|((q.y&2)>>1);
-  if(tint.a<=(float(b)+.5)/16.)discard;
+  // With several samples a pixel, part of them carry the fade, which smooths it.
+  thin=smoothed>0.?clamp(tint.a+(float(b)-7.5)/64.,0.,1.):1.;
+  if(smoothed>0.?thin<.12:tint.a<=(float(b)+.5)/16.)discard;
  }
  vec4 c=texture(skin,uv);
  // Alpha says what a texel is: a light, a fixed colour, or paint to be tinted.
@@ -928,7 +941,7 @@ void main(){
  vec2 out2=normalize(world.xy-eye.xy);
  col=mix(col,mist(out2),smoothstep(345.,2630.,rangeXY)*mix(.97,.86,lamp));
  if(rangeXY>1970.)col=mix(col,horizonColor(normalize(world-eye)),smoothstep(1970.,2820.,rangeXY));
- frag=vec4(col,1.);
+ frag=vec4(col,thin);
 }`;
 function pipeline(gl){
  const colors=new Map(),stride=10;
@@ -942,7 +955,7 @@ function pipeline(gl){
   gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
   const u={p};
-  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','flashPos','flashCol','storm','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','state','door','coat','shade','skin','bump','parts','glowMap','beamMap','films','wreck','unit','plan'])u[name]=gl.getUniformLocation(p,name);
+  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','flashPos','flashCol','storm','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','state','door','coat','shade','skin','bump','parts','glowMap','beamMap','films','wreck','unit','plan','smoothed'])u[name]=gl.getUniformLocation(p,name);
   gl.useProgram(p);gl.uniform1i(u.grain,0);gl.uniform1i(u.mirror,1);gl.uniform1i(u.signs,2);gl.uniform1i(u.street,3);gl.uniform1i(u.plan,15);gl.uniform1i(u.dome,9);gl.uniform1i(u.detail,10);gl.uniform1i(u.glowMap,11);gl.uniform1i(u.beamMap,12);gl.uniform1i(u.films,13);gl.uniform1f(u.presence,1);
   return u;
  }
@@ -1004,7 +1017,7 @@ function pipeline(gl){
    allot(full,w,h,gl.R11F_G11F_B10F,gl.RGB);
    // Fine pixels need less smoothing. The glow is soft, so it starts at a
    // quarter of the size.
-   const samples=Math.min(most,fineScreen()?2:4);
+   const samples=Math.min(most,4);
    w=Math.ceil(w/2);h=Math.ceil(h/2);
    for(const q of chain){w=Math.max(2,Math.ceil(w/2));h=Math.max(2,Math.ceil(h/2));allot(q,w,h,gl.R11F_G11F_B10F,gl.RGB);}
    gl.bindFramebuffer(gl.FRAMEBUFFER,draw);
@@ -1183,6 +1196,54 @@ function pipeline(gl){
   return depth>0&&side<=depth*view.right+margin&&-side<=depth*view.left+margin;
  }
  const view={};
+ // The same for what is drawn afresh each frame. Faces are filed by how far
+ // their plane lies from the origin, so each one meets only a handful of others.
+ const MANY=8192,filed=new Float32Array(MANY*11),heads=new Int32Array(2048),links=new Int32Array(MANY);
+ let count=0;
+ function stepped(p,bias,r,g,b){
+  if(count>=MANY-1)return bias;
+  const n=p.length,a=p[0];let x=0,y=0,z=0;
+  for(let i=0;i<n;i++){const u=p[i],v=p[i+1<n?i+1:0];x+=(u[1]-v[1])*(u[2]+v[2]);y+=(u[2]-v[2])*(u[0]+v[0]);z+=(u[0]-v[0])*(u[1]+v[1]);}
+  let l=Math.sqrt(x*x+y*y+z*z);
+  if(l<2)return bias;
+  if((Math.abs(z)>1e-3*l?z:Math.abs(x)>1e-3*l?x:y)<0)l=-l;
+  x/=l;y/=l;z/=l;
+  const d=x*a[0]+y*a[1]+z*a[2],q=Math.abs(z)>.7?0:Math.abs(x)>.7?1:2,U=q===1?1:0,V=q===0?1:2;
+  let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;
+  for(let i=0;i<n;i++){const u=p[i][U],v=p[i][V];if(u<u0)u0=u;if(u>u1)u1=u;if(v<v0)v0=v;if(v>v1)v1=v;}
+  const tone=r*7+g*31+b*101,first=bias,near=Math.round(d*2),way=Math.round(x*16)*73+Math.round(y*16)*179;
+  for(let h=near-1;h<=near+1;h++)for(let e=heads[h+way&2047];e;e=links[e]){
+   const k=e*11,gap=filed[k+3]-d;
+   if(gap>.12||gap<-.12||Math.abs(filed[k]-x)>.004||Math.abs(filed[k+1]-y)>.004||Math.abs(filed[k+2]-z)>.004||Math.abs(filed[k+9]-tone)<.01||filed[k+10]<=first-.5)continue;
+   if(Math.min(filed[k+5],u1)-Math.max(filed[k+4],u0)>.4&&Math.min(filed[k+7],v1)-Math.max(filed[k+6],v0)>.4&&filed[k+8]-1<bias)bias=filed[k+8]-1;
+  }
+  if(bias<first-12)bias=first-12;
+  const e=++count,k=e*11,slot=near+way&2047;links[e]=heads[slot];heads[slot]=e;
+  filed[k]=x;filed[k+1]=y;filed[k+2]=z;filed[k+3]=d;filed[k+4]=u0;filed[k+5]=u1;filed[k+6]=v0;filed[k+7]=v1;filed[k+8]=bias;filed[k+9]=tone;filed[k+10]=first;
+  return bias;
+ }
+ // Two faces in one plane flicker: the card cannot tell which is in front. As a
+ // map is recorded, whatever is painted onto an earlier face steps forward by a
+ // hair, so the later one always wins. An order the drawing asked for
+ // through `bias` stands. Costs nothing while driving.
+ let sheets=null;
+ function layered(p,bias,tone){
+  const a=p[0];let x=0,y=0,z=0;
+  for(let i=0;i<p.length;i++){const u=p[i],v=p[(i+1)%p.length];x+=(u[1]-v[1])*(u[2]+v[2]);y+=(u[2]-v[2])*(u[0]+v[0]);z+=(u[0]-v[0])*(u[1]+v[1]);}
+  const l=Math.hypot(x,y,z);
+  if(l<1)return bias;
+  const flip=(Math.abs(z)>1e-3*l?z:Math.abs(x)>1e-3*l?x:y)<0?-l:l;x/=flip;y/=flip;z/=flip;
+  const d=x*a[0]+y*a[1]+z*a[2],q=Math.abs(z)>.7?[0,1]:Math.abs(x)>.7?[1,2]:[0,2];
+  let u0=Infinity,u1=-Infinity,v0=Infinity,v1=-Infinity;
+  for(const c of p){u0=Math.min(u0,c[q[0]]);u1=Math.max(u1,c[q[0]]);v0=Math.min(v0,c[q[1]]);v1=Math.max(v1,c[q[1]]);}
+  const f={d,u0,u1,v0,v1,tone,bias,first:bias},way=Math.round(x*200)+'|'+Math.round(y*200)+'|'+Math.round(z*200)+'|',near=Math.round(d*4),cells=[];
+  for(let i=Math.floor(u0/256);i<=Math.floor(u1/256);i++)for(let j=Math.floor(v0/256);j<=Math.floor(v1/256);j++)cells.push('|'+i+'|'+j);
+  for(const cell of cells)for(let k=near-1;k<=near+1;k++)for(const o of sheets.get(way+k+cell)||[])
+   if(o.tone!==tone&&o.first>bias-.5&&Math.abs(o.d-d)<.12&&Math.min(o.u1,u1)-Math.max(o.u0,u0)>.4&&Math.min(o.v1,v1)-Math.max(o.v0,v0)>.4)f.bias=Math.min(f.bias,o.bias-1);
+  f.bias=Math.max(f.bias,bias-12);
+  for(const cell of cells){const key=way+near+cell;if(!sheets.has(key))sheets.set(key,[]);sheets.get(key).push(f);}
+  return f.bias;
+ }
  function prepare(s,build){
   if(resident===s.mapName)return;
   printSigns(s);
@@ -1197,7 +1258,7 @@ function pipeline(gl){
    if(count||lights)ranges.push({x,y,r,a,b,count,lights,footprint,standin,only,box:bounds(a,b)});
   };
   standing=root.LCRProps?.fixed(s)||[];stock?.fill(standing);
-  try{build(group);}finally{recording=false;}
+  sheets=new Map();try{build(group);}finally{recording=false;sheets=null;}
   for(const b of [blocks,glows]){
    gl.bindBuffer(gl.ARRAY_BUFFER,b.buffer);
    if(b.n)gl.bufferData(gl.ARRAY_BUFFER,b.verts,gl.STATIC_DRAW,0,b.n);
@@ -1346,7 +1407,7 @@ function pipeline(gl){
     if(stop<8){gl.activeTexture(gl.TEXTURE1);setTimeout(()=>step(stop),0);return;}
     gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
     const far=gl.getExtension('EXT_texture_filter_anisotropic');
-    if(far)gl.texParameterf(gl.TEXTURE_2D_ARRAY,far.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(6,gl.getParameter(far.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    if(far)gl.texParameterf(gl.TEXTURE_2D_ARRAY,far.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(12,gl.getParameter(far.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
     gl.activeTexture(gl.TEXTURE1);
     fine=1;redraw();
    };
@@ -1458,11 +1519,13 @@ function pipeline(gl){
  if(garage)looks.push(garage.look);
  function begin({ctx,w,h,f,cx,cy,F,sp,cp,cam,s,boosting,lights,storm,calm,dt=0}){
   const output=ctx.canvas;
+  // First, so that a new drawing size takes effect whole. A frame later the
+  // mirror picture would be missing, and every reflection would blink.
+  pace(dt);
   if(!smallW||canvas.width!==output.width||canvas.height!==output.height)size(output.width,output.height);
   if(canvas.hidden)canvas.hidden=false;
   ctx.clearRect(0,0,w+1,h+1);
-  pace(dt);
-  solids.n=glass.n=adds.n=material=showroom=spare=0;films?.clear();active=false;fading.length=0;
+  heads.fill(0);count=0;solids.n=glass.n=adds.n=material=showroom=spare=0;films?.clear();active=false;fading.length=0;
   view.x=cam.x;view.y=cam.y;view.fx=F[0];view.fy=F[1];
   view.ax=Math.abs(F[0]);view.ay=Math.abs(F[1]);
   view.left=cx/f;view.right=(w-cx)/f;view.cp=cp;
@@ -1510,6 +1573,8 @@ function pipeline(gl){
   }
   const v=b.verts,red=rgb[0]*light,green=rgb[1]*light,blue=rgb[2]*light,kind=halo?3:emissive?2:deck?5:material;
   const order=triangulate(pts);
+  if(!recording&&!halo&&opacity===1)bias=stepped(pts,bias,red,green,blue);
+  if(recording&&!halo&&opacity===1)bias=layered(pts,bias,color+'|'+light.toFixed(2)+'|'+kind);
   for(let i=1;i<pts.length-1;i++)for(let j=0;j<3;j++){
    const p=pts[order?order[(i-1)*3+j]:(j?i+j-1:0)];
    v[k++]=p[0];v[k++]=p[1];v[k++]=p[2];
@@ -1629,7 +1694,7 @@ function pipeline(gl){
  function propModels(){
   const kit=root.LCRPropModels;
   if(!kit||typeof Image!=='function'||typeof atob!=='function')return null;
-  const look=program(propVS,propFS),SIZE=12,MOST=2048;
+  const look=program(propVS,propFS),SIZE=12,MOST=4096;
   gl.uniform1i(look.skin,14);gl.uniform1f(look.hdr,post?1:0);
   const buffer=gl.createBuffer(),data=new Float32Array(SIZE*MOST),far=gl.getExtension('EXT_texture_filter_anisotropic');
   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data.byteLength,gl.DYNAMIC_DRAW);
@@ -1656,59 +1721,77 @@ function pipeline(gl){
    image.src=source;
    return skin;
   }
-  // Only the shapes this level uses are unpacked and kept on the card.
   function get(name){
    let m=models.get(name);
    if(m!==undefined)return m;
    const q=kit.models[name];
    if(!q){models.set(name,null);return null;}
-   m={name,unit:q.unit,skin:picture(q.skin?name:'kit',q.skin||kit.kit,!q.skin),lod:q.lod.map(([rows,order,count])=>{
+   const skin=picture(q.skin?name:'kit',q.skin||kit.kit,!q.skin),far=q.far?picture(name+' far',q.far):skin;
+   m={name,unit:q.unit,skins:[skin,far],lod:q.lod.map(([rows,order,count],i)=>{
     const vao=gl.createVertexArray();gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,bytes(rows),gl.STATIC_DRAW);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,bytes(order),gl.STATIC_DRAW);
     for(const [slot,n,type,normal,offset] of [[0,3,gl.SHORT,false,0],[2,2,gl.BYTE,true,6],[1,2,gl.UNSIGNED_SHORT,true,8]]){gl.enableVertexAttribArray(slot);gl.vertexAttribPointer(slot,n,type,normal,12,offset);}
     for(const slot of [3,4,5]){gl.enableVertexAttribArray(slot);gl.vertexAttribDivisor(slot,1);}
     gl.bindVertexArray(null);
-    return {vao,count,list:[]};
+    // The simpler shapes share a smaller picture of their own.
+    return {vao,count,skin:i?far:skin,list:[],part:[]};
    }),z:q.hi[2]/2,r:Math.hypot(Math.max(-q.lo[0],q.hi[0]),Math.max(-q.lo[1],q.hi[1]),q.hi[2]/2)};
    models.set(name,m);return m;
   }
-  const has=name=>!!get(name)?.skin.map;
+  const ready=m=>!!m&&m.skins.every(q=>q.map),has=name=>ready(get(name));
   // Pick what is in view, how detailed it needs to be, and how solid it is.
+  // Nothing changes at once on screen: a piece coming into range fades in, and
+  // a new level of detail fades in over the old one before that one goes.
   function pick(o,obstructs,dt){
    const m=get(o.m);
-   if(!m?.skin.map)return;
-   const k=o.k||1,r=m.r*k,dx=o.x-view.x,dy=o.y-view.y,d=Math.hypot(dx,dy),reach=Math.min(2821,360+r*24);
-   if(d-r>reach){o.fade=undefined;return;}
+   if(!ready(m))return;
+   const k=o.k||1,r=m.r*k,dx=o.x-view.x,dy=o.y-view.y,d=Math.hypot(dx,dy),reach=Math.min(2821,900+r*40);
    const a=dx*view.fx+dy*view.fy,side=dy*view.fx-dx*view.fy,depth=a*view.cp+view.eyeDepth+r+view.pitch*(Math.abs(o.z)+m.z*k);
-   if(depth<=0||side>depth*view.right+r*1.6||-side>depth*view.left+r*1.6){o.fade=undefined;return;}
-   const clear=!(o.own&&obstructs(o.own));
-   o.fade=view.reset||o.fade===undefined?+clear:clear?Math.min(1,o.fade+dt/.3):Math.max(0,o.fade-dt/.15);
-   const presence=o.fade*Math.min(1,(reach-d+r)/(reach*.12))*(o.show??1);
+   if(d-r>2821||depth<=0||side>depth*view.right+r*1.6||-side>depth*view.left+r*1.6){o.fade=undefined;return;}
+   const fresh=view.reset||o.fade===undefined,near=d-r<reach*(fresh||!o.fade?1:1.05),clear=near&&!(o.own&&obstructs(o.own));
+   o.fade=fresh?+clear:clear?Math.min(1,o.fade+dt/.4):Math.max(0,o.fade-dt/(near?.15:.4));
+   const presence=o.fade*(o.show??1);
    if(presence<=.03)return;
-   const level=Math.min(m.lod.length-1,d<r*5.5+90?0:d<r*15+160?1:2);
-   o.presence=presence;m.lod[level].list.push(o);
+   const last=m.lod.length-1,step=q=>Math.min(last,d<(r*6.5+110)*q?0:d<(r*15+200)*q?1:2);
+   if(fresh||o.lod===undefined){o.lod=step(1);o.mix=1;}
+   else if(o.mix>=1){
+    // A little slack either way, so a car on the line does not flip back and forth.
+    const next=step(1.06)>o.lod?step(1.06):step(.94)<o.lod?step(.94):o.lod;
+    if(next!==o.lod){o.was=o.lod;o.lod=next;o.mix=0;}
+   }
+   if(o.mix<1){
+    o.mix=Math.min(1,o.mix+dt/.4);
+    if(o.mix<1)add(m.lod[o.was],o,presence*Math.min(1,2-2*o.mix));
+   }
+   add(m.lod[o.lod],o,presence*Math.min(1,2*o.mix));
   }
-  function write(o,j){
+  function add(l,o,presence){if(presence>.03){l.list.push(o);l.part.push(presence);}}
+  function write(o,presence,j){
    const c=o.dye,q=o.q;
    data[j]=o.x;data[j+1]=o.y;data[j+2]=o.z;data[j+3]=o.k||1;
    if(q){data[j+4]=q[0];data[j+5]=q[1];data[j+6]=q[2];data[j+7]=q[3];}
    else{data[j+4]=data[j+5]=0;data[j+6]=Math.sin((o.a||0)/2);data[j+7]=Math.cos((o.a||0)/2);}
-   data[j+8]=c?c[0]:1;data[j+9]=c?c[1]:1;data[j+10]=c?c[2]:1;data[j+11]=o.presence;
+   data[j+8]=c?c[0]:1;data[j+9]=c?c[1]:1;data[j+10]=c?c[2]:1;data[j+11]=presence;
   }
   let extra=[];
+  // Unpack every shape in small steps while the garage is up, so that the
+  // level is complete before the first drive and nothing swaps in later.
+  const waiting=Object.keys(kit.models);
+  const unpack=()=>{if(gl.isContextLost()||!waiting.length)return;get(waiting.shift());setTimeout(unpack,16);};
+  if(typeof setTimeout==='function')setTimeout(unpack,60);
   return {look,has,
-   fill(list){fixed=list;for(const o of list){o.fade=undefined;get(o.m);}},
+   fill(list){fixed=list;for(const o of list){o.fade=o.lod=undefined;get(o.m);}},
    loose(list){extra=list;},
    choose(obstructs,dt){
-    for(const m of models.values())if(m)for(const l of m.lod)l.list.length=0;
+    for(const m of models.values())if(m)for(const l of m.lod)l.list.length=l.part.length=0;
     for(const o of fixed)pick(o,obstructs,dt);
     for(const o of extra)pick(o,obstructs,dt);
     runs.length=used=0;
     for(const m of models.values())if(m)m.lod.forEach((l,i)=>{
      const n=Math.min(l.list.length,MOST-used);
      if(n<=0)return;
-     for(let j=0;j<n;j++)write(l.list[j],(used+j)*SIZE);
+     for(let j=0;j<n;j++)write(l.list[j],l.part[j],(used+j)*SIZE);
      runs.push([m,l,m.lod[Math.min(i+1,m.lod.length-1)],used,n]);used+=n;
     });
     extra=[];
@@ -1717,17 +1800,19 @@ function pipeline(gl){
    draw(flip){
     if(!used)return;
     gl.useProgram(look.p);gl.uniform1f(look.flip,flip);
+    const many=flip>0&&!!post;gl.uniform1f(look.smoothed,many?1:0);if(many)gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     gl.activeTexture(gl.TEXTURE14);
     let map=null;
     for(const [m,near,less,first,n] of runs){
      // Reflections are small and rippled, so they take one step less detail.
      const l=flip<0?less:near;
-     if(map!==m.skin.map){map=m.skin.map;gl.bindTexture(gl.TEXTURE_2D,map);}
+     if(map!==l.skin.map){map=l.skin.map;gl.bindTexture(gl.TEXTURE_2D,map);}
      gl.uniform1f(look.unit,m.unit);
      gl.bindVertexArray(l.vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
      for(let i=0;i<3;i++)gl.vertexAttribPointer(3+i,4,gl.FLOAT,false,SIZE*4,(first*SIZE+i*4)*4);
      gl.drawElementsInstanced(gl.TRIANGLES,l.count,gl.UNSIGNED_SHORT,0,n);
     }
+    if(many)gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     gl.activeTexture(gl.TEXTURE1);gl.useProgram(scene.p);
    }
   };

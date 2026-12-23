@@ -5,6 +5,10 @@ python3 tools/build54-pack.py WORK_DIR dist/prop-models.js
 Everything is inline, as for the cars: pictures from separate files would be
 refused by WebGL when the game is opened straight from disk. Twelve bytes to a
 corner: place, picture position, and direction folded onto a square.
+
+A placed model has three levels. `skin` is the picture for the first and `far`
+the smaller one shared by the other two. Street furniture has one level and
+takes its colours from the shared `kit` sheet.
 """
 import base64
 import io
@@ -68,9 +72,10 @@ for name in NAMES:
     q = np.load(work / f'{name}.npz')
     m = model(q, 3)
     big = q['color'].shape[0]
-    m['skin'] = picture(q['color'], quality=76 if big > 800 else 80, alpha_quality=70)
+    m['skin'] = picture(q['color'], quality=70 if big > 800 else 80, alpha_quality=70)
+    m['far'] = picture(q['far'], quality=82, alpha_quality=80)
     rows.append((name, m))
-    print(name, 'faces', [l[2] // 3 for l in m['lod']], 'KB', [sum(map(len, l[:2])) // 1024 for l in m['lod']], 'picture', len(m['skin']) // 1024)
+    print(name, 'faces', [l[2] // 3 for l in m['lod']], 'KB', [sum(map(len, l[:2])) // 1024 for l in m['lod']], 'pictures', len(m['skin']) // 1024, len(m['far']) // 1024)
 sheet = np.load(work / 'kit.npz')
 flat = sheet['color'].astype(float)
 strip = .30 + .70 * ((np.arange(128) % 16 + .5) / 16 - .14).clip(0, .72) / .72

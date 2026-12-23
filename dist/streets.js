@@ -1128,8 +1128,8 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    angle();
    slab(-half,-8,0,8,16,5,'#44424b');
    slab(half-8,-8,0,8,16,5,'#44424b');
-   slab(-half+5,-5,5,5,10,35,'#5f5352');
-   slab(half-10,-5,5,5,10,35,'#5f5352');
+   slab(-half+5,-3,5,5,6,35,'#5f5352');
+   slab(half-10,-3,5,5,6,35,'#5f5352');
    slab(-half,-5,23,w,10,14,'#e99447');
    for(const q of [-5.3,5.3])for(let u=-half+4;u<half-7;u+=14){
     plate([u,q,24],[u+5,q,24],[u+11,q,36],[u+6,q,36],'#eee0a1',true);

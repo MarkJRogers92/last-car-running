@@ -4,6 +4,12 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 55 · Clear View
+
+- **Distant scenery stays whole.** Parked cars, cacti, houses, trees and scrap heaps no longer break into dark shards a few car lengths away. Their middle and far versions have been rebuilt from closed shapes.
+- **Far less pop-in.** Street furniture comes into view much further out and fades in, detail blends from one level to the next, and pickups stay until they have left the picture.
+- **A steadier picture.** Smoother edges on Retina screens, clean ribs on containers and sheds, no more flickering where two surfaces met, and reflections that no longer blink when the drawing size changes.
+
 ## Build 54 · Finished Streets
 
 - **All six levels have been rebuilt around real models.** Houses with picket fences and lit porches in the suburbs, log cabins and fir woods at Fossil Falls, chrome diners, caravans and a wrecking yard at the drive-in, crushed-car stacks at the ironworks. Flats, pitched sheds and sawtooth mill roofs break up the long flat buildings.
