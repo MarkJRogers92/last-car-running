@@ -1689,7 +1689,9 @@ function pipeline(gl){
    }
    gl.activeTexture(gl.TEXTURE1);gl.useProgram(scene.p);
   }
-  return {look,add,wheel,draw};
+  // A model that cannot be made is not worth waiting for: it is drawn instead.
+  const waiting=types=>types.map(ensure).some(m=>m&&m.left&&!m.failed);
+  return {look,add,wheel,draw,waiting};
  }
  function propModels(){
   const kit=root.LCRPropModels;
@@ -1781,6 +1783,7 @@ function pipeline(gl){
   const unpack=()=>{if(gl.isContextLost()||!waiting.length)return;get(waiting.shift());setTimeout(unpack,16);};
   if(typeof setTimeout==='function')setTimeout(unpack,60);
   return {look,has,
+   waiting:list=>list.some(o=>{const m=get(o.m);return !!m&&!ready(m);}),
    fill(list){fixed=list;for(const o of list){o.fade=o.lod=undefined;get(o.m);}},
    loose(list){extra=list;},
    choose(obstructs,dt){
@@ -1869,7 +1872,15 @@ function pipeline(gl){
    b.verts[j+3]=q[0];b.verts[j+4]=q[1];b.verts[j+9]=4;
   }
  }
- return {begin,prepare,face,finish,panel,scenery,syncAssets,shade,loose(list){stock?.loose(list);},sharpness:()=>fineScreen()?scale:1,car(type,pose){return garage?garage.add(type,pose):null;},wheel(type,at,spin){garage?.wheel(type,at,spin);},
+ // True while anything this level shows is still on its way. A file that is
+ // lost sets its name to 0 in index.html, so only `undefined` means it may come.
+ function waiting(s){
+  return root.LCRMaterials===undefined||matLoaded&&!fine||
+   root.LCREffects===undefined||!!films&&!films.ready()||
+   root.LCRCars===undefined||!!garage?.waiting(s.cars.filter(c=>!c.bossKind).map(c=>c.type))||
+   !!s.full&&(root.LCRPropModels===undefined||resident!==s.mapName||!!stock?.waiting(standing)||!!stock?.waiting(root.LCRProps?.layout(s)||[]));
+ }
+ return {begin,prepare,face,finish,panel,scenery,syncAssets,waiting,shade,loose(list){stock?.loose(list);},sharpness:()=>fineScreen()?scale:1,car(type,pose){return garage?garage.add(type,pose):null;},wheel(type,at,spin){garage?.wheel(type,at,spin);},
   // Fire and smoke are ready to draw.
   smooth,films:()=>!!films?.ready(),puff(...p){films.add(...p);},body(on,finish=1){material=on?finish:0;},
   add(pts,color,alpha,clip=7){face(pts,color,1,Math.min(.99,alpha),0,true,clip,false,false,true);},
@@ -1906,6 +1917,8 @@ root.LCRRoad={
  prepare(s,build){ready(s,build);},
  begin(options,build){return ready(options.s,build,options);},
  syncAssets(){renderer?.syncAssets?.();},
+ // False on Canvas and older cards, which draw the plain shapes anyway.
+ waiting(s){return !lost&&!!renderer?.waiting(s);},
  // How much of the usual overlay resolution to draw, while frames run late.
  sharpness(){return renderer?.sharpness()??1;}
 };

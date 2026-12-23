@@ -4,6 +4,10 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 56 · Ready to Roll
+
+- **No more plain cars or buildings at the start.** On a slow connection a level now waits behind a short loading screen, with the clock stopped, until its finished models have arrived. If the wait is long you can start anyway.
+
 ## Build 55 · Clear View
 
 - **Distant scenery stays whole.** Parked cars, cacti, houses, trees and scrap heaps no longer break into dark shards a few car lengths away. Their middle and far versions have been rebuilt from closed shapes.

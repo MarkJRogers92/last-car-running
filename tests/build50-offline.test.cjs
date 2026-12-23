@@ -4,7 +4,7 @@ const {source}=require('./game-harness.cjs');
 
 const scope='https://example.test/last-car-running/';
 function worker({fail=false}={}){
- const hooks={},keys=['lcr-v54','lcr-v55','lcr-v56','lcr-v56-else','another-app-v10'],deleted=[],files=[];
+ const hooks={},keys=['lcr-v55','lcr-v56','lcr-v57','lcr-v57-else','another-app-v10'],deleted=[],files=[];
  let claimed=false,skipped=false;
  const self={registration:{scope},clients:{claim(){claimed=true;}},skipWaiting(){skipped=true;},addEventListener:(k,f)=>hooks[k]=f};
  const cache={
@@ -14,7 +14,7 @@ function worker({fail=false}={}){
    if(files.includes(key))return new Response(key.endsWith('v=34')?'0123456789':'snapshot');
   }
  };
- const caches={keys:async()=>keys,open:async k=>{assert.equal(k,'lcr-v55');return cache;},delete:async k=>deleted.push(k)};
+ const caches={keys:async()=>keys,open:async k=>{assert.equal(k,'lcr-v56');return cache;},delete:async k=>deleted.push(k)};
  vm.runInNewContext(source('sw.js'),{self,caches,fetch:async()=>{throw Error('offline');},URL,Response,Request});
  async function emit(name,request){
   let job;hooks[name]({request,waitUntil:p=>{job=p;},respondWith:p=>{job=p;}});
@@ -31,7 +31,7 @@ test('first install keeps every shell file and bundled sound available before ta
  for(const [,url] of source('index.html').matchAll(/(?:src|href)="([^"]+)"/g))assert.ok(w.files.includes(url),url);
  for(const [,url] of source('style.css').matchAll(/url\(([^)]+)\)/g))assert.ok(w.files.includes(url),url);
  for(const file of fs.readdirSync(path.join(root,'audio')).filter(f=>f.endsWith('.mp3')))assert.ok(w.files.includes('audio/'+file+'?v=34'),file);
- await w.emit('activate');assert.deepEqual(w.deleted,['lcr-v54']);assert.equal(w.claimed(),true);
+ await w.emit('activate');assert.deepEqual(w.deleted,['lcr-v55']);assert.equal(w.claimed(),true);
  for(const route of ['','?via=home','index.html','index.html?test']){
   const res=await w.emit('fetch',{url:scope+route,mode:'navigate',method:'GET'});
   assert.equal(await res.text(),'snapshot');
