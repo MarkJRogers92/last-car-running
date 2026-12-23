@@ -4,6 +4,24 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 49 · Endless Encore
+
+- **Daily Run:** one seeded Onslaught run per day (UTC) with the same arena, boss rotation, upgrade rolls and Main Events for everyone. Best wave and score save per day, and the Results screen offers a one-click **Copy summary** button for Onslaught, Daily and winning runs.
+- **Run mutators:** toggle **Mayhem** (twice as frequent Main Events), **Glass Cannon** (+50% damage for everyone) and **Heavy Metal** (all cars start battered at 65% armor) in Settings from the garage. Daily Runs ignore custom mutators so scores stay fair.
+- **Onslaught & weapon rebalance:** Normal stays capped at 2 hunters through Wave 6 (opening to all 3 on Wave 7), late-wave incoming player damage caps at 1.5×, and late rival HP scaling softens. Weapon stats live in a single `WEAPONS` table; Mortar now refills faster (12s), cools down quicker (0.68s) and hits a wider blast radius (112) than Railgun, while rivals fire heavy weapons slightly slower.
+- **AI personality:** Easy and Normal rivals react slightly slower (via a `WeakMap` think cadence) with a gentle aim wobble, while Hard keeps the sharp Build 47 fight.
+- **Garage 360° turntable:** drag horizontally in the garage to spin your car 360° with smooth momentum. Opening **Customize** gently auto-rotates the car so you can inspect paint, underglow and plates from every angle.
+- **Per-arena music:** Fossil Falls, Dead Air Drive-In and Ironworks Scrapyard each get their own lazily synthesized seamless stereo music loop when Sound and Music are on (while Mall, Hillcrest and Boss waves keep their existing tracks).
+- **Analog touch & multi-pad polish:** choose **Pad** under Settings → Touch steer for a smooth analog steering slider, auto-detect active controllers across any connected slot, and hold L3/R3 briefly during active play to prevent accidental stick-click pins.
+
+## Build 48 · Fast Lane
+
+- **Cloak ambush fix:** Cloaked Railgun shots (primary and chain) and Mortar blasts now properly apply the +35% ambush damage and ambush scoring.
+- **Faster loading & rendering:** core scripts load with `defer` and large GPU packs (`materials.js`, `effects.js`, `car-meshes.js`) load asynchronously via `syncAssets()`. Each car model displays as soon as its own textures finish instead of waiting on all six cars. Sky domes cache per venue, surface-map slopes bake with flat array indexing across idle slices, and vignette gradients cache per size.
+- **Spatial prop grid:** `WeakMap`-backed grid acceleration speeds up `lineBlocked`, `clearLane` and `coverBetween` on full maps with zero mutation of simulation state.
+- **Audio & tab handling:** music routes through Web Audio (`MediaElementAudioSourceNode` → `GainNode`) for reliable iOS volume and smooth voice-over ducking, rare samples load on demand, sound synthesis prioritizes core combat sounds during idle slices, high-priority voice lines queue instead of dropping, and switching tabs pauses both the match and audio cleanly.
+- **Mobile & offline PWA:** coarse-pointer combat and map buttons now meet a 44 px minimum touch target, and `manifest.webmanifest` + `sw.js` enable standalone install and offline caching.
+
 ## Build 47 · Turn it up
 
 - **Weapons:** every gun has its own proper sound, from the crack of the starter cannon to the Railgun's zap. Before, your own shots were quieter than your engine. Ricochet no longer sounds like the starter gun, and you can hear rivals firing nearby.

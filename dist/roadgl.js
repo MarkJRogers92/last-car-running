@@ -1092,22 +1092,22 @@ function pipeline(gl){
   const size=sizes[keepPace(dt)];
   if(size!==scale){scale=size;smallW=0;}
  }
- // Paint the sky of a venue. A handful of strips keeps each step short.
- const domeFb=gl.createFramebuffer();
- let dome=null,painter=null,painted=-1;
+ // Paint the sky of a venue once and cache it. A handful of strips keeps each step short.
+ const domeFb=gl.createFramebuffer(),domes=[null,null,null,null,null];
+ let painter=null,painted=-1;
  function paintSky(venue){
   if(painted===venue)return;
   painted=venue;
   gl.activeTexture(gl.TEXTURE9);
+  if(domes[venue]){gl.bindTexture(gl.TEXTURE_2D,domes[venue]);gl.activeTexture(gl.TEXTURE1);return;}
   painter??=program(screenVS,root.LCRSky.paint);
   const sharp=(root.screen?.width||1280)*(root.devicePixelRatio||1)>1500?8192:4096;
   const w=Math.min(sharp,gl.getParameter(gl.MAX_TEXTURE_SIZE)),h=w/8;
-  if(!dome){
-   dome=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,dome);
-   gl.texStorage2D(gl.TEXTURE_2D,Math.log2(w)+1,post?gl.R11F_G11F_B10F:gl.RGBA8,w,h);
-   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
-   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-  }
+  const dome=gl.createTexture();domes[venue]=dome;
+  gl.bindTexture(gl.TEXTURE_2D,dome);
+  gl.texStorage2D(gl.TEXTURE_2D,Math.log2(w)+1,post?gl.R11F_G11F_B10F:gl.RGBA8,w,h);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   gl.bindTexture(gl.TEXTURE_2D,null);
   gl.bindFramebuffer(gl.FRAMEBUFFER,domeFb);
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,dome,0);
@@ -1120,19 +1120,62 @@ function pipeline(gl){
   gl.bindTexture(gl.TEXTURE_2D,dome);gl.generateMipmap(gl.TEXTURE_2D);
   gl.activeTexture(gl.TEXTURE1);
  }
- // Surface textures arrive as two grey strips, eight pictures tall. The slope
- // is worked out here once, so no lossy picture ever holds a direction.
- let fine=0;
+ // Surface textures arrive as two grey strips, eight pictures tall. Slope math
+ // runs with flat array indexing, sliced per layer so first load never hitches.
+ let fine=0,matTex=null,matLoaded=false;
  const spans=new Float32Array(8).fill(100);
- (function materials(){
+ function initMaterials(){
+  if(matLoaded)return;
   const kit=root.LCRMaterials;
-  gl.activeTexture(gl.TEXTURE10);gl.bindTexture(gl.TEXTURE_2D_ARRAY,gl.createTexture());
-  gl.texStorage3D(gl.TEXTURE_2D_ARRAY,kit?Math.log2(kit.size)+1:1,gl.RGBA8,kit?kit.size:1,kit?kit.size:1,8);
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
-  gl.activeTexture(gl.TEXTURE1);
+  if(!matTex){
+   matTex=gl.createTexture();
+   gl.activeTexture(gl.TEXTURE10);gl.bindTexture(gl.TEXTURE_2D_ARRAY,matTex);
+   gl.texStorage3D(gl.TEXTURE_2D_ARRAY,kit?Math.log2(kit.size)+1:1,gl.RGBA8,kit?kit.size:1,kit?kit.size:1,8);
+   gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+   gl.activeTexture(gl.TEXTURE1);
+  }
   if(!kit||typeof Image!=='function')return;
+  matLoaded=true;
+  if(kit.size>1){
+   if(matTex)gl.deleteTexture(matTex);
+   matTex=gl.createTexture();
+   gl.activeTexture(gl.TEXTURE10);gl.bindTexture(gl.TEXTURE_2D_ARRAY,matTex);
+   gl.texStorage3D(gl.TEXTURE_2D_ARRAY,Math.log2(kit.size)+1,gl.RGBA8,kit.size,kit.size,8);
+   gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+   gl.activeTexture(gl.TEXTURE1);
+  }
   spans.set(kit.span);
-  const n=kit.size,grey=[];
+  const n=kit.size,grey=[],steep=[.6,1.3,1.5,1.6,1.7,1,1.6,1.1],wrap=n-1;
+  const bakeLayers=()=>{
+   const [relief,tone]=grey,layer=new Uint8Array(n*n*4);
+   const step=z=>{
+    if(gl.isContextLost())return;
+    const stop=Math.min(8,z+2);
+    gl.activeTexture(gl.TEXTURE10);gl.bindTexture(gl.TEXTURE_2D_ARRAY,matTex);
+    for(;z<stop;z++){
+     const g=steep[z],zOff=z*n;
+     for(let y=0;y<n;y++){
+      const row=(zOff+y)*n,up=(zOff+((y-1)&wrap))*n,dn=(zOff+((y+1)&wrap))*n,outRow=y*n*4;
+      for(let x=0;x<n;x++){
+       const xm=(x-1)&wrap,xp=(x+1)&wrap,k=outRow+x*4,c=(row+x)*4;
+       const dx=(relief[(row+xm)*4]-relief[(row+xp)*4])*g;
+       const dy=(relief[(dn+x)*4]-relief[(up+x)*4])*g;
+       layer[k]=dx<-128?0:dx>127?255:128+dx;
+       layer[k+1]=dy<-128?0:dy>127?255:128+dy;
+       layer[k+2]=relief[c];layer[k+3]=tone[c];
+      }
+     }
+     gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,z,n,n,1,gl.RGBA,gl.UNSIGNED_BYTE,layer);
+    }
+    if(stop<8){gl.activeTexture(gl.TEXTURE1);setTimeout(()=>step(stop),0);return;}
+    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    const far=gl.getExtension('EXT_texture_filter_anisotropic');
+    if(far)gl.texParameterf(gl.TEXTURE_2D_ARRAY,far.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(6,gl.getParameter(far.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    gl.activeTexture(gl.TEXTURE1);
+    fine=1;redraw();
+   };
+   step(0);
+  };
   ['height','tone'].forEach((kind,i)=>{
    const picture=new Image();
    picture.onload=()=>{
@@ -1140,24 +1183,12 @@ function pipeline(gl){
     const g=sheet.getContext('2d',{willReadFrequently:true});g.drawImage(picture,0,0);
     grey[i]=g.getImageData(0,0,n,n*8).data;
     if(!grey[0]||!grey[1]||gl.isContextLost())return;
-    const steep=[.6,1.3,1.5,1.6,1.7,1,1.6,1.1],[relief,tone]=grey,out=new Uint8Array(n*n*8*4),wrap=n-1;
-    for(let z=0;z<8;z++)for(let y=0,g=steep[z];y<n;y++)for(let x=0;x<n;x++){
-     const at=(u,v)=>relief[((z*n+(v&wrap))*n+(u&wrap))*4],k=((z*n+y)*n+x)*4;
-     out[k]=Math.max(0,Math.min(255,128+(at(x-1,y)-at(x+1,y))*g));
-     out[k+1]=Math.max(0,Math.min(255,128+(at(x,y+1)-at(x,y-1))*g));
-     out[k+2]=relief[k];out[k+3]=tone[k];
-    }
-    gl.activeTexture(gl.TEXTURE10);
-    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,0,n,n,8,gl.RGBA,gl.UNSIGNED_BYTE,out);
-    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
-    const far=gl.getExtension('EXT_texture_filter_anisotropic');
-    if(far)gl.texParameterf(gl.TEXTURE_2D_ARRAY,far.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(6,gl.getParameter(far.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-    gl.activeTexture(gl.TEXTURE1);
-    fine=1;redraw();
+    bakeLayers();
    };
    picture.src=kit[kind];
   });
- })();
+ }
+ initMaterials();
  // Puffs of fire and smoke, or nothing until their films have loaded. The
  // scene then draws its simpler shapes instead.
  let films=null;
@@ -1227,10 +1258,21 @@ function pipeline(gl){
  }
  // If the detailed cars cannot be prepared, the drawn ones carry on.
  let garage=null;
- try{garage=carModels();}catch(e){console.warn('Simple car models enabled.',e.message);}
  const looks=[road,scene];
  if(ground)looks.push(ground.look);
+ function syncAssets(){
+  let changed=false;
+  if(!matLoaded&&root.LCRMaterials){initMaterials();changed=true;}
+  if(!films&&root.LCREffects){
+   try{films=puffs();if(films){looks.push(films.look);changed=true;}}catch(e){console.warn('Simple effects enabled.',e.message);}
+  }
+  if(!garage&&root.LCRCars){
+   try{garage=carModels();if(garage){looks.push(garage.look);changed=true;}}catch(e){console.warn('Simple car models enabled.',e.message);}
+  }
+  if(changed)redraw();
+ }
  if(films)looks.push(films.look);
+ try{garage=carModels();}catch(e){console.warn('Simple car models enabled.',e.message);}
  if(garage)looks.push(garage.look);
  function begin({ctx,w,h,f,cx,cy,F,sp,cp,cam,s,boosting,lights,storm,calm,dt=0}){
   const output=ctx.canvas;
@@ -1317,14 +1359,34 @@ function pipeline(gl){
    gl.bindVertexArray(null);
    return {vao,count};
   }
-  const models=list.map(car=>{
-   const model={car,left:3,maps:[],
-    body:mesh(car.body,12,[[0,3,gl.SHORT,false,0],[1,2,gl.UNSIGNED_SHORT,true,8]]),
-    wheel:mesh(car.wheel,12,[[0,3,gl.SHORT,false,0],[2,3,gl.BYTE,true,6],[3,3,gl.UNSIGNED_BYTE,true,9]])};
+  let warmScheduled=false;
+  const models=list.map(car=>({car,left:3,maps:[],failed:false,started:false,body:null,wheel:null}));
+  function warmRest(){
+   if(warmScheduled)return;warmScheduled=true;
+   let i=0;
+   const next=()=>{
+    if(gl.isContextLost())return;
+    while(i<models.length&&models[i].started)i++;
+    if(i>=models.length)return;
+    ensure(i++);
+    setTimeout(next,120);
+   };
+   setTimeout(next,180);
+  }
+  function ensure(type){
+   const model=models[type];
+   if(!model||model.started||model.failed)return model;
+   model.started=true;
+   const car=model.car;
+   try{
+    model.body=mesh(car.body,12,[[0,3,gl.SHORT,false,0],[1,2,gl.UNSIGNED_SHORT,true,8]]);
+    model.wheel=mesh(car.wheel,12,[[0,3,gl.SHORT,false,0],[2,3,gl.BYTE,true,6],[3,3,gl.UNSIGNED_BYTE,true,9]]);
+   }catch(_){model.failed=true;return model;}
    ['color','normal','mask'].forEach((kind,i)=>{
     const picture=new Image();
+    picture.onerror=()=>{model.failed=true;};
     picture.onload=()=>{
-     if(gl.isContextLost())return;
+     if(gl.isContextLost()||model.failed)return;
      const map=gl.createTexture();
      gl.activeTexture(gl.TEXTURE6+i);gl.bindTexture(gl.TEXTURE_2D,map);
      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,picture);
@@ -1334,22 +1396,23 @@ function pipeline(gl){
      if(sharp)gl.texParameteri(gl.TEXTURE_2D,sharp.TEXTURE_MAX_ANISOTROPY_EXT,4);
      gl.activeTexture(gl.TEXTURE1);
      model.maps[i]=map;
-     if(!--model.left&&models.every(m=>!m.left))redraw();
+     if(!--model.left){redraw();warmRest();}
     };
     picture.src=car[kind];
    });
    return model;
-  });
+  }
   function add(type,pose){
-   // Swap every car at once, so a race never mixes the two styles.
-   if(!models[type]||models.some(m=>m.left))return null;
-   queue.length=showroom;queue[showroom++]=[models[type],pose];
-   return models[type].car;
+   const model=ensure(type);
+   if(!model||model.left||model.failed)return null;
+   queue.length=showroom;queue[showroom++]=[model,pose];
+   return model.car;
   }
   // A wheel that has come off, placed on its own.
   function wheel(type,at,spin){
-   if(!models[type]||models.some(m=>m.left))return;
-   loose[spare++]=[models[type],at,spin];
+   const model=ensure(type);
+   if(!model||model.left||model.failed)return;
+   loose[spare++]=[model,at,spin];
   }
   function draw(flip){
    gl.useProgram(look.p);gl.uniform1f(look.flip,flip);
@@ -1425,7 +1488,7 @@ function pipeline(gl){
    b.verts[j+3]=q[0];b.verts[j+4]=q[1];b.verts[j+9]=4;
   }
  }
- return {begin,prepare,face,finish,panel,scenery,sharpness:()=>fineScreen()?scale:1,car(type,pose){return garage?garage.add(type,pose):null;},wheel(type,at,spin){garage?.wheel(type,at,spin);},
+ return {begin,prepare,face,finish,panel,scenery,syncAssets,sharpness:()=>fineScreen()?scale:1,car(type,pose){return garage?garage.add(type,pose):null;},wheel(type,at,spin){garage?.wheel(type,at,spin);},
   // Fire and smoke are ready to draw.
   smooth,films:()=>!!films?.ready(),puff(...p){films.add(...p);},body(on,finish=1){material=on?finish:0;},
   add(pts,color,alpha,clip=7){face(pts,color,1,Math.min(.99,alpha),0,true,clip,false,false,true);},
@@ -1461,6 +1524,7 @@ root.LCRRoad={
  pacer,
  prepare(s,build){ready(s,build);},
  begin(options,build){return ready(options.s,build,options);},
+ syncAssets(){renderer?.syncAssets?.();},
  // How much of the usual overlay resolution to draw, while frames run late.
  sharpness(){return renderer?.sharpness()??1;}
 };

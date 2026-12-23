@@ -18,10 +18,16 @@ const GARAGE=[
 // chase the player at once; the rest fight each other. A state without a skill
 // (or on Hard) has no cap, which is how every build before 31 played.
 const SKILLS={
- easy:{label:'Easy',hunters:1,hurt:.6},
- normal:{label:'Normal',hunters:2,hurt:.8},
- hard:{label:'Hard',hunters:3,hurt:1}
+ easy:{label:'Easy',hunters:1,hurt:.6,think:.18,spread:.14},
+ normal:{label:'Normal',hunters:2,hurt:.8,think:.09,spread:.06},
+ hard:{label:'Hard',hunters:3,hurt:1,think:0,spread:0}
 };
+const MUTATORS=[
+ {id:'mayhem',name:'Mayhem',desc:'Main Events hit twice as often.'},
+ {id:'glass',name:'Glass Cannon',desc:'All weapons and rams deal 50% more damage.'},
+ {id:'heavy',name:'Heavy Metal',desc:'Every car starts battered at 65% armor.'}
+];
+const aiPlans=new WeakMap();
 // Onslaught upgrades, chosen between waves. They belong to the player's car and
 // last for the run. 'energy' perks need the full rules (not a classic compact map).
 const PERKS=[
@@ -331,12 +337,19 @@ function rand(s){s.seed=(s.seed*1664525+1013904223)>>>0;return s.seed/4294967296
 function event(s,type,x,y,car){s.events.push({type,x,y,car});if(s.events.length>50)s.events.shift();}
 // Each supply has a silhouette, ammunition limit and refill interval.
 // 'weapon' remains the original ricochet slot, including classic saves.
+const WEAPONS={
+ scatter:{cool:.49,aiAdd:.19,bossAdd:.12,speed:610,life:.395,dmg:3.5},
+ seeker:{cool:.62,aiAdd:.19,bossAdd:.12,speed:445,life:1.55,dmg:14},
+ napalm:{cool:.58,aiAdd:.26,bossAdd:.12,speed:510,life:.92,dmg:10},
+ mortar:{cool:.68,aiAdd:.34,bossAdd:.12,speed:480,life:1.05,dmg:22,blastR:112},
+ rail:{cool:.86,aiAdd:.42,bossAdd:.12,speed:1250,life:.65,dmg:18}
+};
 const supplies={
  weapon:{label:'Ricochet',color:'#ffd16a',field:'ammo',pack:5,cap:12,refill:11},
  seeker:{label:'Seeker',color:'#ff8956',field:'seeker',pack:3,cap:6,refill:14},
  scatter:{label:'Scatter',color:'#79acff',field:'scatter',pack:4,cap:8,refill:10},
  napalm:{label:'Napalm',color:'#ff5d38',field:'napalm',pack:3,cap:6,refill:13},
- mortar:{label:'Mortar',color:'#e3ff52',field:'mortar',pack:2,cap:4,refill:16},
+ mortar:{label:'Mortar',color:'#e3ff52',field:'mortar',pack:2,cap:4,refill:12},
  rail:{label:'Railgun',color:'#66e3ff',field:'rail',pack:2,cap:4,refill:16},
  remote:{label:'Remote',color:'#ff4d79',field:'remote',pack:3,cap:6,refill:15},
  overdrive:{label:'Overdrive',color:'#ffd84d',refill:24},
@@ -391,11 +404,50 @@ function pickup(c,key,amount){
  }
 }
 const spreadStep=.128;
+const PROP_CELL=240,propGrids=new WeakMap();
+let propStamp=0;
+function getPropGrid(s){
+ const props=s.props;
+ let g=propGrids.get(props);
+ if(g&&g.len===props.length)return g;
+ const cells=new Map(),pad=24;
+ for(let i=0;i<props.length;i++){
+  const p=props[i];
+  const x0=Math.floor((p.x-pad)/PROP_CELL),x1=Math.floor((p.x+p.w+pad)/PROP_CELL);
+  const y0=Math.floor((p.y-pad)/PROP_CELL),y1=Math.floor((p.y+p.h+pad)/PROP_CELL);
+  for(let cx=x0;cx<=x1;cx++)for(let cy=y0;cy<=y1;cy++){
+   const k=cx*4096+cy;
+   let bucket=cells.get(k);
+   if(!bucket){bucket=[];cells.set(k,bucket);}
+   bucket.push(p);
+  }
+ }
+ g={len:props.length,cells,seen:new Map()};
+ propGrids.set(props,g);
+ return g;
+}
+function queryProps(s,x1,y1,x2,y2,pad=24){
+ if(s.props.length<=24)return s.props;
+ const g=getPropGrid(s),stamp=(propStamp=(propStamp+1)&0x7fffffff)||1;
+ const cx0=Math.floor((Math.min(x1,x2)-pad)/PROP_CELL),cx1=Math.floor((Math.max(x1,x2)+pad)/PROP_CELL);
+ const cy0=Math.floor((Math.min(y1,y2)-pad)/PROP_CELL),cy1=Math.floor((Math.max(y1,y2)+pad)/PROP_CELL);
+ const out=[];
+ for(let cx=cx0;cx<=cx1;cx++)for(let cy=cy0;cy<=cy1;cy++){
+  const bucket=g.cells.get(cx*4096+cy);
+  if(!bucket)continue;
+  for(let i=0;i<bucket.length;i++){
+   const p=bucket[i];
+   if(g.seen.get(p)===stamp)continue;
+   g.seen.set(p,stamp);out.push(p);
+  }
+ }
+ return out;
+}
 // Rocket locks require actual projectile clearance, even for wooden crates
 // that navigation can choose to drive through.
 function coverBetween(s,source,target){
  const dx=target.x-source.x,dy=target.y-source.y;
- for(const p of s.props){
+ for(const p of queryProps(s,source.x,source.y,target.x,target.y,3)){
   if(p.broken||onDeck(source,p))continue;
   let lo=0,hi=1;
   for(const [x,v,a,b] of [[source.x,dx,p.x-3,p.x+p.w+3],[source.y,dy,p.y-3,p.y+p.h+3]]){
@@ -426,18 +478,18 @@ function lockOn(s,c){
  return best;
 }
 function firePack(s,c,key,angle=c.a){
- const spread=key==='scatter',seeker=key==='seeker',napalm=key==='napalm',mortar=key==='mortar',rail=key==='rail';
+ const spread=key==='scatter',seeker=key==='seeker',rail=key==='rail',spec=WEAPONS[key];
  const lock=seeker&&angle===c.a?lockOn(s,c):null;
  const od=c.overdrive>0?.68:1;
  const ambush=advanced(s)&&c.cloak>0;
  if(ambush)c.cloak=0;
  c[key]--;
  if(!c[key])delete c.equipped;
- c.cool=((spread?.49:napalm?.58:mortar?.78:rail?.86:.62)+(c.id?(c.boss?.12:rail?.28:mortar?.25:napalm?.22:.19):0))*od;
+ c.cool=(spec.cool+(c.id?(c.boss?spec.bossAdd:spec.aiAdd):0))*od;
  for(let i=spread?-2:0;i<=(spread?2:0);i++){
-  const a=angle+i*spreadStep,v=rail?1250:spread?610:napalm?510:mortar?480:445;
+  const a=angle+i*spreadStep,v=spec.speed;
   const shot={x:c.x+Math.cos(angle)*31,y:c.y+Math.sin(angle)*31,vx:Math.cos(a)*v,vy:Math.sin(a)*v,
-   life:rail?.65:spread?.395:napalm?.92:mortar?1.05:1.55,owner:c.id,power:false,bounces:0,kind:key,z:c.z||0};
+   life:spec.life,owner:c.id,power:false,bounces:0,kind:key,z:c.z||0};
   if(rail){shot.pierce=true;shot.hitIds=[];}
   if(ambush)shot.ambush=true;
   if(c.deck>=0)shot.deck=c.deck;
@@ -601,12 +653,12 @@ function refit(c){
 }
 function outcome(s){if(s.explore)return null;if(s.onslaught)return s.cars[0].hp<=0?'loss':null;const alive=s.cars.filter(c=>c.hp>0);if(!alive.length)return 'draw';if(!s.cars[0].hp)return 'loss';return alive.length===1?'win':null;}
 function intersects(x,y,p,r=19){const px=clamp(x,p.x,p.x+p.w),py=clamp(y,p.y,p.y+p.h);return (x-px)**2+(y-py)**2<r*r;}
-function lineBlocked(s,x,y,tx,ty){const n=Math.ceil(Math.hypot(tx-x,ty-y)/47);for(let i=1;i<n;i++){const p=i/n;if(s.props.some(q=>!q.broken&&q.kind!=='crate'&&intersects(x+(tx-x)*p,y+(ty-y)*p,q,22)))return true;}return false;}
+function lineBlocked(s,x,y,tx,ty){const list=queryProps(s,x,y,tx,ty,22);const n=Math.ceil(Math.hypot(tx-x,ty-y)/47);for(let i=1;i<n;i++){const p=i/n,qx=x+(tx-x)*p,qy=y+(ty-y)*p;for(let j=0;j<list.length;j++){const q=list[j];if(!q.broken&&q.kind!=='crate'&&intersects(qx,qy,q,22))return true;}}return false;}
 // Routing treats shutters and boxes as break-through options, not dead ends.
 const mallRoad=[[285,150],[480,150],[1060,150],[1240,150],[1240,785],[1060,785],[480,785],[285,785],[290,465],[475,465],[1060,465],[1240,465],[665,340],[900,340],[680,574],[920,574]];
 function clearLane(s,x,y,u,v){
  const dx=u-x,dy=v-y;
- for(const p of s.props){if(p.kind!=='wall'&&p.kind!=='fountain')continue;
+ for(const p of queryProps(s,x,y,u,v,23)){if(p.kind!=='wall'&&p.kind!=='fountain')continue;
   let lo=0,hi=1;
   for(const [pos,d,min,max] of [[x,dx,p.x-23,p.x+p.w+23],[y,dy,p.y-23,p.y+p.h+23]]){
    if(Math.abs(d)<1e-6){if(pos<min||pos>max){lo=2;break;}}
@@ -692,7 +744,8 @@ function intercept(s,c,t){
 // Choose who may hunt the player. Favor cars already in the chase, the pursuer
 // assigned above and anyone the player has just hit, so a fight never goes cold.
 function assignHunters(s){
- const cap=(SKILLS[s.skill]?.hunters??3)+(s.onslaught?Math.floor((s.wave-1)/3):0);
+ const base=SKILLS[s.skill]?.hunters??3;
+ const cap=s.onslaught?(s.skill==='easy'?(s.wave>=7?3:s.wave>=4?2:1):s.skill==='normal'?(s.wave>=7?3:2):base):base;
  if(cap>=3){s.hunters=null;return;}
  if(s.hunters&&s.time<s.checkHunters)return;
  s.checkHunters=s.time+.6;
@@ -900,13 +953,29 @@ function ai(s,c){
  const laneProp=s.props.find(p=>!p.broken&&p.kind!=='wall'&&p.kind!=='fountain'&&
   intersects(c.x+Math.cos(c.a)*54,c.y+Math.sin(c.a)*54,p,13));
  const gun=advanced(s)?equipped(c):'standard',range=gun==='remote'?260:gun==='rail'?760:gun==='scatter'?242:gun==='napalm'?430:gun==='mortar'?470:515;
+ // Easy and Normal rivals react slightly slower and carry a mild aim wobble so
+ // duels feel more readable. Hard and unset states stay identical to Build 47.
+ const skill=s.skill?SKILLS[s.skill]:null;
+ const spread=skill&&skill.spread&&!c.bossKind?Math.sin(s.time*4.1+c.id*2.7)*skill.spread:0;
+ const aimFace=gap(face+spread,c.a);
  // A planted charge waits for somebody to drive near it.
  const armed=gun==='remote'&&c.armedRemote&&s.remotes?.some(b=>b.owner===c.id);
- const trigger=armed?s.remotes.some(b=>b.owner===c.id&&s.cars.some(q=>q.id!==c.id&&q.hp>0&&Math.abs((q.z||0)-(b.z||0))<=28&&Math.hypot(q.x-b.x,q.y-b.y)<105)):!!laneProp||(d<range&&(ambush?Math.abs(aim)<.15:Math.abs(gap(face,c.a))<(gun==='seeker'?.50:.31)));
+ let trigger=armed?s.remotes.some(b=>b.owner===c.id&&s.cars.some(q=>q.id!==c.id&&q.hp>0&&Math.abs((q.z||0)-(b.z||0))<=28&&Math.hypot(q.x-b.x,q.y-b.y)<105)):!!laneProp||(d<range&&(ambush?Math.abs(aim)<.15:Math.abs(aimFace)<(gun==='seeker'?.50:.31)));
  const canEnergy=s.full&&c.hp>0&&!(c.frozen>0)&&!(c.empStall>0)&&!(c.energyCool>0);
- const wantShield=canEnergy&&c.boost>=45&&!(c.shield>0)&&(s.shots.some(b=>b.lock===c.id)||(c.hit>0&&c.hp<c.maxHp*.55));
- const wantFreeze=canEnergy&&!wantShield&&c.boost>=60&&d>110&&d<390&&Math.abs(gap(face,c.a))<.22&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y)&&!(nearest.frozen>0)&&Math.sin(s.time*2.3+c.id*4)>.92;
- const wantMine=canEnergy&&!wantShield&&!wantFreeze&&c.boost>=45&&!(c.rivalName&&c.type===2&&!c.alt)&&d<175&&Math.abs(gap(face,c.a))>2.65&&Math.sin(s.time*1.9+c.id*3)>.9;
+ let wantShield=canEnergy&&c.boost>=45&&!(c.shield>0)&&(s.shots.some(b=>b.lock===c.id)||(c.hit>0&&c.hp<c.maxHp*.55));
+ let wantFreeze=canEnergy&&!wantShield&&c.boost>=60&&d>110&&d<390&&Math.abs(aimFace)<.22&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y)&&!(nearest.frozen>0)&&Math.sin(s.time*2.3+c.id*4)>.92;
+ let wantMine=canEnergy&&!wantShield&&!wantFreeze&&c.boost>=45&&!(c.rivalName&&c.type===2&&!c.alt)&&d<175&&Math.abs(gap(face,c.a))>2.65&&Math.sin(s.time*1.9+c.id*3)>.9;
+ if(skill&&skill.think>0&&!c.bossKind){
+  let plan=aiPlans.get(c);
+  if(!plan||s.time<plan.from||s.time>=plan.until){
+   plan={from:s.time,until:s.time+skill.think,trigger,wantShield,wantFreeze,wantMine};
+   aiPlans.set(c,plan);
+  }else if(!armed&&!laneProp){
+   trigger=plan.trigger;wantShield=plan.wantShield&&canEnergy&&c.boost>=45&&!(c.shield>0);
+   wantFreeze=plan.wantFreeze&&canEnergy&&!wantShield&&c.boost>=60;
+   wantMine=plan.wantMine&&canEnergy&&!wantShield&&!wantFreeze&&c.boost>=45;
+  }
+ }
  return {gas,steer:(backing?-1:1)*clamp(aim*1.8,-1,1),fire:trigger,boost:(d>150&&d<345&&Math.abs(aim)<.19&&c.boost>55||s.full&&(d>425||diversion)&&Math.abs(aim)<.13&&c.boost>(diversion?28:39)&&Math.hypot(goal.x-c.x,goal.y-c.y)>325),drift:Math.abs(aim)>1&&d>175,special:!c.rivalName&&d<170&&Math.abs(aim)<.58&&Math.sin(s.time*3+c.id*5)>.94,shield:wantShield,freeze:wantFreeze,mine:wantMine};
 }
 // A named route is optional and works in free drive as well as combat.
@@ -1053,9 +1122,10 @@ function step(s,inputs,dt,onImpact){
    amount*=.55;
   }
   if(s.skill&&by>=0&&by!==victim.id){
-   if(victim.id===0)amount*=(SKILLS[s.skill]?.hurt??1)*(s.perks?1+.06*Math.max(0,s.wave-6):1);
+   if(victim.id===0)amount*=(SKILLS[s.skill]?.hurt??1)*(s.perks?1+Math.min(.5,.06*Math.max(0,s.wave-6)):1);
    else if(by===0)victim.grudge=s.time+4;
   }
+  if(s.mutators?.glass&&amount>0)amount*=1.5;
   if(by===0&&victim.id&&kind==='ram'&&s.perks){
    amount*=1+.35*perk(s,s.cars[0],'bumper');
    if(perk(s,s.cars[0],'hotrod')&&!(victim.shield>0)&&!(victim.juggernaut>0)){victim.burning=3.2;victim.burnBy=0;}
@@ -1441,7 +1511,8 @@ function step(s,inputs,dt,onImpact){
     if(shot.hitIds?.includes(c.id))continue;
     if(!shot.hitIds)shot.hitIds=[];
     shot.hitIds.push(c.id);
-    strike(c,18,shot.owner,c.x-shot.vx,c.y-shot.vy,'rail');
+    const mult=shot.ambush?1.35:1;
+    strike(c,18*mult,shot.owner,c.x-shot.vx,c.y-shot.vy,shot.ambush?'ambush':'rail');
     if(!s.arcs)s.arcs=[];
     s.arcs.push({x1:x,y1:y,z1:15+(shot.z||0),x2:c.x,y2:c.y,z2:15+(c.z||0),color:'#66e3ff',life:.28});
     let chain=null,bestD=190;
@@ -1451,7 +1522,7 @@ function step(s,inputs,dt,onImpact){
      if(nd<=bestD&&!coverBetween(s,c,n)){bestD=nd;chain=n;}
     }
     if(chain){
-     strike(chain,10,shot.owner,c.x,c.y,'rail');
+     strike(chain,10*mult,shot.owner,c.x,c.y,'rail');
      s.arcs.push({x1:c.x,y1:c.y,z1:16+(c.z||0),x2:chain.x,y2:chain.y,z2:16+(chain.z||0),color:'#9cf9ff',life:.4});
     }
     burst(s,shot.x,shot.y,'#66e3ff',12);continue;
@@ -1475,7 +1546,7 @@ function step(s,inputs,dt,onImpact){
   if(shot.life<=0){
    if(shot.kind==='napalm')spawnFire(s,shot.x,shot.y,shot.z,shot.owner);
    if(shot.breaker&&shot.owner===0&&perk(s,s.cars[0],'demolition'))blasts.push({x:shot.x,y:shot.y,z:shot.z||0,r:130,maxDmg:24,owner:0,kind:'demolition',ignite:false});
-   if(shot.kind==='mortar')explode(shot.x,shot.y,shot.z||0,96,22,shot.owner,'mortar',false);
+   if(shot.kind==='mortar')explode(shot.x,shot.y,shot.z||0,WEAPONS.mortar.blastR,shot.ambush?WEAPONS.mortar.dmg*1.35:WEAPONS.mortar.dmg,shot.owner,shot.ambush?'ambush':'mortar',false);
   }
  }
  if(s.strikes?.length){
@@ -1564,7 +1635,7 @@ function step(s,inputs,dt,onImpact){
     s.waveTimer-=dt;
     if(s.waveTimer<=0){
      s.wave++;s.waveTimer=0;
-     const scale=1+Math.min(.6,(s.wave-1)*.08)+Math.max(0,s.wave-9)*.03,isBoss=s.wave%3===0;
+     const scale=1+Math.min(.6,(s.wave-1)*.08)+Math.min(.45,Math.max(0,s.wave-9)*.025),isBoss=s.wave%3===0;
      s.boss=isBoss;
      const line=arrivals(s,s.cars.length-1);
      s.remotes=(s.remotes||[]).filter(b=>!b.owner);
@@ -1604,5 +1675,5 @@ function step(s,inputs,dt,onImpact){
  }s.crumbs=s.crumbs.filter(c=>c.life>0);
  if(s.time>300&&!s.onslaught){for(const c of s.cars)if(c.hp>0)damage(s,c,dt*4);}
 }
-return {WIDTH,HEIGHT,bounds,GARAGE,ARENAS,SKILLS,PERKS,RARES,BOSSES,perkOffer,takePerk,energyCost,create,step,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep};
+return {WIDTH,HEIGHT,bounds,GARAGE,ARENAS,SKILLS,MUTATORS,WEAPONS,PERKS,RARES,BOSSES,perkOffer,takePerk,energyCost,create,step,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep};
 });

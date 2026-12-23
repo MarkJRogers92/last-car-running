@@ -11,7 +11,7 @@ Plain HTML, CSS, and vanilla JavaScript. **No bundler, no package install, no bu
 | `dist/index.html`, `dist/style.css` | Garage, HUD, kill feed, tactics bar, help manual, responsive layout, build label, and `?v=N` cache keys |
 | `dist/game.js` | Input (keyboard/touch/gamepad), loop, HUD, kill feed, screen shake accumulator, pause, results, tactical renderer |
 | `dist/world.js` | Pure simulation: vehicles, weapons (`standard`, `weapon`, `seeker`, `scatter`, `napalm`, `mortar`), Breaker, energy attacks (`freeze`, `shield`, `mine`), statuses (`burning`, `frozen`, `shield`), AI, barrels, collisions |
-| `dist/shows.js`, `dist/show-fx.js` | Arena events: rules (timing, damage, dodging, warnings, map marks) and how they are drawn |
+| `dist/shows.js`, `dist/show-fx.js` | Arena events: rules (timing, damage, dodging, warnings, map marks, `mayhem` mutator) and how they are drawn |
 | `dist/arenas.js` | Full-map bounds, districts, roads, bridges, jumps, portals, breakable shutters, pickups, and explosive FUEL barrels |
 | `dist/atlas.js` | North-up radar, interactive pause map, route pins, and pickup/barrel icons |
 | `dist/scene3d.js` | Chase camera, 3D geometry, dynamic combat lights, scorch decals, fire/smoke/ice/shield FX, weather, reticle telemetry, Canvas 2D fallback |
@@ -19,7 +19,7 @@ Plain HTML, CSS, and vanilla JavaScript. **No bundler, no package install, no bu
 | `dist/sky.js`, `dist/materials.js`, `dist/dressing.js` | Sky painter (one GLSL painting per arena, baked when the arena loads), embedded surface textures (made by `tools/build37-materials.py`), and static roof/wall/skyline dressing recorded once per map |
 | `dist/streets.js`, `dist/landmarks.js`, `dist/landmark-meshes.js` | Full-map blocks, animated landmarks, and exported Blender geometry |
 | `dist/sound.js` | Opt-in procedural Web Audio synthesizer (single continuous engine oscillator + one-shot SFX) |
-| `tests/` | Node test runner suite (`node --test`), 345 tests in Build 47 |
+| `tests/` | Node test runner suite (`node --test`), 359 tests in Build 49 |
 | `tools/` | Blender exporter and optional browser/playtest helpers |
 | `docs/` | Driver guide (`after-hours-circuit.md`) and playtest docs |
 
@@ -55,7 +55,12 @@ git diff --check
    - In `dist/sound.js`: allocate no `AudioContext` before explicit opt-in, keep **exactly one** continuous oscillator `.start()` for the engine voice, and feature-guard `createBuffer`, `createBiquadFilter`, `createStereoPanner`, and `createPeriodicWave`.
 4. **Compact vs Full rules**:
    - Compact circuit caches keep exact pickup kinds `['repair','scatter','seeker','weapon']`. New pickup kinds (`napalm`, `mortar`) and explosive barrels live on full maps (`dist/arenas.js`).
-   - Append new weapons at the **end** of `rack` in `dist/world.js` so existing cycling order tests stay intact.
+   - Append new weapons at the **end** of `rack` in `dist/world.js` so existing cycling order tests stay intact. `WEAPONS` centralizes weapon timing/speed/life/damage/blastR.
+   - Static prop queries use a `WeakMap`-backed spatial grid (`queryProps`) so `JSON.stringify(s)` stays untouched; `aiPlans` for Easy/Normal think cadence also live in a `WeakMap`.
+   - Run mutators (`MUTATORS`: `mayhem`, `glass`, `heavy`) only apply when `state.mutators` is set (never in Daily Run, Lesson, or Explore).
+   - Daily Runs (`dailyKey()`/`dailyPlan()`) use deterministic UTC-date seeds and store best daily progress in `career.daily`.
+   - `materials.js`, `effects.js`, and `car-meshes.js` load asynchronously and attach via `LCRRoad.syncAssets()`. Car models gate per-model rather than waiting for all six; baked sky domes cache in `domes[]`.
+   - Offline PWA support lives in `dist/manifest.webmanifest` and `dist/sw.js` (update `CACHE = 'lcr-vN'` when bumping builds).
    - Rival difficulty lives in `SKILLS` in `dist/world.js`. A state with no `skill` must behave exactly like `hard`, because older tests and simulations rely on it.
    - Onslaught upgrades live in `PERKS` in `dist/world.js` and in `state.perks`. A state without `perks` must play exactly as before. `perkOffer()` rolls from `state.perkSeed`, never from `state.seed`.
    - Rare upgrades live in `RARES` and Onslaught bosses in `BOSSES` in `dist/world.js`. `start()` in `dist/game.js` sets `state.bossLine`; a state without it must keep The Warden on every boss wave and never offer rares.

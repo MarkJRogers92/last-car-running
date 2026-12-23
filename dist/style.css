@@ -40,7 +40,7 @@ kbd{display:inline-block;border:1px solid #62616e;border-radius:3px;padding:0 .2
 
 /* Original lineup art, with the text and active choice legible even without the artwork. */
 #garage .vehicle{position:relative;min-height:76px;padding:.28em .42em .46em;background:linear-gradient(150deg,#26222a,#14151e)}
-#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.webp?v=47);background-repeat:no-repeat;background-size:100% 600%}
+#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.webp?v=49);background-repeat:no-repeat;background-size:100% 600%}
 #garage .vehicle[data-car="1"]::before{background-position:0 20%}
 #garage .vehicle[data-car="2"]::before{background-position:0 40%}
 #garage .vehicle[data-car="3"]::before{background-position:0 60%}
@@ -659,3 +659,25 @@ body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090
  #garage{margin:4px 0}
  #circuit{margin-bottom:6px}
 }
+/* Build 48: 44px minimum touch targets on coarse pointers. */
+@media(pointer:coarse){
+ #tactics{bottom:62px}
+ #tactics button{min-height:44px;padding:6px 8px}
+ #mapPanel button,#mapPanel .mapKey button{min-height:44px}
+ #menu #sizeButton,#menu #skillButton{min-height:44px}
+}
+@media(pointer:coarse) and (max-height:400px){
+ #mapPanel .mapKey button{min-height:34px}
+}
+/* Build 49: Daily Run, Copy Summary and analog steering pad. */
+#dailyRun{width:100%;display:grid;grid-template-columns:1fr auto;gap:2px 8px;text-align:left;padding:.48em .68em;margin:0 0 8px;background:linear-gradient(135deg,#182734,#121a28);border:1px solid #4c8696;color:var(--ink)}
+#dailyRun:hover{border-color:var(--aqua);background:linear-gradient(135deg,#1f3444,#172334)}
+#dailyRun strong{font:900 .86rem/1.1 var(--display);letter-spacing:-.02em;text-transform:uppercase;color:var(--aqua)}
+#dailyRun span{font:800 .66rem var(--mono);color:var(--amber);align-self:center}
+#dailyRun small{grid-column:1/-1;font:700 .63rem var(--mono);color:var(--pale);letter-spacing:.03em}
+#copySummary{display:block;width:100%;min-height:40px;margin-top:7px;padding:6px 14px;font:800 .74rem var(--mono);text-transform:uppercase;color:var(--aqua);border-color:#4b7f82;background:#132329}
+#copySummary:hover{border-color:var(--aqua);color:white}
+#steerPad{position:relative;width:104px;min-height:44px;border:1px solid var(--border-strong);border-radius:6px;background:linear-gradient(90deg,#1a2232,#0e131e 50%,#1a2232);touch-action:none;user-select:none;flex-shrink:0}
+#steerPad::before{content:"";position:absolute;left:50%;top:8px;bottom:8px;width:1px;background:#ffffff24}
+#steerPad i{position:absolute;top:50%;left:50%;width:24px;height:28px;border-radius:4px;background:var(--aqua);box-shadow:0 2px 8px #0008;transform:translate(calc(-50% + var(--steer,0)*36px),-50%);pointer-events:none}
+#menu[data-view=looks] #view{cursor:grab}
