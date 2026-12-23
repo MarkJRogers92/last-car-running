@@ -638,13 +638,14 @@ window.addEventListener('keydown',e=>{
 function playEvent(e){
  if(!audio?.enabled)return;
  if(e.type==='airdrop'){audio.effect('airdrop');return;}
+ if(e.car===0&&e.type==='fire'&&state.shots.some(q=>q.owner===0&&q.power&&q.life>1.35)){audio.effect('bank');return;}
  if(e.car===0){audio.effect(e.type==='transfer'||e.type==='beam'?'launch':e.type==='spray'?'boost':e.type);return;}
  const p=state.cars[0],dx=e.x-p.x,dy=e.y-p.y,d=Math.max(1,Math.hypot(dx,dy));
- if(e.car!==undefined&&!['bowled','beamed','twisted','wreck','blast','ram','seekerFire','scatterFire','napalmFire','mortarFire','railFire','emp','afterburn','freezeFire','freezeHit','shield','breaker','land','slag','lightning','bossMark','bossStoke','bossRage','bossBroken','furnace'].includes(e.type))return;
+ if(e.car!==undefined&&!['fire','bowled','beamed','twisted','wreck','blast','ram','seekerFire','scatterFire','napalmFire','mortarFire','railFire','emp','afterburn','freezeFire','freezeHit','shield','breaker','land','slag','lightning','bossMark','bossStoke','bossRage','bossBroken','furnace'].includes(e.type))return;
  const pan=(dy*Math.cos(p.a)-dx*Math.sin(p.a))/d;
  // Explosions carry much further than gunfire, but arrive quiet and dull.
  const far=d/(window.LCRAudio.reach?.[e.type]||790),near=Math.max(0,1-far);
- const volume=(e.type==='wreck'?.95:.7)*(window.LCRAudio.reach?.[e.type]?near*near:near);
+ const volume=(e.type==='wreck'?.95:e.type==='fire'?.5:.7)*(window.LCRAudio.reach?.[e.type]?near*near:near);
  if(volume>.035)audio.effect(e.type,pan*.83,volume,Math.min(1,far));
 }
 // How much fire is burning around the player, and on which side.
@@ -1311,8 +1312,22 @@ for(const b of touch.querySelectorAll('[data-input]')){
  b.addEventListener('pointerdown',e=>{e.preventDefault();if(b.dataset.input==='reverse')setCruise(false);b.setPointerCapture(e.pointerId);held.set(e.pointerId,b.dataset.input);queueTap(b.dataset.input);b.classList.add('active');});
  for(const t of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(t,stop);
 }
-$('mute').onclick=async()=>{const enabled=await audio?.toggle();$('mute').textContent=enabled?'On':'Off';$('mute').setAttribute('aria-pressed',String(!!enabled));prefs.sound=!!enabled;audioRestored=true;savePrefs();};
-if($('music'))$('music').onclick=()=>{const enabled=audio?.toggleMusic?.();$('music').textContent=enabled?'On':'Off';$('music').setAttribute('aria-pressed',String(!!enabled));prefs.music=!!enabled;savePrefs();};
+$('mute').onclick=async()=>{const enabled=await audio?.toggle();$('mute').textContent=enabled?'On':'Off';$('mute').setAttribute('aria-pressed',String(!!enabled));prefs.sound=!!enabled;audioRestored=true;savePrefs();labelSound();};
+if($('music'))$('music').onclick=()=>{const enabled=audio?.toggleMusic?.();$('music').textContent=enabled?'On':'Off';$('music').setAttribute('aria-pressed',String(!!enabled));prefs.music=tunes=!!enabled;savePrefs();labelSound();};
+// One button on every menu for sound and music together. Settings still has
+// both apart, and somebody who turned only the music off keeps it that way.
+let tunes=!prefs.sound||prefs.music;
+function heard(){return audioRestored?!!(audio?.enabled||audio?.musicEnabled):prefs.sound||prefs.music;}
+function labelSound(){const on=heard();hudText('soundWord',on?'Sound on':'Sound off');hudAttr($('soundAll'),'aria-pressed',String(on));}
+$('soundAll').onclick=async()=>{
+ const on=!heard(),keep=tunes;
+ // Browsers only start music during the click itself, so it goes first.
+ if(!!audio?.musicEnabled!==(on&&tunes))$('music').onclick();
+ if(!!audio?.enabled!==on)await $('mute').onclick();
+ if(!on){prefs.sound=prefs.music=false;tunes=keep;audioRestored=true;savePrefs();}
+ labelSound();
+};
+labelSound();
 const padHint=$('padHint');
 const idleActions=()=>({steer:0,gas:0,fire:false,boost:false,drift:false,special:false,freeze:false,shield:false,mine:false,hop:false,rear:false});
 let exploreHeld=false,fireLock=false;

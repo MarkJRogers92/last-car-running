@@ -33,6 +33,7 @@ const cues={
  nova:[240,60,.5,'triangle',.22],livewire:[1900,240,.24,'sawtooth',.12],wingman:[620,240,.08,'triangle',.05],rare:[440,1320,.6,'sine',.14],rewind:[900,140,.45,'sawtooth',.06],
  waveClear:[330,780,.42,'sine',.15],waveStart:[180,440,.28,'triangle',.13],
  showWarn:[330,520,.8,'triangle',.16],showStart:[70,30,.9,'triangle',.2],quake:[52,34,.9,'triangle',.12],hum:[150,190,.8,'sine',.1],
+ napalm:[250,470,.18,'triangle',.11],mortar:[205,400,.2,'triangle',.11],bank:[620,1150,.12,'triangle',.11],surge:[90,240,.2,'triangle',.08],collect:[660,1320,.24,'sine',.12],revive:[330,880,.4,'sine',.14],draft:[130,545,.2,'triangle',.1],
  container:[110,30,.6,'triangle',.25],bowled:[190,48,.4,'triangle',.24],beamed:[240,900,.5,'sine',.14],twisted:[420,90,.5,'triangle',.18]
 };
 const texture={
@@ -57,27 +58,163 @@ const voList=['start','wreck','double','overdrive','frozen','win','hillcrest','a
 const RATE=32000;
 // Browsers turn a limited signal back up; this undoes it for ordinary sounds.
 const TRIM=.6;
-const sheets=[['boom',1],['wreck',5],['crunch',9],['boom2',3],['crunch2',14],['blaze',21],['siren',31],['quake',33],['hum',35],['pins',37]];
+const sheets=[['boom',1],['wreck',5],['crunch',9],['boom2',3],['crunch2',14],['blaze',21],['shot',41],['shot2',43],...'surge tick thwack grab mend spool drop rocket spread flamer tube zap pierce bank frost crack guard clink arm plant pulse jet ramp jetburn power veil armor crate splinter shutter chime ping tap fall fanfare clear horn sizzle gush thunder grind shear whistle'.split(' ').map((k,i)=>[k,45+2*i]),['siren',31],['quake',33],['hum',35],['pins',37]];
 const loud={blast:'boom',remoteDet:'boom',furnace:'boom',wreck:'wreck',setpiece:'wreck',ram:'crunch',slam:'crunch',showWarn:'siren',quake:'quake',showStart:'quake',hum:'hum',beamed:'hum',container:'wreck',bowled:'pins',twisted:'crunch'};
+// Everything shorter: [sound, speed, volume]. The volumes come from measured
+// loudness, against a close explosion: the gun you fire all match sits 11 dB
+// under it, single shots 5 to 7, pickups 10, menu taps 18.
+const voices={
+ fire:['shot',1,.46],bank:['bank',1,.6],rearFire:['shot',.82,.56],wingman:['shot',1.5,.24],breaker:['pierce',1,.57],
+ seekerFire:['rocket',1,.76],scatterFire:['spread',1,.67],napalmFire:['flamer',1,.82],mortarFire:['tube',1,.69],railFire:['zap',1,.59],livewire:['zap',1.35,.36],
+ freezeFire:['frost',1,.52],freezeHit:['crack',1,.9],shield:['guard',1,.45],shieldHit:['clink',1,.63],mineDrop:['arm',1,.63],remotePlant:['plant',1,.83],
+ emp:['pulse',1,.54],nova:['pulse',1.3,.46],lightning:['thunder',1,.69],slag:['gush',1,.58],
+ hop:['jet',1,.5],boost:['spool',1,.52],draft:['spool',.88,.52],surge:['surge',1,.39],launch:['ramp',1,.51],land:['drop',1,.61],landed:['drop',.86,.55],afterburn:['jetburn',1,.72],special:['surge',.86,.55],
+ overdrive:['power',1,.55],cloak:['veil',1,.44],juggernaut:['armor',1,.57],
+ weapon:['grab',1,.67],seeker:['grab',1.06,.67],scatter:['grab',.944,.67],napalm:['grab',.89,.67],mortar:['grab',.84,.67],rail:['grab',1.122,.67],remote:['grab',1.189,.67],
+ repair:['mend',1,.53],revive:['mend',.75,.62],supply:['crate',1,.61],airdrop:['whistle',1,.41],
+ smash:['splinter',1,.62],cover:['splinter',.86,.56],backdrop:['splinter',.74,.6],route:['shutter',1,.72],scrape:['grind',1,.39],tear:['shear',1,.57],
+ charged:['chime',1,.4],collect:['chime',1.122,.4],rare:['chime',.75,.45],lock:['ping',1,.25],change:['tap',1,.49],
+ hit:['tick',1,.65],incoming:['thwack',1,.66],finish:['fall',1.26,.36],ko:['fall',1,.52],doubleKill:['fanfare',1,.52],
+ waveClear:['clear',1,.54],waveStart:['horn',1,.48],boss:['horn',.75,.55],bossRage:['horn',.89,.55],ambush:['horn',1.5,.36],
+ bossMark:['ping',.63,.3],bossStoke:['jetburn',.7,.5],bossBroken:['crack',.8,.8],burn:['sizzle',1,.5],rewind:['veil',1.8,.2]
+};
+// Notes stay in tune; every other sound is a little different each time.
+const tuned=new Set(['grab','mend','chime','ping','power','veil','armor','fanfare','clear','fall','horn']);
 // How far off each can still be heard; everything else fades out by 790.
-const reach={blast:2100,remoteDet:2100,furnace:1700,wreck:2400,setpiece:2400,slam:1300,ram:900,quake:2600,showStart:4000,hum:1500,container:1900,bowled:1300,beamed:900,twisted:900};
+const reach={blast:2100,remoteDet:2100,furnace:1700,wreck:2400,setpiece:2400,slam:1300,ram:900,quake:2600,showStart:4000,hum:1500,container:1900,bowled:1300,beamed:900,twisted:900,fire:560,lightning:1500};
+// Everything shorter is written down as layers: [length, drive, ...layers].
+// n noise   start, rise, fade, from Hz, to Hz, level, ring (0 = soft), glide, flutter Hz
+// t tone    start, rise, fade, from Hz, to Hz, level, grit, glide, flutter Hz
+// c metal   start, size, level, side        w wood   start, Hz, level, side
+// k crackle start, rise, fade, pops a second, Hz, level
+const recipes={
+ // Guns
+ shot:[.42,1.5,['n',0,.0004,.006,12000,6000,1],['n',0,.001,.045,4200,500,1.1],['t',0,.001,.06,210,58,1.1,1.5,.02],['c',.004,.4,.09],['n',.02,.01,.11,900,250,.3]],
+ bank:[.62,1.4,['n',0,.0004,.006,12000,6000,.8],['n',0,.001,.04,3800,600,.8],['t',0,.001,.05,230,70,.9,1.2,.02],['t',.012,.004,.13,2500,1150,.3,0,.12,31],['c',.01,.3,.2]],
+ rocket:[1.2,1.4,['t',0,.001,.055,150,48,1,1,.02],['n',0,.001,.03,5200,1200,.8],['n',.03,.05,.3,600,3000,1,1,.14],['n',.03,.04,.4,1500,380,.9],['t',.03,.05,.3,96,70,.35,2,.2,23]],
+ spread:[.85,1.8,['n',0,.0004,.009,12000,5000,1.2],['n',0,.001,.09,5200,380,1.5],['t',0,.001,.1,150,40,1.3,1,.03],['n',.05,.03,.15,1100,200,.5],['c',.3,.3,.2,-.3],['c',.4,.4,.26,.3]],
+ flamer:[1.1,1.3,['t',0,.001,.05,130,52,.9,1,.02],['n',.02,.05,.3,500,1700,1,.6,.12,17],['n',.02,.05,.32,3000,500,.8,0,.2,13],['k',.05,.05,.3,70,2600,.5]],
+ tube:[.8,1.4,['t',0,.002,.12,240,62,1.3,1,.035],['t',0,.002,.08,470,130,.4,0,.035],['n',0,.001,.02,2600,600,.7],['n',.005,.004,.15,700,180,.9,2],['c',.006,.9,.1]],
+ zap:[1,1.6,['n',0,.0004,.02,12000,6000,1],['t',0,.001,.14,3200,180,.6,2.5,.05],['t',0,.001,.22,1610,90,.45,2.5,.07],['n',0,.002,.11,6000,900,.8],['t',0,.002,.14,125,40,1,1,.04],['k',.03,.01,.22,110,4800,.6]],
+ pierce:[.95,1.6,['t',0,.001,.17,420,45,1.1,2,.045],['n',0,.001,.12,7000,300,1.1],['c',.008,.5,.26],['c',.05,.22,.14,-.5],['c',.09,.2,.12,.5],['c',.15,.2,.08]],
+ // Energy
+ frost:[.85,1.2,['n',0,.01,.16,5200,2600,.9,3],['t',0,.004,.2,1760,1320,.26,0,.16],['t',.01,.004,.16,2640,1980,.2,0,.16,11],['t',.02,.004,.14,3960,2970,.1],['n',0,.002,.05,2500,800,.5],['t',0,.001,.05,170,75,.7,1,.03]],
+ crack:[1,1.3,['n',0,.0004,.01,12000,7000,1],['k',0,.001,.16,150,5200,.9],['c',0,.25,.34],['c',.04,.2,.26,-.5],['c',.09,.22,.22,.5],['c',.17,.18,.12],['t',.01,.002,.3,2093,2093,.1],['t',.01,.002,.26,3136,3136,.07],['t',0,.001,.06,140,58,.9,1,.03]],
+ guard:[1.05,1.2,['t',0,.1,.28,180,360,.55,1.2,.12],['t',0,.1,.28,270,540,.38,1,.12],['t',.03,.12,.32,720,1080,.16,0,.14,9],['n',0,.12,.2,800,3800,.6,1.5,.15],['t',0,.002,.06,95,60,.7,1]],
+ clink:[.65,1.2,['n',0,.0004,.018,7000,2500,.8],['t',0,.001,.15,1180,1180,.5],['t',0,.001,.11,1874,1874,.36],['t',0,.001,.07,2790,2790,.24],['t',0,.001,.05,250,115,.8,1,.03]],
+ arm:[.55,1.3,['c',0,.5,.4],['t',0,.001,.04,165,70,1,1,.02],['t',.17,.002,.03,1900,1900,.34],['t',.29,.002,.045,1900,1900,.36]],
+ plant:[.5,1.3,['c',0,.35,.45],['n',0,.001,.02,3000,1200,.6],['t',0,.001,.03,190,90,.7,1,.02],['t',.12,.002,.03,1400,1400,.34],['t',.21,.002,.05,2100,2100,.34]],
+ pulse:[1.6,1.5,['t',0,.002,.34,330,34,1.2,1.5,.09],['n',0,.002,.08,8000,600,.9],['k',.04,.04,.34,95,4200,.6],['t',.04,.04,.4,880,110,.22,1,.2,19]],
+ // Movement
+ jet:[.6,1.3,['n',0,.004,.1,1200,3800,1,.8,.08],['n',0,.002,.03,5000,1500,.6],['t',0,.003,.09,90,250,.8,1,.08]],
+ spool:[1.05,1.3,['n',0,.05,.24,500,2700,1,1.2,.2],['t',0,.04,.26,120,430,.5,2,.2],['t',.04,.08,.22,900,2200,.12,0,.2],['t',0,.002,.05,110,55,.7,1]],
+ surge:[.8,1.3,['n',0,.02,.16,700,2400,1,.9,.1],['n',0,.002,.035,3600,1200,.5],['t',0,.003,.1,68,120,.9,1.5,.08]],
+ ramp:[.95,1.3,['t',0,.002,.06,115,50,.8,1],['c',.008,.8,.1],['n',.02,.06,.25,500,2400,.9,.9,.2],['t',.02,.05,.2,150,330,.25,1,.2]],
+ drop:[.75,1.5,['t',0,.002,.09,108,42,1.3,1,.04],['n',0,.001,.05,1400,260,1],['c',.02,1.2,.17,-.3],['c',.1,.8,.09,.4],['t',.12,.003,.06,86,46,.45,1]],
+ jetburn:[1.5,1.5,['t',0,.002,.1,92,42,1.1,1,.05],['n',0,.002,.05,6000,1200,.8],['n',.01,.05,.42,900,1900,1,.7,.2,27],['t',.01,.05,.42,130,205,.35,3,.3,31]],
+ // Power-ups
+ power:[1.65,1.3,['t',0,.26,.16,110,440,.4,2.5,.36],['t',0,.26,.16,165,660,.28,1.5,.36],['n',0,.3,.1,600,5000,.4,1.4,.4],['t',.42,.002,.12,145,48,1.1,1,.04],['n',.42,.001,.1,5000,900,.5],['t',.42,.004,.3,440,440,.26,1.2],['t',.42,.004,.3,554.4,554.4,.2,1.2],['t',.42,.004,.3,659.3,659.3,.2,1.2],['t',.42,.004,.34,880,880,.14]],
+ veil:[1.35,1.2,['n',0,.2,.22,5000,500,.8,2,.35],['t',0,.08,.34,880,220,.26,0,.3,7],['t',0,.08,.34,1318.5,330,.2,0,.3,7],['t',.1,.25,.28,110,82,.6,1]],
+ armor:[1.35,1.6,['c',0,1.6,.36],['c',.14,1.3,.32,.4],['c',.3,1.9,.42,-.3],['t',.3,.002,.15,82,38,1.4,1,.05],['t',.3,.04,.36,65.4,65.4,.4,4],['t',.3,.04,.36,98,98,.28,4]],
+ // Pickups and notices
+ grab:[.6,1.2,['c',0,.28,.34,-.2],['n',0,.0004,.012,6000,3000,.4],['c',.075,.34,.42,.2],['n',.075,.0004,.016,5000,2200,.5],['t',.09,.003,.08,587.3,587.3,.4,.6],['t',.15,.003,.13,880,880,.44,.6],['t',.15,.003,.1,1760,1760,.1]],
+ mend:[1.05,1.2,['c',0,.2,.24],['c',.05,.2,.24,.3],['c',.1,.2,.26,-.3],['t',.12,.004,.18,523.3,523.3,.34,.6],['t',.2,.004,.18,659.3,659.3,.34,.6],['t',.28,.004,.26,784,784,.4,.6],['t',.28,.004,.2,1568,1568,.1],['n',.1,.1,.15,2000,5000,.14,1.5]],
+ crate:[.7,1.4,['n',0,.001,.03,2600,500,1],['t',0,.001,.05,150,66,.8,1,.03],['w',.004,760,.6,-.4],['w',.03,980,.5,.5],['w',.075,640,.45,.1],['w',.13,1120,.3,-.6],['w',.2,860,.22,.6],['c',.05,.4,.12]],
+ splinter:[1.1,1.6,['n',0,.001,.06,4200,520,1.2],['t',0,.001,.08,125,48,1,1,.04],['w',.003,700,.7,-.5],['w',.02,1040,.6,.5],['w',.05,820,.6,0],['w',.1,600,.5,.6],['w',.16,1240,.4,-.6],['w',.24,900,.3,.3],['w',.35,1060,.22,-.4],['w',.5,760,.15,.5],['c',.03,.7,.22]],
+ shutter:[1.35,1.6,['t',0,.001,.09,110,44,1,1,.04],['n',0,.001,.06,4800,600,1],['c',0,1.1,.4],['c',.06,.8,.34,-.5],['c',.13,.95,.3,.5],['c',.22,.7,.24,-.3],['c',.33,.85,.2,.4],['c',.48,.6,.13,-.5],['c',.66,.7,.09,.3]],
+ chime:[.95,1.1,['t',0,.003,.1,659.3,659.3,.38,.6],['t',.07,.003,.12,987.8,987.8,.36,.6],['t',.14,.003,.24,1318.5,1318.5,.36,.5],['t',.14,.003,.2,2637,2637,.09],['n',.1,.06,.16,3000,7000,.16,2]],
+ ping:[.22,1.1,['t',0,.001,.026,1480,1480,.6,.8],['t',.075,.001,.034,1480,1480,.65,.8]],
+ tap:[.13,1.2,['c',0,.14,.5],['t',0,.001,.016,950,1250,.5]],
+ // Fights
+ tick:[.24,1.4,['n',0,.0004,.008,9000,3000,.9],['t',0,.001,.028,1250,680,.6,.6,.02],['c',0,.3,.42]],
+ thwack:[.55,1.7,['t',0,.001,.06,175,58,1.2,1,.03],['n',0,.001,.03,2400,500,1.1],['c',.003,.9,.34]],
+ fall:[1.15,1.3,['t',0,.002,.1,130,44,1,1,.04],['t',0,.004,.12,293.7,293.7,.32,3],['t',0,.004,.12,440,440,.26,2],['t',.13,.004,.3,392,392,.34,3],['t',.13,.004,.3,587.3,587.3,.26,2]],
+ fanfare:[1.35,1.2,['t',0,.003,.09,440,440,.36,2],['t',.08,.003,.09,554.4,554.4,.36,2],['t',.16,.003,.09,659.3,659.3,.36,2],['t',.24,.003,.34,880,880,.4,1.5],['t',.24,.003,.34,1108.7,1108.7,.2,1],['t',.24,.002,.1,140,55,.7,1,.04]],
+ clear:[1.7,1.2,['t',0,.004,.12,392,392,.34,1.5],['t',.11,.004,.12,493.9,493.9,.34,1.5],['t',.22,.004,.12,587.3,587.3,.34,1.5],['t',.33,.004,.45,784,784,.38,1.2],['t',.33,.004,.45,987.8,987.8,.22,1],['t',.33,.004,.45,392,392,.2,1.5]],
+ horn:[1.5,1.4,['t',0,.05,.4,146.8,146.8,.5,4],['t',0,.05,.4,220,220,.36,4],['t',0,.05,.4,73.4,73.4,.5,3],['t',0,.002,.12,90,40,1,1,.05],['n',0,.03,.25,900,300,.3]],
+ sizzle:[.45,1.2,['k',0,.004,.12,190,3800,1],['n',0,.01,.11,3200,1200,.4,.8]],
+ gush:[1.25,1.4,['n',0,.03,.32,300,1000,1.3,0,.2,11],['n',0,.02,.2,2600,700,.5,.7],['t',0,.01,.26,74,44,.9,1.5],['k',.05,.05,.3,60,1700,.6]],
+ thunder:[2.6,1.8,['n',0,.0004,.014,12000,7000,1.3],['k',0,.001,.07,260,6000,1],['n',0,.001,.1,9000,500,1.4],['t',0,.002,.3,120,34,.9,1,.08],['n',.03,.03,.62,420,110,2.4,0,.4,5]],
+ grind:[.36,1.3,['n',0,.01,.09,3200,2100,1.1,5,.1,47],['c',0,.35,.2],['c',.06,.3,.14,.4]],
+ shear:[.95,1.5,['n',0,.01,.2,2900,700,1.4,4,.18,39],['t',0,.001,.06,140,55,.9,1,.03],['c',.01,1,.3,-.3],['c',.14,.8,.22,.4],['c',.3,1.2,.16]],
+ whistle:[1.25,1.1,['t',0,.14,.38,1250,560,.4,0,.5,6],['n',0,.16,.34,2600,900,.7,1.4,.4]]
+};
 function paint(kind,seed){
- const base=kind.replace(/\d$/,''),length={boom:2.5,wreck:3.3,crunch:.8,blaze:4.4,siren:2.9,quake:3.4,hum:2.7,pins:1.5}[base],n=Math.round(length*RATE);
+ const base=kind.replace(/\d$/,''),recipe=recipes[base],length=recipe?recipe[0]:{boom:2.5,wreck:3.3,crunch:.8,blaze:4.4,siren:2.9,quake:3.4,hum:2.7,pins:1.5}[base],n=Math.round(length*RATE);
  const L=new Float32Array(n),R=new Float32Array(n),TAU=2*Math.PI;
  let q=(seed*2654435761)>>>0;
  const rnd=()=>{q=(Math.imul(1664525,q)+1013904223)>>>0;return q/4294967296;},hiss=()=>rnd()*2-1;
  const low=hz=>1-Math.exp(-TAU*hz/RATE);
  // Struck metal: a handful of unrelated tones, each dying at its own speed.
  function clang(at,size,level,side=0){
-  const start=Math.round(at*RATE),tones=Array.from({length:7},()=>[(260+rnd()*2300)/size,.02+rnd()*.13*size,.4+rnd()*.6,rnd()*TAU]);
+  // Each tone carries on from its last two samples, which is far quicker than
+  // working out a sine and a fade for every one.
+  const start=Math.round(at*RATE),tones=Array.from({length:7},()=>{
+   const w=TAU*(260+rnd()*2300)/size/RATE,r=Math.exp(-1/((.02+rnd()*.13*size)*RATE)),a=.4+rnd()*.6,ph=rnd()*TAU;
+   return [2*r*Math.cos(w),r*r,a*Math.sin(ph-w)/r,a*Math.sin(ph-2*w)/(r*r)];
+  });
   const end=Math.min(n,start+Math.round(.7*size*RATE)),l=level*(1-.45*side),rr=level*(1+.45*side);
-  let smooth=0;const k=low(3800/size);
+  let smooth=0,knock=1;const k=low(3800/size),dull=Math.exp(-1/(.022*size*RATE));
   for(let i=start;i<end;i++){
-   const t=(i-start)/RATE;let v=0;
-   for(const [hz,fade,a,ph] of tones)v+=a*Math.sin(TAU*hz*t+ph)*Math.exp(-t/fade);
-   smooth+=(hiss()-smooth)*k;v=(v*.2+smooth*1.5*Math.exp(-t/(.022*size)))*Math.min(1,t*1800);
+   let v=0;
+   for(const q of tones){const y=q[0]*q[2]-q[1]*q[3];q[3]=q[2];q[2]=y;v+=y;}
+   smooth+=(hiss()-smooth)*k;v=(v*.2+smooth*1.5*knock)*Math.min(1,(i-start)/RATE*1800);knock*=dull;
    L[i]+=v*l;R[i]+=v*rr;
   }
+ }
+ // One layer of a recipe. Each ear hears its own noise, or a tone a hair apart.
+ function layer([type,at,...q]){
+  if(type==='c')return clang(at,q[0],q[1],q[2]||0);
+  const start=Math.round(at*RATE);
+  if(type==='w'){
+   const [hz,level,side=0]=q,bend=.95+rnd()*.1;
+   for(let i=start;i<Math.min(n,start+.16*RATE);i++){
+    const t=(i-start)/RATE,v=level*(Math.sin(TAU*hz*bend*t)+.6*Math.sin(TAU*hz*bend*2.71*t)+.5*hiss()*Math.exp(-t/.004))*Math.exp(-t/.024);
+    L[i]+=v*(1-.6*side);R[i]+=v*(1+.6*side);
+   }
+   return;
+  }
+  const crackle=type==='k',[rise,fade]=q,end=Math.min(n,start+Math.ceil((rise+fade*7)*RATE)),drop=Math.exp(-1/(fade*RATE)),up=1/(rise*RATE);
+  if(crackle){
+   const [,,pops,hz,level]=q,k=low(hz);
+   for(const out of [L,R]){
+    let env=1,pop=0,a=0,b=0;
+    for(let i=start,j=0;i<end;i++,j++){
+     if(j*up>1)env*=drop;
+     if(rnd()<pops/RATE)pop=.4+rnd()*.9;
+     pop*=.985;a+=(hiss()*pop-a)*k;b+=(a-b)*.08;
+     out[i]+=(a-b)*level*1.9*env*Math.min(1,j*up);
+    }
+   }
+   return;
+  }
+  const [,,from,to,level,extra=0,glide=fade,flutter=0]=q,slow=Math.exp(-32/(glide*RATE));
+  [L,R].forEach((out,side)=>{
+   let env=1,hz=from-to,ph=side*.35,a=0,b=0,g=0,h=0,shake=1;
+   const damp=type==='n'?1/(extra||.7):0,gain=type==='n'?level*(extra?1+extra*.45:1.5):level;
+   for(let i=start,j=0;i<end;i++,j++){
+    if(j%32===0){
+     const f=to+hz;hz*=slow;
+     if(type==='n'){g=Math.tan(Math.PI*Math.min(.46,f/RATE));h=1/(1+g*(g+damp));}else g=TAU*f*(side?1.0018:.9982)/RATE;
+     if(flutter)shake=.62+.38*Math.sin(TAU*flutter*j/RATE+side*.9);
+    }
+    if(j*up>1)env*=drop;
+    let v;
+    if(type==='n'){
+     // A filter that can sweep: soft for a rush of air, ringing for a whine.
+     const v0=hiss()-b,v1=h*a+g*h*v0,v2=b+g*v1;a=2*v1-a;b=2*v2-b;v=extra?v1*damp:v2;
+    }else{ph+=g;v=Math.sin(ph);if(extra)v=Math.tanh(v*(1+extra))/Math.tanh(1+extra);}
+    out[i]+=v*gain*env*shake*Math.min(1,j*up);
+   }
+  });
+ }
+ if(recipe){
+  recipe.slice(2).forEach(layer);
+  let peak=0;
+  for(const x of [L,R])for(let i=0;i<n;i++){x[i]=Math.tanh(x[i]*recipe[1]*.7);peak=Math.max(peak,Math.abs(x[i]));}
+  const lift=.9/peak,join=Math.round(.05*RATE);
+  for(const x of [L,R]){for(let i=0;i<n;i++)x[i]*=lift;for(let i=0;i<join;i++)x[n-1-i]*=i/join;}
+  return [L,R];
  }
  function burst(power,tail){
   for(const [out,shift] of [[L,0],[R,1]]){
@@ -172,7 +309,7 @@ function paint(kind,seed){
  return [L,R];
 }
 function create(Context){
- let bed,flame,flameSide,lastFlame=-1,busy=[],painted=Object.create(null);
+ let bed,flame,flameSide,lastFlame=-1,busy=[],light=[],boosted=false,painted=Object.create(null);
  let ac,mix,gain,motor,tread,filter,noise,on=false,ticket=0,last=Object.create(null),lastEngine=-1;
  let buffers=Object.create(null),samplesRequested=false,lastVoice=-10,bgm=null,musicOn=false,bgmTrack='bgm',home='bgm',bossOn=false;
  function loadSamples(){
@@ -263,9 +400,11 @@ function create(Context){
  }
  function engine(speed,running,type=0,boost=false,slide=0,air=false){
   if(!on||!ac)return;
-  if(!running){flush();return;}
+  if(!running){boosted=false;flush();return;}
   if(ac.state!=='running'||ac.currentTime-lastEngine<.032)return;
   const t=ac.currentTime,v=Math.min(1,Math.max(0,speed/380));
+  if(boost&&!boosted&&painted.surge)effect('surge');
+  boosted=boost;
   const gear=Number(v>.34)+Number(v>.67)+Number(v>.92);
   lastEngine=t;
   motor.frequency.setTargetAtTime(([43,31,36,49,34,26][type]??40)+v*110-gear*13+(boost?21:air?14:0),t,.058);
@@ -313,11 +452,22 @@ function create(Context){
  }
  // Plays a composed sound, slightly different each time. False until ready.
  function blow(name,output,level){
-  const kind=loud[name];
+  const voice=voices[name],kind=loud[name]||voice?.[0];
   if(!kind)return false;
   const choice=painted[kind+'2']&&Math.random()<.5?kind+'2':kind,b=painted[choice];
   if(!b)return false;
-  const t=ac.currentTime;busy=busy.filter(q=>q>t);
+  const t=ac.currentTime;
+  if(voice){
+   light=light.filter(q=>q>t);
+   if(light.length>8&&level<.6)return true;
+   light.push(t+Math.min(.5,b.length/RATE));
+   const src=ac.createBufferSource(),g=ac.createGain();
+   src.buffer=b;src.playbackRate.value=voice[1]*(tuned.has(kind)?1:.94+Math.random()*.12);
+   g.gain.value=voice[2]*level;src.connect(g);g.connect(output);src.start(t);
+   if(sampleMap[name])playBuffer(sampleMap[name],output,.3*level);
+   return true;
+  }
+  busy=busy.filter(q=>q>t);
   if(busy.length>6&&level<.5)return true;
   busy.push(t+1.1);
   const src=ac.createBufferSource(),g=ac.createGain(),crash=kind==='crunch';
@@ -385,6 +535,6 @@ function create(Context){
  }
  return {toggle,toggleMusic,setArena,setBoss,voice,engine,effect,fire,get enabled(){return on;},get musicEnabled(){return musicOn;}};
 }
-const api={create,paint,sheets,reach,RATE};
+const api={create,paint,sheets,loud,voices,cues,reach,RATE};
 if(typeof module==='object')module.exports=api;else root.LCRAudio=api;
 })(typeof globalThis==='object'?globalThis:this);

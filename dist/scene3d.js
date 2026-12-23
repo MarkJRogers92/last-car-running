@@ -974,7 +974,9 @@ function drawHazards(s,time,quiet){
  for(const h of s.hazards){
   const rx=h.cx??h.x,ry=h.cy??h.y,rad=h.r||70,hz=s.hills?.length&&root.LCRArenas?.terrainAt?root.LCRArenas.terrainAt(s,rx,ry).z:0;
   if(!visible(rx,ry,h.route?390:rad+140))continue;
-  const ring=(r,z)=>UNIT[12].map(([u,v])=>[rx+r*u,ry+r*v,hz+z]);
+  const ring=(r,z)=>UNIT[36].map(([u,v])=>[rx+r*u,ry+r*v,hz+z]);
+  // Light that grows toward the middle, with an edge you can still steer by.
+  const pool=(r,color,k)=>{for(const [m,z,a] of [[1,.45,.5],[.82,.49,.26],[.58,.53,.24]])additiveFace(ring(r*m,z),color,k*a);};
   if(h.kind==='spray'||h.kind==='beam'){
    const spray=h.kind==='spray',ready=!(s.cars[0].routeReady>s.time);
    face(ring(rad,.39),h.color,1,true,ready?.26:.08,0,true);
@@ -992,7 +994,7 @@ function drawHazards(s,time,quiet){
    face(ring(rad,.3),'#291612',1,true,.7);
    if(warn||act){
     const pulse=quiet?.75:.55+.45*Math.sin(time*14);
-    additiveFace(ring(rad*.92,.45),act?'#ff521c':'#ffaa33',(act?.72:.42)*pulse);
+    pool(rad*.92,act?'#ff521c':'#ffaa33',(act?.86:.5)*pulse);
     gpu?.halo([rx,ry,act?26:12],rad*(act?1.4:.9),act?'#ff6222':'#ffbb44',act?.65:.32,true);
    }
    if(act){
@@ -1006,15 +1008,14 @@ function drawHazards(s,time,quiet){
    const warn=h.state==='warn',act=h.state==='active';
    face(ring(rad,.3),'#1a2b3b',1,true,.52);
    if(warn||act){
-    additiveFace(ring(rad*.92,.45),act?'#a6f7ff':'#5cd8ff',act?.8:.38+.25*Math.sin(quiet?0:time*18));
+    pool(rad*.92,act?'#a6f7ff':'#5cd8ff',act?.95:.46+.3*Math.sin(quiet?0:time*18));
     gpu?.halo([rx,ry,hz+(act?28:12)],rad*1.1,'#6beeff',act?.7:.3,true);
     if(warn)sign('⚡',rx,ry,hz+34,'#8ceeff',1,s.props,520);
    }
   }else if(h.kind==='spotlight'){
    // A round pool that brightens toward the middle. Its outer edge stays
    // visible, because that is where the light catches a car.
-   const pool=(r,z)=>UNIT[36].map(([u,v])=>[rx+r*u,ry+r*v,hz+z]);
-   for(const [r,z,c,k] of [[1,.35,'#fff3a8',.13],[.9,.39,'#fff3a8',.07],[.77,.43,'#fff3a8',.07],[.62,.47,'#fff7c4',.08],[.46,.51,'#fffbe0',.09],[.29,.55,'#fffbe0',.1]])additiveFace(pool(rad*r,z),c,k);
+   for(const [r,z,c,k] of [[1,.35,'#fff3a8',.13],[.9,.39,'#fff3a8',.07],[.77,.43,'#fff3a8',.07],[.62,.47,'#fff7c4',.08],[.46,.51,'#fffbe0',.09],[.29,.55,'#fffbe0',.1]])additiveFace(ring(rad*r,z),c,k);
    gpu?.halo([rx,ry,hz+16],rad*.9,'#ffe899',.25,true);
   }else if(h.kind==='tram'){
    streetcar(h,quiet?0:time);
@@ -2951,7 +2952,7 @@ function draw(g,s,o){
   box(rm.x-8,rm.y-8,16,16,rz,6,'#2f2738');
   box(rm.x-3,rm.y-3,6,6,rz+6,3,pulse>.5?'#ff3c6e':'#ffdf70');
   gpu?.halo([rm.x,rm.y,rz+10],28,'#ff3c6e',.55+.35*pulse,true);
-  const ring=UNIT[12].map(([u,v])=>[rm.x+u*32,rm.y+v*32,rz+.45]);
+  const ring=UNIT[36].map(([u,v])=>[rm.x+u*32,rm.y+v*32,rz+.45]);
   additiveFace(ring,'#ff4d79',.22+.12*pulse);
   if(rm.owner===0)sign('C4 ARMED',rm.x,rm.y,rz+22,'#ff7aa0',.64,s.props,480);
  }

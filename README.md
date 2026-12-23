@@ -4,6 +4,14 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 47 · Turn it up
+
+- **Weapons:** every gun has its own proper sound, from the crack of the starter cannon to the Railgun's zap. Before, your own shots were quieter than your engine. Ricochet no longer sounds like the starter gun, and you can hear rivals firing nearby.
+- **Everything else:** boosting, hopping, landing, shields, freezing, pickups, power-ups, breaking signs and shutters, knockouts and wave horns all have full sounds instead of beeps. Napalm and Mortar pickups, Second Wind and the driving lesson are no longer silent.
+- **Volumes:** set from measured loudness, so guns sit above the engine and explosions stay on top.
+- **Sound button:** one button at the top of every menu turns sound and music on or off. Settings still has them apart.
+- **Warnings:** slag vents and lightning strikes glow as round pools instead of cut shapes.
+
 ## Build 46 · Fresh coat
 
 No new features, just a cleaner game.
