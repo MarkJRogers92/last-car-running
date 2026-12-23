@@ -276,11 +276,11 @@ const BITS={bench:[15,14,1.6],bin:[6,16,.8],hydrant:[5,14,1.3],mailbox:[7,18,1.2
 const SETS={
  shop:['bench','bin','newsbox','tub','booth','mailbox','bench','tub'],food:['cafe','cafe','bin','tub','cart','bench'],
  arcade:['bench','newsbox','tub','bin','booth','cart'],cinema:['tub','bench','newsbox','bin'],record:['newsbox','bench','bin','tub'],
- station:['shelter','bin','bench','newsbox','booth'],garage:['dumpster','cone','drums','pallets','bin','cone'],depot:['pallets','sacks','drums','dumpster','cone','pallets'],
- containers:['pallets','drums','sacks','cone','dumpster'],lodge:['picnic','bin','bench','tub'],camp:['picnic','grill','chair','bin','bench'],midway:['cafe','cart','bin','bench','tub','cone'],
+ station:['bench','bin','newsbox','booth'],garage:['cone','drums','pallets','bin','cone'],depot:['pallets','sacks','drums','cone','pallets'],
+ containers:['pallets','drums','sacks','cone'],lodge:['picnic','bin','bench','tub'],camp:['picnic','grill','chair','bin','bench'],midway:['cafe','cart','bin','bench','tub','cone'],
  quarry:['pallets','drums','cone','sacks'],motel:['lounger','lounger','bin','newsbox','tub','booth'],diner:['cafe','bin','newsbox','mailbox','cafe'],
- gas:['drums','bin','newsbox','cone'],radio:['bin','bench','cone','dumpster'],foundry:['drums','pallets','sacks','cone','dumpster','drums'],
- scrap:['drums','pallets','cone','dumpster'],suburb:['bin','mailbox','hydrant','bench','tub'],lawn:['bin','bench','hydrant'],ferry:['pots','pallets','bench','bin','pots','sacks'],
+ gas:['drums','bin','newsbox','cone'],radio:['bin','bench','cone'],foundry:['drums','pallets','sacks','cone','drums'],
+ scrap:['drums','pallets','cone'],suburb:['bin','mailbox','hydrant','bench','tub'],lawn:['bin','bench','hydrant'],ferry:['pots','pallets','bench','bin','pots','sacks'],
  plinth:['bench','tub','bin','bench'],forest:['bench','bin','picnic'],yard:['cone','drums','bin']
 };
 SETS.record.push('mailbox');
@@ -313,7 +313,7 @@ function layout(s){
   list.push({m,x,y,z:groundAt(s,x,y),a,k,dye,r:r*k,tall:tall*k,heavy});return true;
  }
  const dye=(m,n)=>m==='mailbox'?rgb(where==='suburbs'?'#4c78c8':'#b8433c'):['cafe','lounger','grill','pots'].includes(m)?pickOf(AWNINGS,n):m==='newsbox'?pickOf(AWNINGS,n*3%1):m==='speaker'?pickOf(AWNINGS,n):undefined;
- // Traffic signals on the corners of the bigger crossings.
+ // Lightweight bollard markers on the corners of the bigger crossings.
  if(where==='mall'||where==='suburbs'||where==='pier'){
   const all=runs(s);
   for(let i=0;i<all.length;i++)for(let j=0;j<all.length;j++){
@@ -321,7 +321,7 @@ function layout(s){
    if(Math.abs(p.v)>.01||Math.abs(q.u)>.01||p.r<92||q.r<92)continue;
    const x=q.x,y=p.y,along=(x-p.x)*p.u,down=(y-q.y)*q.v;
    if(along<-1||along>p.len+1||down<-1||down>q.len+1)continue;
-   for(const [d,e] of [[-1,-1],[1,1]])put('signal',x+d*(q.r+15),y+e*(p.r+15),d>0?Math.PI:0,1,undefined,3);
+   for(const [d,e] of [[-1,-1],[1,1]])put('bollard',x+d*(q.r+15),y+e*(p.r+15),d>0?Math.PI:0,1,undefined,3);
   }
  }
  // Along the walls of every building, on the pavement.

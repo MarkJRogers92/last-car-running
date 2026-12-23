@@ -1229,6 +1229,14 @@ function bendPanel(type,stage,x,y,z){
   const k=rough*limit((x-14)/20,0,1)*limit(y/14,0,1);
   return [x-5*k,y-3*k,z-5*k];
  }
+ if(type===6&&x<-16&&y<0){
+  const k=rough*limit((-x-16)/19,0,1)*limit(-y/13,0,1);
+  return [x+4*k,y+4*k,z-6*k];
+ }
+ if(type===7&&x>15&&y>0){
+  const k=rough*limit((x-15)/19,0,1)*limit(y/12,0,1);
+  return [x-5*k,y-3*k,z-6*k];
+ }
  return [x,y,z];
 }
 // The same crushed corners for the detailed car models: start and reach along
@@ -1251,6 +1259,7 @@ function pose(c,m,stage,tr,axle){
   Object.assign(burn,{wreck:limit(age/.3,.15,1),ember:.16+.84*Math.exp(-age/4.5),seed:c.id*3.1+c.type,lost:(front>0?2:0)+(side>0?0:1)});
  }
  return {...burn,body,road:basis(axle),spin:m.spin,steer:m.steer||0,stage,brakes:m.brakes,alive,
+  hit:alive&&c.hit>0?limit(c.hit/.15,0,1):0,
   torn:stage>=2?(c.doorSide||-1):0,door:DOORS[c.type],coat:[(int>>16)*dim,((int>>8)&255)*dim,(int&255)*dim],
   dent:[dent[0],dent[1],k?dent[2]:0,dent[3]],push:[dent[4]*k,dent[5]*k,dent[6]*k]};
 }
@@ -2579,18 +2588,23 @@ function drawLabel(t){
 // The arch stands at the approach to the capture circle. Its luminous signs
 // face the incoming road, so the next turn is legible before the junction.
 function sprintGate(s,g){
- if(!visible(g.x,g.y,210))return;
+ if(!visible(g.x,g.y,420))return;
  const radius=root.LCRSprint.radius,dx=Math.cos(g.a),dy=Math.sin(g.a);
  const b=s.bridges[g.deck],height=(x,y)=>b?root.LCRArenas.elevation(b,b.vertical?y-b.y:x-b.x):root.LCRArenas.terrainAt(s,x,y).z;
+ const ringR=b?Math.min(radius,b.r-6):radius;
+ const ringBias=!gpu&&height(g.x,g.y)>1.1?-38:0;
  const point=(u,v,z)=>{const x=g.x+dx*u-dy*v,y=g.y+dy*u+dx*v;return [x,y,height(x,y)+z];};
  const finish=g===s.sprint.gates.at(-1),color=finish?'#6ffff0':'#ffbc37',light=finish?'#dbfffa':'#fff1a5';
  const x=g.x-dx*115,y=g.y-dy*115,top=height(x,y)+103;
+ // Vertical beacon makes the active gate readable across the skyline.
+ const gBase=height(g.x,g.y),bw=14;
+ additiveFace([[g.x-R[0]*bw,g.y-R[1]*bw,gBase+12],[g.x+R[0]*bw,g.y+R[1]*bw,gBase+12],[g.x+R[0]*bw*.5,g.y+R[1]*bw*.5,gBase+380],[g.x-R[0]*bw*.5,g.y-R[1]*bw*.5,gBase+380]],color,.28);
  const at=(v,z,d=0)=>[x-dy*v+dx*d,y+dx*v+dy*d,top+z];
  const panel=(l,r,a,b,col,d=0,alpha=1)=>face([at(l,a,d),at(r,a,d),at(r,b,d),at(l,b,d)],col,1,false,alpha,0,true);
  for(let i=0;i<40;i++){
   if(i%5===4)continue;
   const edge=(j,r)=>point(Math.cos(j*TAU/40)*r,Math.sin(j*TAU/40)*r,1.5);
-  face([edge(i,radius),edge(i+1,radius),edge(i+1,radius-6),edge(i,radius-6)],color,1,false,.87,0,true);
+  face([edge(i,ringR),edge(i+1,ringR),edge(i+1,ringR-6),edge(i,ringR-6)],color,1,!ringBias,.87,ringBias,true);
  }
  for(const side of [-1,1]){
   const v=side*111,base=height(x-dy*v,y+dx*v)-top;
@@ -2601,48 +2615,55 @@ function sprintGate(s,g){
   halo(at(v,base+5),34,color,.55);
  }
  panel(-117,117,-6,12,'#161625',-1);
+ panel(-117,117,-6,12,'#161625',1);
  panel(-117,117,10,13,light,-2);
  panel(-117,117,-8,-5,color,-2);
- // Checker wings frame the turn board. The last arch is checked end to end.
- for(let j=-14;j<14;j++)if(finish||j<-8||j>=8){
-  for(let k=0;k<2;k++)if((j+k)%2)panel(j*8,(j+1)*8,k*7-4,k*7+3,light,-2);
+ panel(-117,117,10,13,light,2);
+ panel(-117,117,-8,-5,color,2);
+ // Checker wings frame the turn board on both faces so off-angle approaches stay legible.
+ for(const d of [-2,2])for(let j=-14;j<14;j++)if(finish||j<-8||j>=8){
+  for(let k=0;k<2;k++)if((j+k)%2)panel(j*8,(j+1)*8,k*7-4,k*7+3,light,d);
  }
- if(!finish)for(let i=-2;i<=2;i++){
-  const mark=(u,v)=>g.turn?at(i*24+u*g.turn,3+v,-2):at(i*24+v,3+u,-2);
+ if(!finish)for(const d of [-2,2])for(let i=-2;i<=2;i++){
+  const dir=d<0?g.turn:-g.turn;
+  const mark=(u,v)=>g.turn?at(i*24+u*dir,3+v,d):at(i*24+v,3+u,d);
   for(const side of [-1,1])face([mark(7,0),mark(1,side*6),mark(-6,side*6),mark(0,0)],light,1,false,1,0,true);
  }
  sign(finish?'FINISH':g.checkpoint+'  /  '+g.cue.toUpperCase(),x,y,top+19,light,1.25,s.props,1260);
 }
 // An open, translucent shell makes the replay distinct from solid cars.
 // The two runs can overlap without the ghost hiding the driver's view.
+const GHOST_SCALE=[[1,1,1],[1.14,1.1,1.12],[1.06,1.12,1.25],[.95,1.02,1.1],[1.12,1.05,1.12],[1.18,1.18,1.25],[1.12,1.08,1.15],[1.04,1.02,.96]];
 function sprintGhost(s,q,calm){
  if(!visible(q.x,q.y,120))return;
  const p=s.cars[0],fade=limit((Math.hypot(p.x-q.x,p.y-q.y)-36)/65,0,1);
  if(!fade)return;
+ const [sl,sw,sh]=GHOST_SCALE[s.sprint?.best?.car]||GHOST_SCALE[0];
  const dx=Math.cos(q.a),dy=Math.sin(q.a),pink='#ff459f',light='#ffc5ee';
  const at=(u,v,z)=>[q.x+u*dx-v*dy,q.y+u*dy+v*dx,q.z+z];
  const panels=(pts,alpha,col=pink)=>face(pts,col,1,false,alpha*fade,0,true);
- const ribs=[[-32,14,11],[-19,16,14],[-12,13,24],[6,12,24],[17,16,13],[32,14,10]];
+ const ribs=[[-32,14,11],[-19,16,14],[-12,13,24],[6,12,24],[17,16,13],[32,14,10]].map(([a,w,h])=>[a*sl,w*sw,h*sh]);
  for(let i=1;i<ribs.length;i++){
   const [a,w,h]=ribs[i-1],[b,v,z]=ribs[i];
   panels([at(a,-w,h),at(b,-v,z),at(b,v,z),at(a,w,h)],.26);
   for(const side of [-1,1]){
-   panels([at(a,w*side,h),at(b,v*side,z),at(b,15*side,4),at(a,15*side,4)],.2);
+   panels([at(a,w*side,h),at(b,v*side,z),at(b,15*sw*side,4),at(a,15*sw*side,4)],.2);
    panels([at(a,w*side,h),at(b,v*side,z),at(b,v*side,z-1.2),at(a,w*side,h-1.2)],.8,light);
   }
  }
- panels([at(-32,-14,11),at(-32,14,11),at(-32,15,4),at(-32,-15,4)],.33);
+ const [rx,rw,rh]=ribs[0];
+ panels([at(rx,-rw,rh),at(rx,rw,rh),at(rx,15*sw,4),at(rx,-15*sw,4)],.33);
  for(const side of [-1,1]){
-  const v=side*13;
-  panels([at(-32.4,v,8),at(-32.4,.25*v,8),at(-32.4,.25*v,11),at(-32.4,v,11)],.94,light);
-  halo(at(-32,v,10),16,pink,fade*.55);
-  if(!calm)additiveFace([at(-31,v,8),at(-31,v,11),at(-87,v,7)],pink,.48*fade);
-  for(const u of [-20,20]){
-   const ring=(i,r)=>at(u+r*Math.cos(i*TAU/12),side*16.3,7.4+r*Math.sin(i*TAU/12));
+  const v=side*13*sw;
+  panels([at(rx-.4,v,8),at(rx-.4,.25*v,8),at(rx-.4,.25*v,11),at(rx-.4,v,11)],.94,light);
+  halo(at(rx,v,10),16,pink,fade*.55);
+  if(!calm)additiveFace([at(rx+1,v,8),at(rx+1,v,11),at(rx-55,v,7)],pink,.48*fade);
+  for(const u of [-20*sl,20*sl]){
+   const ring=(i,r)=>at(u+r*Math.cos(i*TAU/12),side*16.3*sw,7.4+r*Math.sin(i*TAU/12));
    for(let i=0;i<12;i++)panels([ring(i,7),ring(i+1,7),ring(i+1,5.6),ring(i,5.6)],.72);
   }
  }
- sign('BEST',q.x,q.y,q.z+36,light,.8,s.props,660);
+ sign('BEST',q.x,q.y,q.z+36*sh,light,.8,s.props,660);
 }
 // Place guidance on the actual street or bridge. Never join the two portal ends.
 function routeArrows(s){
@@ -2801,7 +2822,7 @@ function draw(g,s,o){
  const rush=!isGarage&&!o.reduce?limit((p.vx*Math.cos(carAngle)+p.vy*Math.sin(carAngle)-55)/285,0,1):0;
  const narrow=aspect<.85;
  if(wide)f*=narrow?.79:.89;
- if(o.mode==='playing'&&!o.reduce&&o.boosting)f*=.965;
+ if(o.mode==='playing'&&!o.reduce&&o.boosting)f*=.928;
  const clearance=isGarage?0:[0,14,24,5,9,18,12,9][p.type]||0;
  const z=isGarage?38:(narrow?67:58)+clearance+ rush*(narrow?4:6)+(wide?9:0);
  const back=isGarage?(p.type===1||p.type===2||p.type===4||p.type===5?124:108):(narrow?120:116)+clearance*1.25+rush*(narrow?13:22)+(wide?15:0);
@@ -2881,7 +2902,7 @@ function draw(g,s,o){
   if(!fossil&&!lot&&!iron&&!suburbs&&!pier)overhead();
  }else{
  const bg=ctx.createLinearGradient(0,0,0,h);bg.addColorStop(0,pier?'#10172d':suburbs?'#0a0f22':iron?'#1c0d0e':lot?'#221039':fossil?'#0d1930':'#0c0d11');bg.addColorStop(.44,pier?'#42516d':suburbs?'#2b3048':iron?'#7a311a':lot?'#ef7055':admission?'#578399':fossil?'#394047':'#262125');bg.addColorStop(1,'#131215');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
- if(fossil||lot||pier){
+ if(fossil||lot||pier||suburbs){
   // Keep the moon on the eastern horizon as the driver turns.
   const px=cx+f*Math.tan(limit(ang(.27,cam.a),-1.5,1.5)),py=h*.16,r=Math.min(w,h)*.24;
   ctx.fillStyle=lot?'#ffe2d378':'#e5efff99';
@@ -3138,7 +3159,7 @@ function draw(g,s,o){
    }
    ctx.stroke();
   }
-  if(!calm&&o.boosting&&Math.hypot(p.vx,p.vy)>300){
+  if(!gpu&&!calm&&o.boosting&&Math.hypot(p.vx,p.vy)>300){
    ctx.strokeStyle='#85f3ff55';ctx.lineWidth=1.5;ctx.beginPath();
    for(let i=0;i<14;i++){
     const a=i*TAU/14+s.time*.4,r0=Math.min(w,h)*.36,r1=Math.hypot(w,h)*.55;
@@ -3150,11 +3171,13 @@ function draw(g,s,o){
   if(p.frozen>0||p.burning>0||p.shield>0){
    const edge=p.frozen>0?'#65efff':p.burning>0?'#ff5b24':'#78f7ff';
    const alpha=(p.frozen>0?.28:p.burning>0?.2+.1*Math.sin(s.time*18):.16)*(calm?.6:1);
-   ctx.strokeStyle=edge;ctx.globalAlpha=alpha;ctx.lineWidth=18;ctx.strokeRect(0,0,w,h);
+   const glow=ctx.createRadialGradient(w*.5,h*.5,Math.min(w,h)*.32,w*.5,h*.5,Math.hypot(w,h)*.56);
+   glow.addColorStop(0,'#00000000');glow.addColorStop(1,edge);
+   ctx.globalAlpha=alpha;ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);
   }
   ctx.restore();
  }
- if(o.mode==='playing'&&p.hp>0){
+ if(o.mode==='playing'&&p.hp>0&&!s.sprint){
   const a=view([p.x+Math.cos(p.a)*180,p.y+Math.sin(p.a)*180,13+(p.z||0)+(p.grade||0)*180]);
   if(a[2]>NEAR){const [x,y]=screen(a);if(x>20&&x<w-20&&y>20&&y<h-20){
    const target=linedUp(s),gun=p.breaker?'breaker':root.Wreck?.equipped(p);

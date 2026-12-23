@@ -13,7 +13,7 @@ const SHOWS={
  pier:{kind:'wheel',name:'RUNAWAY WHEEL',call:'RUNAWAY WHEEL  /  CLEAR THE COAST ROAD',color:'#ffba62',warn:4.5}
 };
 const WHEEL={r:78,speed:420};
-const BOMB={r:108,fall:1.7},BALL={r:64,speed:470},BEAM={r:92,speed:300},TWIST={r:310,core:66};
+const BOMB={r:108,fall:1.7},BALL={r:64,speed:470},BEAM={r:92,speed:360},TWIST={r:310,core:66};
 // The Mall is the original arena, and its state carries no arena name.
 const planOf=s=>SHOWS[s.arena||'mall'];
 const setup=(seed,opts)=>({seed:seed>>>0,next:opts?.mayhem?14:26,rest:opts?.mayhem?26:55,count:0});
@@ -36,15 +36,17 @@ function begin(s,api){
  }
  if(q.kind==='twister'){
   const a=p.a+(rnd(s)-.5)*1.3;
-  Object.assign(q,{x:clamp(q.x+Math.cos(a)*820,s.bounds.left+120,s.bounds.right-120),y:clamp(q.y+Math.sin(a)*820,s.bounds.top+120,s.bounds.bottom-120),r:TWIST.r,turn:rnd(s)*TAU,until:q.at+14});
+  Object.assign(q,{x:clamp(q.x+Math.cos(a)*560,s.bounds.left+120,s.bounds.right-120),y:clamp(q.y+Math.sin(a)*560,s.bounds.top+120,s.bounds.bottom-120),r:TWIST.r,turn:rnd(s)*TAU,until:q.at+14});
  }
  if(q.kind==='wheel'){
-  // The wheel rolls along the coast road.
-  // Choose the direction that brings it toward the current fight.
+  // Roll along the east-west corridor nearest the current fight.
+  const lanes=[-1450,-550,465,1260,2640];
+  let roadY=465,bestY=Infinity;
+  for(const y of lanes){const d=Math.abs(lead.y-y);if(d<bestY){bestY=d;roadY=y;}}
   const x=clamp(lead.x,-1300,2900),dir=p.x>3500?-1:p.x<-2200?1:(Math.cos(p.a)>0?1:-1);
   const from=clamp(x-dir*1000,-2700,4300),to=clamp(x+dir*1300,-2700,4300);
   const total=Math.abs(to-from);
-  Object.assign(q,{path:[[from,465],[to,465]],total,d:0,r:WHEEL.r,until:q.at+total/WHEEL.speed+.5});
+  Object.assign(q,{path:[[from,roadY],[to,roadY]],total,d:0,r:WHEEL.r,until:q.at+total/WHEEL.speed+.5});
   place(q);
  }
  if(q.kind==='bowl'){
@@ -170,7 +172,7 @@ function step(s,dt,api){
   const near=living(s).sort((a,b)=>Math.hypot(a.x-q.x,a.y-q.y)-Math.hypot(b.x-q.x,b.y-q.y))[0];
   if(live&&near&&s.time<q.until-3){
    const want=Math.atan2(near.y-q.y,near.x-q.x),turn=Math.atan2(Math.sin(want-q.a),Math.cos(want-q.a));
-   if(Math.hypot(near.x-q.x,near.y-q.y)>130)q.a+=clamp(turn,-.62*dt,.62*dt);
+   if(Math.hypot(near.x-q.x,near.y-q.y)>130)q.a+=clamp(turn,-1.15*dt,1.15*dt);
   }
   q.x+=Math.cos(q.a)*BEAM.speed*dt;q.y+=Math.sin(q.a)*BEAM.speed*dt;
   if(live)for(const c of s.cars){
@@ -210,13 +212,13 @@ function step(s,dt,api){
  if(q.kind==='twister'){
   const near=living(s),p=s.cars[0].hp>0?s.cars[0]:near[0];
   if(p){
-   const a=Math.atan2(p.y-q.y,p.x-q.x)+.75*Math.sin(s.time*.9+q.turn),v=live?150:60,gone=s.time>q.until-3?-1:1;
+   const a=Math.atan2(p.y-q.y,p.x-q.x)+.75*Math.sin(s.time*.9+q.turn),v=live?230:60,gone=s.time>q.until-3?-1:1;
    q.x=clamp(q.x+Math.cos(a)*v*gone*dt,s.bounds.left+80,s.bounds.right-80);q.y=clamp(q.y+Math.sin(a)*v*gone*dt,s.bounds.top+80,s.bounds.bottom-80);
   }
   q.z=api.floor(q.x,q.y);
   if(live)for(const c of near){
    const dx=q.x-c.x,dy=q.y-c.y,d=Math.max(1,Math.hypot(dx,dy));
-   if(d>TWIST.r||c.deck>=0||Math.abs((c.z||0)-q.z)>90)continue;
+   if(d>TWIST.r||c.deck>=0||Math.abs((c.z||0)-q.z)>220)continue;
    const k=(1-d/TWIST.r)*dt/(c.spec.mass||1);
    c.vx+=(dx/d*330-dy/d*250)*k;c.vy+=(dy/d*330+dx/d*250)*k;
    if(d>TWIST.core||!hit(s,q,c,17,q.x,q.y,api,3.2))continue;

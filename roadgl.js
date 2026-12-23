@@ -730,6 +730,7 @@ void main(){
   burnt+=vec3(1.9,.42,.05)*seam*wreck.y*(1.+hdr*.6);
   lit=mix(lit,burnt,min(1.,wreck.x*1.4));
  }
+ if(wreck.w>0.)lit=mix(lit,vec3(1.15,.96,.82)*(1.+hdr*.35),wreck.w*.58);
  float fog=wide?smoothstep(345.,2630.,range)*.97:smoothstep(145.,1100.,d)*.91;
  lit=mix(lit,mist(normalize(world.xy-eye.xy)),fog);
  float opacity=1.;
@@ -1329,14 +1330,22 @@ function pipeline(gl){
   const size=sizes[keepPace(dt)];
   if(size!==scale){scale=size;smallW=0;}
  }
- // Paint the sky of a venue once and cache it. A handful of strips keeps each step short.
+ // Paint the sky of a venue once and keep at most two domes in VRAM.
  const domeFb=gl.createFramebuffer(),domes=[null,null,null,null,null,null];
+ const domeOrder=[];
  let painter=null,painted=-1;
  function paintSky(venue){
   if(painted===venue)return;
   painted=venue;
   gl.activeTexture(gl.TEXTURE9);
+  const idx=domeOrder.indexOf(venue);
+  if(idx>=0)domeOrder.splice(idx,1);
+  domeOrder.push(venue);
   if(domes[venue]){gl.bindTexture(gl.TEXTURE_2D,domes[venue]);gl.activeTexture(gl.TEXTURE1);return;}
+  while(domeOrder.length>2){
+   const old=domeOrder.shift();
+   if(domes[old]){gl.deleteTexture(domes[old]);domes[old]=null;}
+  }
   painter??=program(screenVS,root.LCRSky.paint);
   const sharp=(root.screen?.width||1280)*(root.devicePixelRatio||1)>1500?8192:4096;
   const w=Math.min(sharp,gl.getParameter(gl.MAX_TEXTURE_SIZE)),h=w/8;
@@ -1415,13 +1424,17 @@ function pipeline(gl){
   };
   ['height','tone'].forEach((kind,i)=>{
    const picture=new Image();
-   picture.onerror=()=>{matFailed=true;};
+   picture.onerror=()=>{matFailed=true;redraw();};
    picture.onload=()=>{
-    const sheet=document.createElement('canvas');sheet.width=n;sheet.height=n*8;
-    const g=sheet.getContext('2d',{willReadFrequently:true});g.drawImage(picture,0,0);
-    grey[i]=g.getImageData(0,0,n,n*8).data;
-    if(!grey[0]||!grey[1]||gl.isContextLost())return;
-    bakeLayers();
+    try{
+     const sheet=document.createElement('canvas');sheet.width=n;sheet.height=n*8;
+     const g=sheet.getContext('2d',{willReadFrequently:true});
+     if(!n||!g){matFailed=true;redraw();return;}
+     g.drawImage(picture,0,0);
+     grey[i]=g.getImageData(0,0,n,n*8).data;
+     if(!grey[0]||!grey[1]||gl.isContextLost())return;
+     bakeLayers();
+    }catch(_){matFailed=true;redraw();}
    };
    picture.src=kit[kind];
   });
@@ -1449,22 +1462,26 @@ function pipeline(gl){
   left=wanted.length;
   for(const [i,k,source] of wanted){
    const picture=new Image();
-   picture.onerror=()=>{failed=true;};
+   picture.onerror=()=>{failed=true;redraw();};
    picture.onload=()=>{
-    const n=picture.width,sheet=document.createElement('canvas');sheet.width=sheet.height=n;
-    const g=sheet.getContext('2d',{willReadFrequently:true});g.drawImage(picture,0,0);
-    grey[i][k]=g.getImageData(0,0,n,n).data;
-    if(--left||gl.isContextLost())return;
-    gl.activeTexture(gl.TEXTURE13);gl.bindTexture(gl.TEXTURE_2D_ARRAY,gl.createTexture());
-    gl.texStorage3D(gl.TEXTURE_2D_ARRAY,4,gl.RGBA8,n,n,sheets.length);
-    gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
-    grey.forEach((part,z)=>{
-     const out=new Uint8Array(n*n*4);
-     for(let c=0;c<3;c++)for(let q=0,from=part[c];q<n*n;q++)out[q*4+c]=from?from[q*4]:c===1?150:0;
-     gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,z,n,n,1,gl.RGBA,gl.UNSIGNED_BYTE,out);
-    });
-    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);gl.activeTexture(gl.TEXTURE1);
-    ready=true;redraw();
+    try{
+     const n=picture.width,sheet=document.createElement('canvas');sheet.width=sheet.height=n;
+     const g=sheet.getContext('2d',{willReadFrequently:true});
+     if(!n||!g){failed=true;redraw();return;}
+     g.drawImage(picture,0,0);
+     grey[i][k]=g.getImageData(0,0,n,n).data;
+     if(--left||gl.isContextLost())return;
+     gl.activeTexture(gl.TEXTURE13);gl.bindTexture(gl.TEXTURE_2D_ARRAY,gl.createTexture());
+     gl.texStorage3D(gl.TEXTURE_2D_ARRAY,4,gl.RGBA8,n,n,sheets.length);
+     gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+     grey.forEach((part,z)=>{
+      const out=new Uint8Array(n*n*4);
+      for(let c=0;c<3;c++)for(let q=0,from=part[c];q<n*n;q++)out[q*4+c]=from?from[q*4]:c===1?150:0;
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,z,n,n,1,gl.RGBA,gl.UNSIGNED_BYTE,out);
+     });
+     gl.generateMipmap(gl.TEXTURE_2D_ARRAY);gl.activeTexture(gl.TEXTURE1);
+     ready=true;redraw();
+    }catch(_){failed=true;redraw();}
    };
    picture.src=source;
   }
@@ -1547,7 +1564,7 @@ function pipeline(gl){
    const c=s.cars[i],j=i*4;
    cars[j]=c?c.x:-1e4;cars[j+1]=c?c.y:-1e4;
    cars[j+2]=Math.cos(c?.a||0);cars[j+3]=Math.sin(c?.a||0);
-   lamps[j]=[29,37,33,25,35,38][c?.type]||29;
+   lamps[j]=[29,37,33,25,35,38,37.7,37.6][c?.type]||29;
    lamps[j+1]=c?.z||0;lamps[j+2]=c?.hp>0?1:0;lamps[j+3]=i===0&&boosting?1:0;
   }
   for(const u of looks){
@@ -1633,7 +1650,7 @@ function pipeline(gl){
    }catch(_){model.failed=true;return model;}
    ['color','normal','mask'].forEach((kind,i)=>{
     const picture=new Image();
-    picture.onerror=()=>{model.failed=true;};
+    picture.onerror=()=>{model.failed=true;redraw();};
     picture.onload=()=>{
      if(gl.isContextLost()||model.failed)return;
      const map=gl.createTexture();
@@ -1675,7 +1692,7 @@ function pipeline(gl){
     const car=model.car;
     model.maps.forEach((map,i)=>{gl.activeTexture(gl.TEXTURE6+i);gl.bindTexture(gl.TEXTURE_2D,map);});
     gl.uniform4f(look.state,o.stage,o.brakes?1:0,o.alive?1:0,o.torn);
-    gl.uniform4f(look.wreck,o.wreck||0,o.ember||0,o.seed||0,0);gl.uniform4fv(look.door,o.door);gl.uniform3fv(look.coat,o.coat);gl.uniform1f(look.shade,car.ref);
+    gl.uniform4f(look.wreck,o.wreck||0,o.ember||0,o.seed||0,o.hit||0);gl.uniform4fv(look.door,o.door);gl.uniform3fv(look.coat,o.coat);gl.uniform1f(look.shade,car.ref);
     // Positions are stored as whole numbers, 400 to a game unit.
     gl.uniform4f(look.axle,0,0,0,0);gl.uniform4fv(look.dent,o.dent);gl.uniform3fv(look.push,o.push);
     gl.uniform3fv(look.at,o.body);
@@ -1709,7 +1726,7 @@ function pipeline(gl){
    if(skins.has(key))return skins.get(key);
    const skin={map:null};skins.set(key,skin);
    const image=new Image();
-   image.onerror=()=>{skin.failed=true;};
+   image.onerror=()=>{skin.failed=true;redraw();};
    image.onload=()=>{
     if(gl.isContextLost())return;
     skin.map=gl.createTexture();
@@ -1883,7 +1900,15 @@ function pipeline(gl){
    root.LCRCars===undefined||!!garage?.waiting(s.cars.filter(c=>!c.bossKind).map(c=>c.type))||
    !!s.full&&(root.LCRPropModels===undefined||resident!==s.mapName||!!stock?.waiting(standing)||!!stock?.waiting(root.LCRProps?.layout(s)||[]));
  }
- return {begin,prepare,face,finish,panel,scenery,syncAssets,waiting,shade,loose(list){stock?.loose(list);},sharpness:()=>fineScreen()?scale:1,car(type,pose){return garage?garage.add(type,pose):null;},wheel(type,at,spin){garage?.wheel(type,at,spin);},
+ function progress(s){
+  const total=s.full?4:3;
+  const done=(root.LCRMaterials!==undefined&&(!matLoaded||fine||matFailed)?1:0)+
+   (root.LCREffects!==undefined&&!films?.waiting()?1:0)+
+   (root.LCRCars!==undefined&&!garage?.waiting(s.cars.filter(c=>!c.bossKind).map(c=>c.type))?1:0)+
+   (s.full&&root.LCRPropModels!==undefined&&resident===s.mapName&&!stock?.waiting(standing)&&!stock?.waiting(root.LCRProps?.layout(s)||[])?1:0);
+  return [done,total];
+ }
+ return {begin,prepare,face,finish,panel,scenery,syncAssets,waiting,progress,shade,loose(list){stock?.loose(list);},sharpness:()=>fineScreen()?scale:1,car(type,pose){return garage?garage.add(type,pose):null;},wheel(type,at,spin){garage?.wheel(type,at,spin);},
   // Fire and smoke are ready to draw.
   smooth,films:()=>!!films?.ready(),puff(...p){films.add(...p);},body(on,finish=1){material=on?finish:0;},
   add(pts,color,alpha,clip=7){face(pts,color,1,Math.min(.99,alpha),0,true,clip,false,false,true);},
@@ -1921,7 +1946,20 @@ root.LCRRoad={
  begin(options,build){return ready(options.s,build,options);},
  syncAssets(){renderer?.syncAssets?.();},
  // False on Canvas and older cards, which draw the plain shapes anyway.
- waiting(s){return !lost&&!!renderer?.waiting(s);},
+ waiting(s){
+  if(lost)return false;
+  if(!renderer)return root.LCRMaterials===undefined||root.LCREffects===undefined||root.LCRCars===undefined||(!!s.full&&root.LCRPropModels===undefined);
+  return !!renderer.waiting(s);
+ },
+ progress(s){
+  if(lost)return [s.full?4:3,s.full?4:3];
+  if(!renderer){
+   const total=s.full?4:3;
+   const done=(root.LCRMaterials!==undefined?1:0)+(root.LCREffects!==undefined?1:0)+(root.LCRCars!==undefined?1:0)+(s.full&&root.LCRPropModels!==undefined?1:0);
+   return [done,total];
+  }
+  return renderer.progress(s);
+ },
  // How much of the usual overlay resolution to draw, while frames run late.
  sharpness(){return renderer?.sharpness()??1;}
 };
