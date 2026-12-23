@@ -6,6 +6,10 @@ Everything is inline, as for the cars: pictures from separate files would be
 refused by WebGL when the game is opened straight from disk. Twelve bytes to a
 corner: place, picture position, and direction folded onto a square.
 
+A named model with nothing in WORK_DIR keeps what the file already holds, so the
+kit can be rebuilt without the Tripo sources. A file that changes needs a new ?v=
+number: see tests/build60.test.cjs.
+
 A placed model has three levels. `skin` is the picture for the first and `far`
 the smaller one shared by the other two. Street furniture has one level and
 takes its colours from the shared `kit` sheet.
@@ -69,14 +73,22 @@ def model(q, count, cell=None):
     return dict(unit=round(unit, 8), lo=[round(float(v), 1) for v in p.min(axis=0)], hi=[round(float(v), 1) for v in p.max(axis=0)], lod=made)
 
 
+def row(name, m):
+    return json.dumps(name) + ':' + json.dumps(m, separators=(',', ':'))
+
+
+kept = {line.split('"')[1]: line.rstrip(',') for line in out.read_text().split('\n') if line.startswith('"')} if out.exists() else {}
 rows = []
 for name in NAMES:
+    if not (work / f'{name}.npz').exists():
+        rows.append(kept[name])
+        continue
     q = np.load(work / f'{name}.npz')
     m = model(q, 3)
     big = q['color'].shape[0]
     m['skin'] = picture(q['color'], quality=70 if big > 800 else 80, alpha_quality=70)
     m['far'] = picture(q['far'], quality=82, alpha_quality=80)
-    rows.append((name, m))
+    rows.append(row(name, m))
     print(name, 'faces', [l[2] // 3 for l in m['lod']], 'KB', [sum(map(len, l[:2])) // 1024 for l in m['lod']], 'pictures', len(m['skin']) // 1024, len(m['far']) // 1024)
 sheet = np.load(work / 'kit.npz')
 flat = sheet['color'].astype(float)
@@ -84,8 +96,8 @@ strip = .30 + .70 * ((np.arange(flat.shape[1]) % 16 + .5) / 16 - .14).clip(0, .7
 flat[..., :3] *= np.where(flat[..., 3:4] == 128, 1, strip[None, :, None])
 kit = picture(flat.round().astype(np.uint8), lossless=True)
 for name in sheet['names']:
-    rows.append((str(name), model(np.load(work / f'{name}.npz'), 1, flat.shape[1] // 16)))
+    rows.append(row(str(name), model(np.load(work / f'{name}.npz'), 1, flat.shape[1] // 16)))
 text = "'use strict';\n// Scenery models for the WebGL renderer. Built by tools/build54-props.py and tools/build54-pack.py.\nwindow." + ROOT + "={\nkit:" + json.dumps(kit) + ',\nmodels:{\n'
-text += ',\n'.join(json.dumps(name) + ':' + json.dumps(m, separators=(',', ':')) for name, m in rows) + '\n}};\n'
+text += ',\n'.join(rows) + '\n}};\n'
 out.write_text(text)
 print('pieces', len(rows), 'KB', len(text) // 1024)

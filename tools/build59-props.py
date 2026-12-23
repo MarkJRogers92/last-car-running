@@ -64,6 +64,22 @@ def ring(o, x, y, z, r, inner, high, color, n=10):
         o.quad([(x + a * r, y + b * r, z + high), (x + c * r, y + d * r, z + high), (x + c * inner, y + d * inner, z + high), (x + a * inner, y + b * inner, z + high)], color)
 
 
+def tube(o, path, radii, color, side=(1, 0, 0), n=7, ends=True):
+    """A round bar that may bend and swell. `side` has to lie across all of it."""
+    path, side, rings = [np.array(p, float) for p in path], np.array(side, float), []
+    for i, (p, r) in enumerate(zip(path, radii)):
+        d = path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]
+        up = np.cross(d / np.linalg.norm(d), side)
+        rings.append([tuple(p + r * (math.cos(j * TAU / n) * side + math.sin(j * TAU / n) * up)) for j in range(n)])
+    for a, b in zip(rings, rings[1:]):
+        for i in range(n):
+            j = (i + 1) % n
+            o.quad([a[i], a[j], b[j], b[i]], color)
+    if ends:
+        o.quad(rings[0][::-1], color)
+        o.quad(rings[-1], color)
+
+
 def kit():
     made = {}
     Piece.sheet, Piece.columns = {}, 16
@@ -187,11 +203,12 @@ def kit():
     for k, row in enumerate((3, 2, 1)):
         for i in range(row):
             x, z = (i - (row - 1) / 2) * 9.4, 4.7 + k * 8
-            p = [(x + 4.6 * math.cos(j * TAU / 8), z + 4.6 * math.sin(j * TAU / 8)) for j in range(9)]
-            for (a, b), (c, d) in zip(p, p[1:]):
-                o.quad([(a, -24, b), (a, 24, b), (c, 24, d), (c, -24, d)][::-1], '*8f8a86')
+            tube(o, [(x, -24, z), (x, 24, z)], (4.6, 4.6), '*8f8a86', n=10, ends=False)
+            p, q = ([(x + r * math.cos(j * TAU / 10), z + r * math.sin(j * TAU / 10)) for j in range(11)] for r in (4.6, 3.6))
             for y, turn in ((-24, 1), (24, -1)):
-                o.quad([(a, y, b) for a, b in p[:8]][::turn], DARK)
+                o.quad([(a, y, b) for a, b in q[:10]][::turn], DARK)
+                for j in range(10):
+                    o.quad([(a, y, b) for a, b in (p[j], p[j + 1], q[j + 1], q[j])][::turn], '*8f8a86')
     for y in (-17, 17):
         for x in (-15, 15):
             o.box(x, y, 0, 1.8, 2.4, 9, WOOD)
@@ -210,14 +227,18 @@ def kit():
     for y in (-15, 15):
         o.rod((0, y, 0), (0, y, 22), .6, STEEL)
     for e in (-1, 1):
+        # The lining hangs clear of the cloth: two faces in one place flicker.
         side = [(e * 14, -15, 0), (e * 14, 15, 0), (0, 15, 21), (0, -15, 21)]
-        o.quad(side if e > 0 else side[::-1], '*d9865a')
-        o.quad(side[::-1] if e > 0 else side, '7a5a48')
-        o.rod((e * 14, -15, 0), (e * 20, -20, 0), .3, PALE)
-        o.rod((e * 14, 15, 0), (e * 20, 20, 0), .3, PALE)
+        lining = [(e * 13.2, -15, 0), (e * 13.2, 15, 0), (0, 15, 19.8), (0, -15, 19.8)]
+        hem = [side[0], side[3], lining[3], lining[0]]
+        o.quad(side[::e], '*d9865a')
+        o.quad(lining[::-e], '7a5a48')
+        o.quad(hem[::e], '*d9865a')
+        for y in (-1, 1):
+            o.rod((e * 7, y * 15, 10.5), (e * 18, y * 19, 0), .2, PALE)
     o.quad([(14, 15, 0), (-14, 15, 0), (0, 15, 21)], '*c87448')
-    o.quad([(14, -14, 0), (4, -14, 0), (0, -14, 21)][::-1], '*c87448')
-    o.quad([(-4, -14, 0), (-14, -14, 0), (0, -14, 21)][::-1], '*c87448')
+    o.quad([(13.5, -14, 0), (4, -14, 0), (0, -14, 20.3)][::-1], '*c87448')
+    o.quad([(-4, -14, 0), (-13.5, -14, 0), (0, -14, 20.3)][::-1], '*c87448')
     o.quad([(-4, -13.6, .5), (4, -13.6, .5), (0, -13.6, 17)], '+ffd28a')
 
     o, rng = piece('lantern')
@@ -232,17 +253,21 @@ def kit():
     o.box(0, 0, 0, 2.6, 2.6, 34, WOOD)
     for z, turn, col in ((26, 1, PALE), (18.5, -1, '*c49a68'), (11, 1, PALE)):
         o.box(1.8, 0, z, 1.2, 18, 5.6, col)
-        o.quad([(2.4, 9 * turn, z), (2.4, 13 * turn, z + 2.8), (2.4, 9 * turn, z + 5.6)][::turn], col)
+        f = lambda x: [(x, 9 * turn, z), (x, 13 * turn, z + 2.8), (x, 9 * turn, z + 5.6)]
+        o.quad(f(2.4)[::turn], col)
+        o.quad(f(1.2)[::-turn], col)
+        for (a, b), (c, d) in zip(zip(f(2.4), f(1.2)), zip(f(2.4)[1:], f(1.2)[1:])):
+            o.quad([a, b, d, c][::turn], col)
         o.box(2.5, -1, z + 2.2, .3, 11, 1.2, WOOD)
 
     o, rng = piece('flamingo')
     for x, y, t in ((0, -7, 1), (4, 6, -1)):
         for e in (-1, 1):
-            o.rod((x + e, y, 0), (x + e, y, 8), .3, STEEL)
-        o.box(x, y, 7.6, 4, 9, 5, '*f27aa0', taper=.35)
-        o.rod((x, y + 4 * t, 11), (x, y + 7 * t, 17), .9, '*f27aa0')
-        o.box(x, y + 8 * t, 16, 2, 4, 2.4, '*f27aa0')
-        o.box(x, y + 10.4 * t, 15.6, 1.2, 1.8, 1.4, DARK)
+            o.rod((x + e, y, 0), (x + e * .7, y, 8), .28, STEEL)
+        # Tail, body, a neck like an S, and the head; then the beak.
+        bird = ((-7, 9.4, .4), (-4.6, 9.4, 1.8), (-1.2, 9.2, 2.9), (1.8, 9.5, 2.6), (3.9, 10.4, 1.6), (5.3, 11.8, 1), (5.7, 13.4, .8), (4.9, 14.9, .75), (4.8, 16.3, .75), (5.8, 17.2, .95), (7.1, 17.1, 1.1), (8.2, 16.6, .7))
+        tube(o, [(x, y + d * t, z) for d, z, _ in bird], [r for *_, r in bird], '*f27aa0', side=(t, 0, 0))
+        tube(o, [(x, y + d * t, z) for d, z in ((8.1, 16.6), (9.5, 15.9), (10.3, 14.9))], (.62, .5, .2), DARK, side=(t, 0, 0))
 
     o, rng = piece('swing')
     for y in (-24, 24):
@@ -304,12 +329,13 @@ def kit():
     for e in (-1, 1):
         s = [(e * 5, -7, 0), (e * 5, 7, 0), (0, 7, 21), (0, -7, 21)]
         o.quad(s if e > 0 else s[::-1], IRON)
-        s = [(e * 4.9, -5.4, 3), (e * 4.9, 5.4, 3), (e * 1.6, 5.4, 18), (e * 1.6, -5.4, 18)]
-        s = [(x + e * .5, y, z) for x, y, z in s]
+        s = [(e * 4.5, -7, 0), (e * 4.5, 7, 0), (0, 7, 19), (0, -7, 19)]
+        o.quad(s[::-e], IRON)
+        at = lambda z, off: e * (5 - 5 * z / 21 + off)
+        s = [(at(3, .25), -5.4, 3), (at(3, .25), 5.4, 3), (at(18, .25), 5.4, 18), (at(18, .25), -5.4, 18)]
         o.quad(s if e > 0 else s[::-1], '*f0d070')
         for k, w in ((13, 7), (9.6, 5), (6.4, 6.4)):
-            x = e * (6.3 - k * .22)
-            t = [(x, -w / 2, k), (x, w / 2, k), (x - e * .3, w / 2, k + 1.4), (x - e * .3, -w / 2, k + 1.4)]
+            t = [(at(k, .45), -w / 2, k), (at(k, .45), w / 2, k), (at(k + 1.4, .45), w / 2, k + 1.4), (at(k + 1.4, .45), -w / 2, k + 1.4)]
             o.quad(t if e > 0 else t[::-1], DARK)
 
     o, rng = piece('palmpot')
@@ -357,6 +383,9 @@ def kit():
 
     o, rng = piece('tumbleweed')
     for i in range(34):
+        # A stick laid back along another one would flicker.
+        if i > (i * 13 + 5) % 34 and (((i * 13 + 5) % 34) * 13 + 5) % 34 == i:
+            continue
         z = 1 - 2 * (i + .5) / 34
         s = math.sqrt(1 - z * z)
         a = (7 * s * math.cos(i * GOLD), 7 * s * math.sin(i * GOLD), 7.4 + 7 * z)
@@ -376,9 +405,10 @@ def kit():
         for x, turn in ((1.4, 1), (0, -1)):
             o.quad([f(a, 8.8, x), f(a, 11, x), f(b, 11, x), f(b, 8.8, x)][::turn], '7a5236')
         o.quad([f(a, 11, 1.4), f(a, 11, 0), f(b, 11, 0), f(b, 11, 1.4)], IRON)
+        o.quad([f(a, 8.8, 0), f(a, 8.8, 1.4), f(b, 8.8, 1.4), f(b, 8.8, 0)], '7a5236')
         if i % 2:
             o.rod(f(a, 1, .7), f(a, 9, .7), .6, PALE)
-    o.rod(f(0, 0, -1), f(0, 0, 2.6), 1.8, IRON)
+    tube(o, [f(0, 0, -1), f(0, 0, 2.6)], (1.9, 1.6), IRON, side=(0, 1, 0), n=8)
 
     o, rng = piece('worklight')
     for i in range(3):
@@ -409,7 +439,9 @@ def kit():
         for e in (-1, 1):
             o.rod((i * 3, e * 4.3, 7), (i * 3.6, e * 5.6, 15), .22, 'b8c0cc')
         o.box(i * 2.6, 0, 6.8, .5, 8.6, .4, 'b8c0cc')
-    o.rod((-9, -5, 17), (-9, 5, 17), .8, '*e05a4a')
+    for y in (-5, 5):
+        o.rod((-7.4, y * 1.08, 15.2), (-9, y * .9, 17), .3, 'b8c0cc')
+    o.rod((-9, -5.4, 17), (-9, 5.4, 17), .75, '*e05a4a')
 
     # Beyond the fence, facing in: a floodlight mast and a big poster.
     o, rng = piece('mast')

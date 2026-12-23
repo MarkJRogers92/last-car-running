@@ -4,6 +4,14 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 61 · True Colours
+
+A tidy-up of the scenery added in Build 59. Nothing about play changes.
+
+- **Tents no longer flash.** Each wall was two sheets of cloth, orange and brown, in exactly the same place, so the two colours fought as you drove past. The lining now hangs clear of the cloth, and every tent shows its own colour.
+- **Poles, legs, pipes and sticks are lit from the right side.** They were bright underneath and dark on top: swings, masts, buoys, tumbleweeds, picnic tables, deckchairs and more. Pipe stacks now look like pipes.
+- **Better shapes.** The flamingos have a body, a curved neck and a beak. Wagon wheels, hydrants, signposts, trolleys and pavement signs lost their holes and floating parts.
+
 ## Build 60 · Light Load
 
 Less to download, and less waiting before a match. Nothing about play changes.

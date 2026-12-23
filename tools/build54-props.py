@@ -653,6 +653,7 @@ class Piece:
             self.quad([(x + a * r2, y + b * r2, z + c) for a, b in ring], top or color)
 
     def rod(self, a, b, r, color):
+        """A square bar. Thick ones are closed, or their ends show as holes."""
         a, b = Vector(a), Vector(b)
         d = (b - a).normalized()
         u = d.cross(Vector((0, 0, 1)) if abs(d.z) < .9 else Vector((1, 0, 0))).normalized() * r
@@ -660,7 +661,10 @@ class Piece:
         k = [u + v, v - u, -u - v, u - v]
         for i in range(4):
             j = (i + 1) % 4
-            self.quad([a + k[i], a + k[j], b + k[j], b + k[i]][::-1], color)
+            self.quad([a + k[i], a + k[j], b + k[j], b + k[i]], color)
+        if r > .7:
+            self.quad([a + q for q in k[::-1]], color)
+            self.quad([b + q for q in k], color)
 
     def level(self):
         """Soft shading from the piece itself, kept in the fourth normal value."""
