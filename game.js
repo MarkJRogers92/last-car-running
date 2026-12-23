@@ -562,7 +562,7 @@ function syncInventoryToggle(c){
  const showBtn=mode==='playing'&&!intro&&c?.seeker!==undefined&&selectableCount(c)>=3;
  if(inventoryToggle.hidden!==!showBtn)inventoryToggle.hidden=!showBtn;
 }
-function skipIntro(){intro=0;syncInventoryToggle(state.cars[0]);syncMirror();if(window.LCRAtlas)$('openMap').hidden=mode!=='playing'||!state.full;radio.hidden=true;arsenal.hidden=mode!=='playing';if(tactics)tactics.hidden=mode!=='playing'||!(state.chapter||state.full);}
+function skipIntro(){if(holdUntil)return;intro=0;syncInventoryToggle(state.cars[0]);syncMirror();if(window.LCRAtlas)$('openMap').hidden=mode!=='playing'||!state.full;radio.hidden=true;arsenal.hidden=mode!=='playing';if(tactics)tactics.hidden=mode!=='playing'||!(state.chapter||state.full);}
 radio.onclick=()=>{skipIntro();cv.focus();};
 function show(newMode){
  const wasLive=mode==='playing'||mode==='replay',nowLive=newMode==='playing'||newMode==='replay';
@@ -588,6 +588,7 @@ function show(newMode){
  hudAttr($('heads'),'data-lesson',String(!!lesson));
  $('toast').hidden=mode!=='playing';dirty=true;if(mode!=='playing')audio?.engine(0,false);
  $('menu').hidden=mode!=='garage';
+ if($('loading'))$('loading').hidden=mode!=='playing'||!holdUntil;
  $('heads').hidden=mode!=='playing';
  if($('replay'))$('replay').hidden=mode!=='replay';
  $('help').hidden=mode!=='help';
@@ -1003,6 +1004,14 @@ $('controls').setAttribute('aria-controls','help');$('controls').setAttribute('a
 $('controls').onclick=toggleHelp;$('helpClose').onclick=toggleHelp;
 // The next rumble from an arena event that is under way.
 let nextQuake=0;
+// A level waits behind a cover until its finished models have arrived, so the
+// plain stand-ins never show. `holdUntil` is when it gives up on a stalled line.
+let holdUntil=0;
+const stillLoading=()=>!tactical&&!!window.LCR3D&&!!window.LCRRoad?.waiting?.(state);
+function greet(){if(!state.vendetta)audio?.voice?.(state.rush?'warden':arenaMeta().id==='suburbs'?'hillcrest':'start');}
+// Keys held through the wait still count, but taps made at the cover do not.
+function release(){holdUntil=0;tapFire=tapSpecial=tapFreeze=tapShield=tapMine=tapHop=tapRear=false;show(mode);greet();}
+if($('loadingSkip'))$('loadingSkip').onclick=()=>{if(holdUntil){release();$('view').focus();}};
 function start(explore=false,onslaught=false,daily=null,rush=false){
  restoreAudio();if(looksOpen)toggleLooks(false);lesson=nextLesson;nextLesson=null;perkDue=0;won=false;finale=null;lastBlow=null;garageOrbit=0;orbitVel=0;
  const plan=daily?dailyPlan(daily):null;
@@ -1041,8 +1050,8 @@ function start(explore=false,onslaught=false,daily=null,rush=false){
   $('tip').textContent=state.attraction?'✦ '+state.attraction.title+'  /  '+state.attraction.tip+' '+(touchMode()?'Pin it on the map.':'Press V to pin it.'):tips[state.chapter];
   $('speaker').textContent=(bout<0?'':(bout+1)+'/'+activeRun().length+'  ·  ')+story.speaker;$('line').textContent=story.line;
  }
- tell.textContent='';$('toast').textContent='';protectedUntil=0;toastUntil=0;match=blankMatch();impact={out:null,in:null};incomingSectors.length=0;flashes=[];clearTape();feed=[];shake=0;lastKoTime=-99;streak=0;renderFeed();cx=state.cars[0].x;cy=state.cars[0].y;audio?.setArena?.(arenaMeta().id);audio?.setBoss?.(rush);show('playing');clearInput();$('view').focus();if(lesson){hudText('countLabel','FIRST DRIVE');openStep(0);}else if(!intro)toast(rush?'BOSS RUSH  /  THE WARDEN':state.daily?'DAILY RUN  /  NORMAL · FULL':state.onslaught?'ONSLAUGHT  /  SURVIVE THE WAVES':state.explore?'FREE DRIVE  /  EXPLORE '+state.districts.length+' DISTRICTS':'LAST CAR RUNNING WINS',2.8);
- if(!state.vendetta)audio?.voice?.(rush?'warden':arenaMeta().id==='suburbs'?'hillcrest':'start');
+ tell.textContent='';$('toast').textContent='';protectedUntil=0;toastUntil=0;match=blankMatch();impact={out:null,in:null};incomingSectors.length=0;flashes=[];clearTape();feed=[];shake=0;lastKoTime=-99;streak=0;renderFeed();cx=state.cars[0].x;cy=state.cars[0].y;audio?.setArena?.(arenaMeta().id);audio?.setBoss?.(rush);holdUntil=stillLoading()?last+60000:0;show('playing');clearInput();$('view').focus();if(lesson){hudText('countLabel','FIRST DRIVE');openStep(0);}else if(!intro)toast(rush?'BOSS RUSH  /  THE WARDEN':state.daily?'DAILY RUN  /  NORMAL · FULL':state.onslaught?'ONSLAUGHT  /  SURVIVE THE WAVES':state.explore?'FREE DRIVE  /  EXPLORE '+state.districts.length+' DISTRICTS':'LAST CAR RUNNING WINS',2.8);
+ if(!holdUntil)greet();
 }
 function result(which){
  finale=null;won=which==='win';audio?.setBoss?.(false);
@@ -2003,6 +2012,11 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
  if(mode==='garage'){
   if(!orbitDrag&&!reduceMotion?.matches&&Math.abs(orbitVel)>.005){garageOrbit+=orbitVel*dt;orbitVel*=Math.exp(-dt*6);dirty=true;}
   else if(looksOpen&&!orbitDrag&&!reduceMotion?.matches){garageOrbit+=dt*.38;dirty=true;}
+ }
+ // Keep drawing behind the cover: that is what brings the pictures in.
+ if(mode==='playing'&&holdUntil){
+  if(t<holdUntil&&stillLoading()){draw(dt);return;}
+  release();
  }
  if(mode==='playing'){
   actions.fire||=tapFire;actions.special||=tapSpecial;actions.freeze||=tapFreeze;actions.shield||=tapShield;actions.mine||=tapMine;actions.hop||=tapHop;actions.rear||=tapRear;
