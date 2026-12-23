@@ -4,7 +4,7 @@ const A=require('../dist/arenas.js'),W=require('../dist/world.js');
 const step=(s,n,cmd)=>{for(let i=0;i<n;i++)W.step(s,cmd,1/60);};
 const hill=(car=0,mode='explore')=>W.create(car,'suburbs',mode,'full');
 
-test('all 13 shutters have a continuous lane and a reachable reward in both directions',()=>{
+test('all 15 shutters have a continuous lane and a reachable reward in both directions',()=>{
  let count=0;
  for(const arena of Object.keys(A.layouts)){
   const gates=W.create(0,arena,'explore','full').props.filter(p=>p.feature==='shutter');
@@ -28,10 +28,10 @@ test('all 13 shutters have a continuous lane and a reachable reward in both dire
    if(g.drop)assert.equal(s.pickups.filter(p=>p.x===x&&p.y===y&&p.kind===reward&&p.ready===Infinity).length,1,label);
   }
  }
- assert.equal(count,13);
+ assert.equal(count,15);
 });
 
-test('all six cars can break the Bus Barn shutter at 50 mph and drive out past the motel',()=>{
+test('all eight cars can break the Bus Barn shutter at 50 mph and drive out past the motel',()=>{
  for(let i=0;i<W.GARAGE.length;i++){
   const s=hill(i),c=s.cars[0];
   Object.assign(c,{x:1520,y:1850,a:Math.PI,vx:-179,vy:0});

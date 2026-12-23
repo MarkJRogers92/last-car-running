@@ -3,12 +3,12 @@ const {test}=require('node:test'),assert=require('node:assert/strict');
 const vm=require('node:vm');
 const {setup,source,W,A}=require('./game-harness.cjs');
 
-test('Build 35 markup removes footer, moves controls into Settings, and uses Build 37 keys',()=>{
+test('Build 35 markup removes footer, moves controls into Settings, and uses Build 52 keys',()=>{
  const html=source('index.html');
  assert.doesNotMatch(html,/<footer[\s>]/i);
- assert.match(html,/BUILD 49/);
- assert.match(html,/style\.css\?v=49/);
- assert.match(html,/game\.js\?v=49/);
+ assert.match(html,/BUILD 52/);
+ assert.match(html,/style\.css\?v=52/);
+ assert.match(html,/game\.js\?v=52/);
  assert.match(html,/id="settingsOpen"/);
  assert.match(html,/id="settings"/);
  assert.match(html,/id="mirrorToggle"/);

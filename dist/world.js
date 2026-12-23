@@ -12,7 +12,9 @@ const GARAGE=[
  {name:'Free Sample',shape:'DELIVERY VAN',color:'#79a1f4',accent:'#f1a7f8',turn:3.08,max:329,mass:1.15,hp:112,acc:470,special:'Confetti',desc:'Stable at speed. Drop a disruptive decoy.'},
  {name:'Switchback',shape:'RALLY HATCH',color:'#83bc78',accent:'#ffce79',turn:3.38,max:315,mass:.93,hp:101,acc:489,special:'Hairpin',desc:'Hard brakes. Steer + Special to pivot sharply and shed speed. Defaults right.'},
  {name:'Flatliner',shape:'HEARSE',color:'#9d5cf6',accent:'#64f6ff',turn:2.96,max:324,mass:1.24,hp:118,acc:462,special:'EMP Pulse',desc:'Long chassis. Blast a shockwave that wipes incoming missiles and stalls nearby rivals.'},
- {name:'Ironclad',shape:'WAR RIG',color:'#d96b38',accent:'#ffe169',turn:2.58,max:298,mass:1.82,hp:154,acc:420,special:'Afterburner Ram',desc:'Armored bruiser. Ignite a heavy jet surge that crushes cover and slams rivals.'}
+ {name:'Ironclad',shape:'WAR RIG',color:'#d96b38',accent:'#ffe169',turn:2.58,max:298,mass:1.82,hp:154,acc:420,special:'Afterburner Ram',desc:'Armored bruiser. Ignite a heavy jet surge that crushes cover and slams rivals.'},
+ {name:'Undertow',shape:'SURF WAGON',color:'#21b9ae',accent:'#96ffe6',turn:3.14,max:307,mass:1.38,hp:126,acc:458,special:'Riptide',desc:'Douse fire and push nearby rivals away with a wave.'},
+ {name:'Hotwire',shape:'HOT ROD',color:'#f55938',accent:'#ffbf54',turn:3.49,max:349,mass:.88,hp:96,acc:518,special:'Crossfire',desc:'Pull alongside a rival and fire twin jets of flame from your doors.'}
 ];
 // How hard the field leans on the player. 'hunters' caps how many rivals may
 // chase the player at once; the rest fight each other. A state without a skill
@@ -97,7 +99,8 @@ const ARENAS=[
  {id:'fossil',name:'Exit 96: Fossil Falls'},
  {id:'drivein',name:'Dead Air Drive-In'},
  {id:'ironworks',name:'Ironworks Scrapyard'},
- {id:'suburbs',name:'Hillcrest Suburbs'}
+ {id:'suburbs',name:'Hillcrest Suburbs'},
+ {id:'pier',name:'Blackwater Pier'}
 ];
 const fossilRoad=[[220,165],[480,165],[755,165],[1070,165],[1320,165],
  [1320,755],[1030,755],[750,755],[460,755],[220,755],
@@ -202,7 +205,7 @@ const lanes={
  'boss':[[310,148,1],[1230,782,-1]]
 };
 // Lighter vehicles have faster standard guns. Heavy cars still win a ram.
-const hangTime=.86,driftGrip=[.32,.13,.17,.26,.20,.11],gunDelay=[.155,.36,.235,.2,.24,.32];
+const hangTime=.86,driftGrip=[.32,.13,.17,.26,.20,.11,.16,.28],gunDelay=[.155,.36,.235,.2,.24,.32,.275,.185];
 function charge(s,c){
  c.charge=0;
  if(!c.breaker){
@@ -261,6 +264,17 @@ function create(choice=0,arena='mall',match='classic',size='compact',round=0,rem
  ],mines:[],remotes:[],fires:[],arcs:[],hazards:[],events:[],zones:[],seed:413}; let spots=[[170,435,0],[1345,500,Math.PI],[767,750,-Math.PI/2],[767,175,Math.PI/2]];
  const drive=arena==='drivein',iron=arena==='ironworks',suburbs=arena==='suburbs';
  const boss=match==='boss'&&arena==='suburbs';
+ if(arena==='pier'){
+  s.arena=arena;s.seed=5221;
+  if(full){s.props=[];s.pickups=[];}
+  else s.props=[
+   rect(356,236,68,146,'wall'),rect(356,382,68,166,'gate'),rect(356,548,68,146,'wall'),
+   rect(1116,236,68,146,'wall'),rect(1116,382,68,166,'gate'),rect(1116,548,68,146,'wall'),
+   rect(702,382,136,166,'wall'),rect(555,237,120,54,'kiosk'),rect(865,639,120,54,'kiosk'),
+   rect(520,611,36,36,'crate','weapon'),rect(984,283,36,36,'crate','repair'),
+   rect(191,213,36,36,'crate','repair'),rect(1313,681,36,36,'crate','weapon')
+  ];
+ }
  if(drive||iron||suburbs||arena==='fossil'){
   const f=suburbs?suburbsFields():iron?ironFields():drive?driveFields():fossilFields();
   s.arena=arena;s.props=f.props;s.pickups=f.pickups;s.seed=suburbs?2626:iron?1907:drive?8730:9617;spots=f.spots;
@@ -288,7 +302,7 @@ function create(choice=0,arena='mall',match='classic',size='compact',round=0,rem
  // their own car, even if the player has chosen that same model.
  const guests=GARAGE.map((_,i)=>i).filter(k=>k!==choice&&k!==featured);
  if(full){
-  const offset=({mall:0,fossil:1,drivein:2,ironworks:3,suburbs:4}[arena]+2*round)%guests.length;
+  const offset=({mall:0,fossil:1,drivein:2,ironworks:3,suburbs:4,pier:5}[arena]+2*round)%guests.length;
   guests.push(...guests.splice(0,offset));
  }
  // Keep the featured driver and rotate only the guest needed for a rematch.
@@ -307,8 +321,8 @@ function create(choice=0,arena='mall',match='classic',size='compact',round=0,rem
  }
  if(s.chapter||full){
   const set=s.chapter||(arena==='mall'?'lost-property':arena==='ironworks'?'meltdown':arena==='suburbs'?'hillcrest':arena==='drivein'?'dead-air':'last-admission');
-  s.pads=lanes[set].map(([x,y,dir])=>({x,y,dir}));
-  for(const [x,y,kind] of caches[set])s.pickups.push({x,y,kind,ready:0,permanent:true});
+  s.pads=arena==='pier'?[]:lanes[set].map(([x,y,dir])=>({x,y,dir}));
+  for(const [x,y,kind] of arena==='pier'?[]:caches[set])s.pickups.push({x,y,kind,ready:0,permanent:true});
   for(const c of s.cars)Object.assign(c,{z:0,flight:0,charge:0,breaker:false,seeker:0,scatter:0,napalm:0,mortar:0,rail:0,remote:0,armedRemote:0,overdrive:0,cloak:0,juggernaut:0,empStall:0,ramBoost:0,spotted:0,burning:0,frozen:0,shield:0,burnTick:0,energyCool:0});
  }
  if(match==='onslaught'){s.onslaught=true;s.wave=1;s.waveTimer=0;}
@@ -651,7 +665,17 @@ function refit(c){
  for(const k of ['stuck','recoveryUntil','routeUntil','retry','rethink','nextPass','flight','flightBaseZ','charge','burnTick','energyCool','overdrive','ramBoost','spotted','ammo','seeker','scatter','napalm','mortar','rail','remote','armedRemote','hit','ram','warp','grade'])c[k]=0;
  c.breaker=false;c.boost=100;
 }
-function outcome(s){if(s.explore)return null;if(s.onslaught)return s.cars[0].hp<=0?'loss':null;const alive=s.cars.filter(c=>c.hp>0);if(!alive.length)return 'draw';if(!s.cars[0].hp)return 'loss';return alive.length===1?'win':null;}
+// Boss Rush reuses the wave director. The final knockout ends the bout immediately.
+function startRush(s){
+ s.rush=true;s.boss=true;s.bossLine=['warden','surveyor','kiln'];
+ s.cars.length=2;
+ const kind=s.bossLine[0],b=BOSSES[kind],spec=GARAGE[b.type],hp=Math.round(spec.hp*b.tough);
+ const car=s.cars[1],[x,y,a]=arrivals(s,1)[0],z=floorAt(s,x,y);
+ Object.assign(car,{x,y,a,z,roadZ:z,deck:-1,vx:0,vy:0,spec,type:b.type,hp,maxHp:hp,boss:true,bossKind:kind,bossNext:4,rivalName:b.name});
+}
+function outcome(s){if(s.explore)return null;
+ if(s.rush)return !s.cars[0].hp?'loss':s.wave===s.bossLine.length&&!s.cars[1].hp?'win':null;
+ if(s.onslaught)return s.cars[0].hp<=0?'loss':null;const alive=s.cars.filter(c=>c.hp>0);if(!alive.length)return 'draw';if(!s.cars[0].hp)return 'loss';return alive.length===1?'win':null;}
 function intersects(x,y,p,r=19){const px=clamp(x,p.x,p.x+p.w),py=clamp(y,p.y,p.y+p.h);return (x-px)**2+(y-py)**2<r*r;}
 function lineBlocked(s,x,y,tx,ty){const list=queryProps(s,x,y,tx,ty,22);const n=Math.ceil(Math.hypot(tx-x,ty-y)/47);for(let i=1;i<n;i++){const p=i/n,qx=x+(tx-x)*p,qy=y+(ty-y)*p;for(let j=0;j<list.length;j++){const q=list[j];if(!q.broken&&q.kind!=='crate'&&intersects(qx,qy,q,22))return true;}}return false;}
 // Routing treats shutters and boxes as break-through options, not dead ends.
@@ -874,9 +898,22 @@ function addStrike(s,c,x,y,q){
  (s.strikes??=[]).push({x,y,owner:c.id,from:s.time,...q,z:q.z??floorAt(s,x,y)});
 }
 function ai(s,c){
- const nearest=opponent(s,c);if(!nearest)return {};
+ const nearest=opponent(s,c);if(!nearest){delete c.reckoning;return {};}
  if(c.bossKind){const act=bossMove(s,c);if(act)return act;}
  const dx=nearest.x-c.x,dy=nearest.y-c.y,d=Math.hypot(dx,dy),face=Math.atan2(dy,dx);
+ // A twice-beaten rival telegraphs a committed straight charge. Sidestep it
+ // or duck behind cover during the windup. It uses the existing hunter slot.
+ if(c.reckoning){
+  if(c.frozen>0||c.empStall>0||nearest.id!==0||!sameStreet(c,nearest)||lineBlocked(s,c.x,c.y,nearest.x,nearest.y))delete c.reckoning;
+  else if(s.time<c.reckoning)return {gas:0,steer:0};
+  else if(s.time<c.reckoning+.68)return {gas:1,boost:true,steer:0};
+  else delete c.reckoning;
+ }else if(c.vendetta&&c.heat>=2&&!nearest.id&&s.time>=(c.nextCharge||2)&&!c.empStall&&!c.frozen&&
+    !c.tow&&!c.windup&&!c.chargeUp&&d>142&&d<397&&Math.abs(gap(face,c.a))<.15&&
+    sameStreet(c,nearest)&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y)){
+  c.reckoning=s.time+1.05;c.nextCharge=s.time+(c.heat>=3?6:9);
+  return {gas:0,steer:0};
+ }
  // Calder can only pull the car he illuminated. Cover or distance breaks the lock.
  if(c.tow){
   const target=s.cars[c.tow.id];
@@ -976,7 +1013,10 @@ function ai(s,c){
    wantMine=plan.wantMine&&canEnergy&&!wantShield&&!wantFreeze&&c.boost>=45;
   }
  }
- return {gas,steer:(backing?-1:1)*clamp(aim*1.8,-1,1),fire:trigger,boost:(d>150&&d<345&&Math.abs(aim)<.19&&c.boost>55||s.full&&(d>425||diversion)&&Math.abs(aim)<.13&&c.boost>(diversion?28:39)&&Math.hypot(goal.x-c.x,goal.y-c.y)>325),drift:Math.abs(aim)>1&&d>175,special:!c.rivalName&&d<170&&Math.abs(aim)<.58&&Math.sin(s.time*3+c.id*5)>.94,shield:wantShield,freeze:wantFreeze,mine:wantMine};
+ const useSpecial=c.type===6?c.burning>0||d<190&&sameStreet(c,nearest)&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y):
+  c.type===7?d<220&&Math.abs(dx*Math.cos(c.a)+dy*Math.sin(c.a))<60&&sameStreet(c,nearest)&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y):
+  !c.rivalName&&d<170&&Math.abs(aim)<.58&&Math.sin(s.time*3+c.id*5)>.94;
+ return {gas,steer:(backing?-1:1)*clamp(aim*1.8,-1,1),fire:trigger,boost:(d>150&&d<345&&Math.abs(aim)<.19&&c.boost>55||s.full&&(d>425||diversion)&&Math.abs(aim)<.13&&c.boost>(diversion?28:39)&&Math.hypot(goal.x-c.x,goal.y-c.y)>325),drift:Math.abs(aim)>1&&d>175,special:useSpecial,shield:wantShield,freeze:wantFreeze,mine:wantMine};
 }
 // A named route is optional and works in free drive as well as combat.
 // Keep recovery per car so a rival using a route cannot disable it for the player.
@@ -1374,6 +1414,38 @@ function step(s,inputs,dt,onImpact){
     c.ramBoost=1.15;c.vx+=ux*280;c.vy+=uy*280;
     burst(s,c.x,c.y,'#ffae42',16);event(s,'afterburn',c.x,c.y,c.id);
    }
+   if(c.type===6){
+    const reaches=r=>Math.abs((r.z||0)-(c.z||0))<32&&Math.hypot(r.x-c.x,r.y-c.y)<=245&&!lineBlocked(s,c.x,c.y,r.x,r.y);
+    c.burning=c.burnTick=0;
+    s.fires=s.fires.filter(f=>!reaches(f));
+    for(const r of s.cars){
+     if(!r.hp||r===c||!sameStreet(c,r)||!reaches(r))continue;
+     const dx=r.x-c.x,dy=r.y-c.y,force=(r.shield>0?85:340)/r.spec.mass/Math.max(1,Math.hypot(dx,dy));
+     r.vx+=dx*force;r.vy+=dy*force;
+     strike(r,12,c.id,c.x,c.y,'riptide');
+    }
+    burst(s,c.x,c.y,'#5fffe5',22);event(s,'riptide',c.x,c.y,c.id);
+   }
+   if(c.type===7){
+    for(const side of [-1,1]){
+     let x=c.x,y=c.y;
+     for(let d=40;d<=240;d+=40){
+      const tx=c.x-uy*d*side,ty=c.y+ux*d*side;
+      if(lineBlocked(s,c.x,c.y,tx,ty)||queryProps(s,tx,ty,tx,ty,8).some(p=>!p.broken&&intersects(tx,ty,p,8)))break;
+      x=tx;y=ty;
+      if(advanced(s)&&d%80===0)spawnFire(s,x,y,c.z,c.id,{safe:true,life:2.4,r:39});
+      burst(s,x,y,'#ff8b39',3);
+     }
+     s.arcs.push({x1:c.x,y1:c.y,z1:14+(c.z||0),x2:x,y2:y,z2:14+(c.z||0),color:'#ff762f',life:.34});
+    }
+    for(const r of s.cars){
+     if(!r.hp||r===c||!sameStreet(c,r)||Math.abs((r.z||0)-(c.z||0))>32)continue;
+     const dx=r.x-c.x,dy=r.y-c.y;
+     if(Math.abs(dx*ux+dy*uy)>72||Math.abs(dy*ux-dx*uy)>240||lineBlocked(s,c.x,c.y,r.x,r.y))continue;
+     strike(r,22,c.id,c.x,c.y,'crossfire');
+    }
+    event(s,'crossfire',c.x,c.y,c.id);
+   }
    burst(s,c.x,c.y,c.spec.accent,8);event(s,'special',c.x,c.y,c.id);
   }
   // Shield is the defensive escape from ice. EMP still blocks every energy move.
@@ -1625,7 +1697,7 @@ function step(s,inputs,dt,onImpact){
  // Onslaught endless escalating wave director
  if(s.onslaught&&s.cars[0].hp>0){
   let aliveRivals=0;for(let i=1;i<s.cars.length;i++)if(s.cars[i].hp>0)aliveRivals++;
-  if(aliveRivals===0){
+  if(aliveRivals===0&&(!s.rush||s.wave<s.bossLine.length)){
    if(!(s.waveTimer>0)){
     s.waveTimer=2.4;
     s.cars[0].hp=Math.min(s.cars[0].maxHp,s.cars[0].hp+35);
@@ -1635,12 +1707,16 @@ function step(s,inputs,dt,onImpact){
     s.waveTimer-=dt;
     if(s.waveTimer<=0){
      s.wave++;s.waveTimer=0;
-     const scale=1+Math.min(.6,(s.wave-1)*.08)+Math.min(.45,Math.max(0,s.wave-9)*.025),isBoss=s.wave%3===0;
+     const scale=1+Math.min(.6,(s.wave-1)*.08)+Math.min(.45,Math.max(0,s.wave-9)*.025),isBoss=s.rush||s.wave%3===0;
      s.boss=isBoss;
      const line=arrivals(s,s.cars.length-1);
      s.remotes=(s.remotes||[]).filter(b=>!b.owner);
-     const kind=isBoss&&s.bossLine?.[(s.wave/3-1)%s.bossLine.length],lead=BOSSES[kind];
+     const kind=isBoss&&s.bossLine?.[(s.rush?s.wave-1:s.wave/3-1)%s.bossLine.length],lead=BOSSES[kind];
      if(s.strikes)s.strikes=[];
+     if(s.rush){
+      // Stray fire from a defeated boss must not be credited to its replacement.
+      for(const k of ['shots','mines','fires'])s[k]=s[k].filter(q=>q.owner!==1);
+     }
      for(let i=1;i<s.cars.length;i++){
       const c=s.cars[i],[rx,ry,ra]=line[(i-1)%line.length],tz=floorAt(s,rx,ry);
       // A boss brings their own car; the regular driver gets theirs back after.
@@ -1654,7 +1730,7 @@ function step(s,inputs,dt,onImpact){
       Object.assign(c,{x:rx,y:ry,a:ra,vx:0,vy:0,z:tz,roadZ:tz,airVz:0,deck:-1,hp,maxHp:hp,boss:isBoss&&i===1,burning:0,frozen:0,empStall:0,shield:0,cloak:0,juggernaut:0,alt:0,cool:0});
       if(i===1){
        c.homeName??=c.rivalName||'';
-       if(isBoss)c.rivalName=(lead?.name||'The Warden')+' · W'+s.wave;
+       if(isBoss)c.rivalName=s.rush?lead.name:(lead?.name||'The Warden')+' · W'+s.wave;
        else if(c.homeName)c.rivalName=c.homeName;
        else delete c.rivalName;
       }
@@ -1675,5 +1751,5 @@ function step(s,inputs,dt,onImpact){
  }s.crumbs=s.crumbs.filter(c=>c.life>0);
  if(s.time>300&&!s.onslaught){for(const c of s.cars)if(c.hp>0)damage(s,c,dt*4);}
 }
-return {WIDTH,HEIGHT,bounds,GARAGE,ARENAS,SKILLS,MUTATORS,WEAPONS,PERKS,RARES,BOSSES,perkOffer,takePerk,energyCost,create,step,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep};
+return {WIDTH,HEIGHT,bounds,GARAGE,ARENAS,SKILLS,MUTATORS,WEAPONS,PERKS,RARES,BOSSES,perkOffer,takePerk,energyCost,create,startRush,step,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep};
 });

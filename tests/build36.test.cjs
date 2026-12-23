@@ -45,8 +45,8 @@ test('garage, story, lesson, explore, Onslaught and uncredited damage cannot con
 });
 
 test('returning driver preserves featured rivals and four valid slots across arenas and sizes',()=>{
- for(const {id} of W.ARENAS)for(const size of ['full','compact'])for(let type=0;type<6;type++){
-  const choice=(type+1)%6,s=W.create(choice,id,'classic',size,2,type);
+ for(const {id} of W.ARENAS)for(const size of ['full','compact'])for(let type=0;type<W.GARAGE.length;type++){
+  const choice=(type+1)%W.GARAGE.length,s=W.create(choice,id,'classic',size,2,type);
   assert.equal(s.cars.length,4);assert.equal(s.cars[s.vendetta].type,type);
   assert.equal(s.cars.filter(c=>c.vendetta).length,1);
   assert.equal(new Set(s.cars.slice(1).map(c=>c.type)).size,3);
@@ -70,7 +70,7 @@ test('grudge takes an existing hunter slot, prioritizes the player and respects 
 });
 
 test('impact side locks until a repair, then a second tear can hit the opposite door',()=>{
- for(let i=0;i<6;i++){
+ for(let i=0;i<W.GARAGE.length;i++){
   const s=W.create(i),c=s.cars[0];c.a=Math.PI/2;
   W.damage(s,c,c.hp*.7,c.x-10,c.y);assert.equal(c.doorSide,1);
   W.damage(s,c,1,c.x+10,c.y);assert.equal(c.doorSide,1);
@@ -79,7 +79,7 @@ test('impact side locks until a repair, then a second tear can hit the opposite 
  }
 });
 
-test('all six models shed glass and a door, drag hardware under 20%, stop sparks in flight and recover',()=>{
+test('all eight models shed glass and a door, drag hardware under 20%, stop sparks in flight and recover',()=>{
  const root={Wreck:W,LCR3D:{}};
  vm.runInNewContext(source('scene3d.js').replace('root.LCR3D={draw};',`
  root.render=(s,calm)=>{
@@ -89,7 +89,7 @@ test('all six models shed glass and a door, drag hardware under 20%, stop sparks
   roadMotion(s,false,calm);model(c,s.time,[],false,true,false,false,calm);
   return {colors,door:!!chassis.get(c).panel};
  };`),{window:root});
- for(let i=0;i<6;i++){
+ for(let i=0;i<W.GARAGE.length;i++){
   const s=W.create(i),p=s.cars[0];p.vx=135;
   const frame=(hp,calm=false)=>{
    p.hp=p.maxHp*hp;s.time+=.04;const before=JSON.stringify(s),out=root.render(s,calm);
@@ -107,7 +107,7 @@ test('all six models shed glass and a door, drag hardware under 20%, stop sparks
 
 test('each returning driver gets one matching radio line when sound is ready, never during muted play',()=>{
  const fs=require('node:fs'),path=require('node:path');
- for(let type=0;type<6;type++){
+ for(let type=0;type<W.GARAGE.length;type++){
   const spoken=[],audio={enabled:false,engine(){},effect(){},voice(name){spoken.push(name);return true;}};
   const q=setup({render:true,audio});q.run('career.grudges.mall='+type+';start()');
   q.go(2);assert.equal(spoken.length,0);

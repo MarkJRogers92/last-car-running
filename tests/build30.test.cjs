@@ -48,7 +48,7 @@ test('Air-Slam crush damages and knocks back a rival on hard cliff landing',()=>
  assert.ok(r.hp<hp0,'Expected Air-Slam damage to rival');
 });
 
-test('All 5 full arenas have reachable Remote pickups and 1 set-piece strut (shutter count stays 13)',()=>{
+test('All 6 full arenas have reachable Remote pickups and 1 set-piece strut (15 shutters total)',()=>{
  let shutters=0;
  for(const id of Object.keys(A.layouts)){
   const s=W.create(0,id,'classic','full'),p=s.cars[0];
@@ -62,7 +62,7 @@ test('All 5 full arenas have reachable Remote pickups and 1 set-piece strut (shu
   const sp=s.props.filter(q=>q.feature==='setpiece');
   assert.equal(sp.length,1,'Expected 1 setpiece on '+id);
  }
- assert.equal(shutters,13,'Shutter count must stay 13');
+ assert.equal(shutters,15,'Two additional shutters on the pier');
 });
 
 test('Hillcrest FERRIS STRUT spawns rolling flaming wheel hazard and drops overdrive + repair',()=>{

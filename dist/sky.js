@@ -7,8 +7,8 @@
 // air of the venue, and one side of the horizon glows with its sun or moon.
 const air=`
 vec3 mist(vec2 d){
- vec2 to=venue==1?vec2(.95,.30):venue==2?vec2(.77,-.64):venue==3?vec2(.96,.28):venue==4?vec2(.86,.51):vec2(.92,-.39);
- vec3 glow=venue==1?vec3(.05,.10,.12):venue==2?vec3(.44,.15,-.02):venue==3?vec3(.24,.075,-.01):venue==4?vec3(.055,.07,.13):vec3(.17,.035,.13);
+ vec2 to=venue==1?vec2(.95,.30):venue==2?vec2(.77,-.64):venue==3?vec2(.96,.28):venue==4?vec2(.86,.51):venue==5?vec2(.54,.84):vec2(.92,-.39);
+ vec3 glow=venue==1?vec3(.05,.10,.12):venue==2?vec3(.44,.15,-.02):venue==3?vec3(.24,.075,-.01):venue==4?vec3(.055,.07,.13):venue==5?vec3(.16,.095,.09):vec3(.17,.035,.13);
  float k=max(0.,dot(d,to));
  return haze+glow*k*k*k;
 }
@@ -292,6 +292,26 @@ vec3 shoot(vec3 r){
   vec2 g=vec2(az*620.,z*170.),id=floor(g),f=fract(g)-.5;
   float e=hash(id+77.);
   col+=vec3(1.6,.58,.14)*step(.985,e)*exp(-dot(f,f)*42.)*exp(-up*6.)*1.4;
+ }else if(venue==5){
+  // A blue hour sky over the bay. Bands of thin cloud catch the midway lights.
+  vec3 moon=normalize(vec3(.57,.80,.23));
+  float m=length(r-moon),shore=max(0.,dot(d,vec2(-.54,-.84)));
+  col=mix(vec3(.17,.31,.39),vec3(.040,.068,.17),1.-exp(-up*5.));
+  col=mix(col,vec3(.013,.018,.071),smoothstep(.38,1.,up));
+  col+=vec3(.60,.17,.18)*exp(-up*7.)*shore*shore;
+  col+=vec3(.40,.65,.75)*exp(-m*7.)*.6;
+  col+=starfield(r,smoothstep(.12,.50,up));
+  if(m<.045)col=mix(col,disc(r,moon,.045,vec3(1.38,1.52,1.63),vec3(.75,.95,1.1)),1.-smoothstep(.043,.045,m));
+  vec2 c=clouds(plane*vec2(.52,1.45)+33.,normalize(moon.xy),.46,.18);
+  vec3 vapour=vec3(.09,.15,.23)+c.y*vec3(.42,.42,.50)+shore*vec3(.16,.06,.07);
+  col=mix(col,vapour,c.x*.74*smoothstep(.01,.09,up));
+  // A low line of distant ferries and the old lighthouse.
+  towers(col,az,z,d,105.,.009,.037,11.,vec3(.038,.086,.112),.15,.58);
+  float a=atan(dot(d,vec2(-.72,.69)),dot(d,vec2(.69,.72)));
+  float tower=step(abs(a),.0045+max(0.,.11-z)*.045)*step(z,.112);
+  if(tower>0.)col=mix(vec3(.074,.104,.13),air,.22);
+  vec2 lp=vec2(a,z-.112);
+  col+=vec3(1.7,.84,.30)*(exp(-dot(lp,lp)*85000.)+exp(-length(lp)*170.)*.40);
  }else{
   // Hill suburbs after the storm: broken moonlit cumulus over sleeping streets.
   vec3 to=normalize(vec3(.83,.50,.27));

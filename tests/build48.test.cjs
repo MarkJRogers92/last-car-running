@@ -61,15 +61,15 @@ test('spatial prop grid matches linear checks across full maps and dynamic conta
 test('non-blocking script loading and per-car WebGL readiness',()=>{
  const html=source('index.html');
  for(const f of ['materials','effects','car-meshes']){
-  assert.match(html,new RegExp(`<script[^>]*async[^>]*onload="window\\.LCRRoad&&window\\.LCRRoad\\.syncAssets&&window\\.LCRRoad\\.syncAssets\\(\\)"[^>]*src="${f}\\.js\\?v=49"`));
+  assert.match(html,new RegExp(`<script[^>]*async[^>]*onload="window\\.LCRRoad&&window\\.LCRRoad\\.syncAssets&&window\\.LCRRoad\\.syncAssets\\(\\)"[^>]*src="${f}\\.js\\?v=52"`));
  }
  for(const f of ['arenas','world','roadgl','scene3d','sound','atlas','game']){
-  assert.match(html,new RegExp(`<script[^>]*defer[^>]*src="${f}\\.js\\?v=49"`));
+  assert.match(html,new RegExp(`<script[^>]*defer[^>]*src="${f}\\.js\\?v=52"`));
  }
  const road=source('roadgl.js');
  assert.match(road,/syncAssets\(\)\{renderer\?\.syncAssets\?\.\(\);\}/);
  assert.doesNotMatch(road,/models\.some\(m=>m\.left\)/);
- assert.match(road,/domes=\[null,null,null,null,null\]/);
+ assert.match(road,/domes=\[null,null,null,null,null,null\]/);
 });
 
 test('audio routes BGM through Web Audio when available, ducks smoothly, and pauses on hide',async()=>{
@@ -118,7 +118,7 @@ test('PWA manifest, service worker, and 44px coarse touch targets exist',()=>{
  assert.equal(manifest.display,'standalone');
  assert.equal(manifest.name,'Last Car Running');
  const sw=source('sw.js');
- assert.match(sw,/const CACHE='lcr-v49'/);
+ assert.match(sw,/const CACHE='lcr-v52'/);
  assert.match(sw,/addEventListener\('fetch'/);
  const css=source('style.css');
  assert.match(css,/@media\(pointer:coarse\)\{[\s\S]*#tactics button\{min-height:44px/);

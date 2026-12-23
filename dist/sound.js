@@ -22,6 +22,7 @@ const cues={
  mineDrop:[260,115,.16,'triangle',.11],ko:[180,46,.52,'triangle',.22],
  rail:[420,1080,.2,'sine',.12],railFire:[1480,190,.3,'sawtooth',.14],
  overdrive:[310,980,.42,'triangle',.15],emp:[680,82,.38,'sine',.18],
+ riptide:[385,58,.51,'sine',.19],crossfire:[148,46,.38,'sawtooth',.17],
  afterburn:[120,380,.44,'sawtooth',.14],slag:[155,48,.34,'sawtooth',.1],
  lightning:[2100,120,.32,'sawtooth',.16],doubleKill:[440,880,.36,'sine',.15],
  hop:[180,490,.19,'triangle',.13],rearFire:[210,72,.16,'sawtooth',.12],
@@ -45,13 +46,13 @@ const texture={
  supply:[2980,975,.15,.15],incoming:[1660,328,.17,.125],launch:[145,1700,.29,.125],special:[2410,465,.26,.093],
  freezeFire:[4200,1100,.24,.15],freezeHit:[5400,1600,.34,.18],shield:[2600,900,.28,.12],
  napalmFire:[2400,320,.38,.23],mortarFire:[1400,190,.42,.29],blast:[1250,120,.68,.36],ko:[1900,180,.55,.26],
- railFire:[5600,640,.34,.24],emp:[3800,320,.44,.28],afterburn:[2200,260,.45,.24],lightning:[6200,480,.36,.28],slag:[1100,220,.36,.22],
+ railFire:[5600,640,.34,.24],emp:[3800,320,.44,.28],riptide:[7400,350,.56,.28],crossfire:[3900,215,.45,.32],afterburn:[2200,260,.45,.24],lightning:[6200,480,.36,.28],slag:[1100,220,.36,.22],
  hop:[1400,420,.2,.14],rearFire:[2600,480,.18,.18],cloak:[1800,600,.32,.14],juggernaut:[980,220,.38,.22],ambush:[3400,720,.26,.22],
  furnace:[2600,140,.7,.34],nova:[3200,240,.5,.3],livewire:[5800,900,.24,.2],bossRage:[900,160,.6,.24],
  remoteDet:[1600,110,.64,.36],slam:[1100,130,.36,.28],setpiece:[2200,160,.7,.34]
 };
 const sampleMap={blast:'sfx-explode',wreck:'sfx-explode',ram:'sfx-ram',railFire:'sfx-rail',emp:'sfx-emp',freezeHit:'sfx-freeze',smash:'sfx-smash',land:'sfx-drop',landed:'sfx-drop',bossMark:'sfx-mark',bossStoke:'sfx-stoke',furnace:'sfx-furnace',rare:'sfx-rare',rewind:'sfx-rewind'};
-const voList=['start','wreck','double','overdrive','frozen','win','hillcrest','airtime','warden','warden2','surveyor','surveyor2','kiln','kiln2','grudge0','grudge1','grudge2','grudge3','grudge4','grudge5'];
+const voList=['start','wreck','double','overdrive','frozen','win','hillcrest','airtime','warden','warden2','surveyor','surveyor2','kiln','kiln2','grudge0','grudge1','grudge2','grudge3','grudge4','grudge5','grudge6','grudge7'];
 // The big sounds are composed once, when Sound is first turned on, and then
 // played back like recordings: layers of noise, a falling thump and ringing
 // metal. Two channels of samples each, at a rate every browser accepts.
@@ -71,7 +72,7 @@ const voices={
  seekerFire:['rocket',1,.76],scatterFire:['spread',1,.67],napalmFire:['flamer',1,.82],mortarFire:['tube',1,.69],railFire:['zap',1,.59],livewire:['zap',1.35,.36],
  freezeFire:['frost',1,.52],freezeHit:['crack',1,.9],shield:['guard',1,.45],shieldHit:['clink',1,.63],mineDrop:['arm',1,.63],remotePlant:['plant',1,.83],
  emp:['pulse',1,.54],nova:['pulse',1.3,.46],lightning:['thunder',1,.69],slag:['gush',1,.58],
- hop:['jet',1,.5],boost:['spool',1,.52],draft:['spool',.88,.52],surge:['surge',1,.39],launch:['ramp',1,.51],land:['drop',1,.61],landed:['drop',.86,.55],afterburn:['jetburn',1,.72],special:['surge',.86,.55],
+ hop:['jet',1,.5],boost:['spool',1,.52],draft:['spool',.88,.52],surge:['surge',1,.39],launch:['ramp',1,.51],land:['drop',1,.61],landed:['drop',.86,.55],afterburn:['jetburn',1,.72],riptide:['gush',.8,.62],crossfire:['flamer',1.14,.68],special:['surge',.86,.55],
  overdrive:['power',1,.55],cloak:['veil',1,.44],juggernaut:['armor',1,.57],
  weapon:['grab',1,.67],seeker:['grab',1.06,.67],scatter:['grab',.944,.67],napalm:['grab',.89,.67],mortar:['grab',.84,.67],rail:['grab',1.122,.67],remote:['grab',1.189,.67],
  repair:['mend',1,.53],revive:['mend',.75,.62],supply:['crate',1,.61],airdrop:['whistle',1,.41],
@@ -313,9 +314,10 @@ function paint(kind,seed){
 }
 // Procedural seamless music loops for arenas that previously shared bgm.mp3.
 // Rendered lazily only when Music is enabled and the arena is active.
-const synthTracks=new Set(['fossil','drivein','ironworks']);
+const synthTracks=new Set(['fossil','drivein','ironworks','pier']);
+const MUSIC_LEVEL=.28*.52,MUSIC_DUCK=.10*.52;
 function paintTrack(kind){
- const bpm=kind==='ironworks'?126:kind==='drivein'?118:112;
+ const bpm=kind==='pier'?114:kind==='ironworks'?126:kind==='drivein'?118:112;
  const beat=60/bpm,bars=4,len=beat*4*bars,n=Math.round(len*RATE),TAU=2*Math.PI;
  const L=new Float32Array(n),R=new Float32Array(n);
  let seed=kind==='ironworks'?9013:kind==='drivein'?8731:9619;
@@ -335,7 +337,19 @@ function paintTrack(kind){
   const p=Math.sin(TAU*hz*t),s=wave==='saw'?Math.tanh(p*2.6)*.65:wave==='sq'?Math.sign(p)*.45:p;
   const v=s*env;return [v*(1-.4*pan),v*(1+.4*pan)];
  });
- if(kind==='fossil'){
+ if(kind==='pier'){
+  // Calliope over a half-time bass line, with the echo trading sides.
+  const roots=[55,65.41,49,41.2],tune=[440,659.25,523.25,493.88,392,523.25,659.25,783.99,587.33,493.88,392,440,329.63,415.3,493.88,659.25];
+  for(let b=0;b<bars*4;b++){
+   const t=b*beat,r=roots[b>>2],pan=b%2?.55:-.55;
+   if(b%2===0)kick(t,105,.18,.46);
+   hat(t+beat*.5,.075,.06);
+   note(t,beat*.96,r,'saw',.32);
+   note(t,beat*.72,tune[b],'sine',.21,pan);
+   note(t+beat*.375,beat*.54,tune[b]*2,'sine',.068,-pan);
+   if(b%4===0)note(t,beat*3.9,r*6,'sine',.11,-pan);
+  }
+ }else if(kind==='fossil'){
   const bass=[73.42,73.42,82.41,65.41],mel=[293.66,329.63,392,440,523.25,392,329.63,293.66];
   for(let b=0;b<bars*4;b++){
    const t=b*beat,hz=bass[Math.floor(b/4)%4];
@@ -379,7 +393,8 @@ function paintTrack(kind){
 function create(Context){
  let bed,flame,flameSide,lastFlame=-1,busy=[],light=[],boosted=false,painted=Object.create(null),synthBufs=Object.create(null),synthNode=null;
  let ac,mix,bgmGain,gain,motor,tread,filter,noise,on=false,ticket=0,last=Object.create(null),lastEngine=-1;
- let buffers=Object.create(null),requested=new Set(),samplesRequested=false,lastVoice=-10,queuedVoice=null,voiceTimer=null,bgm=null,musicOn=false,bgmTrack='bgm',home='bgm',bossOn=false,bgmPausedByHide=false,hiddenNow=false;
+ let buffers=Object.create(null),requested=new Set(),samplesRequested=false,lastVoice=-10,queuedVoice=null,voiceTimer=null;
+ let bgm=null,mediaKey=null,mediaPlaying=false,mediaTicket=0,musicOn=false,bgmTrack='bgm',home='bgm',bossOn=false,hiddenNow=false,musicContextFailed=false;
  const wiredBgm=typeof WeakSet==='function'?new WeakSet():new Set();
  function ensureSample(key){
   if(requested.has(key)||!ac||typeof fetch!=='function'||typeof ac.decodeAudioData!=='function')return;
@@ -392,7 +407,7 @@ function create(Context){
   for(const key of coreSamples)ensureSample(key);
  }
  function wireBgm(el){
-  if(!el||!ac||!bgmGain||typeof ac.createMediaElementSource!=='function'||wiredBgm.has(el))return;
+  if(!el||ac?.state!=='running'||!bgmGain||typeof ac.createMediaElementSource!=='function'||wiredBgm.has(el))return;
   try{
    const node=ac.createMediaElementSource(el);
    node.connect(bgmGain);
@@ -460,6 +475,33 @@ function create(Context){
   tread=ac.createGain();tread.gain.value=0;
   loop.connect(filter);filter.connect(tread);tread.connect(bed);loop.start();
  }
+ // The effects and music buses have separate gains. Muting the engine must
+ // leave a music-only session audible, including tracks routed through Web Audio.
+ function openContext(){
+  if(ac)return;
+  if(!Context)throw new Error('No audio');
+  ac=new Context();mix=ac.createGain();mix.gain.value=on ? .52 : 0;
+  bgmGain=ac.createGain();bgmGain.gain.value=MUSIC_LEVEL;
+  let output=ac.destination;
+  if(ac.createDynamicsCompressor){
+   const limit=ac.createDynamicsCompressor(),out=ac.createGain();
+   limit.threshold.value=-9;limit.knee.value=6;limit.ratio.value=12;limit.attack.value=.003;limit.release.value=.18;
+   out.gain.value=TRIM;limit.connect(out);out.connect(ac.destination);output=limit;
+  }
+  mix.connect(output);bgmGain.connect(output);
+ }
+ function suspendContext(){
+  if(ac&&ac.state==='running'&&typeof ac.suspend==='function')try{ac.suspend().catch?.(()=>{});}catch(_){}
+ }
+ function resumeContext(){
+  if(!ac)return Promise.resolve();
+  let p;
+  try{p=ac.resume?.();}catch(e){return Promise.reject(e);}
+  return Promise.resolve(p).then(()=>{
+   if(hiddenNow){suspendContext();return;}
+   musicContextFailed=false;syncMusic();
+  });
+ }
  async function toggle(){
   const id=++ticket;on=!on;
   if(!on){
@@ -468,23 +510,12 @@ function create(Context){
    return false;
   }
   try{
-   if(!Context)throw new Error('No audio');
-   if(!ac){
-    ac=new Context();mix=ac.createGain();mix.gain.value=.52;
-    if(typeof ac.createMediaElementSource==='function'){bgmGain=ac.createGain();bgmGain.gain.value=.28;bgmGain.connect(mix);}
-    // Several explosions at once are held just under full volume.
-    if(ac.createDynamicsCompressor){
-     const limit=ac.createDynamicsCompressor(),out=ac.createGain();
-     limit.threshold.value=-9;limit.knee.value=6;limit.ratio.value=12;limit.attack.value=.003;limit.release.value=.18;
-     out.gain.value=TRIM;mix.connect(limit);limit.connect(out);out.connect(ac.destination);
-    }else mix.connect(ac.destination);
-    buildEngine();compose();
-   }
+   openContext();
+   if(!motor){buildEngine();compose();}
    mix.gain.setTargetAtTime(.52,ac.currentTime,.015);
-   if(bgm&&musicOn)wireBgm(bgm);
-   await ac.resume();
+   await resumeContext();
    loadSamples();
-  }catch(_){if(id===ticket){on=false;flush();}}
+  }catch(_){if(id===ticket){on=false;flush();mix?.gain.setTargetAtTime(0,ac.currentTime,.015);musicContextFailed=true;syncMusic();}}
   return on;
  }
  function engine(speed,running,type=0,boost=false,slide=0,air=false){
@@ -496,7 +527,7 @@ function create(Context){
   boosted=boost;
   const gear=Number(v>.34)+Number(v>.67)+Number(v>.92);
   lastEngine=t;
-  motor.frequency.setTargetAtTime(([43,31,36,49,34,26][type]??40)+v*110-gear*13+(boost?21:air?14:0),t,.058);
+  motor.frequency.setTargetAtTime(([43,31,36,49,34,26,32,54][type]??40)+v*110-gear*13+(boost?21:air?14:0),t,.058);
   gain.gain.setTargetAtTime(.05+v*.087+(boost?.033:0),t,.049);
   if(tread){
    const slip=air?0:Math.min(1,Math.max(0,(Math.abs(slide)-52)/108));
@@ -585,13 +616,13 @@ function create(Context){
   flameSide?.pan.setTargetAtTime(Math.max(-1,Math.min(1,pan)),t,.12);
  }
  function duckMusic(t){
-  if(bgmGain&&ac){
+  if(bgmGain&&ac&&(synthNode||bgm&&wiredBgm.has(bgm))){
    bgmGain.gain.cancelScheduledValues(t);
-   bgmGain.gain.setTargetAtTime(.10,t,.04);
-   bgmGain.gain.setTargetAtTime(.28,t+1.35,.18);
+   bgmGain.gain.setTargetAtTime(MUSIC_DUCK,t,.04);
+   bgmGain.gain.setTargetAtTime(MUSIC_LEVEL,t+1.35,.18);
   }else if(bgm&&musicOn){
-   bgm.volume=.10;
-   if(typeof setTimeout==='function')setTimeout(()=>{if(bgm&&musicOn&&!bgmGain)bgm.volume=.28;},1400);
+   const el=bgm;el.volume=.10;
+   if(typeof setTimeout==='function')setTimeout(()=>{if(bgm===el&&musicOn&&!wiredBgm.has(el))el.volume=.28;},1400);
   }
  }
  function playVoiceNow(name){
@@ -622,9 +653,17 @@ function create(Context){
  function stopSynthBgm(){
   if(synthNode){try{synthNode.stop();}catch(_){}synthNode=null;}
  }
+ function pauseMedia(){
+  ++mediaTicket;
+  if(bgm&&mediaPlaying){try{bgm.pause();}catch(_){}}
+  mediaPlaying=false;
+ }
+ function dropMedia(){
+  pauseMedia();bgm=null;mediaKey=null;
+ }
  function startSynthBgm(key){
-  stopSynthBgm();
   if(!ac||!ac.createBuffer||!ac.createBufferSource||!musicOn||hiddenNow||ac.state!=='running')return false;
+  if(synthNode)return true;
   try{
    if(!synthBufs[key]){
     const data=paintTrack(key),b=ac.createBuffer(2,data[0].length,RATE);
@@ -632,22 +671,58 @@ function create(Context){
     synthBufs[key]=b;
    }
    const src=ac.createBufferSource();src.buffer=synthBufs[key];src.loop=true;
-   src.connect(bgmGain||mix);src.start(ac.currentTime);synthNode=src;
+   src.connect(bgmGain);src.start(ac.currentTime);synthNode=src;
    return true;
   }catch(_){return false;}
+ }
+ function playMedia(key){
+  if(typeof root.Audio!=='function'){musicOn=false;return;}
+  if(!bgm||mediaKey!==key){
+   dropMedia();
+   try{bgm=new root.Audio(trackUrl(key));bgm.loop=true;bgm.volume=.28;mediaKey=key;}
+   catch(_){musicOn=false;return;}
+  }
+  wireBgm(bgm);
+  if(mediaPlaying)return;
+  const el=bgm,id=++mediaTicket;
+  mediaPlaying=true;
+  const failed=()=>{
+   // A rejection from a track we already stopped must not cancel the new one.
+   if(id===mediaTicket&&bgm===el){mediaPlaying=false;musicOn=false;}
+  };
+  try{const p=el.play();if(p?.catch)p.catch(failed);}catch(_){failed();}
+ }
+ function syncMusic(){
+  if(!musicOn||hiddenNow){stopSynthBgm();pauseMedia();return;}
+  if(synthTracks.has(bgmTrack)){
+   if(ac?.state==='running'){
+    // Stop the temporary media fallback before starting the synthesized loop.
+    if(bgm)dropMedia();
+    if(startSynthBgm(bgmTrack))return;
+    musicContextFailed=true;
+   }
+   // While the context unlocks, keep an existing fallback playing. A
+   // browser without Web Audio can also use the ordinary background track.
+   if(!musicContextFailed&&ac?.createBuffer&&ac.createBufferSource)return;
+   stopSynthBgm();playMedia('bgm');return;
+  }
+  stopSynthBgm();playMedia(bgmTrack);
+ }
+ function prepareMusic(){
+  if(musicOn&&!hiddenNow&&synthTracks.has(bgmTrack)&&!ac&&Context){
+   try{openContext();}catch(_){musicContextFailed=true;}
+  }
+  // A previously wired MP3 also needs the context after a tab was hidden
+  // with both switches off. Start media within the click while it resumes.
+  if(!hiddenNow&&(on||musicOn)&&ac&&ac.state!=='running')
+   resumeContext().catch(()=>{musicContextFailed=true;syncMusic();});
+  syncMusic();
  }
  function setHidden(hid){
   hiddenNow=!!hid;
   if(hiddenNow){
-   flush();
-   stopSynthBgm();
-   if(bgm&&musicOn){try{bgm.pause();bgmPausedByHide=true;}catch(_){}}
-   if(ac&&ac.state==='running'&&typeof ac.suspend==='function')try{ac.suspend().catch?.(()=>{});}catch(_){}
-  }else{
-   if(on&&ac&&ac.state==='suspended'&&typeof ac.resume==='function')try{ac.resume().catch?.(()=>{});}catch(_){}
-   if(synthTracks.has(bgmTrack)&&musicOn&&ac&&ac.createBuffer)startSynthBgm(bgmTrack);
-   else if(bgm&&musicOn&&bgmPausedByHide){bgmPausedByHide=false;try{const p=bgm.play();if(p?.catch)p.catch(()=>{});}catch(_){}}
-  }
+   flush();stopSynthBgm();pauseMedia();suspendContext();
+  }else prepareMusic();
  }
  function setArena(id){
   if(id==='suburbs'){ensureSample('vo-hillcrest');ensureSample('vo-airtime');}
@@ -664,36 +739,13 @@ function create(Context){
  function track(){
   const next=bossOn?'bgm-boss':home;
   if(next===bgmTrack)return;
-  bgmTrack=next;
-  stopSynthBgm();
-  if(!bgm&&!musicOn)return;
-  const playing=musicOn;
-  if(bgm){try{bgm.pause();}catch(_){}bgm=null;}
-  if(!playing)return;
-  if(synthTracks.has(bgmTrack)&&ac&&ac.createBuffer&&ac.state==='running'){
-   startSynthBgm(bgmTrack);return;
-  }
-  if(typeof root.Audio==='function'){
-   const url=trackUrl(synthTracks.has(bgmTrack)?'bgm':bgmTrack);
-   try{bgm=new root.Audio(url);bgm.loop=true;bgm.volume=.28;wireBgm(bgm);if(!hiddenNow){const p=bgm.play();if(p?.catch)p.catch(()=>{musicOn=false;});}else bgmPausedByHide=true;}catch(_){musicOn=false;}
-  }
+  bgmTrack=next;musicContextFailed=false;
+  stopSynthBgm();dropMedia();prepareMusic();
  }
  function toggleMusic(){
-  if(synthTracks.has(bgmTrack)&&ac&&ac.createBuffer&&ac.state==='running'){
-   musicOn=!musicOn;
-   if(musicOn){bgmPausedByHide=false;startSynthBgm(bgmTrack);}
-   else{bgmPausedByHide=false;stopSynthBgm();}
-   return musicOn;
-  }
-  if(typeof root.Audio!=='function')return false;
-  if(!bgm){
-   const url=trackUrl(synthTracks.has(bgmTrack)?'bgm':bgmTrack);
-   try{bgm=new root.Audio(url);bgm.loop=true;bgm.volume=.28;wireBgm(bgm);}
-   catch(_){return false;}
-  }
   musicOn=!musicOn;
-  if(musicOn){bgmPausedByHide=false;wireBgm(bgm);try{const p=bgm.play();if(p?.catch)p.catch(()=>{musicOn=false;});}catch(_){musicOn=false;}}
-  else{bgmPausedByHide=false;stopSynthBgm();try{bgm.pause();}catch(_){}}
+  if(musicOn){musicContextFailed=false;prepareMusic();}
+  else{stopSynthBgm();pauseMedia();}
   return musicOn;
  }
  return {toggle,toggleMusic,setArena,setBoss,setHidden,voice,engine,effect,fire,get enabled(){return on;},get musicEnabled(){return musicOn;}};

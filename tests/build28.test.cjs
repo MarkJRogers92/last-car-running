@@ -17,7 +17,7 @@ function renderModels(){
  return root.vehicle;
 }
 
-test('all six cars keep glass, tires and plates attached through changes in pose and damage',()=>{
+test('all eight cars keep glass, tires and plates attached through changes in pose and damage',()=>{
  const render=renderModels(),plates=new Set();
  for(let i=0;i<W.GARAGE.length;i++){
   const c=W.create(i,'suburbs','explore','full').cars[0];

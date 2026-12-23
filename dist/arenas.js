@@ -10,7 +10,8 @@ const layouts={
  drivein:{title:'Dead Air Drive-In',bounds:[-4400,-2100,6000,3100],build:lot},
  mall:{title:'Mall After Midnight',bounds:[-2700,-2500,4300,3500],build:mall},
  ironworks:{title:'Ironworks Scrapyard',bounds:[-3400,-2500,5400,3500],build:ironworks},
- suburbs:{title:'Hillcrest Suburbs',bounds:[-3400,-2600,5000,3400],build:suburbs}
+ suburbs:{title:'Hillcrest Suburbs',bounds:[-3400,-2600,5000,3400],build:suburbs},
+ pier:{title:'Blackwater Pier',bounds:[-3000,-2400,4600,3400],build:pier}
 };
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const boxDistance=(x,y,p)=>Math.hypot(x-clamp(x,p.x,p.x+p.w),y-clamp(y,p.y,p.y+p.h));
@@ -111,6 +112,9 @@ function setup(s,arena,round=0){
 // Authored clear of the roads' main lanes, pickups and starting grids.
 // Thin panels give the driver room to go around or smash through them.
 const breakables={
+ pier:[['sign',-2460,623,120,30],['fence',-1200,635,190,30],['sign',1240,636,100,30],
+  ['fence',2780,635,180,30],['barrier',-1500,1160,65,30],['barrier',-1390,1160,65,30],
+  ['sign',680,-1025,120,30],['fence',2750,-1560,190,30],['barrier',1620,2920,65,30]],
  fossil:[['fence',2288,693,240,30],['sign',-1688,724,100,30],
   ['bone',2970,762,240,30],['pump',-1550,790,30,30],['store',-1040,1373,150,30],
   ['barrier',-1912,616,65,30],['barrier',-1672,616,65,30],['barrier',4270,602,65,30],
@@ -353,6 +357,66 @@ function mall({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,p
  start([-1760,465,0],[-270,465,Math.PI],[2980,447,3.14],[895,2270,-1.57]);
  start([3370,-1240,Math.PI],[1660,-1230,0],[-1610,510,0],[1630,2180,Math.PI]);
  start([3010,3100,-1.57],[3040,1410,1.57],[800,-1150,1.57],[-1970,1310,0]);
+}
+function pier({wall,marker,road,landmark,shortcut,supply,caches,barrels,pad,link,start,hazard,setpiece}){
+ // The waterfront runs east-west. Three narrow boardwalks lead over the
+ // water to a lower cross-pier. The water footprints are also collision walls.
+ marker(-2350,-1450,'FERRY TERMINAL');marker(200,-1500,'ARCADE ROW');marker(3200,-1450,'COAST ROAD');
+ marker(-2200,465,'FERRY GATE');marker(250,465,'MIDWAY DRIVE');marker(3250,465,'PIER ENTRANCE');
+ marker(-1300,1970,'WEST PIER');marker(1700,1970,'WHEEL PIER');marker(3450,1970,'EAST PIER');marker(600,2640,'LOWER BOARDWALK');
+ road(280,-2700,465,4300,465);
+ road(220,-2700,-1450,4300,-1450);
+ road(200,-2700,-1450,-2700,1260,4300,1260,4300,-1450);
+ road(190,-1300,465,-1300,2640);road(190,1700,465,1700,2640);road(190,3450,465,3450,2640);
+ road(190,-2700,-550,4300,-550);
+ for(const x of [1150,2180])road(190,x,-1450,x,465);
+ road(190,-2700,2640,4300,2640);
+ // Avoid a flat water sheet in the simulation. These six rectangular
+ // footprints leave the three boardwalks and the lower cross-pier open.
+ for(const [x,w] of [[-3000,1490],[-1090,2580],[1910,1330],[3660,940]])wall(x,1460,w,990,'water');
+ wall(-3000,2830,7600,570,'water');
+ // A pair of breakable ticket shutters blocks the center pier and one
+ // approach to the cross-pier. Drivers can reach the same loop on either side.
+ shortcut(1490,1940,420,70,'boardwalk','WHEEL PIER TICKETS',true,'rail');
+ shortcut(3150,2450,70,380,'boardwalk','EAST PIER LOCK',false,'overdrive');
+ // Inland buildings and the wheel's raised foundation sit off the roads.
+ wall(-2450,-1270,620,380,'ferry','FERRY TERMINAL');
+ wall(-2350,-450,700,430,'ferry','FERRY DEPOT');
+ wall(-1580,-1260,550,420,'arcade','ARCADE ROW');
+ wall(-915,-1050,430,400,'plinth','MIDWAY ARCADE',16);
+ landmark('pierarcade',-700,-850,16,430,0,'Midway Arcade');
+ wall(-850,-375,700,350,'arcade','PRIZE HALL');
+ wall(180,-1260,800,390,'arcade','BALLROOM');
+ wall(1300,-1260,650,380,'ferry','FERRY OFFICE');
+ wall(2340,-1260,550,380,'arcade','PHOTO BOOTH');
+ wall(3220,-1260,650,380,'arcade','BOARDWALK INN');
+ wall(350,-380,600,370,'arcade','TICKET HALL');
+ wall(1300,-380,720,370,'ferry','PIER SERVICES');
+ wall(2690,-380,500,370,'arcade','COASTAL GIFTS');
+ wall(3650,-380,420,370,'ferry','EAST DEPOT');
+ wall(2130,890,340,170,'plinth','BLACKWATER WHEEL',16);
+ landmark('pierwheel',2300,1050,16,340,0,'Blackwater Wheel');
+ // A few small inland blocks give the north streets a useful loop.
+ wall(-2470,-2130,650,370,'ferry','FERRY PARKING');
+ wall(-1480,-2130,680,370,'arcade','NORTH ARCADE');
+ wall(-420,-2130,860,370,'arcade','MARQUEE');
+ wall(880,-2130,760,370,'ferry','NORTH TERMINAL');
+ wall(2090,-2130,730,370,'arcade','GAME HALL');
+ wall(3220,-2130,750,370,'ferry','COAST DEPOT');
+ supply('HSFBR',-2560,465,-1600,465,-520,465,750,465,2900,465);
+ supply('BMHLFO',-2700,-1100,-1300,-650,200,-1450,1700,-650,3450,-1450,4300,-650);
+ supply('RSHFBM',-1300,1250,1700,1260,3450,1260,-1300,2320,1700,2300,3450,2300);
+ supply('HBSRLO',-2100,2640,-1200,2640,300,2640,1500,2640,2500,2640,3950,2640);
+ supply('CJ',-700,-1450,3450,2640);
+ supply('DD',-1300,925,2180,-550);
+ caches(-2600,820,-1700,-710,-1000,1150,440,-710,1130,800,2510,700,3710,950,-2300,2640,600,2640,2350,2640);
+ barrels(-1580,370,-1580,550,200,370,200,550,3120,370,3120,550,-1300,1680,3450,1680);
+ pad(-2100,465,1);pad(-1300,-1450,1);pad(2000,-1450,-1);pad(3500,465,-1);pad(3100,1260,-1);pad(-500,1260,1);pad(500,2640,1);pad(-2100,2640,-1);
+ link(-2820,-2200,4380,1240);
+ setpiece(1080,850,'arcBurst','MIDWAY GENERATOR','cloak');
+ start([-1935,465,0],[-250,465,Math.PI],[3180,-1450,Math.PI],[1700,2490,-1.57]);
+ start([4020,465,Math.PI],[1600,465,0],[-1300,-1450,0],[3450,2210,1.57]);
+ start([-1300,2400,-1.57],[-1300,1210,1.57],[3200,2640,Math.PI],[1700,-1450,0]);
 }
 function ironworks({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,setpiece}){
  marker(-2320,-1600,'SLAG BASIN');marker(800,-1600,'BLAST FURNACE');marker(3450,-1600,'SMOKESTACK ROW');

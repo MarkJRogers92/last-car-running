@@ -37,7 +37,7 @@ test('the tactical view draws every arena and every kind of shot',()=>{
  const kinds=[...W.rack.slice(1),'freeze',undefined];
  for(const {id} of W.ARENAS){
   const q=setup();q.go();q.id('camera').onclick();
-  q.id({mall:'mallArena',fossil:'fossilArena',drivein:'driveArena',ironworks:'ironArena',suburbs:'suburbsArena'}[id]).onclick();
+  q.id({mall:'mallArena',fossil:'fossilArena',drivein:'driveArena',ironworks:'ironArena',suburbs:'suburbsArena',pier:'pierArena'}[id]).onclick();
   q.go(2);q.id('start').onclick();q.run('skipIntro()');
   for(const kind of kinds){q.run('state.shots.push('+JSON.stringify({x:0,y:0,vx:1,vy:1,life:.02,owner:0,bounces:0,kind})+')');q.run('draw(.016)');}
   q.go(5);assert.ok(q.run('state.time')>0,id);
@@ -153,7 +153,7 @@ test('the rival setting is saved, bad saves fall back, and saved ranks reach the
 test('a controller reaches Hillcrest, Campaign and Onslaught, and flicks Hop and Rear-Fire once each',()=>{
  const pad={axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))},q=setup({pad});q.go();
  const press=i=>{pad.buttons[i].pressed=true;q.go(2);pad.buttons[i].pressed=false;q.go();};
- for(let i=0;i<3;i++)press(13);assert.equal(q.run('state.arena'),'suburbs');press(13);assert.equal(q.run('arena'),0);
+ for(let i=0;i<3;i++)press(13);assert.equal(q.run('state.arena'),'suburbs');press(13);assert.equal(q.run('state.arena'),'pier');press(13);assert.equal(q.run('arena'),0);
  press(1);assert.match(q.id('skillButton').textContent,/Hard/);
  press(11);assert.equal(q.run('state.onslaught'),true);
  for(const [y,name] of [[-1,'hop'],[1,'rearFire']]){

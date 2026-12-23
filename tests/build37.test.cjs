@@ -3,7 +3,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),vm=requir
 const {source,W}=require('./game-harness.cjs');
 
 const cars=(()=>{const ctx={window:{}};vm.runInNewContext(source('car-meshes.js'),ctx);return ctx.window.LCRCars;})();
-const LENGTH=[29,37,33,25,35,38];
+const LENGTH=[29,37,33,25,35,38,38,38];
 
 // The drawing function on its own, with a chosen damage state and renderer.
 function modelRunner(){
@@ -20,14 +20,14 @@ function modelRunner(){
 }
 
 test('sky, surfaces, dressing and car models load before the scene that draws them',()=>{
- const html=source('index.html'),at=f=>html.indexOf('src="'+f+'.js?v=49"');
- assert.match(html,/BUILD 49/);
+ const html=source('index.html'),at=f=>html.indexOf('src="'+f+'.js?v=52"');
+ assert.match(html,/BUILD 52/);
  const order=['arenas','world','sky','materials','effects','roadgl','car-meshes','landmarks','landmark-meshes','streets','dressing','scene3d','sound','atlas','game'].map(at);
  assert.ok(order.every(i=>i>0));
  assert.deepEqual(order,[...order].sort((a,b)=>a-b));
 });
 
-test('six complete car models fit their collision size and stay inside the download budget',()=>{
+test('eight complete car models fit their collision size and stay inside the download budget',()=>{
  assert.equal(cars.length,W.GARAGE.length);
  assert.ok(source('car-meshes.js').length<7*1024*1024);
  for(const [i,car] of cars.entries()){
@@ -49,7 +49,7 @@ test('six complete car models fit their collision size and stay inside the downl
 
 test('a ready car model replaces the panels, keeps plates and damage parts, and never edits the car',()=>{
  const draw=modelRunner();
- for(let type=0;type<6;type++)for(const fraction of [1,.56,.21,.1,0]){
+ for(let type=0;type<8;type++)for(const fraction of [1,.56,.21,.1,0]){
   const c=W.create(type,'suburbs','explore','full').cars[0];
   Object.assign(c,{x:0,y:0,z:0,a:.3,hp:0,paint:'#2f9bff'});c.hp=c.maxHp*fraction;
   const snapshot=JSON.stringify(c),seen=[];let plate=null,faces=0;
@@ -109,7 +109,7 @@ function scenery(id,dressed=true){
 }
 
 test('every arena is dressed the same way each time and stays inside its triangle budget',()=>{
- for(const id of ['mall','fossil','drivein','ironworks','suburbs']){
+ for(const id of ['mall','fossil','drivein','ironworks','suburbs','pier']){
   const plain=scenery(id,false),full=scenery(id),again=scenery(id);
   assert.ok(full.triangles>plain.triangles+5000,id+' '+full.triangles+' '+plain.triangles);
   assert.ok(full.triangles-plain.triangles<60000&&full.groups-plain.groups<120,id+' '+(full.triangles-plain.triangles)+' '+(full.groups-plain.groups));

@@ -7,7 +7,7 @@ const styles={
  lodge:['#845349','#f0aa52','#312c35'],camp:['#97644b','#ffe19b','#594038'],midway:['#b74a55','#ffc353','#483146'],
  garage:['#4d5469','#57edef','#252b42'],shop:['#59495a','#ffbf68','#292339'],bowling:['#724450','#ff7587','#261834'],
  station:['#415577','#81ddff','#152036'],cinema:['#853148','#ffd77d','#311c31'],record:['#5f497a','#fc73ce','#301d42'],
- arcade:['#564379','#fb5af0','#221537'],rink:['#377293','#8dfff0','#203c5c'],food:['#a6535a','#ffcd6b','#50213c'],
+ ferry:['#536277','#79e5dc','#253649'],arcade:['#564379','#fb5af0','#221537'],rink:['#377293','#8dfff0','#203c5c'],food:['#a6535a','#ffcd6b','#50213c'],
  radio:['#8b4845','#ff7248','#35213c'],motel:['#a75258','#ff9e66','#3d2033'],service:['#825354','#ffdf70','#372838'],
  depot:['#605465','#ffc679','#32263c'],diner:['#863d55','#f996e3','#371c36'],gas:['#953e48','#ffb441','#45212d'],
  containers:['#574650','#f5bf62','#282636'],quarry:['#6a6563','#ffcc64','#312e31'],
@@ -19,10 +19,10 @@ const styles={
 };
 // What each building is made of: a layer of the surface textures, plus 10.
 const TILE=11,CONCRETE=12,BRICK=13,STEEL=14,ROCK=15,BOARDS=16,EARTH=17,SHOPGLASS=8,LAMPLIT=9;
-const walls={lodge:BOARDS,camp:BOARDS,porch:BOARDS,suburb:BOARDS,midway:BOARDS,garage:STEEL,quarry:STEEL,depot:STEEL,foundry:STEEL,
+const walls={ferry:STEEL,lodge:BOARDS,camp:BOARDS,porch:BOARDS,suburb:BOARDS,midway:BOARDS,garage:STEEL,quarry:STEEL,depot:STEEL,foundry:STEEL,
  smelter:BRICK,shop:BRICK,record:BRICK,bowling:BRICK,arcade:BRICK,radio:BRICK,service:CONCRETE,station:CONCRETE,diner:TILE,rink:TILE,
  cinema:CONCRETE,food:CONCRETE,motel:CONCRETE,gas:CONCRETE,terrace:CONCRETE,hillroad:CONCRETE};
-const heights={lodge:118,camp:78,midway:114,garage:143,shop:128,bowling:132,station:148,cinema:156,record:106,arcade:142,rink:131,food:113,radio:117,motel:128,service:101,depot:110,diner:87,gas:86,quarry:105,foundry:138,smelter:156,slag:22,scrap:90,suburb:112,porch:84,lawn:18,cliff:165};
+const heights={ferry:129,lodge:118,camp:78,midway:114,garage:143,shop:128,bowling:132,station:148,cinema:156,record:106,arcade:142,rink:131,food:113,radio:117,motel:128,service:101,depot:110,diner:87,gas:86,quarry:105,foundry:138,smelter:156,slag:22,scrap:90,suburb:112,porch:84,lawn:18,cliff:165};
 const extras=[
  ['REX GATE','#ffe396','#442627'],['DEAD AIR','#ffd482','#183053'],['ROUTE 87','#9cf6fa','#22314d'],
  ['MOTEL','#ff84b3','#222039'],['TRANSIT','#f5fdff','#253b4c'],['RAM THROUGH','#fff6c0','#8e3530'],
@@ -53,7 +53,7 @@ function lamps(s){
  if(lampCache.has(s))return lampCache.get(s);
  const list=[];
  for(const p of s.props){
-  if(!p.style||p.style==='ramp'||p.style==='foot'||p.style==='wheel'||p.w+p.h<330)continue;
+  if(!p.style||p.style==='ramp'||p.style==='foot'||p.style==='wheel'||p.style==='water'||p.w+p.h<330)continue;
   const {x,y,w,h,style}=p,trees=['pine','forest','lake','pool','slag','stone','plinth','yard','scrap','containers'].includes(style);
   const tall=(heights[style]||85)+(trees?56:38);
   const seed=Math.abs(Math.round(x*3+y*5));
@@ -84,7 +84,7 @@ function surface(s){
   g.lineWidth=width;g.strokeStyle='#ff0000';g.stroke();
  }
  for(const p of s.props){
-  if(p.kind!=='wall'||p.style==='ramp'||p.style==='foot')continue;
+  if(p.kind!=='wall'||p.style==='ramp'||p.style==='foot'||p.style==='water')continue;
   for(const [i,a] of [[58,.14],[31,.21],[12,.34]]){
    g.fillStyle='rgba(0,0,0,'+a+')';g.fillRect(p.x-i,p.y-i,p.w+2*i,p.h+2*i);
   }
@@ -144,7 +144,9 @@ function lanes(s){
 }
 function placed(item){
  if(meshCache.has(item))return meshCache.get(item);
- const {v,p,f}=root.LCRMeshes[item.mesh],c=Math.cos(item.angle),a=Math.sin(item.angle),k=item.size*.001;
+ const source=root.LCRMeshes?.[item.mesh];
+ if(!source)return [];
+ const {v,p,f}=source,c=Math.cos(item.angle),a=Math.sin(item.angle),k=item.size*.001;
  const vs=[],faces=[],planes=new Map();
  for(let i=0;i<v.length;i+=3)vs.push([item.x+(c*v[i]-a*v[i+1])*k,item.y+(a*v[i]+c*v[i+1])*k,item.z+v[i+2]*k]);
  const colors=p.map(code=>({lit:code[0]==='+',color:'#'+code.replace('+','')}));
@@ -215,7 +217,7 @@ function pavement({s,face,visible,group}){
 const pieces=new WeakMap();
 function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,skin=()=>{},quiet=false,obstructs=()=>false}){
  const fixed=!!group;
- const park=s.arena==='fossil',lot=s.arena==='drivein',iron=s.arena==='ironworks',sub=s.arena==='suburbs',mall=!park&&!lot&&!iron&&!sub;
+ const park=s.arena==='fossil',lot=s.arena==='drivein',iron=s.arena==='ironworks',sub=s.arena==='suburbs',pier=s.arena==='pier',mall=!park&&!lot&&!iron&&!sub&&!pier;
  const rand=(n)=>((Math.imul(n,1664525)+1013904223)>>>0)/4294967296;
  function stroke(a,b,r,c,lit=false){
   const u=b[0]-a[0],v=b[1]-a[1],w=b[2]-a[2];
@@ -527,14 +529,14 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
  }
  function building(p){
   const {style,x,y,w,h,name}=p,bz=p.baseZ||0;
-  if(style==='ramp'||style==='wheel'||style==='foot')return;
+  if(style==='ramp'||style==='wheel'||style==='foot'||style==='water')return;
   if(['lake','pool','slag','stone','forest','pine','cliff'].includes(style))return bluffs(p);
   if(style==='yard'||style==='scrap'||style==='containers')return freight(p);
   const height=p.height||heights[style]||108;
   if(style==='plinth'){
    skin(CONCRETE);box(x,y,w,h,bz,height,'#4c4c60');skin(TILE);
    box(x+5,y+5,w-10,h-10,bz+height,2,'#847267');skin(0);
-   if(name)for(const d of [-1,1])board(facade(x+w*.5,y+(d+1)*h/2,0,d),0,bz+height*.53,Math.min(129,w),height-2,name,1);
+   if(name&&!pier)for(const d of [-1,1])board(facade(x+w*.5,y+(d+1)*h/2,0,d),0,bz+height*.53,Math.min(129,w),height-2,name,1);
    return;
   }
   if(style==='lawn'){
@@ -1017,6 +1019,35 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    }
   }
  }
+ // Timber decking and brass rails follow the edges of the playable piers.
+ function pierDeck(){
+  const edges=[];
+  const gaps=[[-3000,-1510],[-1090,1490],[1910,3240],[3660,4600]];
+  for(const [a,b] of gaps){
+   edges.push([a,1460,b,1460],[a,2450,b,2450]);
+  }
+  edges.push([-3000,2830,4600,2830]);
+  for(const x of [-1510,-1090,1490,1910,3240,3660])edges.push([x,1460,x,2450]);
+  for(const [x,y,X,Y] of edges){
+   const len=Math.hypot(X-x,Y-y),n=Math.ceil(len/450),u=(X-x)/len,v=(Y-y)/len;
+   for(let j=0;j<n;j++){
+    const a=j*len/n,b=(j+1)*len/n,m=(a+b)/2,cx=x+u*m,cy=y+v*m;
+    const draw=()=>{
+     const P=(d,z)=>[x+u*d,y+v*d,z],count=Math.ceil((b-a)/62);
+     stroke(P(a,34),P(b,34),2.2,'#a88067');
+     stroke(P(a,15),P(b,15),1.2,'#644650');
+     stroke(P(a,37),P(b,37),.8,'#70ddd2',true);
+     for(let k=0;k<=count;k++){
+      const d=a+(b-a)*k/count,q=P(d,0);
+      box(q[0]-2,q[1]-2,4,4,0,37,'#79575c');
+      if(k%2===0){box(q[0]-3,q[1]-3,6,6,35,4,'#ffc87b');}
+     }
+    };
+    if(fixed)group(cx,cy,(b-a)/2+50,draw);
+    else if(visible(cx,cy,(b-a)/2+50))draw();
+   }
+  }
+ }
  function perimeter(){
   const {left,top,right,bottom}=s.bounds;
   for(const [a,l,h,swap] of [[left+2,top,bottom,1],[right-2,top,bottom,1],[top+2,left,right,0],[bottom-2,left,right,0]]){
@@ -1108,7 +1139,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   for(const h of s.hills||[])group(h.x+h.w/2,h.y+h.h/2,Math.hypot(h.w,h.h)/2+160,()=>drawHill(h));
   pavement({s,face,visible,group});
   for(const p of s.props){
-   if(!p.style||p.style==='lake'||p.style==='pool'||p.style==='slag'||p.feature==='shutter')continue;
+   if(!p.style||p.style==='lake'||p.style==='pool'||p.style==='slag'||p.style==='water'||p.feature==='shutter')continue;
    group(p.x+p.w/2,p.y+p.h/2,Math.hypot(p.w,p.h)/2+145,()=>{building(p);frontage(p);},p);
   }
   for(const b of s.bridges)bridge(b);
@@ -1119,6 +1150,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   if(lot){group(670,860,4380,powerLines);group(2235,160,214,marquee);}
   if(mall)group(635,-350,1220,trackSigns);
   if(park)group(-1190,305,457,trackPrints);
+  if(pier)pierDeck();
   root.LCRDressing?.draw({s,face,box,stroke,group,halo});
   perimeter();
   return;
@@ -1130,6 +1162,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   if(lot&&visible(2235,160,214))marquee();
   if(mall&&visible(635,-350,1220))trackSigns();
   if(park&&visible(-1190,305,457))trackPrints();
+  if(pier)pierDeck();
   powerLines();perimeter();
   for(const b of s.bridges)bridge(b);
   for(const t of lamps(s))if(visible(t.x,t.y,125)&&!obstructs(t.owner))fixture(t);

@@ -4,6 +4,29 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 52 · Blackwater Pier
+
+- **Choose Pier** in Single Match. On the full map, follow three boardwalks above the water. Smash the Wheel Pier ticket gate for a railgun or break the East Pier lock for overdrive. The west approach stays open.
+- **Runaway wheel** gives you 4.5 seconds to leave the marked stretch of coast road. Turn down a side street when the warning appears.
+- **Undertow** is an armored surf wagon. Riptide knocks rivals back and puts out nearby fires. **Hotwire** is a quick hot rod. Pull alongside an opponent to hit them with Crossfire from either door. Use **E**, the Special button or gamepad Y.
+- **Garage** adds Sea Glass and Ember mastery paint, a High Tide glow for clearing the campaign in all eight cars, and two new campaign endings. Previous unlocks stay earned.
+
+## Build 51 · Rivalries
+
+- **Boss Rush** pits you against the Warden, the Surveyor and Kiln, one at a time. Pick an upgrade between fights and clear all three on one life.
+- **Car mastery** tracks a different challenge for each ride. Check the garage for your progress and unlock a signature paint finish.
+- **Grudges** grow after repeated wins. A returning rival flashes a warning before charging. Dodge or break their line of sight.
+
+## Build 50 · Repairs
+
+- **Run it back** starts a fresh Onslaught at wave 1 in the same arena. Daily retries also keep the same challenge.
+- **Daily Run** uses Normal rivals, full maps and no custom mutators. Choose your own car. Returning to the garage restores your usual arena, rival, settings and music. Same-day scores from earlier builds stay separate from the new best.
+- **Touch controls** give the steering pad two columns. Use Drift and Cruise beside it in landscape or underneath in portrait. The action buttons leave room for the radar.
+- **Garage** lets you drag across the car to turn it, including while customizing. Reduced motion turns off automatic rotation and momentum.
+- **Sound and music** have independent controls. Changing arenas, switching tabs and turning music off stop the previous track.
+- **Copy summary** appears on eligible results. Look for confirmation there, or select the text directly if your browser blocks copying.
+- **Offline play** works after the first successful installation over HTTPS or localhost. Let the initial download finish before disconnecting. The game keeps a complete copy including the car models and audio, and removes only its own older caches.
+
 ## Build 49 · Endless Encore
 
 - **Daily Run:** one seeded Onslaught run per day (UTC) with the same arena, boss rotation, upgrade rolls and Main Events for everyone. Best wave and score save per day, and the Results screen offers a one-click **Copy summary** button for Onslaught, Daily and winning runs.

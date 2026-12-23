@@ -37,17 +37,20 @@ test('EMP disables Hairpin for the stall and stops an impending Kiln charge',()=
 });
 
 test('full-map rematches rotate through every available chassis and keep each named rival',()=>{
- for(const [id,stage,rival] of [['mall','classic'],['fossil','last-admission',3],['drivein','dead-air',2],['mall','lost-property',1],['ironworks','meltdown',5]]){
+ for(const [id,stage,rival] of [['mall','classic'],['fossil','last-admission',3],['drivein','dead-air',2],['mall','lost-property',1],['ironworks','meltdown',5],['suburbs','hillcrest',4],['pier','classic']]){
   for(let i=0;i<W.GARAGE.length;i++){
    const seen=new Set([i]);
-   for(let r=0;r<3;r++){
+   // A featured rival in the player's model leaves two guest slots
+   // for seven other cars, requiring a fourth rotation.
+   const rounds=rival===i?4:3;
+   for(let r=0;r<rounds;r++){
     const s=W.create(i,id,stage,'full',r),types=s.cars.map(c=>c.type);
     assert.equal(types[0],i);assert.equal(types.length,4);
     if(rival!==undefined)assert.equal(types[1],rival);
     assert.equal(new Set(types.slice(1)).size,3);
     types.forEach(k=>seen.add(k));
    }
-   assert.equal(seen.size,6,id+' car '+i);
+   assert.equal(seen.size,W.GARAGE.length,id+' car '+i);
   }
  }
 });

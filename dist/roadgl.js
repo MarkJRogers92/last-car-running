@@ -67,6 +67,11 @@ vec3 localLight(vec2 p){
  if(venue==3)return lightPool(p,vec2(770,465),vec3(.48,.16,.04),340.)+
   lightPool(p,vec2(461,465),vec3(.32,.09,.03),210.)+
   lightPool(p,vec2(1081,465),vec3(.32,.09,.03),210.);
+ if(venue==5)return lightPool(p,vec2(2300,1050),vec3(.09,.40,.36),550.)+
+  lightPool(p,vec2(-700,-650),vec3(.44,.10,.18),380.)+
+  lightPool(p,vec2(1700,2460),vec3(.08,.30,.34),350.)+
+  lightPool(p,vec2(-1300,2640),vec3(.35,.14,.08),300.)+
+  lightPool(p,vec2(3450,2640),vec3(.26,.09,.24),300.);
  if(venue==4)return lightPool(p,vec2(-1900,465),vec3(.34,.22,.09),310.)+
   lightPool(p,vec2(650,465),vec3(.38,.20,.08),290.)+
   lightPool(p,vec2(2550,-1550),vec3(.12,.28,.36),340.);
@@ -123,8 +128,8 @@ vec3 horizonColor(vec3 ray){
  if(!wide&&venue==0)return mix(haze,vec3(.021,.044,.116),.58);
  return skyAt(ray,0.);
 }
-vec3 keyWay(){return normalize(venue==1?vec3(.94,.31,.40):venue==2?vec3(.76,-.63,.24):venue==3?vec3(.80,.24,.42):venue==4?vec3(.83,.50,.48):vec3(.80,-.36,.45));}
-vec3 keyTint(){return venue==1?vec3(.40,.62,.78):venue==2?vec3(1.25,.52,.24):venue==3?vec3(1.05,.42,.16):venue==4?vec3(.46,.56,.90):vec3(.62,.38,.74);}
+vec3 keyWay(){return normalize(venue==1?vec3(.94,.31,.40):venue==2?vec3(.76,-.63,.24):venue==3?vec3(.80,.24,.42):venue==4?vec3(.83,.50,.48):venue==5?vec3(.63,.72,.38):vec3(.80,-.36,.45));}
+vec3 keyTint(){return venue==1?vec3(.40,.62,.78):venue==2?vec3(1.25,.52,.24):venue==3?vec3(1.05,.42,.16):venue==4?vec3(.46,.56,.90):venue==5?vec3(.55,.94,.93):vec3(.62,.38,.74);}
 // Warm and cool lamp light, from the same map that paints it on the road.
 vec3 lampLight(sampler2D map,vec2 at){vec2 q=texture(map,at).gb;return q.x*vec3(.95,.52,.20)+q.y*vec3(.14,.62,.95);}
 `;
@@ -145,10 +150,30 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  if(wide&&lane<1.)skin=mix(detailAt(p,verge),skin,lane);
  float soak=venue==0?.10:venue==2?-.05:.02;
  float water=smoothstep(.44,.62,wear+soak+(.5-skin.b)*.22*fine);
- vec3 base=venue==0?vec3(.150,.140,.190):venue==1?vec3(.112,.160,.196):venue==3?vec3(.142,.118,.118):venue==4?vec3(.118,.128,.166):vec3(.235,.148,.172);
+ vec3 base=venue==0?vec3(.150,.140,.190):venue==1?vec3(.112,.160,.196):venue==3?vec3(.142,.118,.118):venue==4?vec3(.118,.128,.166):venue==5?vec3(.135,.125,.158):vec3(.235,.148,.172);
  if(wide){
-  vec3 apron=venue==0?vec3(.118,.104,.158):venue==1?vec3(.096,.190,.150):venue==3?vec3(.185,.120,.098):venue==4?vec3(.088,.150,.118):vec3(.330,.176,.130);
+  vec3 apron=venue==0?vec3(.118,.104,.158):venue==1?vec3(.096,.190,.150):venue==3?vec3(.185,.120,.098):venue==4?vec3(.088,.150,.118):venue==5?vec3(.176,.142,.153):vec3(.330,.176,.130);
   base=mix(apron,base,lane)*mix(.50,1.,smoothstep(.06,.26,mark.r));
+ }
+ // Blackwater's timber boardwalk and the deep water between its three piers.
+ bool sea=false;
+ if(venue==5){
+  bool finger=min(abs(p.x+1300.),min(abs(p.x-1700.),abs(p.x-3450.)))<210.;
+  bool crossPier=p.y>=2450.&&p.y<2830.;
+  sea=p.y>=2830.||(p.y>=1460.&&!finger&&!crossPier);
+  bool board=(p.y>=1060.&&p.y<1460.)||(p.y>=1460.&&(finger||crossPier)&&p.y<2830.);
+  if(sea){
+   float wave=sin(p.x*.039+p.y*.12+noiseAt(p*.023)*8.)*.5+.5;
+   float small=noiseAt(p*vec2(.075,.26));
+   base=vec3(.035,.195,.235)*(.74+.32*wave+.24*small);
+   skin=vec4(.5,.5,.5,1.);
+  }else if(board){
+   float plank=fract(p.y/13.);
+   float end=fract((p.x+floor(p.y/13.)*61.)/125.);
+   base=vec3(.245,.164,.153)*(.82+.29*noiseAt(vec2(floor(p.y/13.),floor((p.x+floor(p.y/13.)*61.)/125.))));
+   base*=mix(.49,1.,smoothstep(.015,.11,plank))*mix(.58,1.,smoothstep(.002,.016,end));
+   base*=.86+.20*noiseAt(p*vec2(.021,.43));
+  }
  }
  base*=(.60+.80*skin.a)*(1.02+.52*wear)*(fine>0.?1.:.86+.28*grit);
  if(venue==0)base*=.93+.14*noiseAt(floor(p/28.)+.5);
@@ -157,7 +182,8 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  vec2 swell=vec2(rippleAt(p*.31),rippleAt(p*vec2(.35,.07)+61.5))*.8+vec2(grit,noiseAt(p*vec2(.63,.11)))*.2-.5;
  swell*=venue==0?.42:.8;
  vec2 warp=slope*.9+swell;
- float wet=(venue==0?.62:venue==1?.56:venue==3?.48:venue==4?.56:.36)*mix(.42,1.,lane);
+ if(sea)warp=vec2(sin(p.y*.23+p.x*.028),cos(p.y*.14+noiseAt(p*.031)*6.))*.7;
+ float wet=sea?.91:(venue==0?.62:venue==1?.56:venue==3?.48:venue==4?.56:.36)*mix(.42,1.,lane);
  // Three looks along the ripple blur a thin neon line instead of folding it.
  vec2 bend=warp*vec2(.008,.041)*(1.24-.80*water);
  vec4 reflection=vec4(0.);
@@ -865,7 +891,8 @@ function pipeline(gl){
    [[.000,.014,.026],[1.05,1.01,.95],.76],
    [[.020,.002,.022],[1.06,.99,.96],.82],
    [[.024,.006,.004],[1.07,.99,.91],.82],
-   [[.002,.008,.030],[1.05,1.00,.95],.76]
+   [[.002,.008,.030],[1.05,1.00,.95],.76],
+   [[.002,.014,.020],[1.02,1.01,1.04],.84]
   ];
   function show(venue,rush){
    gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.BLEND);gl.bindVertexArray(null);
@@ -1082,7 +1109,7 @@ function pipeline(gl){
   }
   gl.uniform1f(scene.presence,1);
  }
- const fog=[[.106,.098,.172],[.149,.255,.347],[.317,.15,.215],[.25,.105,.095],[.114,.129,.212]];
+ const fog=[[.106,.098,.172],[.149,.255,.347],[.317,.15,.215],[.25,.105,.095],[.114,.129,.212],[.090,.179,.223]];
  let material=0,look=0,rush=0,showroom=0,spare=0;
  // How large to draw the 3D picture, compared with the overlay.
  const sizes=[1,.90,.78,.62],keepPace=pacer(sizes.length);
@@ -1093,7 +1120,7 @@ function pipeline(gl){
   if(size!==scale){scale=size;smallW=0;}
  }
  // Paint the sky of a venue once and cache it. A handful of strips keeps each step short.
- const domeFb=gl.createFramebuffer(),domes=[null,null,null,null,null];
+ const domeFb=gl.createFramebuffer(),domes=[null,null,null,null,null,null];
  let painter=null,painted=-1;
  function paintSky(venue){
   if(painted===venue)return;
@@ -1292,7 +1319,7 @@ function pipeline(gl){
    flashPos[j]=L.x;flashPos[j+1]=L.y;flashPos[j+2]=L.z||0;flashPos[j+3]=L.r||0;
    flashCol[j]=L.rgb[0];flashCol[j+1]=L.rgb[1];flashCol[j+2]=L.rgb[2];flashCol[j+3]=L.intensity||0;j+=4;
   }
-  const venue=s.arena==='suburbs'?4:s.arena==='ironworks'?3:s.arena==='drivein'?2:s.arena==='fossil'?1:0;
+  const venue=s.arena==='pier'?5:s.arena==='suburbs'?4:s.arena==='ironworks'?3:s.arena==='drivein'?2:s.arena==='fossil'?1:0;
   look=venue;paintSky(venue);
   rush=calm?0:rush+((boosting?1:0)-rush)*Math.min(1,dt*7);
   if(rush<.004)rush=0;

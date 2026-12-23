@@ -147,7 +147,9 @@ function routeMark(g,x,y,r,c){
 }
 function streetColor(style){
  if(style==='forest'||style==='pine'||style==='lawn')return '#345549';
- if(style==='lake'||style==='pool')return '#237092';
+ if(style==='lake'||style==='pool'||style==='water')return '#237092';
+ if(style==='boardwalk'||style==='ferry')return '#796552';
+ if(style==='arcade')return '#775472';
  if(style==='slag')return '#a93a1f';
  if(style==='foundry'||style==='smelter')return '#5a3f3a';
  if(style==='scrap')return '#4d413d';

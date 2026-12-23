@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const path=require('node:path');
 const {setup,source,W,A}=require('./game-harness.cjs');
 const Shows=require(path.resolve(__dirname,'../dist/shows.js'));
-const ARENAS=['mall','fossil','drivein','ironworks','suburbs'];
+const ARENAS=['mall','fossil','drivein','ironworks','suburbs','pier'];
 const clear=s=>{for(const c of s.cars.slice(1)){c.x=s.bounds.left+150;c.y=s.bounds.top+150+c.id*70;}};
 function match(arena,seed=5,size='full',kind='classic'){const s=W.create(0,arena,kind,size);s.shows=Shows.setup(seed);s.shows.next=0;return s;}
 function play(s,seconds,each){const hits=[],types=[];for(let i=0;i<seconds*60;i++){W.step(s,{},1/60,h=>hits.push(h));for(const e of s.events)types.push(e);s.events.length=0;each?.(s);}return {hits,types};}
@@ -35,7 +35,7 @@ test('every full arena has its own event, with fair warning before it can hurt',
   assert.ok(s.shows.next>s.time+30,arena+' rests');
   assert.ok(first===null||first-warned>=2.7,arena+' warned '+(first-warned));
  }
- assert.deepEqual([...kinds].sort(),['bowl','crane','eruption','saucer','twister']);
+ assert.deepEqual([...kinds].sort(),['bowl','crane','eruption','saucer','twister','wheel']);
 });
 test('the bowling ball hits whoever stays in the lane, comes back, and misses whoever leaves',()=>{
  for(const stay of [true,false]){
