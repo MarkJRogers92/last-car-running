@@ -20,8 +20,8 @@ function modelRunner(){
 }
 
 test('sky, surfaces, dressing and car models load before the scene that draws them',()=>{
- const html=source('index.html'),at=f=>html.indexOf('src="'+f+'.js?v=52"');
- assert.match(html,/BUILD 52/);
+ const html=source('index.html'),at=f=>html.indexOf('src="'+f+'.js?v=53"');
+ assert.match(html,/BUILD 53/);
  const order=['arenas','world','sky','materials','effects','roadgl','car-meshes','landmarks','landmark-meshes','streets','dressing','scene3d','sound','atlas','game'].map(at);
  assert.ok(order.every(i=>i>0));
  assert.deepEqual(order,[...order].sort((a,b)=>a-b));
@@ -29,7 +29,9 @@ test('sky, surfaces, dressing and car models load before the scene that draws th
 
 test('eight complete car models fit their collision size and stay inside the download budget',()=>{
  assert.equal(cars.length,W.GARAGE.length);
- assert.ok(source('car-meshes.js').length<7*1024*1024);
+ // Six cars had 7 MB between them. Eight keep the same allowance each.
+ assert.ok(source('car-meshes.js').length<cars.length*7/6*1024*1024);
+ for(const [i,car] of cars.entries())assert.ok(JSON.stringify(car).length<7/6*1024*1024,W.GARAGE[i].name+' download');
  for(const [i,car] of cars.entries()){
   for(const part of ['body','wheel']){
    const [data,order,count]=car[part],verts=Buffer.from(data,'base64'),index=Buffer.from(order,'base64');
@@ -115,7 +117,7 @@ test('every arena is dressed the same way each time and stays inside its triangl
   assert.ok(full.triangles-plain.triangles<60000&&full.groups-plain.groups<120,id+' '+(full.triangles-plain.triangles)+' '+(full.groups-plain.groups));
   assert.deepEqual([again.triangles,again.groups],[full.triangles,full.groups]);
   // Only surfaces the shader knows, and the plain finish is restored at the end.
-  for(const k of full.skins)assert.ok(k===undefined||[0,2,3,4,5,6,7,8,9].includes(k)||(k>=10&&k<18),id+' skin '+k);
+  for(const k of full.skins)assert.ok(k===undefined||[0,2,3,4,5,6,7,8,9].includes(k)||(k>=10&&k<20),id+' skin '+k);
  }
 });
 

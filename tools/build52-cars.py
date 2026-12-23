@@ -1,4 +1,7 @@
-"""Build two original vehicle models and garage portraits.
+"""Superseded in Build 53: Undertow and Hotwire now come from tools/build37-cars.py.
+Running this again would replace the detailed models with the older simple ones.
+
+Build two original vehicle models and garage portraits.
 
 python3 tools/build52-cars.py dist
 Requires numpy and Pillow. The original six packed cars are preserved. Each

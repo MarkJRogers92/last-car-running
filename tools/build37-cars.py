@@ -1,4 +1,4 @@
-"""Blender 5+ • Turn the Build 37 Tripo cars into game models.
+"""Blender 5+ • Turn the Tripo cars into game models (six from Build 37, two from Build 53).
 
 Each GLB is squared up, mirrored from its better side, given clean lamps, new
 wheels and any missing parts, then thinned out. The fine detail of the original
@@ -36,6 +36,8 @@ PAINT = 'ff00ff'  # marks a patch that takes the car's own colour
 # mend: (x, y, z) ranges to repaint in the car's own colour, where an original part was taken away
 # level: the same ranges with the direction the smoothed surface faces
 # chin: how far out the floor is cut away, for bumpers that curl under
+# belly: front end of the dark floor, for a nose that is open underneath
+# faces: how many triangles the generated body keeps, when added parts need the room
 # plate, tail, head: height of the number plate, then |y| and height of the lamps
 CARS = {
     'tapedeck': dict(turn=-90, keep=1, scale=(66, 68, 73), shift=1, wheel=(-.300, .329, .087, .0885, .140, .262), radius=6.5, style='twin', paint='e01818', flank='dd060a', plate=.192, tail=(.13, .19), head=(.15, .178)),
@@ -44,6 +46,8 @@ CARS = {
     'switchback': dict(turn=90, keep=-1, scale=(58, 72, 70), shift=0, wheel=(-.293, .319, .080, .084, .135, .232), radius=6.0, style='mesh', paint='1d9a26', mend=[((-.224, -.046), (0, .150), (.3475, .3615))], chin=.40, plate=.150, tail=(.10, .198), head=(.12, .195)),
     'flatliner': dict(turn=90, keep=-1, scale=(96, 130, 118), shift=0, bend=((-.5, -.24, .31, .5), (-40, -15, 21.8, 40)), wheel=(-.317, .390, .054, .062, .068, .130), radius=6.3, style='wire', paint='8030b8', plate=.102, tail=(.10, .14), head=(.085, .11)),
     'ironclad': dict(turn=90, keep=-1, scale=(88, 122, 170), shift=0, bend=((-.5, -.24, .24, .385, .5), (-40, -17, 13, 33, 47)), floor=1.3, wheel=(-.304, .312, .058, .058, .131, .187), radius=9.4, style='heavy', paint='dc4a1c', span=(.024, .010), plate=.073, tail=(.09, .072), head=(.075, .085)),
+    'undertow': dict(turn=90, keep=1, scale=(76, 82, 65), shift=0, wheel=(-.250, .305, .093, .0905, .135, .232), radius=6.6, style='slot', paint='189880', plate=.132, tail=(.195, .25), head=(.165, .207)),
+    'hotwire': dict(turn=90, keep=1, scale=(76, 78, 66), shift=0, wheel=(-.2945, .375, .097, .093, .150, .232), radius=6.7, style='moon', paint='f03000', mend=[((-.145, -.025), (.15, .2035), (.106, .170))], belly=.19, faces=6900, plate=.165, tail=(.19, .195), head=(.108, .235)),
 }
 
 
@@ -184,6 +188,34 @@ def mend(name, mesh, wheel):
                 t = (z - .262) / .072
                 k = min(1, float(np.interp(a, turns, under) * (1 - t) + np.interp(a, turns, over) * t) / far)
                 v.co.x, v.co.y = u * k - .40, math.copysign(w * k + .19, v.co.y)
+    if name == 'undertow':
+        # the front windows were open holes into a rough cabin, so the cabin goes and real panes go in
+        y0, y1 = (hit((.052, 2, z), (0, -1, 0)).y - .007 for z in (.292, .402))
+        drop(mesh, lambda c: abs(c.y) < .172 and -.36 < c.x < .2 and .14 < c.z < .404)
+        for way in (1, -1):
+            pane = []
+            for t in np.linspace(0, 1, 5):
+                z, y = .292 + .110 * t, y0 + (y1 - y0) * t
+                pane.append([(x, way * y, z) for x in np.linspace(.056, .256 - .060 * t, 7)])
+            sheets.append((pane, GLASS, (0, way, 0)))
+        sheets.append(([[(.2705 - .053 * t, y, .316 + .088 * t) for y in np.linspace(-.176, .176, 11)] for t in (0, .5, 1)], GLASS, (1, 0, .6)))
+    if name == 'hotwire':
+        # a scuff on the door is pressed flat, and the boot handle pushed in behind the plate
+        zs = np.linspace(.100, .176, 12)
+        door = [[hit((x, 2, z), (0, -1, 0)).y for z in zs] for x in (-.150, -.020)]
+        for v in mesh.vertices:
+            x, y, z = v.co
+            if -.150 < x < -.020 and .100 < z < .176 and abs(y) > .17:
+                t = (x + .150) / .130
+                v.co.y = math.copysign(min(abs(y), float(np.interp(z, zs, door[0]) * (1 - t) + np.interp(z, zs, door[1]) * t)), y)
+            if x < -.486 and abs(y) < .045 and .132 < z < .26:
+                v.co.x = -.486
+        # a chopped roof, and no chimney standing on the hood
+        drop(mesh, lambda c: abs(c.y) < .035 and .225 < c.x < .305 and c.z > .3425)
+        drop(mesh, lambda c: c.x > .468 and .05 < abs(c.y) < .095 and c.z < .118)
+        for v in mesh.vertices:
+            if v.co.z > .33:
+                v.co.z = .33 + (v.co.z - .33) * .78
     if name == 'ironclad':
         # tread standing outside the usual cut
         drop(mesh, lambda c: abs(c.y) > .1055 and math.hypot(c.x + .300, c.z - .0625) < .0615)
@@ -411,6 +443,59 @@ def details(name, p):
         step = p.last
         for i in range(5):
             p.on(1, (.004 + i * .021, .014 + i * .021), (.032, .048), 'f2b01e', out=.009, bevel=0, base=step)
+    if name == 'undertow':
+        # three fins at the tail of the surfboard
+        for y, x in ((0, -.392), (.045, -.370)):
+            p.box((x - .016, y - .002, .494), (x + .020, y + .002, .512), 'f2603f', .001, pair=y > 0)
+            p.box((x - .024, y - .002, .506), (x + .004, y + .002, .5215), 'f2603f', .001, pair=y > 0)
+    if name == 'hotwire':
+        # a blower and scoop through the hood
+        p.box((.188, -.050, .300), (.348, .050, .347), DARK, pair=False)
+        p.box((.195, -.050, .344), (.340, .050, .380), 'aeb0ba', .006, pair=False)
+        for i in range(6):
+            p.box((.205 + i * .0225, -.054, .347), (.2125 + i * .0225, .054, .383), CHROME, .001, pair=False)
+        p.box((.205, -.040, .380), (.322, .040, .392), DARK, .001, pair=False)
+        p.box((.200, -.052, .391), (.338, .052, .424), CHROME, .009, pair=False)
+        p.box((.330, -.044, .397), (.3405, .044, .419), DARK, .001, pair=False)
+        for y in (0, .029):
+            p.tube((.336, y, .408), (.3425, y, .408), .0105, 'd8203a', 10, pair=y > 0)
+        # belt and pulleys on its nose
+        p.box((.344, -.020, .326), (.358, .020, .372), DARK, .004, pair=False)
+        for z, r in ((.366, .017), (.336, .013)):
+            p.tube((.350, 0, z), (.364, 0, z), r, CHROME, 12, pair=False)
+        # side pipes along the running boards
+        p.tube((.205, .196, .136), (.150, .217, .114), .0125, CHROME, 12)
+        p.tube((.152, .217, .114), (-.150, .217, .114), .0125, CHROME, 12)
+        p.tube((-.148, .217, .114), (-.186, .232, .110), .0125, CHROME, 12, .0155)
+        p.tube((-.182, .2305, .1104), (-.1872, .2325, .1099), .0118, DARK, 12)
+        for x in (.09, -.03, -.13):
+            p.tube((x, .217, .114), (x - .012, .217, .114), .0155, STEEL, 12)
+        # bullet tail lamps in chrome rims, and a nerf bar where two stray lamps hung
+        p.tube((-.405, .190, .195), (-.440, .190, .195), .0225, CHROME, 18)
+        p.tube((-.438, .190, .195), (-.452, .190, .195), .0180, RED, 18, .0105)
+        p.tube((.486, .128, .106), (.496, 0, .106), .0085, CHROME, 10)
+        p.tube((.460, .128, .106), (.486, .128, .106), .0085, CHROME, 10)
+        # the plate covers the old handle on the boot
+        p.box((-.4935, -.062, .139), (-.455, .062, .191), DARK, pair=False)
+        p.plate = (-.4890, -.4890), (.139, .191)
+        # a clean grille: slats that follow the V of the nose, inside a rim
+        def nose_line(points):
+            at = [((p.surface(y, z, -1) or .47) + .0012, y, z) for y, z in points]
+            return list(zip(at, at[1:]))
+        edge = [(.0555, .287), (.0565, .250), (.0525, .200), (.0400, .150), (.0230, .120), (.0030, .101)]
+        for a, b in nose_line(edge):
+            p.tube(a, b, .0034, CHROME, 7)
+        for i in range(6):
+            y = .0050 + i * .0082
+            low = float(np.interp(-y, [-e[0] for e in edge[1:]], [e[1] for e in edge[1:]])) + .004
+            for a, b in nose_line([(y, z) for z in np.linspace(low, .285, 4)]):
+                p.tube(a, b, .0019, CHROME, 5)
+        # a bright rim round the chopped windshield
+        for a, b in nose_line([(0, .4135), (.070, .4120), (.125, .4040), (.1435, .3880), (.1470, .3520), (.1400, .3390), (.070, .3450), (0, .3475)]):
+            p.tube(a, b, .0030, CHROME, 6)
+        # front axle and frame rails, seen under the open nose
+        p.tube((.375, .150, .097), (.375, -.150, .097), .0085, STEEL, 10, pair=False)
+        p.box((.200, .050, .098), (.440, .066, .122), DARK, .001)
     return lamps
 
 
@@ -518,7 +603,7 @@ def wheel(style):
             tints.append(tint)
 
     rubber, tread, metal, dim, hole = '1b1b20', '141418', 'c4c5cd', '5a5b66', '0c0c10'
-    heavy = style in ('steel', 'heavy')
+    heavy = style in ('steel', 'heavy', 'slot')
     rim = .60 if heavy else .68
     ring([(rim, -.40), (.84, -.50), (.95, -.46), (1, -.36)], rubber)
     ring([(1, -.36), (1, -.13), (.965, -.12), (.965, -.08), (1, -.07), (1, .07), (.965, .08), (.965, .12), (1, .13), (1, .36)], tread, 36 if heavy else 30, .055 if heavy else 0)
@@ -555,6 +640,22 @@ def wheel(style):
         for i in range(18):
             spoke(i * math.tau / 18, .12, rim - .07, .02, .02, .36, .32, .06, 'd2d3dc')
         disc(.17, .35, 'e6e7ee', 16, .10)
+    elif style == 'slot':
+        # white steel wheels with five slots and a teal cap
+        white = 'e6e5df'
+        ring([(rim, .42), (rim - .05, .46), (rim - .10, .32), (.40, .24), (.30, .30)], white)
+        for i in range(5):
+            spoke(i * math.tau / 5, .34, .46, .085, .115, .305, .305, .03, hole)
+        disc(.30, .30, white, 20, .03)
+        ring([(.19, .31), (.19, .40), (.15, .43)], metal, 16)
+        disc(.15, .43, '21a893', 16, .03)
+    elif style == 'moon':
+        # whitewalls, red steel wheels and polished baby moons
+        ring([(rim, .43), (rim + .17, .508), (rim + .03, .472)], 'eee9dc')
+        ring([(rim, .43), (rim - .05, .47), (rim - .09, .36)], 'e2e3ea')
+        ring([(rim - .09, .36), (.50, .22), (.42, .20)], 'b8241c')
+        ring([(.42, .20), (.41, .33), (.34, .41)], 'dcdde6')
+        disc(.34, .41, 'e6e7ee', 24, .10)
     else:
         base = 'b8a48c' if style == 'steel' else '6b6460'
         ring([(rim, .42), (rim - .05, .45), (rim - .10, .30), (.36, .16), (.30, .26)], base)
@@ -661,7 +762,7 @@ def build(name):
     bpy.ops.object.modifier_apply(modifier='tri')
     shell(low, chin=q.get('chin', 1))
     thin = low.modifiers.new('thin', 'DECIMATE')
-    thin.ratio = min(1, 8000 / len(low.data.polygons))
+    thin.ratio = min(1, q.get('faces', 8000) / len(low.data.polygons))
     bpy.ops.object.modifier_apply(modifier='thin')
     low = join([low] + extras)
     tri = low.modifiers.new('tri', 'TRIANGULATE')
@@ -749,9 +850,33 @@ def build(name):
         lamp[(x > .29) & (top > .62) & (sat < .4) & (y > .03) & (y < .11) & (z > .06)] = 1
         lamp[(x > .2) & (z > .138) & (top > .5) & (sat > .5) & (hue > .075) & (hue < .17)] = 1
         lamp[(x < -.44) & (z > .12) & (y > .07) & (top > .5) & (sat > .75) & (np.minimum(hue, 1 - hue) < .02)] = 1
+    if name == 'undertow':
+        # stripes along the board, lit lenses, and glass only where the panes are
+        board = (z > .455) & (top > .6) & (hue > .10) & (hue < .20) & (y < .115)
+        for mid, half, hexa in ((0, .005, '8a5a35'), (.038, .008, 'f2603f'), (.0525, .0025, '16a08a')):
+            k = (np.clip((half - np.abs(y - mid)) / .0014 + .5, 0, 1) * board)[..., None]
+            rgb = rgb * (1 - k) + np.array([int(hexa[i:i + 2], 16) / 255 for i in (0, 2, 4)]) * k
+        lamp[(x < -.42) & (z > .195) & (z < .30) & (top > .45) & (sat > .6) & (np.minimum(hue, 1 - hue) < .04)] = 1
+        lens = (x > .43) & (np.hypot(y - .165, z - .207) < .0255)
+        rgb[lens], lamp[lens] = [1, .94, .81], 1
+    if name == 'hotwire':
+        # the picture's blue cast comes off the bright metal, and the panes match the other cars
+        cold = (hue > .48) & (hue < .66) & (paint < .5)
+        rgb[cold & (top > .5)] = top[cold & (top > .5)][:, None] * np.array([.93, .94, 1])
+        rgb[cold & (top <= .5) & (z > .33)] = [int(GLASS[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        rgb[(x > .425) & (y < .054) & (z > .105) & (z < .288) & (paint < .5) & (top < .8)] = [.07, .07, .08]
+        lens = (x > .435) & (np.hypot(y - .108, z - .235) < .0275)
+        rgb[lens], lamp[lens] = [1, .94, .81], 1
+        lamp[(x < -.4395) & (np.hypot(y - .190, z - .195) < .0185) & (top > .5) & (sat > .5)] = 1
+        top, bottom = rgb.max(axis=2), rgb.min(axis=2)
+        sat = (top - bottom) / np.maximum(top, 1e-4)
     paint[lamp > 0] = 0
-    belt = dict(tapedeck=.235, repotruck=.36, freesample=.40, switchback=.235, flatliner=.142).get(name, .2)
+    belt = dict(tapedeck=.235, repotruck=.36, freesample=.40, switchback=.235, flatliner=.142, undertow=.29, hotwire=.33).get(name, .2)
     glass = ((z > belt) & (top < .44) & (sat < .5) & (paint < .2)).astype(np.float32)
+    if name == 'undertow':
+        glass[(x < .05) | (y > .206) | (z > .405)] = 0
+    if name == 'hotwire':
+        glass[(x > .13) | (y > .19)] = 0
     if name == 'repotruck':
         glass[x < .04] = 0
     ref = float(np.median(top[paint > .9])) if (paint > .9).any() else 1
@@ -784,7 +909,7 @@ def build(name):
     S = np.array([sx, sy, sz], dtype=np.float32)
     co, _, uv = corners(low.data)
     # dark underside, so nothing shows through the wheel arches
-    a, b = np.array([rear - r * 1.2, .022 - inner, hub * .7]), np.array([front + r * 1.15, inner - .022, hub * q.get('floor', 1.9)])
+    a, b = np.array([rear - r * 1.2, .022 - inner, hub * .7]), np.array([q.get('belly', front + r * 1.15), inner - .022, hub * q.get('floor', 1.9)])
     quads = [((0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)), ((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)), ((0, 1, 0), (1, 1, 0), (1, 1, 1), (0, 1, 1)),
              ((0, 0, 0), (0, 1, 0), (0, 1, 1), (0, 0, 1)), ((1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1)), ((0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0))]
     under = np.array([a + (b - a) * np.array(g[i]) for g in quads for i in (0, 1, 2, 0, 2, 3)], dtype=np.float32)

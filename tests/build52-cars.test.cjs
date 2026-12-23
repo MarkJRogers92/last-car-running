@@ -27,12 +27,15 @@ test('the two new cars have distinct, complete indexed models and valid texture 
    swatches.add(raw.readUInt16LE(p+8)+','+raw.readUInt16LE(p+10));
   }
   assert.ok(swatches.size>100,'model includes multiple surface orientations');
-  for(const kind of ['color','normal','mask']){
+  // Like the other six, surface normals are a JPEG so their channels keep full detail.
+  assert.match(car.normal,/^data:image\/jpeg;base64,\/9j\//);
+  for(const kind of ['color','mask']){
    assert.match(car[kind],/^data:image\/webp;base64,/);
    const b=Buffer.from(car[kind].split(',')[1],'base64');
    assert.equal(b.toString('ascii',0,4),'RIFF');assert.equal(b.toString('ascii',8,12),'WEBP');
   }
-  assert.ok(car.plate[0]<car.lo[0]+1&&car.head[0]>car.hi[0]-2);
+  // Hotwire's lamps stand beside its pointed grille, a little behind the very front.
+  assert.ok(car.plate[0]<car.lo[0]+1&&car.head[0]>car.hi[0]-4);
  }
  assert.notEqual(cars[6].body[0],cars[7].body[0]);
 });

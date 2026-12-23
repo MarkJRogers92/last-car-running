@@ -155,13 +155,12 @@ vec3 surface(vec2 p,float depth,vec3 ray){
   vec3 apron=venue==0?vec3(.118,.104,.158):venue==1?vec3(.096,.190,.150):venue==3?vec3(.185,.120,.098):venue==4?vec3(.088,.150,.118):venue==5?vec3(.176,.142,.153):vec3(.330,.176,.130);
   base=mix(apron,base,lane)*mix(.50,1.,smoothstep(.06,.26,mark.r));
  }
- // Blackwater's timber boardwalk and the deep water between its three piers.
+ // Blackwater's timber promenade. The piers stand on pilings, so past the
+ // seawall the ground is deep water all the way out.
  bool sea=false;
  if(venue==5){
-  bool finger=min(abs(p.x+1300.),min(abs(p.x-1700.),abs(p.x-3450.)))<210.;
-  bool crossPier=p.y>=2450.&&p.y<2830.;
-  sea=p.y>=2830.||(p.y>=1460.&&!finger&&!crossPier);
-  bool board=(p.y>=1060.&&p.y<1460.)||(p.y>=1460.&&(finger||crossPier)&&p.y<2830.);
+  sea=p.y>=1460.;
+  bool board=p.y>=1060.||(p.y>=618.&&lane<.5);
   if(sea){
    float wave=sin(p.x*.039+p.y*.12+noiseAt(p*.023)*8.)*.5+.5;
    float small=noiseAt(p*vec2(.075,.26));
@@ -338,12 +337,16 @@ void main(){
    int layer=int(attr.y)-10;
    // Flat roofs are poured, whatever the walls below them are made of.
    if(side.z>.98&&layer>2&&layer<7)layer=2;
+   // Timber decks keep their boards, laid across the way the pier runs.
+   bool turned=layer==9;
+   if(layer>7)layer=6;
    float mottling=noiseAt(plane*.094);
    vec3 base=col,bump=n;
    float grime=.82+.12*mottling+(layer<0||fine==0.?.14*noiseAt(plane*.87):.07);
    if(layer>=0){
-    vec4 skin=detailAt(plane,layer);
+    vec4 skin=detailAt(turned?plane.yx:plane,layer);
     vec2 slope=(skin.rg*2.-1.)*fine*1.25;
+    if(turned)slope=slope.yx;
     bump=side.z>max(side.x,side.y)?vec3(slope,0.):side.x>side.y?vec3(0.,slope):vec3(slope.x,0.,slope.y);
     bump=normalize(n+bump);
     base*=.30+1.40*skin.a;
@@ -943,9 +946,9 @@ function pipeline(gl){
  function printSigns(s){
   panels.clear();
   const sheet=document.createElement('canvas'),list=root.LCRStreets.signs(s);
-  // Reuse the sign atlas and its mipmaps for the six vehicle plates.
+  // Reuse the sign atlas and its mipmaps for the eight vehicle plates.
   const firstPlate=list.length;
-  for(const plate of ['REWIND','HOOKED','FR33BIE','APEX','RIP-66','NO-BRK'])list.push([plate,'#181b2b','#efdfb9']);
+  for(const plate of ['REWIND','HOOKED','FR33BIE','APEX','RIP-66','NO-BRK','HI-TIDE','NO-KEY'])list.push([plate,'#181b2b','#efdfb9']);
   // Plates the player can earn. The names match LOOKS in game.js.
   for(const plate of ['ROOKIE','HUNTER','S-RANK','NIGHT','ENDLESS','LEGEND'])list.push([plate,'#181b2b',plate==='LEGEND'?'#ffcf4a':'#efdfb9']);
   const cols=4,rows=Math.max(1,Math.ceil(list.length/cols));
@@ -960,7 +963,7 @@ function pipeline(gl){
    g.shadowColor=color;g.shadowBlur=plate?0:10;
    g.font=plate?'900 76px Arial, sans-serif':'900 53px Arial, sans-serif';g.fillText(name,x+192,y+50,345);
    g.shadowBlur=0;
-   panels.set(plate?i-firstPlate<6?i-firstPlate:'plate:'+name:name,[[x+3,y+4],[x+381,y+4],[x+381,y+92],[x+3,y+92]].map(([u,v])=>[u/sheet.width,v/sheet.height]));
+   panels.set(plate?i-firstPlate<8?i-firstPlate:'plate:'+name:name,[[x+3,y+4],[x+381,y+4],[x+381,y+92],[x+3,y+92]].map(([u,v])=>[u/sheet.width,v/sheet.height]));
   });
   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,signs);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sheet);

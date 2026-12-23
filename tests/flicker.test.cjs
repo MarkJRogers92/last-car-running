@@ -28,7 +28,7 @@ function upright(id){
 }
 
 test('no two wall pieces share a plane in any arena, so nothing flickers while driving',()=>{
- for(const id of ['mall','fossil','drivein','ironworks','suburbs']){
+ for(const id of ['mall','fossil','drivein','ironworks','suburbs','pier']){
   const planes=upright(id);let faces=0;const bad=[];
   for(const list of planes.values())for(let i=0;i<list.length;i++){
    faces++;

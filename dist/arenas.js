@@ -88,6 +88,8 @@ function setup(s,arena,round=0){
  }
  if(s.hills.length){
   for(const p of s.props)if(p.bridge===undefined)p.baseZ=terrainAt(s,p.x+p.w/2,p.y+p.h/2).z;
+  // Open water stops cars on the shore and on every deck raised above it.
+  for(const p of s.props)if(p.style==='water'){p.baseZ=45;p.height=2000;}
   for(const q of s.pickups)if(q.deck===undefined)q.z=terrainAt(s,q.x,q.y).z;
   for(const p of s.pads)p.z=terrainAt(s,p.x,p.y).z;
   for(const p of s.portals)p.z=terrainAt(s,p.x,p.y).z;
@@ -114,7 +116,7 @@ function setup(s,arena,round=0){
 const breakables={
  pier:[['sign',-2460,623,120,30],['fence',-1200,635,190,30],['sign',1240,636,100,30],
   ['fence',2780,635,180,30],['barrier',-1500,1160,65,30],['barrier',-1390,1160,65,30],
-  ['sign',680,-1025,120,30],['fence',2750,-1560,190,30],['barrier',1620,2920,65,30]],
+  ['sign',680,-850,120,30],['fence',2750,-1560,190,30],['barrier',1620,2780,65,30]],
  fossil:[['fence',2288,693,240,30],['sign',-1688,724,100,30],
   ['bone',2970,762,240,30],['pump',-1550,790,30,30],['store',-1040,1373,150,30],
   ['barrier',-1912,616,65,30],['barrier',-1672,616,65,30],['barrier',4270,602,65,30],
@@ -358,9 +360,20 @@ function mall({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,p
  start([3370,-1240,Math.PI],[1660,-1230,0],[-1610,510,0],[1630,2180,Math.PI]);
  start([3010,3100,-1.57],[3040,1410,1.57],[800,-1150,1.57],[-1970,1310,0]);
 }
-function pier({wall,marker,road,landmark,shortcut,supply,caches,barrels,pad,link,start,hazard,setpiece}){
- // The waterfront runs east-west. Three narrow boardwalks lead over the
- // water to a lower cross-pier. The water footprints are also collision walls.
+function pier({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,plateau,slope,setpiece}){
+ // The waterfront runs east-west. Three timber piers climb over the water to
+ // a raised cross-pier. The water footprints are also collision walls.
+ for(const x of [-1510,1490,3240]){
+  slope(x,1460,420,340,'y',0,60,'pier');plateau(x,1800,420,650,60,'pier');
+ }
+ // The cross-pier crests between the west and wheel piers, above the coaster.
+ plateau(-3000,2450,1910,380,60,'pier');plateau(1490,2450,3110,380,60,'pier');
+ slope(-1090,2450,240,380,'x',60,90,'pier');plateau(-850,2450,2100,380,90,'pier','THE CREST');slope(1250,2450,240,380,'x',90,60,'pier');
+ // Arcade Row runs over a hill between its buildings, open to the south.
+ slope(-1000,-1760,400,500,'x',0,70);plateau(-600,-1760,1100,500,70,'terrace','ARCADE HILL');slope(500,-1760,380,500,'x',70,0);
+ // A terrace with a ramp at each end and a drop on both long sides.
+ slope(-980,700,440,360,'x',0,80);plateau(-540,700,900,360,80,'terrace','MIDWAY TERRACE');slope(360,700,440,360,'x',80,0);
+ bridge(1150,-550,false,'Arcade Overpass');
  marker(-2350,-1450,'FERRY TERMINAL');marker(200,-1500,'ARCADE ROW');marker(3200,-1450,'COAST ROAD');
  marker(-2200,465,'FERRY GATE');marker(250,465,'MIDWAY DRIVE');marker(3250,465,'PIER ENTRANCE');
  marker(-1300,1970,'WEST PIER');marker(1700,1970,'WHEEL PIER');marker(3450,1970,'EAST PIER');marker(600,2640,'LOWER BOARDWALK');
@@ -396,6 +409,24 @@ function pier({wall,marker,road,landmark,shortcut,supply,caches,barrels,pad,link
  wall(3650,-380,420,370,'ferry','EAST DEPOT');
  wall(2130,890,340,170,'plinth','BLACKWATER WHEEL',16);
  landmark('pierwheel',2300,1050,16,340,0,'Blackwater Wheel');
+ // Rides and stalls line the promenade south of Midway Drive.
+ wall(-205,775,210,210,'plinth','CAROUSEL',16);landmark('carousel',-100,880,96,250,0,'Carousel');
+ wall(2850,800,170,170,'plinth','DROP TOWER',16);landmark('droptower',2935,885,16,640,0,'Drop Tower');
+ wall(1330,800,180,180,'plinth','HELTER SKELTER',16);landmark('helter',1420,890,16,340,0,'Helter Skelter');
+ wall(-2330,760,560,270,'arcade','DODGEMS');wall(3790,720,320,210,'ferry','BAIT AND TACKLE');
+ for(const [x,y,a] of [[-1680,1085,0],[-1540,1085,0],[890,1085,0],[1050,1085,0],[1930,1085,0],[2620,1085,0],[3180,860,-Math.PI/2],[-2490,1085,0]]){
+  const w=a<0?96:134,h=a<0?134:96;
+  wall(x-w/2,y-h/2,w,h,'plinth','',8);landmark('stall',x,y,8,130,a);
+ }
+ // Palms in planters carry the festoon lights beside the drive.
+ for(const x of [-2200,-1760,-820,-380,60,500,940,1420,1980,2420,3080,3680,4060]){
+  wall(x-22,628,44,44,'plinth','',14);landmark('palm',x,650,14,190,x*.37);
+ }
+ // Nothing drives on the water, so the largest sights stand in it.
+ landmark('coaster',200,1955,0,2200,0,'Sea Serpent');
+ landmark('beacon',-2250,1960,0,560,0,'Blackwater Light');
+ landmark('steamer',2575,1960,0,980,.12,'Belle of Blackwater');
+ for(const [x,y,a] of [[-1780,1690,.5],[-2720,2230,2.7],[4010,1730,1.2],[4260,2160,-.5]])landmark('trawler',x,y,0,300,a);
  // A few small inland blocks give the north streets a useful loop.
  wall(-2470,-2130,650,370,'ferry','FERRY PARKING');
  wall(-1480,-2130,680,370,'arcade','NORTH ARCADE');
@@ -404,12 +435,12 @@ function pier({wall,marker,road,landmark,shortcut,supply,caches,barrels,pad,link
  wall(2090,-2130,730,370,'arcade','GAME HALL');
  wall(3220,-2130,750,370,'ferry','COAST DEPOT');
  supply('HSFBR',-2560,465,-1600,465,-520,465,750,465,2900,465);
- supply('BMHLFO',-2700,-1100,-1300,-650,200,-1450,1700,-650,3450,-1450,4300,-650);
+ supply('BMHLFO',-2700,-1100,-1300,-650,200,-1450,2010,-650,3450,-1450,4300,-650);
  supply('RSHFBM',-1300,1250,1700,1260,3450,1260,-1300,2320,1700,2300,3450,2300);
  supply('HBSRLO',-2100,2640,-1200,2640,300,2640,1500,2640,2500,2640,3950,2640);
  supply('CJ',-700,-1450,3450,2640);
  supply('DD',-1300,925,2180,-550);
- caches(-2600,820,-1700,-710,-1000,1150,440,-710,1130,800,2510,700,3710,950,-2300,2640,600,2640,2350,2640);
+ caches(-2600,820,-1700,-710,-1080,1130,440,-760,250,880,2560,760,3710,1080,-2300,2640,600,2640,2350,2640);
  barrels(-1580,370,-1580,550,200,370,200,550,3120,370,3120,550,-1300,1680,3450,1680);
  pad(-2100,465,1);pad(-1300,-1450,1);pad(2000,-1450,-1);pad(3500,465,-1);pad(3100,1260,-1);pad(-500,1260,1);pad(500,2640,1);pad(-2100,2640,-1);
  link(-2820,-2200,4380,1240);

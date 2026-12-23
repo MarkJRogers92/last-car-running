@@ -4,6 +4,12 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 53 · High Tide
+
+- **Blackwater Pier has height.** Three timber piers climb over the water to a raised boardwalk with a crest in the middle. Inland there is a hill on Arcade Row, an overpass, and a terrace beside Midway Drive.
+- **The waterfront is full.** The Sea Serpent coaster runs over the bay between the west and wheel piers, next to a lighthouse, a paddle steamer and fishing boats. A carousel, drop tower, helter skelter, stalls and lit palms line the promenade.
+- **Undertow and Hotwire** have new detailed models to match the other six cars, with their own damage, paint and number plates.
+
 ## Build 52 · Blackwater Pier
 
 - **Choose Pier** in Single Match. On the full map, follow three boardwalks above the water. Smash the Wheel Pier ticket gate for a railgun or break the East Pier lock for overdrive. The west approach stays open.

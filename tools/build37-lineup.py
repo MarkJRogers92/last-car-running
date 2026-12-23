@@ -1,4 +1,4 @@
-"""Draw the garage's strip of six side views from the finished car models.
+"""Draw the garage's strip of side views from the finished car models.
 
 blender -b --factory-startup --python-exit-code 1 --python tools/build37-lineup.py -- WORK_DIR OUT_DIR
 Leaves one transparent picture per car, for build37-pack.py to join.
@@ -14,8 +14,10 @@ from mathutils import Matrix
 
 work, out = map(Path, sys.argv[sys.argv.index('--') + 1:][:2])
 out.mkdir(parents=True, exist_ok=True)
-PAINT = dict(tapedeck='c72c47', repotruck='dc8735', freesample='437dbe', switchback='72a45a', flatliner='7f4bd6', ironclad='c85a2b')
+PAINT = dict(tapedeck='c72c47', repotruck='dc8735', freesample='437dbe', switchback='72a45a', flatliner='7f4bd6', ironclad='c85a2b', undertow='21b9ae', hotwire='f55938')
 for name, paint in PAINT.items():
+    if not (work / f'{name}.json').exists():
+        continue
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     info, m, t = json.load(open(work / f'{name}.json')), np.load(work / f'{name}-mesh.npz'), np.load(work / f'{name}.npz')

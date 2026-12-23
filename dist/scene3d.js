@@ -20,7 +20,7 @@ function floorLight(x,y,p){
 const neon=['#ffa552','#7d9eeb','#e460b1','#6ec8b9'];
 const paintwork=['#c72c47','#dc8735','#437dbe','#72a45a','#7f4bd6','#c85a2b','#21b9ae','#f55938'];
 // Top, face and trim of each car's torn rear bumper. An empty one takes the car's paint.
-const looseBar=[['','','#1b1a22'],['#33323c','#45444f','#5b5a66'],['#8e919b','#a8abb4','#cdcfd6'],['','','#1b1a22'],['#25242d','#34333e','#b9bac6'],['','#1d1c23','#e3ad22'],['','','#21b9ae'],['','','#f55938']];
+const looseBar=[['','','#1b1a22'],['#33323c','#45444f','#5b5a66'],['#8e919b','#a8abb4','#cdcfd6'],['','','#1b1a22'],['#25242d','#34333e','#b9bac6'],['','#1d1c23','#e3ad22'],['#3a3436','#4c4446','#6a6062'],['#8e919b','#a8abb4','#cdcfd6']];
 function tint(c,k,d){const n=Math.round(limit((d-235)/770,0,.84)*16), shade=Math.round(k*20),key=c+'|'+shade+'|'+n;if(colors.has(key))return colors.get(key);let hex=c.slice(1);if(hex.length===3)hex=hex.split('').map(x=>x+x).join('');const x=parseInt(hex,16),s=shade/20,t=n/16;const out='rgb('+Math.round(ease((x>>16)*s,21,t))+','+Math.round(ease(((x>>8)&255)*s,24,t))+','+Math.round(ease((x&255)*s,39,t))+')';colors.set(key,out);return out;}
 function view(v){const x=v[0]-cam.x,y=v[1]-cam.y,z=v[2]-cam.z,a=x*F[0]+y*F[1];return [x*R[0]+y*R[1],a*sp+z*cp,a*cp-z*sp];}
 function clip(vs){const out=[];for(let i=0;i<vs.length;i++){const a=vs[i],b=vs[(i+1)%vs.length],ok=a[2]>=NEAR,next=b[2]>=NEAR;if(ok)out.push(a);if(ok!==next){const t=(NEAR-a[2])/(b[2]-a[2]);out.push([ease(a[0],b[0],t),ease(a[1],b[1],t),NEAR]);}}return out;}
@@ -70,7 +70,7 @@ function blocked(x,y,z,props){
  // A cutaway must not hide labels behind it.
  const start=.015;
  for(const p of props){
-  if(p.broken||p.kind!=='wall'&&p.kind!=='gate'&&p.feature!=='volcano'||obstructs(p))continue;
+  if(p.broken||p.style==='water'||p.kind!=='wall'&&p.kind!=='gate'&&p.feature!=='volcano'||obstructs(p))continue;
   let lo=start,hi=.985;
   if(Math.abs(dx)<.0001){if(cam.x<p.x||cam.x>p.x+p.w)continue;}
   else{const t=(p.x-cam.x)/dx,u=(p.x+p.w-cam.x)/dx;lo=Math.max(lo,Math.min(t,u));hi=Math.min(hi,Math.max(t,u));}
@@ -1233,9 +1233,9 @@ function bendPanel(type,stage,x,y,z){
 }
 // The same crushed corners for the detailed car models: start and reach along
 // the car, side, depth across it, then how far the metal moves.
-const DENTS=[[11,16,-1,10,-6,3,8],[16,18,1,13,-7,-3,-6],[-13,-14,1,13,4,-5,-7],[-10,-15,-1,9,5,2,-5],[-12,-18,-1,12,4,3,-6],[14,20,1,14,-5,-3,-5],[-13,-17,-1,12,4,3,-6],[15,19,1,12,-5,-3,-6]];
+const DENTS=[[11,16,-1,10,-6,3,8],[16,18,1,13,-7,-3,-6],[-13,-14,1,13,4,-5,-7],[-10,-15,-1,9,5,2,-5],[-12,-18,-1,12,4,3,-6],[14,20,1,14,-5,-3,-5],[-16,-19,-1,13,4,4,-6],[15,19,1,12,-5,-3,-6]];
 // Where a torn door leaves a gap: rear x, front x, sill, top.
-const DOORS=[[-9,9,8,17.5],[5,19,10,24],[0,15,11,26],[-7,9,8,17],[-4,8,7,16.5],[16,24,13,20],[-16,9,10,21],[-17,-2,9,18]];
+const DOORS=[[-9,9,8,17.5],[5,19,10,24],[0,15,11,26],[-7,9,8,17],[-4,8,7,16.5],[16,24,13,20],[4.5,18.5,8,19.2],[-6.5,9,9,21]];
 function pose(c,m,stage,tr,axle){
  const basis=at=>{
   const o=at(0,0,0);
@@ -1274,7 +1274,7 @@ function roadMotion(s,reduce,calm){
   if(stage<2||calm)m.panel=null;
   else if(m.stage<2&&!c.bossKind){
    // Release a door once, carrying the velocity of its hinge at impact.
-   const side=c.doorSide||-1,forward=[0,7,9,0,5,7,-3,-9][c.type];
+   const side=c.doorSide||-1,forward=[0,7,9,0,5,7,9,1][c.type];
    m.panel={at:s.time,x:c.x+ca*forward-sa*side*18,y:c.y+sa*forward+ca*side*18,
     z:c.z||0,floor:c.roadZ||0,vx:c.vx*.82-sa*side*96,vy:c.vy*.82+ca*side*96,a:c.a,side};
   }
@@ -1297,7 +1297,7 @@ function roadMotion(s,reduce,calm){
    if(m.past.length>44)m.past.shift();
   }else m.past=null;
   if(z||c.deck>=0||!c.hp||(Math.abs(slide)<62&&!(m.brakes&&v>114))){m.axle=null;continue;}
-  const L=[19,24,22,16,24,26,22,23][c.type]||19,W=[13,16,15,14,15,18,15,17][c.type]||13;
+  const L=[19,24,22,16,24,26,19,22][c.type]||19,W=[13,16,15,14,15,18,15,15][c.type]||13;
   const axle={x:c.x-L*ca,y:c.y-L*sa,ca,sa,t:s.time,W};
   const a=m.axle;
   if(!a){m.axle=axle;continue;}
@@ -1486,7 +1486,7 @@ function weaponPods(c,time,quiet,near,W,tr,b){
  if(!gun||gun==='standard')return;
  const tint=gun==='breaker'?'#62f8ff':root.Wreck.supplies[gun].color;
  const recoil=quiet?0:limit(((c.visualFire||0)-time+.051)/.116,0,1)*3;
- const z=[19,22,28,21,23,26][c.type]||19,x=-9-recoil;
+ const z=[19,22,28,21,23,26,20,19][c.type]||19,x=-9-recoil;
  for(const side of [-1,1]){
   const y=side*(W+2.85);
   if(!near){b(x,y-3,23,6,z-2,5,tint);continue;}
@@ -1676,7 +1676,7 @@ function bossGlow(c,time,quiet,tr){
 }
 function model(c,time,props,admission,chapter,boosting,quiet,calm){
  const hatch=c.type===3,hearse=c.type===4,rig=c.type===5;
- const L=[29,37,33,25,35,38,37.7,37.6][c.type]||29,W=[15,18,17,15.8,16.5,19.5,18.1,20.2][c.type]||15,ca=Math.cos(c.a),sa=Math.sin(c.a),hp=c.hp/c.maxHp,paint=hp<=0?'#41343c':hp<.32?(rig?'#6b3522':hearse?'#3a2558':c.type===1?'#8f623e':c.type===2?'#514357':hatch?'#454937':'#5f2e35'):c.paint||paintwork[c.type];
+ const L=[29,37,33,25,35,38,37.7,37.6][c.type]||29,W=[15,18,17,15.8,16.5,19.5,18.1,18][c.type]||15,ca=Math.cos(c.a),sa=Math.sin(c.a),hp=c.hp/c.maxHp,paint=hp<=0?'#41343c':hp<.32?(rig?'#6b3522':hearse?'#3a2558':c.type===1?'#8f623e':c.type===2?'#514357':hatch?'#454937':'#5f2e35'):c.paint||paintwork[c.type];
  const stage=damageStage(hp),m=chassis.get(c),lift=c.z||0;
  const road=(x,y,z)=>[c.x+x*ca-y*sa,c.y+x*sa+y*ca,z];
  const cosine=Math.cos(m.lean),sine=Math.sin(m.lean),grade=m.pitch+Math.atan(c.grade||0),nose=Math.cos(grade),rise=Math.sin(grade);
@@ -2036,14 +2036,9 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
   }
  }
  if(ride&&c.hp>0){
-  if(c.type>=6){
-   const hot=c.type===6?'#55ffe1':'#ff9553';
-   for(const side of [-1,1]){
-    gpu.halo(tr(35,side*12,14),12,'#fff0c0',.66,true);
-    gpu.halo(tr(-35,side*12,14),11,'#ff3355',.62,true);
-    if(boosting)gpu.halo(tr(-36,side*8,11),22,hot,.88,true);
-   }
-  }
+  // Undertow boosts from the tail, Hotwire from its side pipes.
+  if(boosting&&c.type===6)for(const side of [-1,1])gpu.halo(tr(-36,side*8,11),22,'#55ffe1',.88,true);
+  if(boosting&&c.type===7)for(const side of [-1,1])gpu.halo(tr(-15.5,side*18.5,7.5),17,'#ff9553',.88,true);
   // Glow around the lamps that are part of the detailed models.
   if(tow)for(const side of [-1,1])if(quiet||side*Math.sin(time*8)>.05)gpu.halo(tr(12.5,side*12.8,40),13,'#ff9b36',.68);
   if(hearse&&!(c.alt>0))for(const x of [-25,-6])gpu.halo(tr(x,0,29),13,'#64f6ff',.42,true);
@@ -2846,8 +2841,7 @@ function draw(g,s,o){
   const cover=s.full?limit((820-d)/165,0,1):1;
   const isLane=(y>=110&&y<=170)||(y>=750&&y<=812);
   if(pier){
-   const water=y+T/2>=2830||y+T/2>=1460&&!(y+T/2>=2450&&y+T/2<2830)&&![-1300,1700,3450].some(u=>Math.abs(x+T/2-u)<210);
-   const board=y+T/2>=1060;
+   const water=y+T/2>=1460,board=y+T/2>=618;
    const color=water?['#184455','#1a4859','#1c4758','#194152'][v%4]:board?['#65504b','#614c47','#69534e','#604b48'][v%4]:['#3c3742','#403a44','#3b3943','#433c46'][v%4];
    ground(x,y,Math.min(T,right-x),Math.min(T,bottom-y),0,color,beam,true,cover);
    if(d<500&&water)for(let j=0;j<3;j++)ground(x+v%14+j*4,y+5+j*16,12+v%21,1.3,.04,j%2?'#528f9c':'#5ea4ad',1,true,.35);

@@ -18,7 +18,7 @@ const styles={
  terrace:['#3b4252','#86b8e0','#202533'],hillroad:['#434959','#ffd278','#242936']
 };
 // What each building is made of: a layer of the surface textures, plus 10.
-const TILE=11,CONCRETE=12,BRICK=13,STEEL=14,ROCK=15,BOARDS=16,EARTH=17,SHOPGLASS=8,LAMPLIT=9;
+const TILE=11,CONCRETE=12,BRICK=13,STEEL=14,ROCK=15,BOARDS=16,EARTH=17,DECK=18,SHOPGLASS=8,LAMPLIT=9;
 const walls={ferry:STEEL,lodge:BOARDS,camp:BOARDS,porch:BOARDS,suburb:BOARDS,midway:BOARDS,garage:STEEL,quarry:STEEL,depot:STEEL,foundry:STEEL,
  smelter:BRICK,shop:BRICK,record:BRICK,bowling:BRICK,arcade:BRICK,radio:BRICK,service:CONCRETE,station:CONCRETE,diner:TILE,rink:TILE,
  cinema:CONCRETE,food:CONCRETE,motel:CONCRETE,gas:CONCRETE,terrace:CONCRETE,hillroad:CONCRETE};
@@ -32,7 +32,8 @@ const extras=[
  ['IRONWORKS','#ffba63','#351d1a'],['BLAST FURNACE','#ff823d','#2c1310'],['CRUSHER','#ffd77a','#3b251c'],['SLAG PIT','#ff6a2e','#28100a'],
  ['HILLCREST','#ffd878','#232b42'],['ELMWOOD','#88e2b2','#1f3028'],['CARNIVAL BLUFF','#ff9b48','#382032'],
  ['STAR MART','#72e8ff','#1d2a3f'],['CHAPEL RIDGE','#fff0c2','#2d2536'],['BELTWAY','#ffbe68','#262838'],
- ['SERVICE','#ffe2ad','#6e2f3d'],['OPEN 24H','#a8ffd6','#26333f'],['MALL ENTRANCE','#ffd9f1','#44204b'],['PRESS LINE','#ffd07a','#3a231b']
+ ['SERVICE','#ffe2ad','#6e2f3d'],['OPEN 24H','#a8ffd6','#26333f'],['MALL ENTRANCE','#ffd9f1','#44204b'],['PRESS LINE','#ffd07a','#3a231b'],
+ ['WEST PIER','#8ff4e6','#173a48'],['WHEEL PIER','#ffd98f','#4a2338'],['EAST PIER','#ff9fb2','#2b2748']
 ];
 function signs(s){
  const list=extras.slice();
@@ -67,6 +68,12 @@ function lamps(s){
    list.push({x:a,y:b,u,v,height:(p.baseZ||0)+tall,color,base:(p.baseZ||0)+(trees?0:heights[style]||75),owner:p});
   }
  }
+ // The piers' lamps stand on the water side of the rail.
+ if(s.arena==='pier'){
+  const post=(x,y,u,v,n)=>{const base=root.LCRArenas.terrainAt(s,x+u*12,y+v*12).z;list.push({x,y,u,v,base,height:base+104,color:n%2?'#ffc172':'#87eaff'});};
+  for(const x of [-1510,1490,3240])for(let i=0;i<4;i++)post(x+(i%2?424:-4),1590+i*245,i%2?-1:1,0,i);
+  for(let i=0;i<16;i++)post(-2760+i*475,2834,0,-1,i);
+ }
  lampCache.set(s,list);return list;
 }
 // Three channels are sufficient for the whole road network and two
@@ -96,7 +103,7 @@ function surface(s){
   fill.addColorStop(1,'#000000');g.fillStyle=fill;g.fillRect(x-r,y-r,r*2,r*2);
  };
  for(const t of lamps(s))pool(t.x+63*t.u,t.y+63*t.v,201,t.color!=='#87eaff');
- for(const q of s.structures)pool(q.x,q.y,361,q.mesh!=='planet'&&q.mesh!=='arch');
+ for(const q of s.structures)pool(q.x,q.y,q.size<200?150:361,q.mesh!=='planet'&&q.mesh!=='arch');
  for(const p of s.portals)pool(p.x,p.y,214,false);
  return cv;
 }
@@ -311,6 +318,12 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
  if(mesh==='celltower'){halo([x,y,item.z+size*.98],46,'#ff4438',.58+.32*Math.sin(time*4.2));halo([x,y,item.z+size*.56],64,'#68f0ff',.38);}
  if(mesh==='monolith'){halo([x,y,item.z+size*.85],82,'#ffd878',.5+.24*Math.sin(time*3));halo([x,y,item.z+size*.45],62,'#68f0ff',.34);}
  if(mesh==='bunker'){halo([x,y-size*.12,item.z+size*.36],54,'#ffbe58',.42);halo([x+size*.18,y,item.z+size*.72],42,'#68f0ff',.44+.2*Math.sin(time*4));}
+ if(mesh==='beacon'){halo([x,y,item.z+size*.863],210,'#fff0cf',.5+.42*Math.max(0,Math.sin(time*1.3))**3);halo([x,y,item.z+size*.863],62,'#fff0cf',.8);}
+ if(mesh==='carousel'){halo([x,y,item.z+size*.36],110,'#ffd98f',.28);halo([x,y,item.z+size*.18],84,'#ffb45e',.2);}
+ if(mesh==='helter'){halo([x,y,item.z+size*.76],66,'#ffd98f',.46);halo([x,y,item.z+size*.4],96,'#ff6f91',.24);}
+ if(mesh==='steamer')for(let i=-2;i<3;i++)halo([x+i*size*.16*Math.cos(angle),y+i*size*.16*Math.sin(angle),item.z+size*.16],70,i%2?'#ffd98f':'#ff8fa8',.3);
+ if(mesh==='trawler')halo([x-size*.12*Math.cos(angle),y-size*.12*Math.sin(angle),item.z+size*.63],38,'#ffb45e',.55);
+ if(mesh==='stall')halo([x,y,item.z+size*.55],46,'#ffd98f',.34);
  if(mesh==='clocktower'){halo([x,y,item.z+size*.66],86,'#fff0c2',.48);halo([x,y,item.z+size*.92],46,'#ff4b91',.46+.24*Math.sin(time*3.5));}
  }
  function bridge(b){
@@ -1019,33 +1032,72 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    }
   }
  }
- // Timber decking and brass rails follow the edges of the playable piers.
+ // Brass rails follow the edges of the playable piers at deck height. Each
+ // run ends where the deck starts or stops climbing.
  function pierDeck(){
-  const edges=[];
-  const gaps=[[-3000,-1510],[-1090,1490],[1910,3240],[3660,4600]];
-  for(const [a,b] of gaps){
-   edges.push([a,1460,b,1460],[a,2450,b,2450]);
+  const edges=[],crest=[-1090,-850,1250,1490];
+  for(const [a,b] of [[-3000,-1510],[-1090,1490],[1910,3240],[3660,4600]]){
+   edges.push([a,1460,b,1460,0,-3]);
+   if(a===-1090)for(let i=0;i<3;i++)edges.push([crest[i],2450,crest[i+1],2450,0,3]);
+   else edges.push([a,2450,b,2450,0,3]);
   }
-  edges.push([-3000,2830,4600,2830]);
-  for(const x of [-1510,-1090,1490,1910,3240,3660])edges.push([x,1460,x,2450]);
-  for(const [x,y,X,Y] of edges){
+  [-3000,...crest].forEach((a,i)=>edges.push([a,2830,crest[i]??4600,2830,0,-3]));
+  for(const x of [-1510,-1090,1490,1910,3240,3660]){
+   const d=[-1510,1490,3240].includes(x)?3:-3;
+   edges.push([x,1460,x,1800,d,0],[x,1800,x,2450,d,0]);
+  }
+  for(const [x,y,X,Y,dx,dy] of edges){
    const len=Math.hypot(X-x,Y-y),n=Math.ceil(len/450),u=(X-x)/len,v=(Y-y)/len;
    for(let j=0;j<n;j++){
     const a=j*len/n,b=(j+1)*len/n,m=(a+b)/2,cx=x+u*m,cy=y+v*m;
     const draw=()=>{
-     const P=(d,z)=>[x+u*d,y+v*d,z],count=Math.ceil((b-a)/62);
+     const deck=d=>root.LCRArenas.terrainAt(s,x+u*clamp(d,1,len-1)+dx,y+v*clamp(d,1,len-1)+dy).z;
+     const P=(d,z)=>[x+u*d,y+v*d,z+deck(d)],count=Math.ceil((b-a)/62);
      stroke(P(a,34),P(b,34),2.2,'#a88067');
      stroke(P(a,15),P(b,15),1.2,'#644650');
      stroke(P(a,37),P(b,37),.8,'#70ddd2',true);
      for(let k=0;k<=count;k++){
       const d=a+(b-a)*k/count,q=P(d,0);
-      box(q[0]-2,q[1]-2,4,4,0,37,'#79575c');
-      if(k%2===0){box(q[0]-3,q[1]-3,6,6,35,4,'#ffc87b');}
+      box(q[0]-2,q[1]-2,4,4,q[2],37,'#79575c');
+      if(k%2===0){box(q[0]-3,q[1]-3,6,6,q[2]+35,4,'#ffc87b');}
      }
     };
     if(fixed)group(cx,cy,(b-a)/2+50,draw);
     else if(visible(cx,cy,(b-a)/2+50))draw();
    }
+  }
+ }
+ // A gateway names each pier, and bulbs hang between the promenade palms.
+ function pierLights(){
+  [[-1510,'WEST PIER','#59e6d4'],[1490,'WHEEL PIER','#ffb45e'],[3240,'EAST PIER','#ff6f91']].forEach(([x,name,color])=>{
+   const draw=()=>{
+    for(const u of [-9,421]){
+     box(x+u,1452,8,8,0,158,'#7d6256');
+     for(let z=20;z<150;z+=26)box(x+u-1.5,1450.5,11,11,z,4,color);
+    }
+    for(let i=0;i<14;i++){
+     const at=k=>[x-5+430*k/14,1456,150+58*Math.sin(k*Math.PI/14)];
+     stroke(at(i),at(i+1),3.4,'#7d6256');
+     const p=at(i),q=at(i+1);stroke([p[0],p[1],p[2]+6],[q[0],q[1],q[2]+6],1.8,color,true);
+    }
+    box(x+90,1451,240,10,146,46,'#2b2b3b');
+    for(const d of [-1,1])board(facade(x+210,1456,0,d),0,169,228,38,name,6.5);
+   };
+   if(fixed)group(x+210,1456,320,draw);else if(visible(x+210,1456,320))draw();
+  });
+  const palms=s.structures.filter(q=>q.mesh==='palm');
+  for(let j=1;j<palms.length;j++){
+   const a=palms[j-1],b=palms[j],len=b.x-a.x;
+   if(len>480)continue;
+   const at=k=>[a.x+len*k,a.y+4,a.z+138-34*Math.sin(k*Math.PI)],n=Math.round(len/38);
+   const draw=()=>{
+    for(let i=0;i<n;i++){
+     stroke(at(i/n),at((i+1)/n),.7,'#2b2230');
+     const q=at((i+.5)/n);box(q[0]-2.5,q[1]-2.5,5,5,q[2]-8,7,['#ffd98f','#ff8fa8','#8ff4e6'][i%3]);
+     stroke([q[0],q[1],q[2]-8],[q[0],q[1],q[2]-1],2.8,['#ffd98f','#ff8fa8','#8ff4e6'][i%3],true);
+    }
+   };
+   if(fixed)group((a.x+b.x)/2,a.y,len/2+30,draw);else if(visible((a.x+b.x)/2,a.y,len/2+30))draw();
   }
  }
  function perimeter(){
@@ -1089,8 +1141,36 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    }
   }
  }
+ // Timber decks on open pilings, with the water showing underneath.
+ function pierHill(h){
+  const long=h.kind==='slope'?h.axis==='y':h.h>h.w,L=long?h.h:h.w,W=long?h.w:h.h;
+  const z0=h.z0??h.z,z1=h.z1??h.z,rise=t=>z0+(z1-z0)*t/L;
+  const at=(t,v,z)=>long?[h.x+v,h.y+t,z]:[h.x+t,h.y+v,z],post=(t,v,r,z)=>{const q=at(t,v,0);box(q[0]-r,q[1]-r,2*r,2*r,0,z,'#54443f');};
+  const n=Math.ceil(L/42),step=L/n,wood=['#7b6455','#705a4e','#836b5a','#75604f'];
+  for(let i=0;i<n;i++){
+   const a=i*step,b=a+step,p=rise(a),q=rise(b);
+   skin(long?DECK:DECK+1);face([at(a,0,p),at(a,W,p),at(b,W,q),at(b,0,q)],wood[(i*7+(i>>2))%4],.92+.12*rand(i+L));skin(0);
+   for(const v of [-1,W+1]){
+    face([at(a,v,Math.max(0,p-13)),at(b,v,Math.max(0,q-13)),at(b,v,q+2),at(a,v,p+2)],'#93765f',v<0?.8:.92);
+    if(p>20)face([at(a,v,p-17),at(b,v,q-17),at(b,v,q-13),at(a,v,p-13)],'#ffb45e',.8,false,1,-1,true);
+   }
+   if(fixed&&p>8)face([at(a,0,2),at(b,0,2),at(b,W,2),at(a,W,2)],'#0c2430',.8);
+  }
+  // Canvas paints back to front, so there the pilings would show through.
+  if(!fixed)return;
+  const m=Math.max(1,Math.round(L/118));
+  for(let i=0;i<=m;i++){
+   const t=clamp(i*L/m,8,L-8),z=rise(t)-9;
+   if(z<8)continue;
+   for(const v of [7,W/3,W*2/3,W-7])post(t,v,v<8||v>W-8?7:5.5,z);
+   if(i===m||z<30)continue;
+   const u=clamp((i+1)*L/m,8,L-8);
+   for(const v of [5,W-5]){stroke(at(t,v,8),at(u,v,rise(u)-16),2.2,'#6b564c');stroke(at(t,v,z-7),at(u,v,8),2.2,'#6b564c');}
+  }
+ }
  function drawHill(h){
   if(!visible(h.x+h.w/2,h.y+h.h/2,Math.hypot(h.w,h.h)/2+120))return;
+  if(h.style==='pier'){pierHill(h);return;}
   const {x,y,w,h:dh}=h;
   if(h.kind==='plateau'){
    const z=h.z,topCol=z>=150?'#3b4254':z>=105?'#343d4d':'#2f3948';
@@ -1150,7 +1230,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   if(lot){group(670,860,4380,powerLines);group(2235,160,214,marquee);}
   if(mall)group(635,-350,1220,trackSigns);
   if(park)group(-1190,305,457,trackPrints);
-  if(pier)pierDeck();
+  if(pier){pierDeck();pierLights();}
   root.LCRDressing?.draw({s,face,box,stroke,group,halo});
   perimeter();
   return;
@@ -1162,10 +1242,10 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   if(lot&&visible(2235,160,214))marquee();
   if(mall&&visible(635,-350,1220))trackSigns();
   if(park&&visible(-1190,305,457))trackPrints();
-  if(pier)pierDeck();
+  if(pier){pierDeck();pierLights();}
   powerLines();perimeter();
   for(const b of s.bridges)bridge(b);
-  for(const t of lamps(s))if(visible(t.x,t.y,125)&&!obstructs(t.owner))fixture(t);
+  for(const t of lamps(s))if(visible(t.x,t.y,125)&&!(t.owner&&obstructs(t.owner)))fixture(t);
  }
  for(const p of s.props){
   if(p.feature!=='shutter'&&(!p.style||hardware&&p.style!=='lake'&&p.style!=='pool'&&p.style!=='slag'))continue;

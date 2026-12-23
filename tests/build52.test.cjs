@@ -5,7 +5,8 @@ function arrange(type){
  const s=W.create(type,'pier','classic','full');
  s.props=[];s.pickups=[];s.pads=[];s.hazards=[];
  const [p,l,r,f]=s.cars;
- for(const c of s.cars)Object.assign(c,{a:0,x:0,y:0,vx:0,vy:0,alt:c.id?7:0,cool:7});
+ // Some starts are up on the piers, so set the height as well.
+ for(const c of s.cars)Object.assign(c,{a:0,x:0,y:0,z:0,vx:0,vy:0,alt:c.id?7:0,cool:7});
  l.y=-160;r.y=160;f.x=160;
  return {s,p,l,r,f};
 }

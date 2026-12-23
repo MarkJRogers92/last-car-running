@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='lcr-v52';
+const CACHE='lcr-v53';
 const version=CACHE.slice('lcr-v'.length);
 const assets=[
  'style.css','garage-lineup.webp','manifest.webmanifest','icon.png',
