@@ -9,8 +9,10 @@ const SHOWS={
  ironworks:{kind:'crane',name:'CRANE DROP',call:'CRANE DROP  /  WATCH THE SHADOWS',color:'#ffb347',warn:3},
  drivein:{kind:'saucer',name:'SAUCER',call:'SAUCER OVERHEAD  /  STAY OUT OF THE BEAM',color:'#7dffb8',warn:4},
  mall:{kind:'bowl',name:'GIANT BOWLING BALL',call:'BOWLING BALL LOOSE  /  CLEAR THE LANE',color:'#ff5fa8',warn:4},
- suburbs:{kind:'twister',name:'TWISTER',call:'TWISTER  /  DRIVE AWAY FROM IT',color:'#b9d6ff',warn:4}
+ suburbs:{kind:'twister',name:'TWISTER',call:'TWISTER  /  DRIVE AWAY FROM IT',color:'#b9d6ff',warn:4},
+ pier:{kind:'wheel',name:'RUNAWAY WHEEL',call:'RUNAWAY WHEEL  /  CLEAR THE COAST ROAD',color:'#ffba62',warn:4.5}
 };
+const WHEEL={r:78,speed:420};
 const BOMB={r:108,fall:1.7},BALL={r:64,speed:470},BEAM={r:92,speed:300},TWIST={r:310,core:66};
 // The Mall is the original arena, and its state carries no arena name.
 const planOf=s=>SHOWS[s.arena||'mall'];
@@ -35,6 +37,15 @@ function begin(s,api){
  if(q.kind==='twister'){
   const a=p.a+(rnd(s)-.5)*1.3;
   Object.assign(q,{x:clamp(q.x+Math.cos(a)*820,s.bounds.left+120,s.bounds.right-120),y:clamp(q.y+Math.sin(a)*820,s.bounds.top+120,s.bounds.bottom-120),r:TWIST.r,turn:rnd(s)*TAU,until:q.at+14});
+ }
+ if(q.kind==='wheel'){
+  // The wheel rolls along the coast road.
+  // Choose the direction that brings it toward the current fight.
+  const x=clamp(lead.x,-1300,2900),dir=p.x>3500?-1:p.x<-2200?1:(Math.cos(p.a)>0?1:-1);
+  const from=clamp(x-dir*1000,-2700,4300),to=clamp(x+dir*1300,-2700,4300);
+  const total=Math.abs(to-from);
+  Object.assign(q,{path:[[from,465],[to,465]],total,d:0,r:WHEEL.r,until:q.at+total/WHEEL.speed+.5});
+  place(q);
  }
  if(q.kind==='bowl'){
   const path=lane(s,p);
@@ -184,6 +195,18 @@ function step(s,dt,api){
   }
   for(const p of s.props)if(!p.broken&&p.kind!=='wall'&&p.kind!=='fountain'&&q.x>p.x-BALL.r&&q.x<p.x+p.w+BALL.r&&q.y>p.y-BALL.r&&q.y<p.y+p.h+BALL.r)api.smash(p,ux,uy);
  }
+ if(q.kind==='wheel'&&live){
+  q.d=Math.min(q.total,q.d+WHEEL.speed*dt);place(q);
+  const ux=Math.cos(q.a),uy=Math.sin(q.a);
+  for(const c of s.cars){
+   const dx=c.x-q.x,dy=c.y-q.y;
+   if(!c.hp||(c.z||0)>75||Math.hypot(dx,dy)>WHEEL.r+17||!hit(s,q,c,36,q.x,q.y,api,1.5))continue;
+   const side=dx*-uy+dy*ux<0?-1:1,m=Math.sqrt(c.spec.mass||1);
+   c.vx=(ux*460-uy*side*250)/m;c.vy=(uy*460+ux*side*250)/m;api.fling(c,38,.68);
+   api.event('bowled',c.x,c.y,c.id);
+  }
+  for(const p of s.props)if(!p.broken&&p.kind!=='wall'&&p.kind!=='fountain'&&q.x>p.x-WHEEL.r&&q.x<p.x+p.w+WHEEL.r&&q.y>p.y-WHEEL.r&&q.y<p.y+p.h+WHEEL.r)api.smash(p,ux,uy);
+ }
  if(q.kind==='twister'){
   const near=living(s),p=s.cars[0].hp>0?s.cars[0]:near[0];
   if(p){
@@ -226,7 +249,7 @@ function flee(s,c,care=1){
  const dx=c.x-q.x,dy=c.y-q.y,d=Math.hypot(dx,dy);
  if(q.kind==='twister')return s.time>q.at-1&&d<TWIST.r*1.1*care+40?away(q.x,q.y):null;
  const ux=Math.cos(q.a),uy=Math.sin(q.a),along=dx*ux+dy*uy,side=-dx*uy+dy*ux;
- if(s.time<q.at-.8||along<-60||along>(q.kind==='bowl'?760:430)*care||Math.abs(side)>q.r+75)return null;
+ if(s.time<q.at-.8||along<-60||along>(q.kind==='bowl'||q.kind==='wheel'?760:430)*care||Math.abs(side)>q.r+75)return null;
  const k=side<0?-1:1;
  return {x:c.x-uy*k*240+ux*40,y:c.y+ux*k*240+uy*40};
 }
@@ -239,17 +262,20 @@ function cue(s){
   return near?q.kind==='eruption'?'FALLING ROCK  /  MOVE':'CONTAINER ABOVE  /  MOVE':'';
  }
  if(!flee(s,p))return '';
- return q.kind==='bowl'?'BOWLING BALL  /  GET OUT OF THE LANE':q.kind==='saucer'?'BEAM  /  SWERVE':'TWISTER  /  DRIVE AWAY';
+ return q.kind==='wheel'?'RUNAWAY WHEEL  /  SWERVE':q.kind==='bowl'?'BOWLING BALL  /  GET OUT OF THE LANE':q.kind==='saucer'?'BEAM  /  SWERVE':'TWISTER  /  DRIVE AWAY';
 }
 // Flat marks for the overhead view and both maps. `dot` draws one circle.
 function mark(s,dot){
  const q=s.show,plan=q&&planOf(s);
  if(!q)return;
  if(q.marks){for(const k of q.marks)if(!k.down)dot(k.x,k.y,k.r,plan.color+'99');return;}
- if(q.path)for(let i=0;i<q.path.length;i+=3)dot(q.path[i][0],q.path[i][1],20,plan.color+'66');
+ if(q.kind==='wheel'){
+  const [a,b]=q.path,n=Math.max(1,Math.ceil(q.total/100));
+  for(let i=0;i<=n;i++)dot(a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n,22,plan.color+'66');
+ }else if(q.path)for(let i=0;i<q.path.length;i+=3)dot(q.path[i][0],q.path[i][1],20,plan.color+'66');
  dot(q.x,q.y,q.r,plan.color+(q.kind==='twister'?'55':'cc'));
  if(q.kind==='twister')dot(q.x,q.y,TWIST.core+20,plan.color+'dd');
 }
-const api={mark,SHOWS,planOf,BALL,BEAM,BOMB,TWIST,setup,step,flee,cue};
+const api={mark,SHOWS,planOf,BALL,BEAM,BOMB,TWIST,WHEEL,setup,step,flee,cue};
 if(typeof module==='object')module.exports=api;else root.LCRShows=api;
 })(typeof globalThis==='object'?globalThis:this);

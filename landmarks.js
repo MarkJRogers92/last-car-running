@@ -4,7 +4,7 @@
 'use strict';
 const TAU=Math.PI*2;
 function draw({s,cam,face,box,ground,sign,visible,halo,time,quiet,hideScreen}){
- const park=s.arena==='fossil',lot=s.arena==='drivein';
+ const park=s.arena==='fossil',lot=s.arena==='drivein',pier=s.arena==='pier';
  function strip(a,b,r,col,lit=false){
   const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2];
   const x=cam.x-a[0],y=cam.y-a[1],z=cam.z-a[2];
@@ -63,6 +63,100 @@ function draw({s,cam,face,box,ground,sign,visible,halo,time,quiet,hideScreen}){
    face(Array.from({length:12},(_,i)=>radial(i*TAU/12,r,-18+r*.24)),r===13?'#6b3143':'#ffb262',1,false,1,-2,true);
   }
   halo(p(0,Z,-20),48,'#ff9a53',.64);
+ }
+ // The wheel stands at the water's edge. Each cabin hangs under its pivot
+ // as the rim turns, so the windows and passengers stay upright.
+ function pierWheel(){
+  const X=2300,Y=1050,Z=242,R=190;
+  if(!visible(X,Y,340))return;
+  const p=(u,z,d=0)=>[X+.80*u+.60*d,Y-.60*u+.80*d,z+16];
+  const radial=(a,r,d=0)=>p(Math.cos(a)*r,Z+Math.sin(a)*r,d);
+  // Four feet, cross-braces and twin A frames.
+  for(const d of [-48,48]){
+   for(const u of [-126,126]){
+    const a=p(u,3,d);
+    box(a[0]-15,a[1]-15,30,30,0,8,'#51606a');
+    strip(p(u,9,d),p(0,Z,d*.34),7,'#654958');
+    strip(p(u,9,d-2),p(0,Z,d*.34-2),1.7,'#ffc17c',true);
+   }
+   strip(p(-83,80,d),p(83,80,d),3,'#885e67');
+   strip(p(-83,80,d),p(0,174,d*.57),2,'#6f5462');
+   strip(p(83,80,d),p(0,174,d*.57),2,'#6f5462');
+  }
+  const turn=time*.031;
+  for(let i=0;i<48;i++){
+   const a=i*TAU/48+turn,b=a+TAU/48;
+   const col=i%12<6?'#57f5e4':'#ff668e';
+   for(const d of [-9,9]){
+    strip(radial(a,R,d),radial(b,R,d),3.2,'#856272');
+    strip(radial(a,R-4,d-1),radial(b,R-4,d-1),1.65,col,true);
+   }
+   if(i%3===0){
+    strip(radial(a,R,-9),radial(a,R,9),1.7,'#ba8c89');
+    strip(p(0,Z,-8),radial(a,R,-8),1.6,'#b27a81');
+    strip(radial(a,R,-8),radial(b+TAU/48*2,R,8),1,'#735567');
+    const u=Math.cos(a)*R,z=Z+Math.sin(a)*R;
+    strip(p(u,z,-13),p(u,z-9,-13),1.7,'#d2a69b');
+    // Sixteen enclosed gondolas, with roofs, lit glass and colored skirts.
+    face([p(u-12,z-10,-14),p(u+12,z-10,-14),p(u+10,z-32,-14),p(u-10,z-32,-14)],i%2?'#e35d73':'#39adae');
+    face([p(u-9,z-13,-15),p(u+9,z-13,-15),p(u+8,z-24,-15),p(u-8,z-24,-15)],'#ffdb9b',.8,false,1,-2,true);
+    strip(p(u,z-13,-16),p(u,z-24,-16),.85,'#67505b');
+    strip(p(u-13,z-10,-16),p(u+13,z-10,-16),1.9,col,true);
+    halo(p(u,z-11,-17),22,col,.44);
+   }
+  }
+  for(const r of [27,21,11,4]){
+   face(Array.from({length:16},(_,i)=>radial(i*TAU/16,r,-24-r*.1)),r===21?'#66334b':'#ffc474',1,false,1,-2,true);
+  }
+  halo(p(0,Z,-29),62,'#ff9c63',.75);
+  sign('BLACKWATER WHEEL',...p(0,65,-52),'#ffce8c',1.35,s.props,960);
+ }
+ function pierArcade(){
+  const X=-700,Y=-850;
+  if(!visible(X,Y,470))return;
+  box(X-194,Y-194,388,388,16,111,'#694257');
+  box(X-199,Y-199,398,398,124,10,'#382b43');
+  // Repeated brass ribs and lit windows wrap the side and rear elevations.
+  for(const d of [-1,1]){
+   const side=(u,z)=>[X+d*194,Y+u,z];
+   for(let u=-176;u<175;u+=32){
+    face([side(u,29),side(u+23,29),side(u+23,77),side(u,77)],'#325a68',1,false,1,-2);
+    face([side(u+3,35),side(u+20,35),side(u+20,72),side(u+3,72)],'#5fbbb0',.8,false,1,-3,true);
+    strip(side(u+26,20),side(u+26,119),1.3,'#bc8d6f');
+   }
+   strip(side(-192,91),side(192,91),2,'#ff7191',true);
+  }
+  for(let u=-178;u<178;u+=32){
+   const at=(x,z)=>[X+x,Y-194,z];
+   face([at(u,27),at(u+23,27),at(u+23,76),at(u,76)],'#5e9e9a',1,false,1,-3,true);
+   strip(at(u+27,19),at(u+27,121),1.5,'#bd8b70');
+  }
+  // Art deco arcade front, portholes, brass ribs and a striped canopy.
+  const at=(u,z,d=0)=>[X+u,Y+202+d,z];
+  const panel=(a,b,l,h,c,d=0,lit=false)=>face([at(a,l,d),at(b,l,d),at(b,h,d),at(a,h,d)],c,1,false,1,-2,lit);
+  panel(-196,196,1,126,'#593145');
+  panel(-190,190,9,91,'#262a46',1);
+  for(let u=-180;u<180;u+=30){
+   panel(u,u+4,3,121,'#ac715e',2);
+   panel(u+4,u+26,14,70,'#673e57',2);
+   panel(u+6,u+24,24,65,'#399b9d',3,true);
+   panel(u+14,u+16,24,65,'#dfa883',4);
+   panel(u+5,u+25,20,23,'#ffae78',4,true);
+  }
+  panel(-194,194,82,87,'#fc7190',3,true);
+  panel(-198,198,91,126,'#693a52',2);
+  panel(-194,194,119,122,'#ffb36c',3,true);
+  for(let u=-192;u<194;u+=12)panel(u,u+4,124,128,'#ffd88a',3,true);
+  sign('BLACKWATER ARCADE',...at(0,105,5),'#91fff0',1.32,s.props,790);
+  for(const u of [-180,180]){
+   for(let k=0;k<4;k++)panel(u-6+k*3,u-4+k*3,88,139-k*5,'#c58b70',4);
+   halo(at(u,123,7),38,'#ff748b',.56);
+  }
+  for(let u=-190;u<190;u+=20){
+   const c=(Math.round(u/20)%2)?'#e67177':'#f4c48b';
+   face([at(u,81,2),at(u+20,81,2),at(u+20,70,38),at(u,70,38)],c);
+   face([at(u,70,38),at(u+20,70,38),at(u+20,62,38),at(u,62,38)],c,.85);
+  }
  }
  function falls(){
   const peak=s.props.find(p=>p.feature==='volcano'&&p.h>p.w);
@@ -248,6 +342,7 @@ function draw({s,cam,face,box,ground,sign,visible,halo,time,quiet,hideScreen}){
  }
  if(park){if(!s.full)conifers();wheel();falls();parkTrim();}
  else if(lot){if(!s.full){powerLines();marquee();}if(!hideScreen)projection();}
+ else if(pier){pierWheel();pierArcade();}
  else if(!s.full&&s.arena!=='ironworks'){mallWindows();impound();}
  aftermath();
 }

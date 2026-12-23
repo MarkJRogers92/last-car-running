@@ -261,7 +261,60 @@ function twister(e,q){
  const flick=!quiet&&!calm&&Math.sin(time*7.3)*Math.sin(time*11.9)>.72?1:0;
  if(flick)halo([x+lean(.6)[0],y+lean(.6)[1],z+tall*.6],260,'#bcd4ff',.7*grow);
 }
-const looks={eruption,crane,saucer,bowl,twister};
+// A loose observation wheel rolls along the coast road.
+function wheel(e,q){
+ const {face,additiveFace,halo,time,quiet}=e,[a,b]=q.path;
+ const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.max(1,Math.hypot(dx,dy)),u=dx/len,v=dy/len,r=q.r||78;
+ const blink=quiet?.75:.42+.58*Math.pow(.5+.5*Math.sin(time*10),2);
+ const point=(d,f,o,z)=>[a[0]+u*(d+f)-v*o,a[1]+v*(d+f)+u*o,z];
+ // Chevron lights warn drivers along the whole route, including the run-up.
+ for(let d=30;d<len;d+=90){
+  const c=point(d,0,0,0);
+  if(!e.visible(c[0],c[1],75)||d<q.d-45)continue;
+  const z=e.floor(c[0],c[1])+.72,P=(f,o)=>point(d,f,o,z);
+  for(const side of [-1,1]){
+   additiveFace([P(20,0),P(-11,side*42),P(-24,side*42),P(5,0)],'#ffba62',.78*blink);
+  }
+ }
+ if(!e.visible(q.x,q.y,r+90))return;
+ const z=e.floor(q.x,q.y),drop=limit((q.at-time)/.75,0,1),lift=drop*drop*210;
+ const spin=Math.max(0,q.d)/r;
+ const p=(f,o,h)=>[q.x+u*f-v*o,q.y+v*f+u*o,z+lift+h];
+ const radial=(a,rad,o)=>p(Math.cos(a)*rad,o,r+Math.sin(a)*rad);
+ // Rubber tyre, bolted rims and glowing concentric rings.
+ for(let i=0;i<32;i++){
+  const a=i*TAU/32+spin,b=(i+1)*TAU/32+spin;
+  face([radial(a,r,-11),radial(b,r,-11),radial(b,r,11),radial(a,r,11)],i%2?'#35323a':'#49434a',.9);
+  for(const d of [-11,11]){
+   face([radial(a,r,d),radial(b,r,d),radial(b,r-13,d),radial(a,r-13,d)],'#36313d');
+   face([radial(a,r-14,d),radial(b,r-14,d),radial(b,r-17,d),radial(a,r-17,d)],i%4<2?'#ffb85f':'#ed657d',1,false,1,-2,true);
+   if(i%4)continue;
+   face([radial(a,15,d),radial(a+.08,15,d),radial(b,r-19,d),radial(a,r-19,d)],'#af8583');
+   face([radial(a,18,d-1),radial(a+.026,18,d-1),radial(a+.035,r-20,d-1),radial(a,r-20,d-1)],'#ff9e56',1,false,1,-2,true);
+  }
+ }
+ for(const d of [-12,12]){
+  for(const [rad,col] of [[17,'#785468'],[12,'#ffc573'],[5,'#ff754a']]){
+   face(Array.from({length:16},(_,i)=>radial(i*TAU/16,rad,d)),col,1,false,1,-2,rad<13);
+  }
+ }
+ halo(p(0,-13,r),28,'#ffa05c',.7);
+ // Dust from the tyre on the dry road stays close to its contact patch.
+ if(e.puff&&!quiet&&!e.calm&&q.d>0){
+  for(let i=0;i<8;i++){
+   const t=(time*1.8+i/8)%1,f=-12-t*(34+i*3),o=(i%2?-1:1)*(5+t*14),h=3+t*8;
+   const pos=p(f,o,h);
+   e.puff(SMOKE,4+t*19,pos[0],pos[1],pos[2],8+t*18,i*.8,.38,.33,.31,.40*(1-t),0,z);
+  }
+ }
+
+ // A few sparks off the contact patch make the direction of travel legible.
+ if(!quiet&&q.d>0)for(let i=0;i<9;i++){
+  const t=(time*2.3+i/9)%1,f=-t*(20+i*5),o=(i%2?-1:1)*(7+t*15),h=2+45*t*(1-t);
+  additiveFace([p(f,o,h),p(f-3,o+1,h+1),p(f-10,o,h+2)],i%2?'#ffb85a':'#ff7040',1-t);
+ }
+}
+const looks={eruption,crane,saucer,bowl,twister,wheel};
 function draw(e){const q=e.s.show;if(q)looks[q.kind]?.(e,q);}
 function lights(s,push,time,fx){
  const q=s.show;if(!q)return;
@@ -272,6 +325,7 @@ function lights(s,push,time,fx){
  }else if(q.kind==='crane'){for(const k of q.marks)if(time<k.at)push(k.x,k.y,k.z+90,300,'#ffb04a',.9*fx,8);}
  else if(q.kind==='saucer')push(q.x,q.y,70,430,'#5fffb8',(time>q.at-.5&&time<q.until-.8?1.9:.6)*fx,8.8);
  else if(q.kind==='bowl')push(q.x,q.y,90,330,'#ff4fa0',1.1*fx,8);
+ else if(q.kind==='wheel')push(q.x,q.y,q.r,260,'#ff9a43',1.0*fx,8);
  else if(q.kind==='twister')push(q.x,q.y,(q.z||0)+120,420,'#a9c0ff',.5*fx,7);
 }
 root.LCRShowFX={draw,prop,lights};

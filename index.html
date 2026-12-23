@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0e14"><title>Last Car Running • After Hours</title>
-<link rel="icon" type="image/png" sizes="32x32" href="icon.png?v=49">
-<link rel="manifest" href="manifest.webmanifest?v=49">
-<link rel="stylesheet" href="style.css?v=49"></head>
+<link rel="icon" type="image/png" sizes="32x32" href="icon.png?v=52">
+<link rel="manifest" href="manifest.webmanifest?v=52">
+<link rel="stylesheet" href="style.css?v=52"></head>
 <body>
 <main id="shell" data-mode="garage">
-<header class="top"><div><span class="tag"><span>AFTER HOURS &nbsp; / &nbsp; </span>BUILD 49</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="soundAll" type="button" aria-label="Sound and music" aria-pressed="false" title="Sound and music"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="cone" d="M1.5 6h3L8.5 2.8v10.4L4.5 10h-3z"/><path class="waves" d="M10.7 5.6a3.4 3.4 0 0 1 0 4.8M12.7 3.6a6.2 6.2 0 0 1 0 8.8"/><path class="cross" d="M11 6l4 4m0-4l-4 4"/></svg><span id="soundWord">Sound off</span></button><button id="controls" type="button">Controls</button><button id="settingsOpen" type="button" aria-controls="settings" aria-expanded="false"><span>⚙ </span>Settings</button></div></header>
+<header class="top"><div><span class="tag"><span>AFTER HOURS &nbsp; / &nbsp; </span>BUILD 52</span><h1>LAST CAR <em>RUNNING</em></h1></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="soundAll" type="button" aria-label="Sound and music" aria-pressed="false" title="Sound and music"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="cone" d="M1.5 6h3L8.5 2.8v10.4L4.5 10h-3z"/><path class="waves" d="M10.7 5.6a3.4 3.4 0 0 1 0 4.8M12.7 3.6a6.2 6.2 0 0 1 0 8.8"/><path class="cross" d="M11 6l4 4m0-4l-4 4"/></svg><span id="soundWord">Sound off</span></button><button id="controls" type="button">Controls</button><button id="settingsOpen" type="button" aria-controls="settings" aria-expanded="false"><span>⚙ </span>Settings</button></div></header>
 <section id="stage" aria-label="Mall After Midnight arena">
 <canvas id="road" aria-hidden="true" hidden></canvas>
 <canvas id="view" tabindex="-1" aria-label="Car combat arena"></canvas>
@@ -72,14 +72,19 @@
    <span>Speed <i id="speedBar"></i></span>
    <span>Turn <i id="turnBar"></i></span>
   </div>
+  <div id="mastery"><strong>Mastery</strong><span id="masteryTask"></span><b id="masteryCount"></b></div>
  </div>
  <div class="events">
   <div class="runHead"><p class="tag">02 &nbsp; / &nbsp; CHOOSE YOUR RUN</p></div>
+  <div class="runGrid">
   <button type="button" id="circuit"><strong>After Hours Circuit</strong><span>4 BOUTS &nbsp; ›</span><small>Park → Drive-In → Mall → Ironworks &nbsp; · &nbsp; <b id="circuitCar"></b></small></button>
-  <button type="button" id="campaign"><strong>Night Shift Campaign</strong><span>5 CHAPTERS · BOSS &nbsp; ›</span><small id="careerStrip">TROPHIES 0/6 · WRECKS 0 · BEST 0</small></button>
-  <button type="button" id="dailyRun" title="Same arena, bosses, upgrades and events for everyone today"><strong>Daily Run</strong><span id="dailyTag">TODAY &nbsp; ›</span><small id="dailyStrip">DAILY ONSLAUGHT</small></button>
+  <button type="button" id="campaign"><strong>Night Shift Campaign</strong><span>5 CHAPTERS · BOSS &nbsp; ›</span><small id="careerStrip">TROPHIES 0/8 · WRECKS 0 · BEST 0</small></button>
+  <button type="button" id="dailyRun" title="Daily Onslaught · Normal rivals, full map, no mutators"><strong>Daily Run</strong><span id="dailyTag">TODAY &nbsp; ›</span><small id="dailyStrip">DAILY ONSLAUGHT</small></button>
+  <button type="button" id="bossRush" title="Defeat three bosses in the selected arena. Choose an upgrade between duels."><strong>Boss Rush</strong><span id="rushBest">3 DUELS</span><small>Warden → Surveyor → Kiln</small></button>
+  </div>
   <div class="solo"><span>Single match</span><strong id="arenaName">Mall After Midnight</strong></div>
-  <div class="arena-picker" role="group" aria-label="Choose an arena"><button id="mallArena" type="button" aria-pressed="true" aria-label="Mall After Midnight">Mall</button><button id="fossilArena" type="button" aria-pressed="false">Fossil Falls</button><button id="driveArena" type="button" aria-pressed="false">Drive-In</button><button id="ironArena" type="button" aria-pressed="false">Ironworks</button><button id="suburbsArena" type="button" aria-pressed="false">Hillcrest</button></div>
+  <div class="arena-picker" role="group" aria-label="Choose an arena"><button id="mallArena" type="button" aria-pressed="true" aria-label="Mall After Midnight">Mall</button><button id="fossilArena" type="button" aria-pressed="false">Fossil Falls</button><button id="driveArena" type="button" aria-pressed="false">Drive-In</button><button id="ironArena" type="button" aria-pressed="false">Ironworks</button><button id="suburbsArena" type="button" aria-pressed="false">Hillcrest</button><button id="pierArena" type="button" aria-pressed="false" aria-label="Blackwater Pier">Pier</button></div>
+  <p id="pierBrief" class="rival-brief" hidden>Smash the ticket gates to open shortcuts. When the wheel comes loose, get off the coast road.</p>
   <p id="suburbsBrief" class="rival-brief" hidden>Climb the winding hills of Hillcrest Suburbs. Launch off terraced cliffs to charge Breaker and ambush Marrow’s hearse from above.</p>
   <p id="ironBrief" class="rival-brief" hidden>Watch for Kiln’s afterburner charge and erupting slag vents. Grab Railgun or Overdrive to break the foundry open.</p>
   <p id="driveBrief" class="rival-brief" hidden>Dodge June Static’s violet decoys. Tear through the screen for boost or take the outside rows.</p>
@@ -97,7 +102,7 @@
  <aside class="quick" aria-label="Quick controls">
   <div class="keyQuick"><b>Drive</b> <kbd>WASD</kbd> / Arrows <b>Fire</b> <kbd>Space</kbd> <small>Starter shots fire straight ahead.</small></div>
   <div class="touchQuick"><b>Drive</b> Cruise + steer <b>Fire</b> Hold Fire <small>Starter shots fire straight ahead.</small></div>
-  <div id="padHint" hidden><b>Controller</b> D-pad ← → car / ↑ ↓ arena · A customize · B rivals · LT lesson · X map size · Y explore · View settings · Menu starts · LB Circuit · L3 Campaign · R3 Onslaught · RB Fossil rival</div>
+  <div id="padHint" hidden><b>Controller</b> D-pad ← → car / ↑ ↓ arena · A customize · B rivals · LT lesson · RT Boss Rush · X map size · Y explore · View settings · Menu starts · LB Circuit · L3 Campaign · R3 Onslaught · RB Fossil rival</div>
  </aside>
 
  </section>
@@ -107,7 +112,7 @@
  <div id="perkList" tabindex="-1" role="group" aria-label="Upgrades. Press 1, 2 or 3."><button type="button" id="perk0" class="perk"><kbd>1</kbd><strong id="perkName0"></strong><span id="perkDesc0"></span><small id="perkCount0"></small></button><button type="button" id="perk1" class="perk"><kbd>2</kbd><strong id="perkName1"></strong><span id="perkDesc1"></span><small id="perkCount1"></small></button><button type="button" id="perk2" class="perk"><kbd>3</kbd><strong id="perkName2"></strong><span id="perkDesc2"></span><small id="perkCount2"></small></button></div>
 </section></div>
 <div id="replay" hidden><p id="replayTag"><i></i>REPLAY</p><p id="replayWho" role="status"></p><button type="button" id="replaySkip">Skip ›</button></div>
-<div id="result" class="scrim" hidden><section class="card end"><p class="tag" id="endTag"></p><h2 id="endTitle"></h2><p class="lead" id="endText"></p><p id="endNote" hidden></p><dl id="recap" class="recap" aria-label="Match statistics" hidden><div><dt>Damage dealt</dt><dd id="recapDamage"></dd></div><div><dt>Rams</dt><dd id="recapRams"></dd></div><div><dt>Wrecks</dt><dd id="recapWrecks"></dd></div><div><dt>Time</dt><dd id="recapTime"></dd></div><div><dt>Score</dt><dd id="recapScore"></dd></div><div><dt>Rank</dt><dd id="recapRank"></dd></div></dl><div id="pauseTools" class="pauseTools" hidden><button type="button" id="pauseLoadout" hidden>Loadout</button><button type="button" id="pauseSettings">⚙ Settings</button><button type="button" id="pauseControls">Controls</button></div><button class="start" type="button" id="again"></button><button type="button" id="copySummary" hidden>Copy summary</button><button id="back" type="button">Garage</button></section></div>
+<div id="result" class="scrim" hidden><section class="card end"><p class="tag" id="endTag"></p><h2 id="endTitle"></h2><p class="lead" id="endText"></p><p id="endNote" hidden></p><dl id="recap" class="recap" aria-label="Match statistics" hidden><div><dt>Damage dealt</dt><dd id="recapDamage"></dd></div><div><dt>Rams</dt><dd id="recapRams"></dd></div><div><dt>Wrecks</dt><dd id="recapWrecks"></dd></div><div><dt>Time</dt><dd id="recapTime"></dd></div><div><dt>Score</dt><dd id="recapScore"></dd></div><div><dt>Rank</dt><dd id="recapRank"></dd></div></dl><div id="pauseTools" class="pauseTools" hidden><button type="button" id="pauseLoadout" hidden>Loadout</button><button type="button" id="pauseSettings">⚙ Settings</button><button type="button" id="pauseControls">Controls</button></div><button class="start" type="button" id="again"></button><button type="button" id="copySummary" hidden>Copy summary</button><p id="copyStatus" role="status" hidden></p><button id="back" type="button">Garage</button></section></div>
 <div id="settings" class="scrim settings" hidden>
  <section class="card settingsCard" aria-labelledby="settingsTitle">
   <div class="settingsHead"><div><p class="tag">PREFERENCES</p><h2 id="settingsTitle">Settings</h2></div><button type="button" id="settingsClose">Done</button></div>
@@ -167,6 +172,8 @@
    <p><b class="jump">» Breaker</b> punches through breakable cover. Earn one by driving fast along blue arrows or holding Drift through a fast turn. Your next shot uses it automatically.</p>
   </div>
   <p class="guideTip"><strong>Rivals</strong> sets the difficulty in the garage. On Easy one rival hunts you at a time and hits do less damage. On Normal the field splits its attention. On Hard everyone can come for you at once. Onslaught adds hunters as the waves climb.</p>
+  <p class="guideTip"><strong>Boss Rush</strong> pits you against the Warden, the Surveyor and Kiln in your chosen arena. Each victory repairs 35 armor and grants an upgrade. Defeat all three in one life. Press RT in the garage to begin.</p>
+  <p class="guideTip"><strong>Mastery</strong> tracks your selected car’s challenge when a fight ends. Choose its prize paint in Customize. Beat the same driver twice and watch for red underglow on their next grudge match. Dodge the charge or break sight behind cover.</p>
   <p class="guideTip"><strong>Onslaught upgrades</strong> appear after every wave. Pick one of three with <kbd>1–3</kbd>, a tap, or the D-pad and A. They last until the run ends.</p>
   <p class="guideTip"><strong>Onslaught bosses</strong> arrive every third wave and get angrier at half armor. Attacks are painted on the road first. <strong>The Warden</strong> charges a lockdown pulse: back away. <strong>The Surveyor</strong> drops strikes on painted crosses: drive off them. <strong>Kiln</strong> vents a furnace: leave the ring. A Freeze or EMP hit during the warning cancels it. Beat a boss to choose a rare upgrade.</p>
   <p class="guideTip"><strong>Customize</strong> in the garage fits the paint, underglow and plates you earn. They only change how your car looks. The <strong>Driving lesson</strong> is there too.</p>
@@ -184,5 +191,5 @@
  <div class="steering"><button data-input="left" id="steerLeft" aria-label="Steer left">◀</button><button data-input="right" id="steerRight" aria-label="Steer right">▶</button><div id="steerPad" hidden role="slider" aria-label="Analog steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><i></i></div><button data-input="drift">Drift</button><button id="cruise" type="button" aria-label="Cruise throttle" aria-pressed="false">Cruise</button></div>
  <div class="actions"><button data-input="gas">Gas</button><button data-input="fire">Fire</button><button data-input="boost">Boost</button><button data-input="reverse" aria-label="Brake and reverse">Brake</button><button data-input="special" aria-label="Use special move">Special</button></div>
 </section>
-</main><script defer src="arenas.js?v=49"></script><script defer src="shows.js?v=49"></script><script defer src="world.js?v=49"></script><script defer src="sky.js?v=49"></script><script async onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="materials.js?v=49"></script>
-<script async onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="effects.js?v=49"></script><script defer src="roadgl.js?v=49"></script><script async onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="car-meshes.js?v=49"></script><script defer src="landmarks.js?v=49"></script><script defer src="landmark-meshes.js?v=49"></script><script defer src="streets.js?v=49"></script><script defer src="dressing.js?v=49"></script><script defer src="show-fx.js?v=49"></script><script defer src="scene3d.js?v=49"></script><script defer src="sound.js?v=49"></script><script defer src="atlas.js?v=49"></script><script defer src="game.js?v=49"></script></body></html>
+</main><script defer src="arenas.js?v=52"></script><script defer src="shows.js?v=52"></script><script defer src="world.js?v=52"></script><script defer src="sky.js?v=52"></script><script async onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="materials.js?v=52"></script>
+<script async onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="effects.js?v=52"></script><script defer src="roadgl.js?v=52"></script><script async onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="car-meshes.js?v=52"></script><script defer src="landmarks.js?v=52"></script><script defer src="landmark-meshes.js?v=52"></script><script defer src="streets.js?v=52"></script><script defer src="dressing.js?v=52"></script><script defer src="show-fx.js?v=52"></script><script defer src="scene3d.js?v=52"></script><script defer src="sound.js?v=52"></script><script defer src="atlas.js?v=52"></script><script defer src="game.js?v=52"></script></body></html>

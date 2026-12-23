@@ -5,11 +5,12 @@
 'use strict';
 const TAU=2*Math.PI,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const heights={lodge:118,camp:78,midway:114,garage:143,shop:128,bowling:132,station:148,cinema:156,record:106,arcade:142,rink:131,food:113,radio:117,motel:128,service:101,depot:110,diner:87,gas:86,quarry:105,foundry:138,smelter:156,suburb:112,porch:84};
-const skip=['ramp','wheel','foot','lawn','plinth','lake','pool','slag','stone','forest','pine','cliff','yard','scrap','containers'];
+const skip=['ramp','wheel','foot','lawn','plinth','lake','pool','slag','stone','forest','pine','cliff','yard','scrap','containers','water'];
 const shops=['shop','record','bowling','station','diner','cinema','arcade','rink','food','midway'];
 const garages=['depot','garage','quarry','service','radio','gas','foundry','smelter'];
 const cabins=['camp','lodge','suburb','porch'];
 const themes={
+ pier:{trim:['#70505b','#536878','#826356','#426e72'],metal:'#77838b',dark:'#303147',pipe:'#857174',neon:['#ff7794','#59e6d4','#ffbc71','#7abce4'],lamp:'#ffce82'},
  mall:{trim:['#655675','#57617c','#6d5266','#4f6676'],metal:'#6c7287',dark:'#2a2a40',pipe:'#565e78',neon:['#e2579f','#4fc9d8','#a873e0','#d9a24e'],lamp:'#ffc98a'},
  fossil:{trim:['#6b5138','#5a4a3a','#5f5a44','#73583a'],metal:'#69706a',dark:'#2e2a28',pipe:'#5a6259',neon:['#e0a44c','#8fc98a','#d9764a','#c9b56a'],lamp:'#ffbe62'},
  drivein:{trim:['#8a4a52','#6c5468','#4e6470','#8c6248'],metal:'#777284',dark:'#2f2233',pipe:'#6d5663',neon:['#ff6f78','#ffb24e','#5fd0cc','#e872b4'],lamp:'#ffc36e'},
@@ -274,6 +275,7 @@ function draw({s,face,box,stroke,group,halo}){
    fossil:['moss','moss','tank','vents','hut','antenna','sky','moss','ac'],
    drivein:['ac','ac','duct','vents','dish','antenna','hut','tank','sky','cable'],
    ironworks:['rack','rack','flare','duct','vents','tank','ac','antenna','cable','rack'],
+   pier:['canopy','ac','vents','antenna','tank','sky'],
    suburbs:['ac','vents','dish','sky','antenna','tank','hut']
   }[arena];
   let at=Math.floor(r()*menu.length),tall=0;
@@ -611,6 +613,37 @@ function draw({s,face,box,stroke,group,halo}){
    for(let i=0;i<n;i++)fn(t0+w*(i+.5),w,i);
   };
 
+  if(arena==='pier'){
+   // Fishing boats beyond the seawall, with high bridges and lit wheelhouses.
+   slots([690,920,1250][ring],(t,w,i)=>{
+    const o=origin+r.range(20,depth*.25),len=w*r.range(.47,.72),beam=ring?62:48;
+    const hull=(u,v,z)=>P(t+u*len,o+v*beam,z);
+    const outline=[[-.5,0],[-.32,-.5],[.43,-.5],[.5,-.3],[.5,.3],[.43,.5],[-.32,.5]];
+    const low=outline.map(([u,v])=>hull(u*.86,v*.68,0)),high=outline.map(([u,v])=>hull(u,v,25+ring*8));
+    for(let j=0;j<low.length;j++){const k=(j+1)%low.length;quad([low[j],low[k],high[k],high[j]],'#3d5361',j<3?.8:1);}
+    quad(high,'#716263',1);
+    block(t+len*.15,o-beam*.33,len*.23,beam*.66,25+ring*8,32,'#68818b');
+    if(ring<2){
+     pane(t+len*.15,o-beam*.33,44+ring*8,len*.18,8,'#ffc47d',.8);
+     stroke(hull(-.4,-.43,29+ring*8),hull(.42,-.43,29+ring*8),1.3,'#ff9c66',true);
+     post(t-len*.18,o,25+ring*8,105+ring*8,3.8,'#697888');
+     stroke(P(t-len*.28,o,45+ring*8),P(t-len*.18,o,101+ring*8),1,'#3c4c57');
+     light(t-len*.18,o,105+ring*8,15);
+    }
+   });
+   if(!ring&&side===1&&index%3===0){
+    // Stone lighthouse and a warm lantern above the breakwater.
+    const t=(t0+t1)/2,o=origin+depth*.7;
+    round(t,o,0,23,43,37,10,'#4b5961');
+    round(t,o,23,158,30,19,10,'#a28979');
+    round(t,o,76,92,27,25,10,'#9c4d52');
+    round(t,o,157,164,27,27,10,'#60545c');
+    round(t,o,164,196,19,19,8,'#ffc57a');
+    round(t,o,196,211,27,5,8,'#5b5161');
+    light(t,o,184,60);
+   }
+   return;
+  }
   if(arena==='mall'){
    const skins=shade([['#3b3556','#343d5c','#46354f','#2f4358'],['#2c2a48','#27304a','#34294a'],['#201f38','#23233f']]);
    slots([280,350,450][ring],(t,w,i)=>{
