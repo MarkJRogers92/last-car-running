@@ -143,11 +143,9 @@ function surface(s){
 }
 // Where the pavements, car parks and worn earth are: red, green and blue.
 // Edges stay crisp because the shader cuts each channel at its halfway point.
-const PAVED={mall:46,pier:40,suburbs:30,ironworks:26,drivein:24,fossil:0};
-const urban=['garage','shop','bowling','station','cinema','record','arcade','rink','food','radio','motel','service','depot','diner','gas','midway','ferry','suburb','foundry','smelter','plinth','quarry','boardwalk'];
 function plan(s){
  const cv=document.createElement('canvas');cv.width=cv.height=2048;
- const g=cv.getContext('2d'),b=s.bounds,where=s.arena||'mall',walk=PAVED[where];
+ const g=cv.getContext('2d'),b=s.bounds,where=s.arena||'mall',P=root.LCRProps,walk=P?.PAVED[where]||0;
  g.scale(cv.width/b.width,cv.height/b.height);g.translate(-b.left,-b.top);
  g.fillStyle='#000000';g.fillRect(b.left,b.top,b.width,b.height);
  g.lineJoin='miter';g.lineCap='butt';g.globalCompositeOperation='lighter';
@@ -164,11 +162,24 @@ function plan(s){
  if(walk)road(walk*2+8,'#ff0000');
  for(const p of s.props){
   if(!p.style||p.style==='water'||p.style==='ramp'||p.style==='foot')continue;
-  const kind=root.LCRProps?.kindOf(s,p),d=urban.includes(p.style)&&!kind?where==='mall'?58:where==='pier'?46:34:kind==='diner'?30:0;
+  const d=P?.apron(s,p)||0;
   if(d){g.fillStyle='#ff0000';g.fillRect(p.x-d,p.y-d,p.w+2*d,p.h+2*d);}
   else for(const [i,c] of [[52,'#000030'],[34,'#000040'],[16,'#000060']]){g.fillStyle=c;g.fillRect(p.x-i,p.y-i,p.w+2*i,p.h+2*i);}
  }
  for(const q of bays(s)){g.fillStyle='#00ff00';g.fillRect(q.x,q.y,q.w,q.h);}
+ // Trodden ground round every camp and stockpile, and the way in from the road.
+ for(const q of P?.spots(s)||[]){
+  const u=Math.cos(q.a),v=Math.sin(q.a),blob=(a,b,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(q.x+u*a-v*b,q.y+v*a+u*b,r,0,7);g.fill();};
+  if(q.kind==='court'){g.fillStyle='#00ff00';g.save();g.translate(q.x,q.y);g.rotate(q.a);g.fillRect(-74,-50,150,100);g.restore();}
+  for(const [a,b,r] of [[-24,-34,62],[-20,38,58],[26,-8,66]])for(const [k,c] of [[1.15,'#000028'],[.85,'#000030'],[.6,'#000030']])blob(a,b,r*k,c);
+  let far=q.r;while(far<420&&P.roadGap(s,q.x+u*far,q.y+v*far)>0)far+=20;
+  g.lineCap='round';
+  for(const [w,c] of [[44,'#000038'],[24,'#000058']]){
+   g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(q.x+u*50,q.y+v*50);
+   g.quadraticCurveTo(q.x+u*far*.6-v*46,q.y+v*far*.6+u*46,q.x+u*far,q.y+v*far);g.stroke();
+  }
+  g.lineCap='butt';
+ }
  // The carriageway wins over everything beside it.
  g.globalCompositeOperation='source-over';road(6,'#000000');
  return cv;
@@ -299,7 +310,7 @@ function lanes(s){
      const from=-w/2+w*i/8,long=w*(n-i)/8;
      strip.push(line(from,e-1,long,2.1,.13));shade.push(line(from,e+4*d,long,11*d,.105));
      // A kerbstone, and the gutter under its edge.
-     if(PAVED[s.arena||'mall'])stone.push([line(from,e+1.4*d,long,6*d,.12),line(from,e-5*d,long,3.6*d,.11)]);
+     if(root.LCRProps?.PAVED[s.arena||'mall'])stone.push([line(from,e+1.4*d,long,6*d,.12),line(from,e-5*d,long,3.6*d,.11)]);
      i=n;
     }
     if(r>128&&clear(0))strip.push(line(-w/2,e-10*d,18,3*d,.14));

@@ -451,7 +451,7 @@ def build(name):
     if len(parts) > 1:
         bpy.ops.object.join()
     high = bpy.context.object
-    high.data.transform(Matrix.Rotation(math.radians(90), 4, 'Z') @ high.matrix_world)
+    high.data.transform(Matrix.Rotation(math.radians(q.get('turn', 90)), 4, 'Z') @ high.matrix_world)
     high.parent = None
     high.matrix_world = Matrix()
     low = twin(high)
@@ -614,13 +614,14 @@ def save(name, levels, picture, far=None):
 # cost one picture. '+' marks a light and '*' takes the tint of each copy.
 class Piece:
     sheet = {}
+    columns = 8
 
     def __init__(self):
         self.p, self.n, self.uv = [], [], []
 
     def quad(self, pts, color, normal=None):
         cell = Piece.sheet.setdefault(color, len(Piece.sheet))
-        u, v = (cell % 8 + .5) / 8, 1 - (cell // 8 + .5) / 8
+        u, v = (cell % Piece.columns + .5) / Piece.columns, 1 - (cell // Piece.columns + .5) / 8
         a, b, c = (Vector(p) for p in pts[:3])
         n = Vector(normal) if normal else (b - a).cross(c - a).normalized()
         for i in range(1, len(pts) - 1):

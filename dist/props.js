@@ -74,6 +74,31 @@ function roadGap(s,x,y){
  return best;
 }
 
+// Pavement: how far it reaches from the kerb, and round each building.
+const PAVED={mall:46,pier:40,suburbs:30,ironworks:26,drivein:24,fossil:0};
+const urban=['garage','shop','bowling','station','cinema','record','arcade','rink','food','radio','motel','service','depot','diner','gas','midway','ferry','suburb','foundry','smelter','plinth','quarry','boardwalk'];
+function apron(s,p){
+ const kind=kindOf(s,p),where=venue(s);
+ return urban.includes(p.style)&&!kind?where==='mall'?58:where==='pier'?46:34:kind==='diner'?30:0;
+}
+// Open ground: room for something `r` wide, clear of the road by `gap`, of
+// walls, pickups, pads, portals, starting places, landmarks and slopes.
+function open(s,x,y,r,gap=r*.55,deck=false){
+ const b=s.bounds;
+ if(x<b.left+30+r||x>b.right-30-r||y<b.top+30+r||y>b.bottom-30-r)return false;
+ if(roadGap(s,x,y)<gap)return false;
+ for(const p of s.props)if(p.style!=='foot'&&x>p.x-r-3&&x<p.x+p.w+r+3&&y>p.y-r-3&&y<p.y+p.h+r+3)return false;
+ for(const [near,items] of [[46,s.pickups],[92,s.pads],[118,s.portals],[96,s.starts.flat().map(([x,y])=>({x,y}))]])
+  for(const q of items)if(Math.hypot(q.x-x,q.y-y)<near+r)return false;
+ for(const q of s.structures)if((q.z||0)<30&&Math.hypot(q.x-x,q.y-y)<Math.min(300,q.size*.36)+r)return false;
+ for(const q of s.hazards||[])if(q.kind==='tram'?Math.abs(y-q.y)<70+r:Math.hypot((q.x??q.cx??1e9)-x,(q.y??q.cy??1e9)-y)<120)return false;
+ for(const q of s.bridges||[]){const [u,v]=root.LCRArenas.bridgeUV({x,y},q);if(Math.abs(u)<q.reach+70&&Math.abs(v)<q.r+20+r)return false;}
+ if(venue(s)==='pier'&&y>1445&&!deck)return false;
+ const z=groundAt(s,x,y);
+ for(const [u,v] of [[1,1],[-1,1],[1,-1],[-1,-1]])if(Math.abs(groundAt(s,x+u*(r+6),y+v*(r+6))-z)>1)return false;
+ return true;
+}
+
 let kept=null;
 function fixed(s){
  if(kept?.key===s.mapName)return kept.list;
@@ -265,6 +290,29 @@ function place(s){
    }
   }
  }
+ // Floodlight masts and poster boards look in over the wall.
+ const over={mall:[1150,46,1],ironworks:[900,52,.55],pier:[950,46,.8],drivein:[1300,60,1]}[where];
+ if(over){
+  const [gap,back,posters]=over;
+  for(const [x,y,u,v,len] of [[b.left,b.top,1,0,b.width],[b.right,b.top,0,1,b.height],[b.right,b.bottom,-1,0,b.width],[b.left,b.bottom,0,-1,b.height]]){
+   if(where==='pier'&&y===b.bottom&&u)continue;
+   for(let i=0,n=Math.floor(len/gap);i<n;i++){
+    const q=roll(x,y,i,u),t=(i+.3+.4*q)*len/n,X=x+u*t+v*back,Y=y+v*t-u*back,face=Math.atan2(u,-v);
+    if(where==='pier'&&Y>1400)continue;
+    if(i%2&&q<posters)put('hoarding',X,Y,0,face,1.15,pickOf(AWNINGS,q*3%1).map(c=>.45+.6*c));
+    else put('mast',X,Y,0,face,where==='ironworks'?1.25:1);
+   }
+  }
+ }
+ // Boats and buoys ride on the lake and in the harbour, inside the water's edge.
+ for(const p of s.props)if(p.style==='water'||p.style==='lake'&&p.name){
+  const n=Math.min(9,Math.round(p.w*p.h/260000)+1);
+  for(let i=0;i<n;i++){
+   const q=roll(p.x,i,1),r=roll(p.y,i,2),x=p.x+p.w*(.14+.72*q),y=p.y+p.h*(.16+.68*r);
+   if(groundAt(s,x,y)>1||out.some(o=>o.own===p&&(o.m==='rowboat'||o.m==='buoy')&&Math.hypot(o.x-x,o.y-y)<130))continue;
+   if(q*7%1>.45)put('rowboat',x,y,-6,r*TAU,1,pickOf(HOMES,q),p);else put('buoy',x,y,-2,q*TAU,1.2,undefined,p);
+  }
+ }
  return out;
 }
 
@@ -272,7 +320,11 @@ function place(s){
 // r: how close a car must come, tall: height, heavy: how hard it is to move.
 const BITS={bench:[15,14,1.6],bin:[6,16,.8],hydrant:[5,14,1.3],mailbox:[7,18,1.2],bollard:[4,12,1],cafe:[17,36,.7],newsbox:[7,18,.9],meter:[4,22,.8],
  tub:[9,18,1.5],booth:[10,38,1.7],cart:[20,46,1.7],dumpster:[12,26,2],cone:[5,11,.4],pallets:[15,16,1.5],drums:[15,19,1.3],sacks:[15,15,1.6],
- shelter:[24,39,2.4],signal:[6,109,1.8],picnic:[16,13,1.4],lounger:[9,14,.5],pots:[13,18,.8],speaker:[6,25,.9],chair:[6,16,.4],grill:[6,16,.6],cactus:[22,60,1.4],caravan:[34,50,2.6]};
+ shelter:[24,39,2.4],signal:[6,109,1.8],picnic:[16,13,1.4],lounger:[9,14,.5],pots:[13,18,.8],speaker:[6,25,.9],chair:[6,16,.4],grill:[6,16,.6],cactus:[22,60,1.4],caravan:[34,50,2.6],
+ tires:[19,17,1.3],crates:[18,26,1.4],spool:[15,15,1.4],pipes:[27,25,2.1],campfire:[13,15,1],tent:[24,22,.9],lantern:[7,26,1],trailsign:[11,34,1.1],flamingo:[10,18,.4],
+ swing:[28,37,1.5],hoop:[17,54,1.4],trampoline:[19,11,1.1],pool:[20,8,.8],arcade:[10,31,1.3],vending:[11,31,1.7],sandwich:[8,21,.5],palmpot:[15,38,1.3],buoy:[12,30,1.2],
+ lifering:[8,27,.8],nest:[14,14,1],tumbleweed:[8,14,.3],wheel:[12,24,.9],worklight:[12,39,.9],ingots:[19,15,2.2],trolley:[10,18,.6],
+ shrub:[21,25,1.2],log:[30,18,1.9],rowboat:[34,18,1.9],forklift:[25,36,2.4],trike:[42,42,2.6]};
 const SETS={
  shop:['bench','bin','newsbox','tub','booth','mailbox','bench','tub'],food:['cafe','cafe','bin','tub','cart','bench'],
  arcade:['bench','newsbox','tub','bin','booth','cart'],cinema:['tub','bench','newsbox','bin'],record:['newsbox','bench','bin','tub'],
@@ -289,29 +341,15 @@ for(const [a,b] of [['bowling','cinema'],['rink','cinema'],['service','garage'],
 let sheet=null;
 function layout(s){
  if(sheet?.key===s.mapName)return sheet.list;
- const where=venue(s),list=[],b=s.bounds;
+ const where=venue(s),list=[];
  const solid=s.props.filter(p=>p.style!=='foot');
- const gates=s.structures.filter(q=>(q.z||0)<30);
- function free(x,y,r,gap=r*.55){
-  if(x<b.left+30+r||x>b.right-30-r||y<b.top+30+r||y>b.bottom-30-r)return false;
-  if(roadGap(s,x,y)<gap)return false;
-  for(const p of solid)if(x>p.x-r-3&&x<p.x+p.w+r+3&&y>p.y-r-3&&y<p.y+p.h+r+3)return false;
-  for(const [near,items] of [[46,s.pickups],[92,s.pads],[118,s.portals],[96,s.starts.flat().map(([x,y])=>({x,y}))]])
-   for(const q of items)if(Math.hypot(q.x-x,q.y-y)<near+r)return false;
-  for(const q of gates)if(Math.hypot(q.x-x,q.y-y)<Math.min(300,q.size*.36)+r)return false;
-  for(const q of s.hazards||[])if(q.kind==='tram'?Math.abs(y-q.y)<70+r:Math.hypot((q.x??q.cx??1e9)-x,(q.y??q.cy??1e9)-y)<120)return false;
-  for(const q of s.bridges||[]){const [u,v]=root.LCRArenas.bridgeUV({x,y},q);if(Math.abs(u)<q.reach+70&&Math.abs(v)<q.r+20+r)return false;}
-  for(const o of list)if(Math.hypot(o.x-x,o.y-y)<o.r+r+7)return false;
-  if(where==='pier'&&y>1445)return false;
-  const z=groundAt(s,x,y);
-  for(const [u,v] of [[1,1],[-1,1],[1,-1],[-1,-1]])if(Math.abs(groundAt(s,x+u*(r+6),y+v*(r+6))-z)>1)return false;
-  return true;
- }
- function put(m,x,y,a,k=1,dye,gap){
+ const free=(x,y,r,gap,deck)=>!list.some(o=>Math.hypot(o.x-x,o.y-y)<o.r+r+7)&&open(s,x,y,r,gap,deck);
+ function put(m,x,y,a,k=1,dye,gap,deck){
   const [r,tall,heavy]=BITS[m];
-  if(!free(x,y,r*k,gap))return false;
+  if(!free(x,y,r*k,gap,deck))return false;
   list.push({m,x,y,z:groundAt(s,x,y),a,k,dye,r:r*k,tall:tall*k,heavy});return true;
  }
+ put.count=()=>list.length;
  const dye=(m,n)=>m==='mailbox'?rgb(where==='suburbs'?'#4c78c8':'#b8433c'):['cafe','lounger','grill','pots'].includes(m)?pickOf(AWNINGS,n):m==='newsbox'?pickOf(AWNINGS,n*3%1):m==='speaker'?pickOf(AWNINGS,n):undefined;
  // Lightweight bollard markers on the corners of the bigger crossings.
  if(where==='mall'||where==='suburbs'||where==='pier'){
@@ -351,7 +389,133 @@ function layout(s){
  }
  // Rows of speaker posts in front of the drive-in screen.
  if(where==='drivein')for(const [x,y,a] of [[2010,430,0],[4260,610,0],[-3280,620,0],[-2700,300,0]])for(let j=0;j<3;j++)for(let i=0;i<6;i++)put('speaker',x+i*62,y+j*84-84,a,1,pickOf(AWNINGS,j/3),4);
+ dress(s,free,put);
  sheet={key:s.mapName,list};return list;
+}
+// ---------------------------------------------------- what fills the open ground
+// Small groups that make sense together. Each piece is [model, towards the road,
+// across, turn, size]; one that does not fit is simply left out.
+const SCENES={
+ camp:[['campfire',0,0,0],['tent',-46,-40,.6],['tent',-46,40,-.6],['log',58,0,0,.8],['lantern',4,-58,0],['chair',14,40,2.4],['crates',-6,-92,.3],['trailsign',74,58,0]],
+ yard:[['swing',-40,-34,0],['trampoline',-26,44,0],['pool',34,20,0],['flamingo',44,-36,.5],['flamingo',66,-14,-.4],['chair',62,50,2.6],['chair',36,64,2.9],['shrub',-66,84,0,.9]],
+ court:[['hoop',-58,0,0],['bench',-10,-72,Math.PI/2],['bench',-10,72,-Math.PI/2],['bin',-52,-62,0],['cone',44,-40,0],['cone',44,40,0],['tub',-56,58,0]],
+ grove:[['picnic',0,0,.3],['shrub',-54,-30,0,1.1],['shrub',-40,46,1,.9],['log',52,-24,1.2],['shrub',18,74,2,1.2],['lantern',34,44,0],['bin',12,-46,0]],
+ dino:[['trike',0,0,.5],['nest',58,-46,0],['nest',62,20,1,.8],['trailsign',74,-14,0],['shrub',-62,-34,0,1.2],['shrub',-56,46,2],['lantern',34,66,0],['shrub',10,-82,1,.9]],
+ dig:[['tent',-50,-20,.2],['crates',-44,38,.4],['worklight',-6,56,-1.2],['worklight',-2,-58,1.2],['cone',30,-36,0],['cone',44,4,0],['cone',26,40,0],['pallets',-6,0,.5],['trailsign',72,40,0]],
+ pipeyard:[['pipes',-34,-46,Math.PI/2],['pipes',-34,18,Math.PI/2],['spool',28,-52,0],['spool',30,-14,1],['worklight',-42,74,-.6],['cone',58,18,0],['cone',58,-34,0],['drums',22,44,0]],
+ stock:[['ingots',-44,-62,0],['ingots',-44,-16,0],['ingots',-44,30,0],['forklift',26,-14,Math.PI],['worklight',-30,72,-.8],['pallets',22,44,.2],['cone',58,34,0]],
+ store:[['crates',-40,-50,.1],['crates',-42,-2,-.2],['forklift',22,-10,Math.PI],['drums',-38,46,0],['pallets',10,54,.3],['spool',30,-62,0],['cone',58,28,0]],
+ tyres:[['tires',-30,-46,0],['tires',-36,4,2],['tires',-22,52,4],['drums',22,-30,1],['tires',30,22,3,.9],['cone',56,-10,0],['wheel',18,66,1.2]],
+ wagon:[['campfire',0,0,0],['wheel',-40,-34,.5],['log',-36,30,1.1,.85],['crates',18,-56,.2],['tumbleweed',54,-22,0],['tumbleweed',66,34,1,1.3],['lantern',12,52,0],['cactus',-78,-10,0,.7]],
+ stop:[['vending',-40,-28,0],['vending',-40,2,0],['palmpot',-34,48,0],['palmpot',-34,-72,1],['sandwich',30,-30,0],['lounger',14,26,.3],['lounger',14,62,-.2],['bin',-8,-46,0]],
+ boats:[['rowboat',-30,-40,.2],['rowboat',-24,44,-.3],['buoy',40,-46,0],['buoy',50,-6,1,.8],['lifering',28,30,0],['crates',-74,4,.3],['pots',54,56,0]],
+ games:[['arcade',-34,-44,0],['arcade',-34,-14,0],['arcade',-34,16,0],['vending',-34,46,0],['palmpot',-26,-84,0],['palmpot',-26,86,1],['sandwich',32,-20,.2],['trolley',34,34,1]]
+};
+const DRESS={
+ mall:{scenes:['games','stop'],apart:1500,verge:[['palmpot','trolley','sandwich','vending','arcade','crates','shrub'],210],fill:['trolley','sandwich','palmpot'],step:300,most:1480},
+ fossil:{scenes:['camp','grove','dig','grove','dino','camp','grove'],apart:720,verge:[['shrub','shrub','log','shrub','lantern','shrub','shrub'],175],fill:['shrub','shrub','shrub','log','shrub','shrub','shrub','nest'],step:200,most:1400},
+ drivein:{scenes:['wagon','tyres','stop','wagon','store'],apart:760,verge:[['tumbleweed','tires','cactus','wheel','tumbleweed','crates','cactus'],190],fill:['tumbleweed','cactus','tumbleweed','tires','cactus','wheel'],step:230,most:1400},
+ ironworks:{scenes:['stock','pipeyard','tyres','store'],apart:760,verge:[['pipes','spool','ingots','drums','crates','worklight','tires'],180],fill:['spool','tires','drums','crates','pallets','cone'],step:240,most:1450},
+ suburbs:{scenes:['yard','grove','court','camp','grove'],apart:560,verge:[['shrub','shrub','flamingo','shrub','tub','shrub','log'],165],fill:['shrub','shrub','shrub','log','shrub','shrub'],step:190,most:1400},
+ pier:{scenes:['boats','games','store','stop'],apart:560,verge:[['crates','buoy','palmpot','lifering','shrub','pots','rowboat'],180],fill:['crates','palmpot','buoy','pots','shrub'],step:220,most:1400}
+};
+const LEAFY={fossil:[.86,1.02,.92],suburbs:[1,1,1],pier:[.9,1,.95],mall:[.82,.96,.95],drivein:[1.25,.98,.62],ironworks:[1.1,.82,.56]};
+const TENTS=['#e08a5c','#5f9a86','#d8b35a','#6f86b8','#b8626a'].map(rgb),CABS=['#8a5ac8','#3f8fae','#c8445c','#4a9a6a'].map(rgb);
+function tintOf(where,m,n){
+ if(m==='shrub')return LEAFY[where].map((c,i)=>c*(.82+.34*n)*(i?1:.9+.4*(n*7%1)));
+ if(m==='tent')return pickOf(TENTS,n);
+ if(m==='arcade')return pickOf(CABS,n);
+ if(m==='sandwich'||m==='lounger'||m==='pots'||m==='pool')return pickOf(AWNINGS,n);
+ if(m==='rowboat')return pickOf(HOMES,n);
+}
+// Which way the nearest road lies from open ground.
+function facing(s,x,y){
+ let best=Infinity,out=0;
+ for(let i=0;i<8;i++){const a=i*TAU/8,d=roadGap(s,x+90*Math.cos(a),y+90*Math.sin(a));if(d<best-.5){best=d;out=a;}}
+ return out;
+}
+let camps=null;
+// Where each group stands: the street painter wears a patch of ground under it.
+function spots(s){layout(s);return camps?.key===s.mapName?camps.list:[];}
+function dress(s,free,put){
+ const where=venue(s),b=s.bounds,plan=DRESS[where],found=[];
+ let count=0;
+ const room=plan.most-put.count();
+ const add=(m,x,y,a,k,n,gap,deck)=>{if(count<room&&put(m,x,y,a,k,tintOf(where,m,n),gap,deck)){count++;return true;}return false;};
+ // Groups first, in the widest gaps.
+ const tries=[];
+ for(let x=b.left+130;x<b.right-120;x+=110)for(let y=b.top+130;y<b.bottom-120;y+=110)tries.push([x+60*(roll(x,y)-.5),y+60*(roll(y,x)-.5),roll(x,y,9)]);
+ tries.sort((p,q)=>p[2]-q[2]);
+ let turn=0;
+ for(const r of [104,82])for(const [x,y] of tries){
+  if(found.some(q=>Math.hypot(q.x-x,q.y-y)<plan.apart)||!free(x,y,r,r*.8))continue;
+  const a=facing(s,x,y),ca=Math.cos(a),sa=Math.sin(a),kind=plan.scenes[turn++%plan.scenes.length],w=roll(y,x,6)>.5?1:-1;
+  let n=0;
+  // Half of them are set out the other way round.
+  for(const [m,u,V,d,k=1] of SCENES[kind]){const v=V*w;if(add(m,x+u*ca-v*sa,y+u*sa+v*ca,a+d*w,k,roll(x,y,u,V)))n++;}
+  if(n>2)found.push({x,y,a,kind,r:r+4});
+ }
+ camps={key:s.mapName,list:found};
+ // On the timber decks, along the rail and out of the traffic.
+ const rail=['bench','lifering','tub','lantern','bench','crates','palmpot','sandwich','bench','bin','lifering','pots'];
+ for(const h of s.hills||[])if(h.style==='pier'&&h.z){
+  const wide=h.w>h.h,len=wide?h.w:h.h,n=Math.floor((len-60)/135);
+  for(const d of [-1,1])for(let i=0;i<n;i++){
+   const q=roll(h.x,h.y,i,d),m=rail[(i+(d>0?5:0))%rail.length],t=(i+.5)*len/n+(q-.5)*40,e=(wide?h.h:h.w)/2-BITS[m][0]-9;
+   // Benches look out over the water.
+   const a=(wide?Math.PI/2:0)+(d>0?0:Math.PI)+(m==='bench'?0:Math.PI);
+   add(m,wide?h.x+t:h.x+h.w/2+d*e,wide?h.y+h.h/2+d*e:h.y+t,a,1,q,2,true);
+  }
+ }
+ // Then along the outer wall, close to it, so the way past stays open.
+ const [set,gap]=plan.verge;
+ for(const [x,y,u,v,len] of [[b.left,b.top,1,0,b.width],[b.right,b.bottom,-1,0,b.width],[b.right,b.top,0,1,b.height],[b.left,b.bottom,0,-1,b.height]]){
+  const n=Math.floor(len/gap);
+  for(let i=0;i<n;i++){
+   const q=roll(x,y,i,u),p=roll(y,x,i,v),m=pickOf(set,q),k=m==='shrub'?.8+.6*p:m==='cactus'?.55+.4*p:1,t=(i+.5+.7*(p-.5))*gap,d=34+BITS[m][0]*k+8*p;
+   add(m,x+u*t-v*d,y+v*t+u*d,Math.atan2(u,-v)+(p-.5)*.7,k,p,6);
+  }
+ }
+ // And single pieces wherever a wide stretch is still empty.
+ const step=plan.step;
+ for(let x=b.left+step/2;x<b.right;x+=step)for(let y=b.top+step/2;y<b.bottom;y+=step){
+  const q=roll(x,y,3),p=roll(y,x,4),m=pickOf(plan.fill,q);
+  if(roll(x,y,5)>.8)continue;
+  add(m,x+(p-.5)*step*.8,y+(q*11%1-.5)*step*.8,p*TAU,m==='shrub'?.7+.7*p:m==='cactus'?.5+.45*p:1,q*5%1,12);
+ }
+}
+// Grass, stones, leaves and litter: low, drawn close by, and driven straight over.
+const COVER={
+ mall:{step:150,bare:.66,soil:['leaves','litter','leaves','weeds'],paved:['leaves','litter'],keep:.5},
+ fossil:{step:104,bare:.24,soil:['turf','fern','turf','pebbles','meadow','fern','leaves'],paved:['leaves','pebbles'],keep:.4},
+ drivein:{step:112,bare:.30,soil:['scrub','pebbles','scrub','weeds','scrub','pebbles'],paved:['litter','pebbles'],keep:.25},
+ ironworks:{step:118,bare:.34,soil:['rubble','weeds','pebbles','rubble','weeds','litter'],paved:['litter','rubble'],keep:.25},
+ suburbs:{step:100,bare:.22,soil:['turf','turf','meadow','leaves','turf','fern','meadow'],paved:['leaves'],keep:.35},
+ pier:{step:120,bare:.36,soil:['weeds','shells','litter','pebbles','shells','turf'],paved:['litter','shells','leaves'],keep:.3}
+};
+const SOIL={mall:[.8,.8,.95],fossil:[.80,.92,.90],drivein:[1.22,.86,.62],ironworks:[.86,.72,.64],suburbs:[.9,1.02,.86],pier:[.86,.94,.96]};
+let grown=null;
+function cover(s){
+ if(grown?.key===s.mapName)return grown.list;
+ const where=venue(s),b=s.bounds,{step,bare,soil,paved,keep}=COVER[where],list=[],walk=PAVED[where];
+ const yards=s.props.map(p=>[p,apron(s,p)]).filter(q=>q[1]),lots=root.LCRStreets?.bays?.(s)||[];
+ const lakes=s.props.filter(p=>p.style==='lake');
+ const inside=(x,y,p,d)=>x>p.x-d&&x<p.x+p.w+d&&y>p.y-d&&y<p.y+p.h+d;
+ for(let i=0;i*step<b.width;i++)for(let j=0;j*step<b.height;j++){
+  const p=roll(i,j,1),q=roll(j,i,2),n=roll(i,j,3),x=b.left+(i+.1+.8*p)*step,y=b.top+(j+.1+.8*q)*step;
+  // It grows in drifts: thick in places, thin in others.
+  const drift=.5+.25*Math.sin(x*.0061+2*Math.sin(y*.0034))+.25*Math.sin(y*.0078+1.7*Math.sin(x*.0029));
+  const hard=roadGap(s,x,y)<walk+14||yards.some(([o,d])=>inside(x,y,o,d+12))||lots.some(o=>inside(x,y,o,10));
+  if(hard?n>keep*.5:n<bare*(1.7-1.4*drift))continue;
+  // One kind mostly keeps to its own part of the map.
+  const set=hard?paved:soil,wet=!hard&&lakes.some(o=>inside(x,y,o,120));
+  const m=wet?'reeds':set[Math.floor((roll(Math.floor(x/420),Math.floor(y/420),7)*.62+q*.38)*set.length)%set.length];
+  const k=(.75+.5*roll(i,j,6))*(wet?.52:1);
+  if(!open(s,x,y,17*k,20*k))continue;
+  const c=.84+.3*roll(j,i,8);
+  list.push({m,x,y,z:groundAt(s,x,y)+.2,a:n*40%TAU,k,dye:SOIL[where].map(v=>v*c),reach:1050});
+ }
+ grown={key:s.mapName,list};return list;
 }
 // Knocked pieces belong to one match. A replay shares the match's props array,
 // so it finds the same pieces where they came to rest.
@@ -463,6 +627,6 @@ function nearby(s,x,y){
  }
  return grid.get(Math.floor(x/256)*4096+Math.floor(y/256))||[];
 }
-root.LCRProps={fixed,layout,update,standin,kindOf,roadGap,towardRoad,runs};
+root.LCRProps={fixed,layout,cover,spots,update,standin,kindOf,roadGap,towardRoad,runs,apron,PAVED};
 if(typeof module!=='undefined'&&module.exports)module.exports=root.LCRProps;
 })(typeof window!=='undefined'?window:globalThis);

@@ -34,6 +34,6 @@ test('the wait can be paused, skipped, and never lasts for ever',()=>{
 
 test('a lost file is marked, so nobody waits for it',()=>{
  const html=source('index.html');
- for(const [f,name] of [['materials','LCRMaterials'],['effects','LCREffects'],['car-meshes','LCRCars'],['prop-models','LCRPropModels']])
+ for(const [f,name] of [['materials','LCRMaterials'],['effects','LCREffects'],['car-meshes','LCRCars'],['prop-models','LCRPropModels'],['yard-models','LCRYardModels']])
   assert.match(html,new RegExp(`<script async onerror="window\\.${name}=0"[^>]*src="${f}\\.js`));
 });

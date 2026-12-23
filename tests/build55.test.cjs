@@ -2,7 +2,8 @@
 // Build 55: whole models at every distance, and a picture that holds steady.
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
 const {source}=require('./game-harness.cjs');
-const pack=(()=>{const w={};vm.runInNewContext(source('prop-models.js'),{window:w});return w.LCRPropModels;})();
+// The models come in two files. Both must keep the same promises.
+const pack=(()=>{const w={};for(const f of ['prop-models.js','yard-models.js'])vm.runInNewContext(source(f),{window:w});return {kit:w.LCRPropModels.kit,models:{...w.LCRPropModels.models,...w.LCRYardModels.models}};})();
 const placed=Object.entries(pack.models).filter(([,m])=>m.lod.length===3);
 
 // Corners of one level as [x,y,z], and its triangles.
@@ -23,7 +24,7 @@ function torn({at,tri}){
 }
 
 test('distant models are whole: no rips, and the same size as the near one',()=>{
- assert.equal(placed.length,17);
+ assert.equal(placed.length,22);
  for(const [name,m] of placed){
   assert.match(m.far,/^data:image\/webp;base64,/,name);
   const box=l=>[0,1,2].map(k=>{const q=l.at.map(p=>p[k]);return [q.reduce((a,b)=>Math.min(a,b)),q.reduce((a,b)=>Math.max(a,b))];});

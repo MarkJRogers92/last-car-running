@@ -22,7 +22,7 @@ async function checkCover(browser,url,errors){
   window.failedPictures=new Set();
   const {get,set}=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src');
   Object.defineProperty(HTMLImageElement.prototype,'src',{get,set(value){
-   for(const key of ['LCRMaterials','LCREffects','LCRPropModels']){
+   for(const key of ['LCRMaterials','LCREffects','LCRPropModels','LCRYardModels']){
     const kit=window[key];
     if(!kit)continue;
     if(Object.values(kit).includes(value)||Object.values(kit.models||{}).some(m=>m.skin===value||m.far===value)){
@@ -34,12 +34,12 @@ async function checkCover(browser,url,errors){
  });
  await page.goto(url,{waitUntil:'domcontentloaded'});
  await page.click('#pierArena');await page.click('#start');
- await page.waitForFunction(()=>window.LCRCars&&window.LCRMaterials&&window.LCRPropModels&&holdUntil);
+ await page.waitForFunction(()=>window.LCRCars&&window.LCRMaterials&&window.LCRPropModels&&window.LCRYardModels&&holdUntil);
  await page.keyboard.press('m');
  assert.equal(await page.evaluate(()=>mode==='playing'&&!state.time&&!document.querySelector('#loading').hidden),true);
  await pending.continue();
  await page.waitForFunction(()=>!holdUntil&&state.time>.1,null,{timeout:15000});
- assert.equal(await page.evaluate(()=>failedPictures.size===3&&!LCRRoad.waiting(state)&&!document.querySelector('#road').hidden),true);
+ assert.equal(await page.evaluate(()=>failedPictures.size===4&&!LCRRoad.waiting(state)&&!document.querySelector('#road').hidden),true);
  await page.close();console.log('PASS pending file and broken material, effect and scenery images');
 }
 (async()=>{

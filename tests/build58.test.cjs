@@ -337,6 +337,8 @@ test('roadgl sky dome LRU evicts oldest texture after 2 venues, exposes progress
  root.LCRMaterials={};root.LCREffects={};
  assert.deepEqual(Array.from(root.LCRRoad.progress({full:true})),[2,4]);
  root.LCRCars=[];root.LCRPropModels={};
+ assert.equal(root.LCRRoad.waiting({full:true}),true,'the second file of models is still coming');
+ root.LCRYardModels={};
  assert.equal(root.LCRRoad.waiting({full:true}),false);
  assert.deepEqual(Array.from(root.LCRRoad.progress({full:true})),[4,4]);
 });

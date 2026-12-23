@@ -1,6 +1,6 @@
 """Pack the scenery made by build54-props.py into one script the game can load.
 
-python3 tools/build54-pack.py WORK_DIR dist/prop-models.js
+python3 tools/build54-pack.py WORK_DIR dist/prop-models.js [GLOBAL name ...]
 
 Everything is inline, as for the cars: pictures from separate files would be
 refused by WebGL when the game is opened straight from disk. Twelve bytes to a
@@ -21,6 +21,8 @@ from PIL import Image
 
 work, out = Path(sys.argv[1]), Path(sys.argv[2])
 NAMES = ['house', 'bungalow', 'cabin', 'diner', 'sedan', 'van', 'caravan', 'cart', 'booth', 'dumpster', 'planter', 'tank', 'scrap', 'rocks', 'fir', 'maple', 'cactus']
+ROOT = sys.argv[3] if len(sys.argv) > 3 else 'LCRPropModels'
+NAMES = sys.argv[4:] if len(sys.argv) > 3 else NAMES
 
 
 def b64(data):
@@ -78,12 +80,12 @@ for name in NAMES:
     print(name, 'faces', [l[2] // 3 for l in m['lod']], 'KB', [sum(map(len, l[:2])) // 1024 for l in m['lod']], 'pictures', len(m['skin']) // 1024, len(m['far']) // 1024)
 sheet = np.load(work / 'kit.npz')
 flat = sheet['color'].astype(float)
-strip = .30 + .70 * ((np.arange(128) % 16 + .5) / 16 - .14).clip(0, .72) / .72
+strip = .30 + .70 * ((np.arange(flat.shape[1]) % 16 + .5) / 16 - .14).clip(0, .72) / .72
 flat[..., :3] *= np.where(flat[..., 3:4] == 128, 1, strip[None, :, None])
 kit = picture(flat.round().astype(np.uint8), lossless=True)
 for name in sheet['names']:
-    rows.append((str(name), model(np.load(work / f'{name}.npz'), 1, 8)))
-text = "'use strict';\n// Scenery models for the WebGL renderer. Built by tools/build54-props.py and tools/build54-pack.py.\nwindow.LCRPropModels={\nkit:" + json.dumps(kit) + ',\nmodels:{\n'
+    rows.append((str(name), model(np.load(work / f'{name}.npz'), 1, flat.shape[1] // 16)))
+text = "'use strict';\n// Scenery models for the WebGL renderer. Built by tools/build54-props.py and tools/build54-pack.py.\nwindow." + ROOT + "={\nkit:" + json.dumps(kit) + ',\nmodels:{\n'
 text += ',\n'.join(json.dumps(name) + ':' + json.dumps(m, separators=(',', ':')) for name, m in rows) + '\n}};\n'
 out.write_text(text)
 print('pieces', len(rows), 'KB', len(text) // 1024)

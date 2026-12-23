@@ -4,6 +4,15 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 59 · Bare Ground
+
+A visual pass over the empty parts of all six full maps. Nothing new can block a car, stop a shot or change a sprint time.
+
+- **Something to see on open ground.** Camps, picnic spots, back yards with a swing and a pool, half courts, a dig site, triceratops statues, tyre heaps, pipe yards, ingot stacks with a forklift, beached rowing boats, arcade rows and vending corners now fill the wide gaps. Hit any of it and it flies.
+- **Ground cover.** Grass, flowers, ferns, reeds, dry scrub, stones, rubble, leaves, shells and litter grow in drifts that suit each map. You drive straight over them.
+- **Edges and skyline.** The strip along every outer wall is dressed, floodlight masts and poster boards look in over the fence, the pier's decks have benches and life rings along the rail, and boats and buoys ride on the water.
+- **43 reusable models** in a second file, `yard-models.js`: 38 built in Blender and 5 from Tripo.
+
 ## Build 58 · Tuning & Polish
 
 A balance, visual, and responsiveness pass across Night Sprint, combat, WebGL performance, and offline caching.
