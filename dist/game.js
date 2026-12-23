@@ -1674,7 +1674,9 @@ document.addEventListener?.('visibilitychange',()=>{
  audio?.setHidden?.(hid);
 });
 if(typeof location==='object'&&/^https?:$/.test(location.protocol)&&navigator.serviceWorker?.register){
- navigator.serviceWorker.register('sw.js').catch(()=>{});
+ // It saves the whole game, music too, so it waits until this visit's own files are in.
+ const save=()=>navigator.serviceWorker.register('sw.js').catch(()=>{});
+ if(document.readyState==='complete')save();else window.addEventListener('load',save,{once:true});
 }
 for(const b of touch.querySelectorAll('[data-input]')){
  const stop=e=>{held.delete(e.pointerId);if(![...held.values()].includes(b.dataset.input))b.classList.remove('active');};

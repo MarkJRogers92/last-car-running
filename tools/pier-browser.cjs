@@ -13,11 +13,11 @@ const {chromium,webkit}=require('playwright-core'),assert=require('node:assert/s
   page.on('pageerror',e=>{console.error(e.message);errors.push(e.message);});
   await page.goto(process.argv[3]||'http://127.0.0.1:4200/',{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>typeof mode==='string'&&mode==='garage');
-  assert.match(await page.innerText('.top'),/BUILD 59/);
+  assert.match(await page.innerText('.top'),/BUILD 60/);
   assert.equal(await page.locator('#garage .vehicle').count(),8);
   await page.click('#pierArena');
   await page.click('#garage [data-car="6"]');
-  await page.waitForFunction(()=>state.arena==='pier'&&state.cars[0].type===6&&!!window.LCRCars);
+  await page.waitForFunction(()=>state.arena==='pier'&&state.cars[0].type===6&&!!window.LCRCars?.[6]);
   assert.match(await page.innerText('#masteryTask'),/Riptide/);
   await shot('pier');
   console.log(engine.name(),'garage',await page.evaluate(()=>({map:state.mapName,webgl:!document.querySelector('#road').hidden,car:state.cars[0].spec.name})));

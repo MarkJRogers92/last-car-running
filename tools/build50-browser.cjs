@@ -72,7 +72,7 @@ async function desktop(browser,origin){
     await offline.waitForFunction(()=>typeof mode==='string'&&mode==='garage',null,{timeout:15000});
     assert.deepEqual(await offline.evaluate(async()=>{
      const track=await fetch('audio/bgm.mp3?v=34',{headers:{Range:'bytes=0-1'}});
-     return [!!window.LCRCars,!!window.LCR3D,!!window.LCRArenas,track.status,(await track.arrayBuffer()).byteLength];
+     return [state.cars.every(c=>window.LCRCars?.[c.type]),!!window.LCR3D,!!window.LCRArenas,track.status,(await track.arrayBuffer()).byteLength];
     }),[true,true,true,206,2]);
     await offline.click('#start');await offline.waitForFunction(()=>state.time>0);
    }

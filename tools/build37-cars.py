@@ -5,7 +5,7 @@ wheels and any missing parts, then thinned out. The fine detail of the original
 is baked into a colour picture, a normal map and a mask (paint, lamps, glass).
 
 blender -b --factory-startup --python-exit-code 1 --python tools/build37-cars.py -- SOURCE_DIR WORK_DIR car [car ...]
-Then: python3 tools/build37-pack.py WORK_DIR dist/car-meshes.js
+Then: python3 tools/build37-pack.py WORK_DIR dist
 """
 import colorsys
 import json

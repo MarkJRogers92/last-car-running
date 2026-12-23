@@ -4,6 +4,14 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 60 · Light Load
+
+Less to download, and less waiting before a match. Nothing about play changes.
+
+- **Updates fetch only what changed.** Each big file now carries the number of the build that last changed it, so an update that leaves the models alone is about 0.4 MB. Build 59's was about 13 MB. Moving from Build 59 to this one is about 6 MB, once, for the cars.
+- **A match loads its own four cars.** The eight cars used to be one file. They are now one file each, and the grid is fetched while you are still in the garage. The other cars follow in the background.
+- **Music and the offline copy wait their turn.** They used to download alongside the first match. Now they start once it has what it needs, and the whole game still ends up saved for offline play.
+
 ## Build 59 · Bare Ground
 
 A visual pass over the empty parts of all six full maps. Nothing new can block a car, stop a shot or change a sprint time.

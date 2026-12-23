@@ -4,6 +4,8 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const dist=process.env.LCR_DIST||path.resolve(__dirname,'../dist');
 const W=require(path.join(dist,'world.js')),A=require(path.join(dist,'arenas.js'));
 const source=f=>fs.readFileSync(path.join(dist,f),'utf8');
+// The eight car models, each from its own file. CARS can name another folder.
+const carSource=()=>Array.from({length:8},(_,i)=>fs.readFileSync(path.join(process.env.CARS||dist,'car-'+i+'.js'),'utf8')).join('\n');
 
 function setup({saved={},pad=null,reduce=false,coarse=false,render=false,audio=null,sprint=true}={}){
  const els=new Map(),storage=new Map(Object.entries(saved)),listeners={};let next=null,now=0;
@@ -34,4 +36,4 @@ function setup({saved={},pad=null,reduce=false,coarse=false,render=false,audio=n
  return {id,run,storage,key,go,draws,rumbles};
 }
 
-module.exports={setup,source,W,A};
+module.exports={setup,source,carSource,W,A};

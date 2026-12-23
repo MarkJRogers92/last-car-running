@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const src=fs.readFileSync(require.resolve('../dist/car-meshes.js'),'utf8'),ctx={window:{}};
-vm.runInNewContext(src,ctx);
+const ctx={window:{}};
+vm.runInNewContext(require('./game-harness.cjs').carSource(),ctx);
 const cars=ctx.window.LCRCars;
 
 test('the two new cars have distinct, complete indexed models and valid texture coordinates',()=>{

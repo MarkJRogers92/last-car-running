@@ -1,6 +1,6 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
-const {source,W}=require('./game-harness.cjs');
+const {source,W,carSource}=require('./game-harness.cjs');
 
 // The renderer file on its own, on a machine whose card gives us nothing.
 function road(){
@@ -59,7 +59,8 @@ function battle({films=true,calm=false,reduce=false,flip=1,frames=40}={}){
   wheel(...a){finite(a,'wheel');assert.equal(a[1].length,12);seen.wheels++;}};
  const g=new Proxy({},{get:(_o,k)=>k==='measureText'?t=>({width:t.length*7}):/Gradient$/.test(String(k))?()=>({addColorStop(){}}):(...a)=>finite(a,String(k)),set:()=>true});
  const root={LCRArenas:require('../dist/arenas.js'),Wreck:W,LCRRoad:{begin:()=>gpu,prepare(){}}};root.window=root;const box=vm.createContext(root);
- for(const f of ['car-meshes','landmarks','landmark-meshes','streets','scene3d'])vm.runInContext(source(f+'.js'),box);
+ vm.runInContext(carSource(),box);
+ for(const f of ['landmarks','landmark-meshes','streets','scene3d'])vm.runInContext(source(f+'.js'),box);
  const s=W.create(0,'mall','quick','full'),[me,a,b,c]=s.cars;
  root.LCRStreets.prepare(s);
  // Both signs of the map: the flame clock once went wrong on one side only.

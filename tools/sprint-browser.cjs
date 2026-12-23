@@ -34,7 +34,7 @@ async function checkCover(browser,url,errors){
  });
  await page.goto(url,{waitUntil:'domcontentloaded'});
  await page.click('#pierArena');await page.click('#start');
- await page.waitForFunction(()=>window.LCRCars&&window.LCRMaterials&&window.LCRPropModels&&window.LCRYardModels&&holdUntil);
+ await page.waitForFunction(()=>state.cars.every(c=>window.LCRCars?.[c.type])&&window.LCRMaterials&&window.LCRPropModels&&window.LCRYardModels&&holdUntil);
  await page.keyboard.press('m');
  assert.equal(await page.evaluate(()=>mode==='playing'&&!state.time&&!document.querySelector('#loading').hidden),true);
  await pending.continue();

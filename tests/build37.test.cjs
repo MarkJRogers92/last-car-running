@@ -1,8 +1,8 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
-const {source,W}=require('./game-harness.cjs');
+const {source,carSource,W}=require('./game-harness.cjs');
 
-const cars=(()=>{const ctx={window:{}};vm.runInNewContext(source('car-meshes.js'),ctx);return ctx.window.LCRCars;})();
+const cars=(()=>{const ctx={window:{}};vm.runInNewContext(carSource(),ctx);return ctx.window.LCRCars;})();
 const LENGTH=[29,37,33,25,35,38,38,38];
 
 // The drawing function on its own, with a chosen damage state and renderer.
@@ -20,9 +20,9 @@ function modelRunner(){
 }
 
 test('sky, surfaces, dressing and car models load before the scene that draws them',()=>{
- const html=source('index.html'),at=f=>html.indexOf('src="'+f+'.js?v=59"');
- assert.match(html,/BUILD 59/);
- const order=['arenas','world','sky','materials','effects','roadgl','car-meshes','landmarks','landmark-meshes','streets','dressing','scene3d','sound','atlas','sprint','game'].map(at);
+ const html=source('index.html'),at=f=>html.indexOf('src="'+f+'.js?v=');
+ assert.match(html,/BUILD 60/);
+ const order=['arenas','world','sky','materials','effects','roadgl','landmarks','landmark-meshes','streets','dressing','scene3d','sound','atlas','sprint','game'].map(at);
  assert.ok(order.every(i=>i>0));
  assert.deepEqual(order,[...order].sort((a,b)=>a-b));
 });
@@ -30,7 +30,7 @@ test('sky, surfaces, dressing and car models load before the scene that draws th
 test('eight complete car models fit their collision size and stay inside the download budget',()=>{
  assert.equal(cars.length,W.GARAGE.length);
  // Six cars had 7 MB between them. Eight keep the same allowance each.
- assert.ok(source('car-meshes.js').length<cars.length*7/6*1024*1024);
+ assert.ok(carSource().length<cars.length*7/6*1024*1024);
  for(const [i,car] of cars.entries())assert.ok(JSON.stringify(car).length<7/6*1024*1024,W.GARAGE[i].name+' download');
  for(const [i,car] of cars.entries()){
   for(const part of ['body','wheel']){

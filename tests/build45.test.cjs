@@ -1,8 +1,8 @@
 'use strict';
 // The five cars after the Tape Deck: no holes, loose scraps or parts that miss the body.
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
-const {source,W}=require('./game-harness.cjs');
-const cars=(()=>{const ctx={window:{}};vm.runInNewContext(process.env.CARS?require('node:fs').readFileSync(process.env.CARS,'utf8'):source('car-meshes.js'),ctx);return ctx.window.LCRCars;})();
+const {source,W,carSource}=require('./game-harness.cjs');
+const cars=(()=>{const ctx={window:{}};vm.runInNewContext(carSource(),ctx);return ctx.window.LCRCars;})();
 const [,TRUCK,VAN,SWITCHBACK,HEARSE,IRONCLAD]=[0,1,2,3,4,5];
 
 // Every triangle of a car's body, in game units.

@@ -330,17 +330,18 @@ test('roadgl sky dome LRU evicts oldest texture after 2 venues, exposes progress
  // When !renderer, waiting() checks async asset globals and progress() counts [done, total]
  const canvas={addEventListener(){},getContext(){return null;}};
  const root={WebGL2RenderingContext:function(){},document:{getElementById:()=>canvas,createElement:()=>canvas},dispatchEvent(){}};
+ const s={full:true,cars:[{type:0}]};
  root.window=root;
  vm.runInNewContext(source('sky.js')+roadSrc,root);
- assert.equal(root.LCRRoad.waiting({full:true}),true);
- assert.deepEqual(Array.from(root.LCRRoad.progress({full:true})),[0,4]);
+ assert.equal(root.LCRRoad.waiting(s),true);
+ assert.deepEqual(Array.from(root.LCRRoad.progress(s)),[0,4]);
  root.LCRMaterials={};root.LCREffects={};
- assert.deepEqual(Array.from(root.LCRRoad.progress({full:true})),[2,4]);
- root.LCRCars=[];root.LCRPropModels={};
- assert.equal(root.LCRRoad.waiting({full:true}),true,'the second file of models is still coming');
+ assert.deepEqual(Array.from(root.LCRRoad.progress(s)),[2,4]);
+ root.LCRCars[0]={};root.LCRPropModels={};
+ assert.equal(root.LCRRoad.waiting(s),true,'the second file of models is still coming');
  root.LCRYardModels={};
- assert.equal(root.LCRRoad.waiting({full:true}),false);
- assert.deepEqual(Array.from(root.LCRRoad.progress({full:true})),[4,4]);
+ assert.equal(root.LCRRoad.waiting(s),false);
+ assert.deepEqual(Array.from(root.LCRRoad.progress(s)),[4,4]);
 });
 
 test('scene3d handles cars 6/7 bendPanel and hit-flash pose, drawRearView supports Pier sky & ghost, sound adds gate cues',()=>{

@@ -1,18 +1,24 @@
 'use strict';
-const CACHE='lcr-v59',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
+const CACHE='lcr-v60',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
 const version=CACHE.slice('lcr-v'.length),assetsVersion=ASSETS_CACHE.slice('lcr-assets-v'.length),audioVersion=AUDIO_CACHE.slice('lcr-audio-v'.length);
 const shellAssets=[
  'style.css','garage-lineup.webp','manifest.webmanifest','icon.png',
  ...'arenas shows world sky roadgl landmarks props streets dressing show-fx scene3d sound atlas sprint game'.split(' ').map(name=>name+'.js')
 ];
-const heavyAssets='materials effects car-meshes prop-models yard-models landmark-meshes'.split(' ').map(name=>name+'.js');
+// The build that last changed each big file. One that has not changed keeps its
+// number here and where it is loaded, so nobody downloads it twice. The cache
+// keeps its name for the same reason.
+const heavyAssets={
+ materials:59,effects:59,'prop-models':59,'yard-models':59,'landmark-meshes':59,
+ 'car-0':60,'car-1':60,'car-2':60,'car-3':60,'car-4':60,'car-5':60,'car-6':60,'car-7':60
+};
 const audio=[
  'bgm','bgm-boss','bgm-suburbs',
  ...'drop emp explode freeze furnace mark rail ram rare rewind smash stoke'.split(' ').map(name=>'sfx-'+name),
  ...'airtime double frozen grudge0 grudge1 grudge2 grudge3 grudge4 grudge5 grudge6 grudge7 hillcrest kiln kiln2 overdrive start surveyor surveyor2 warden warden2 win wreck'.split(' ').map(name=>'vo-'+name)
 ];
 const shellFiles=[new Request(self.registration.scope,{cache:'reload'}),'icon.png',...shellAssets.map(path=>path+'?v='+version)];
-const assetFiles=heavyAssets.map(path=>path+'?v='+assetsVersion);
+const assetFiles=Object.entries(heavyAssets).map(([name,v])=>name+'.js?v='+v);
 const audioFiles=audio.map(name=>'audio/'+name+'.mp3?v='+audioVersion);
 
 async function fillMissing(name,list){
@@ -28,6 +34,12 @@ function oldCache(k){
  return false;
 }
 
+// Big files that a newer copy has replaced.
+async function dropReplaced(){
+ const cache=await caches.open(ASSETS_CACHE),wanted=new Set(assetFiles.map(path=>new URL(path,self.registration.scope).href));
+ for(const req of await cache.keys())if(!wanted.has(req.url))await cache.delete(req);
+}
+
 // Install a complete playable version before retiring previous caches, reusing unchanged asset/audio entries.
 self.addEventListener('install',e=>{
  e.waitUntil(Promise.all([
@@ -39,6 +51,7 @@ self.addEventListener('install',e=>{
 self.addEventListener('activate',e=>{
  e.waitUntil(caches.keys()
   .then(keys=>Promise.all(keys.filter(oldCache).map(k=>caches.delete(k))))
+  .then(dropReplaced)
   .then(()=>self.clients.claim()));
 });
 
