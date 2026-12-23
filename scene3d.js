@@ -2715,11 +2715,12 @@ function prepare(s){
  root.LCRStreets.prepare(s);
  root.LCRRoad?.prepare(s,bake);
 }
+let vigCache={ctx:null,w:0,h:0,soft:false,grad:null};
 function draw(g,s,o){
  fullMap=!!s.full;ctx=g;w=o.w;h=o.h;cx=w/2;cy=h*.45;f=Math.min(w*.95,h*1.0);faces=[];labels=[];
  const fossil=s.arena==='fossil',admission=s.chapter==='last-admission'||s.full&&fossil,lot=s.arena==='drivein',iron=s.arena==='ironworks',suburbs=s.arena==='suburbs';
  const p=s.cars[0],isGarage=o.mode==='garage', carAngle=p.a,aspect=w/Math.max(h,1);
- const a=isGarage?carAngle-.76:carAngle;
+ const a=isGarage?carAngle-.76+(o.orbit||0):carAngle;
  const wide=s.full&&!isGarage;
  const rush=!isGarage&&!o.reduce?limit((p.vx*Math.cos(carAngle)+p.vy*Math.sin(carAngle)-55)/285,0,1):0;
  const narrow=aspect<.85;
@@ -3009,7 +3010,13 @@ function draw(g,s,o){
   for(const t of labels)if(t.s>12&&t.x+t.s*t.text.length*.35<w&&/^(NORTH ARCADE|MOONLIGHT 6|FOSSIL FALLS|87.3 FM)$/.test(t.text))drawLabel(t);
  }
  if(!isGarage){arrangeLabels();labels.sort((a,b)=>b.d-a.d).forEach(drawLabel);}
- const shade=ctx.createRadialGradient(w*.5,h*.51,Math.min(w,h)*.24,w*.5,h*.51,Math.hypot(w,h)*.56);shade.addColorStop(0,'#08091a00');shade.addColorStop(.52,'#09091422');shade.addColorStop(1,o.preview>88?'#07070e74':'#07070edb');ctx.fillStyle=shade;ctx.fillRect(0,0,w,h);
+ const softVig=o.preview>88;
+ if(vigCache.ctx!==ctx||vigCache.w!==w||vigCache.h!==h||vigCache.soft!==softVig){
+  const shade=ctx.createRadialGradient(w*.5,h*.51,Math.min(w,h)*.24,w*.5,h*.51,Math.hypot(w,h)*.56);
+  shade.addColorStop(0,'#08091a00');shade.addColorStop(.52,'#09091422');shade.addColorStop(1,softVig?'#07070e74':'#07070edb');
+  vigCache={ctx,w,h,soft:softVig,grad:shade};
+ }
+ ctx.fillStyle=vigCache.grad;ctx.fillRect(0,0,w,h);
  if(o.mode==='playing'&&!o.reduce){
   ctx.save();
   if(lot||iron){

@@ -14,7 +14,7 @@ const SHOWS={
 const BOMB={r:108,fall:1.7},BALL={r:64,speed:470},BEAM={r:92,speed:300},TWIST={r:310,core:66};
 // The Mall is the original arena, and its state carries no arena name.
 const planOf=s=>SHOWS[s.arena||'mall'];
-const setup=seed=>({seed:seed>>>0,next:26,rest:55,count:0});
+const setup=(seed,opts)=>({seed:seed>>>0,next:opts?.mayhem?14:26,rest:opts?.mayhem?26:55,count:0});
 function rnd(s){const q=s.shows;q.seed=(Math.imul(q.seed,1664525)+1013904223)>>>0;return q.seed/4294967296;}
 const living=s=>s.cars.filter(c=>c.hp>0);
 const ahead=(c,t)=>({x:c.x+c.vx*t,y:c.y+c.vy*t});
@@ -204,7 +204,7 @@ function step(s,dt,api){
  }
  if(s.time<q.until)return;
  const p=s.cars[0],clean=p.hp>0&&!q.hurt.includes(0);
- s.show=null;wait.count++;wait.next=s.time+wait.rest;
+ s.show=null;wait.count++;wait.next=s.time+(s.mutators?.mayhem?Math.min(wait.rest,26):wait.rest);
  if(clean&&!s.explore)p.boost=100;
  api.event('showEnd',q.x,q.y);s.events[s.events.length-1].clean=clean;
 }
