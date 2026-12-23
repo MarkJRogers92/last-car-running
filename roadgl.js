@@ -1522,9 +1522,6 @@ function pipeline(gl){
   if(!films&&root.LCREffects){
    try{films=puffs();if(films){looks.push(films.look);changed=true;}}catch(e){console.warn('Simple effects enabled.',e.message);}
   }
-  if(!garage&&root.LCRCars){
-   try{garage=carModels();if(garage){looks.push(garage.look);changed=true;}}catch(e){console.warn('Simple car models enabled.',e.message);}
-  }
   if(!stock&&root.LCRPropModels){
    try{stock=propModels();if(stock){looks.push(stock.look);stock.fill(standing);changed=true;}}catch(e){console.warn('Simple scenery enabled.',e.message);}
   }
@@ -1612,8 +1609,7 @@ function pipeline(gl){
  // Finished car models live on the graphics card. Only a transform and a
  // few settings per car change from frame to frame.
  function carModels(){
-  const list=root.LCRCars;
-  if(!list?.length||typeof Image!=='function'||typeof atob!=='function')return null;
+  if(typeof Image!=='function'||typeof atob!=='function')return null;
   const look=program(carVS,carFS),queue=[],loose=[];
   gl.uniform1i(look.skin,6);gl.uniform1i(look.bump,7);gl.uniform1i(look.parts,8);gl.uniform1f(look.hdr,post?1:0);
   const bytes=s=>{const raw=atob(s),out=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);return out;};
@@ -1627,24 +1623,26 @@ function pipeline(gl){
    return {vao,count};
   }
   let warmScheduled=false;
-  const models=list.map(car=>({car,left:3,maps:[],failed:false,started:false,body:null,wheel:null}));
+  const models=carFiles.map(()=>({car:null,left:3,maps:[],failed:false,started:false,body:null,wheel:null}));
+  // The other cars follow one at a time, once this visit's own files are in.
   function warmRest(){
    if(warmScheduled)return;warmScheduled=true;
-   let i=0;
    const next=()=>{
     if(gl.isContextLost())return;
-    while(i<models.length&&models[i].started)i++;
-    if(i>=models.length)return;
-    ensure(i++);
+    const i=models.findIndex(m=>!m.started&&!m.failed);
+    if(i<0)return;
+    ensure(i);
     setTimeout(next,120);
    };
-   setTimeout(next,180);
+   whenLoaded(()=>setTimeout(next,180));
   }
   function ensure(type){
    const model=models[type];
    if(!model||model.started||model.failed)return model;
-   model.started=true;
-   const car=model.car;
+   const car=fetchCar(type);
+   if(car===undefined)return model;
+   if(!car){model.failed=true;return model;}
+   model.started=true;model.car=car;
    try{
     model.body=mesh(car.body,12,[[0,3,gl.SHORT,false,0],[1,2,gl.UNSIGNED_SHORT,true,8]]);
     model.wheel=mesh(car.wheel,12,[[0,3,gl.SHORT,false,0],[2,3,gl.BYTE,true,6],[3,3,gl.UNSIGNED_BYTE,true,9]]);
@@ -1909,14 +1907,14 @@ function pipeline(gl){
  function waiting(s){
   return root.LCRMaterials===undefined||matLoaded&&!fine&&!matFailed||
    root.LCREffects===undefined||!!films?.waiting()||
-   root.LCRCars===undefined||!!garage?.waiting(s.cars.filter(c=>!c.bossKind).map(c=>c.type))||
+   !!garage?.waiting(carTypes(s))||
    !!s.full&&(root.LCRPropModels===undefined||root.LCRYardModels===undefined||resident!==s.mapName||!!stock?.waiting(standing)||!!stock?.waiting(root.LCRProps?.layout(s)||[]));
  }
  function progress(s){
   const total=s.full?4:3;
   const done=(root.LCRMaterials!==undefined&&(!matLoaded||fine||matFailed)?1:0)+
    (root.LCREffects!==undefined&&!films?.waiting()?1:0)+
-   (root.LCRCars!==undefined&&!garage?.waiting(s.cars.filter(c=>!c.bossKind).map(c=>c.type))?1:0)+
+   (!garage?.waiting(carTypes(s))?1:0)+
    (s.full&&root.LCRPropModels!==undefined&&root.LCRYardModels!==undefined&&resident===s.mapName&&!stock?.waiting(standing)&&!stock?.waiting(root.LCRProps?.layout(s)||[])?1:0);
   return [done,total];
  }
@@ -1929,6 +1927,22 @@ function pipeline(gl){
 }
 let renderer,lost=false;
 const redraw=()=>root.dispatchEvent(new Event('lcr-redraw'));
+// Each car is a file of its own, so a match waits only for the cars it shows.
+// The number is the build that last changed the file. sw.js lists the same ones.
+const carFiles=[60,60,60,60,60,60,60,60].map((v,i)=>'car-'+i+'.js?v='+v),asked=[];
+// The model, or undefined while it may still come, or 0 once its file is lost.
+function fetchCar(type){
+ const cars=root.LCRCars||=[];
+ if(cars[type]===undefined&&!asked[type]){
+  asked[type]=true;
+  const tag=root.document.createElement('script'),settle=()=>{cars[type]??=0;redraw();};
+  tag.onload=tag.onerror=settle;tag.src=carFiles[type];root.document.head?.append(tag);
+ }
+ return cars[type];
+}
+const carTypes=s=>(s.cars||[]).filter(c=>!c.bossKind).map(c=>c.type);
+const carsComing=s=>carTypes(s).map(fetchCar).includes(undefined);
+const whenLoaded=job=>root.document.readyState==='complete'?job():root.addEventListener('load',job,{once:true});
 canvas.addEventListener('webglcontextlost',event=>{
  event.preventDefault();lost=true;renderer=null;canvas.hidden=true;redraw();
 });
@@ -1943,6 +1957,8 @@ function ready(s,build,frame){
    if(!gl){lost=true;return null;}
    renderer=pipeline(gl);
   }
+  // The whole grid, so the rivals are on their way while the menu is still up.
+  carTypes(s).forEach(fetchCar);
   if(s.full)renderer.prepare(s,group=>build(s,renderer,group));
   if(frame)renderer.begin(frame);
   return renderer;
@@ -1960,14 +1976,14 @@ root.LCRRoad={
  // False on Canvas and older cards, which draw the plain shapes anyway.
  waiting(s){
   if(lost)return false;
-  if(!renderer)return root.LCRMaterials===undefined||root.LCREffects===undefined||root.LCRCars===undefined||(!!s.full&&(root.LCRPropModels===undefined||root.LCRYardModels===undefined));
+  if(!renderer)return root.LCRMaterials===undefined||root.LCREffects===undefined||carsComing(s)||(!!s.full&&(root.LCRPropModels===undefined||root.LCRYardModels===undefined));
   return !!renderer.waiting(s);
  },
  progress(s){
   if(lost)return [s.full?4:3,s.full?4:3];
   if(!renderer){
    const total=s.full?4:3;
-   const done=(root.LCRMaterials!==undefined?1:0)+(root.LCREffects!==undefined?1:0)+(root.LCRCars!==undefined?1:0)+(s.full&&root.LCRPropModels!==undefined&&root.LCRYardModels!==undefined?1:0);
+   const done=(root.LCRMaterials!==undefined?1:0)+(root.LCREffects!==undefined?1:0)+(carsComing(s)?0:1)+(s.full&&root.LCRPropModels!==undefined&&root.LCRYardModels!==undefined?1:0);
    return [done,total];
   }
   return renderer.progress(s);
