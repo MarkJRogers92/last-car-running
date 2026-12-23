@@ -1,9 +1,9 @@
 'use strict';
-const CACHE='lcr-v56';
+const CACHE='lcr-v57';
 const version=CACHE.slice('lcr-v'.length);
 const assets=[
  'style.css','garage-lineup.webp','manifest.webmanifest','icon.png',
- ...'arenas shows world sky materials effects roadgl car-meshes prop-models landmarks landmark-meshes props streets dressing show-fx scene3d sound atlas game'.split(' ').map(name=>name+'.js')
+ ...'arenas shows world sky materials effects roadgl car-meshes prop-models landmarks landmark-meshes props streets dressing show-fx scene3d sound atlas sprint game'.split(' ').map(name=>name+'.js')
 ];
 const audio=[
  'bgm','bgm-boss','bgm-suburbs',

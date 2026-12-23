@@ -2576,9 +2576,77 @@ function drawLabel(t){
  }
  ctx.globalAlpha=1;
 }
+// The arch stands at the approach to the capture circle. Its luminous signs
+// face the incoming road, so the next turn is legible before the junction.
+function sprintGate(s,g){
+ if(!visible(g.x,g.y,210))return;
+ const radius=root.LCRSprint.radius,dx=Math.cos(g.a),dy=Math.sin(g.a);
+ const b=s.bridges[g.deck],height=(x,y)=>b?root.LCRArenas.elevation(b,b.vertical?y-b.y:x-b.x):root.LCRArenas.terrainAt(s,x,y).z;
+ const point=(u,v,z)=>{const x=g.x+dx*u-dy*v,y=g.y+dy*u+dx*v;return [x,y,height(x,y)+z];};
+ const finish=g===s.sprint.gates.at(-1),color=finish?'#6ffff0':'#ffbc37',light=finish?'#dbfffa':'#fff1a5';
+ const x=g.x-dx*115,y=g.y-dy*115,top=height(x,y)+103;
+ const at=(v,z,d=0)=>[x-dy*v+dx*d,y+dx*v+dy*d,top+z];
+ const panel=(l,r,a,b,col,d=0,alpha=1)=>face([at(l,a,d),at(r,a,d),at(r,b,d),at(l,b,d)],col,1,false,alpha,0,true);
+ for(let i=0;i<40;i++){
+  if(i%5===4)continue;
+  const edge=(j,r)=>point(Math.cos(j*TAU/40)*r,Math.sin(j*TAU/40)*r,1.5);
+  face([edge(i,radius),edge(i+1,radius),edge(i+1,radius-6),edge(i,radius-6)],color,1,false,.87,0,true);
+ }
+ for(const side of [-1,1]){
+  const v=side*111,base=height(x-dy*v,y+dx*v)-top;
+  panel(v-6,v+6,base,-6,'#171628');
+  panel(v-3,v+3,base,-6,color,-1);
+  for(let j=0;j<3;j++)panel(v-5,v+5,-25-j*13,-20-j*13,light,-2);
+  halo(at(v,-5),37,color,.58);
+  halo(at(v,base+5),34,color,.55);
+ }
+ panel(-117,117,-6,12,'#161625',-1);
+ panel(-117,117,10,13,light,-2);
+ panel(-117,117,-8,-5,color,-2);
+ // Checker wings frame the turn board. The last arch is checked end to end.
+ for(let j=-14;j<14;j++)if(finish||j<-8||j>=8){
+  for(let k=0;k<2;k++)if((j+k)%2)panel(j*8,(j+1)*8,k*7-4,k*7+3,light,-2);
+ }
+ if(!finish)for(let i=-2;i<=2;i++){
+  const mark=(u,v)=>g.turn?at(i*24+u*g.turn,3+v,-2):at(i*24+v,3+u,-2);
+  for(const side of [-1,1])face([mark(7,0),mark(1,side*6),mark(-6,side*6),mark(0,0)],light,1,false,1,0,true);
+ }
+ sign(finish?'FINISH':g.checkpoint+'  /  '+g.cue.toUpperCase(),x,y,top+19,light,1.25,s.props,1260);
+}
+// An open, translucent shell makes the replay distinct from solid cars.
+// The two runs can overlap without the ghost hiding the driver's view.
+function sprintGhost(s,q,calm){
+ if(!visible(q.x,q.y,120))return;
+ const p=s.cars[0],fade=limit((Math.hypot(p.x-q.x,p.y-q.y)-36)/65,0,1);
+ if(!fade)return;
+ const dx=Math.cos(q.a),dy=Math.sin(q.a),pink='#ff459f',light='#ffc5ee';
+ const at=(u,v,z)=>[q.x+u*dx-v*dy,q.y+u*dy+v*dx,q.z+z];
+ const panels=(pts,alpha,col=pink)=>face(pts,col,1,false,alpha*fade,0,true);
+ const ribs=[[-32,14,11],[-19,16,14],[-12,13,24],[6,12,24],[17,16,13],[32,14,10]];
+ for(let i=1;i<ribs.length;i++){
+  const [a,w,h]=ribs[i-1],[b,v,z]=ribs[i];
+  panels([at(a,-w,h),at(b,-v,z),at(b,v,z),at(a,w,h)],.26);
+  for(const side of [-1,1]){
+   panels([at(a,w*side,h),at(b,v*side,z),at(b,15*side,4),at(a,15*side,4)],.2);
+   panels([at(a,w*side,h),at(b,v*side,z),at(b,v*side,z-1.2),at(a,w*side,h-1.2)],.8,light);
+  }
+ }
+ panels([at(-32,-14,11),at(-32,14,11),at(-32,15,4),at(-32,-15,4)],.33);
+ for(const side of [-1,1]){
+  const v=side*13;
+  panels([at(-32.4,v,8),at(-32.4,.25*v,8),at(-32.4,.25*v,11),at(-32.4,v,11)],.94,light);
+  halo(at(-32,v,10),16,pink,fade*.55);
+  if(!calm)additiveFace([at(-31,v,8),at(-31,v,11),at(-87,v,7)],pink,.48*fade);
+  for(const u of [-20,20]){
+   const ring=(i,r)=>at(u+r*Math.cos(i*TAU/12),side*16.3,7.4+r*Math.sin(i*TAU/12));
+   for(let i=0;i<12;i++)panels([ring(i,7),ring(i+1,7),ring(i+1,5.6),ring(i,5.6)],.72);
+  }
+ }
+ sign('BEST',q.x,q.y,q.z+36,light,.8,s.props,660);
+}
 // Place guidance on the actual street or bridge. Never join the two portal ends.
 function routeArrows(s){
- if(!root.LCRAtlas?.view(s).target)return;
+ if(!root.LCRAtlas||!s.sprint&&!root.LCRAtlas.view(s).target)return;
  const v=root.LCRAtlas.navigate(s),p=s.cars[0];
  if(!v.target||v.target.spec&&Math.hypot(v.target.x-p.x,v.target.y-p.y)<175)return;
  let a=p,travel=0;
@@ -2590,16 +2658,20 @@ function routeArrows(s){
   const bridge=s.bridges[b.crossing??(a.deck>=0?a.deck:b.deck)];
   const at=(d,r)=>{
    const x=a.x+dx*d-dy*r,y=a.y+dy*d+dx*r;
-   return [x,y,1.1+(bridge?root.LCRArenas.elevation(bridge,bridge.vertical?y-bridge.y:x-bridge.x):0)];
+   const z=bridge?root.LCRArenas.elevation(bridge,bridge.vertical?y-bridge.y:x-bridge.x):s.hills?.length?root.LCRArenas.terrainAt(s,x,y).z:0;
+   return [x,y,z+1.1];
   };
   // Start at the far end so the marks stay fixed as the car approaches.
   for(let d=(len-26)%77;d<len&&travel+d<530;d+=77){
    const dist=travel+d;
    if(d<13||dist<53)continue;
    const alpha=limit(Math.min((530-dist)/125,(dist-53)/67),0,.94);
+   // Raised roads join the Canvas depth sort. Draw their markings just
+   // ahead of the surface, otherwise each new board covers the arrows.
+   const bias=!gpu&&at(d,0)[2]>1.1?-38:0;
    for(const side of [-1,1]){
-    face([at(d+13,0),at(d-2,side*20),at(d-14,side*20),at(d+1,0)],'#4a2a13',1,true,alpha);
-    face([at(d+11,0),at(d-2,side*17),at(d-10,side*17),at(d+3,0)],'#ffdb55',1,true,alpha,-1,true);
+    face([at(d+13,0),at(d-2,side*20),at(d-14,side*20),at(d+1,0)],'#4a2a13',1,!bias,alpha,bias);
+    face([at(d+11,0),at(d-2,side*17),at(d-10,side*17),at(d+3,0)],'#ffdb55',1,!bias,alpha,bias-1,true);
    }
   }
   travel+=len;a=b;
@@ -2918,7 +2990,11 @@ function draw(g,s,o){
    face(arrow.map(([a,b])=>[x+d*a,mid+b,.075]),col,.86,true,gate.broken?.39:.75);
   }
  }
- if(!isGarage&&s.full&&!lens)routeArrows(s);
+ if(!isGarage&&s.full&&!lens){
+  routeArrows(s);
+  if(s.sprint?.gate)sprintGate(s,s.sprint.gate);
+  if(s.sprint?.echo)sprintGhost(s,s.sprint.echo,calm);
+ }
  if(!isGarage)for(const q of s.pickups)if(!s.full||visible(q.x,q.y,45))supplyStand(q,s,o.reduce);
  gpu?.body(true);
  for(const c of s.cars)if(!c.id||!isGarage&&(!s.full||visible(c.x,c.y,105)))model(c,s.time,s.props,admission,s.chapter||s.full,!c.id&&o.boosting,o.reduce,calm);

@@ -40,7 +40,7 @@ kbd{display:inline-block;border:1px solid #62616e;border-radius:3px;padding:0 .2
 
 /* Original lineup art, with the text and active choice legible even without the artwork. */
 #garage .vehicle{position:relative;min-height:76px;padding:.28em .42em .46em;background:linear-gradient(150deg,#26222a,#14151e)}
-#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.webp?v=56);background-repeat:no-repeat;background-size:100% 800%}
+#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.webp?v=57);background-repeat:no-repeat;background-size:100% 800%}
 #garage .vehicle[data-car="1"]::before{background-position:0 14.285714%}
 #garage .vehicle[data-car="2"]::before{background-position:0 28.571429%}
 #garage .vehicle[data-car="3"]::before{background-position:0 42.857143%}
@@ -750,3 +750,91 @@ body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090
 @keyframes loadingBar{from{background-position:100% 0}to{background-position:0 0}}
 @keyframes loadingLate{from{visibility:hidden}to{visibility:visible}}
 @media(prefers-reduced-motion:reduce){#loading i{animation:none}}
+
+/* Night Sprint shares the single-match arena picker and the existing clock. */
+#menu #sprint{min-height:44px;padding:5px 10px;font:800 .76rem/1.1 var(--mono);text-transform:uppercase;color:#ffda75;background:#2c2530;border:1px solid #ad8248}
+#menu #sprint:hover,#menu #sprint:focus-visible{border-color:#ffe28c;background:#3a2c2b}
+#sprintBest{display:block;font:700 .61rem var(--mono);margin-top:2px;color:#ffe6ae}
+#menu .matchActions:has(#sprint:not([hidden])) #start{justify-content:center}
+#menu .matchActions{container-type:inline-size}
+#menu .matchActions:has(#sprint:not([hidden])) #start span{display:none}
+@container (min-width:420px){
+ #menu .matchActions:has(#sprint:not([hidden])) #start{flex-direction:column;flex-wrap:nowrap}
+ #menu .matchActions:has(#sprint:not([hidden])) #start span{display:block}
+}
+/* Leave the middle lane clear when the mirror is on. */
+@media(min-width:661px) and (min-height:516px){
+ #stage:has(#rearView:not([hidden])) #heads .round{margin-left:auto}
+ #stage:has(#rearView:not([hidden])) #heads .gauges{max-width:calc(50% - 70px)}
+ #stage:has(#rearView:not([hidden])) #killfeed{top:85px;max-width:min(30vw,270px)}
+ #stage:has(#rearView:not([hidden])) #sprintReady{top:max(24%,116px)}
+}
+@media(max-width:660px) and (min-height:516px),(max-width:555px){
+ #stage:has(#rearView:not([hidden])) #sprintReady{top:max(24%,144px)}
+}
+@media(max-width:360px){
+ #rearView{width:86px}
+ #killfeed span{padding-inline:3px}
+}
+#heads[data-sprint=true] .round{font-variant-numeric:tabular-nums;border-color:#ffd466;min-width:112px}
+#heads[data-sprint=true][data-turn=true] .round time{background:#ffe081;color:#1a1320;display:block}
+#heads[data-sprint=true] .round small{letter-spacing:.06em}
+#sprintReady{position:absolute;z-index:2;left:50%;top:24%;transform:translateX(-50%);padding:12px 26px;text-align:center;pointer-events:none;width:min(92%,392px);border:1px solid #796649;border-block:2px solid #ffd466;border-radius:4px;color:var(--ink);background:linear-gradient(115deg,#1d1e2bf7,#0c101bf5);box-shadow:0 8px 20px #03050b80}
+#sprintReady small,#sprintReady b{display:block;text-transform:uppercase;font:800 .7rem/1.4 var(--mono);letter-spacing:.06em;color:#ffda75}
+#sprintReady strong{display:block;font:950 italic clamp(1.4rem,4vw,2.2rem)/1.1 var(--display);letter-spacing:-.055em;text-transform:uppercase}
+#sprintReady p{margin:5px 0 8px;font-weight:650;font-size:.86rem}
+#sprintReady b{color:var(--mint);letter-spacing:0}
+#runAgain{display:contents}
+#runAgain:has(#nextSprint:not([hidden])){display:grid;grid-template-columns:1fr 1.1fr;gap:7px}
+#runAgain:has(#nextSprint:not([hidden])) #again{margin:0;min-width:0;padding:5px}
+#nextSprint{padding:5px;min-height:44px;border-color:#ad8248;color:#ffda75;background:#2c2530;text-transform:uppercase;font:800 .76rem/1.2 var(--mono)}
+#nextSprint small{display:block;margin-top:2px;color:var(--ink)}
+#nextSprint:hover,#nextSprint:focus-visible{border-color:#ffe28c}
+.end:has(#splits:not([hidden])) h2{font-variant-numeric:tabular-nums;line-height:1}
+.pauseTools:has(#restartSprint:not([hidden])) button{flex:1 1 38%;min-height:44px}
+#splits{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:0;margin:12px 0 16px}
+#splits li{padding:7px;background:#0b121f;border-left:2px solid #52647a;text-align:left;display:grid;gap:2px;font:700 .72rem var(--mono)}
+#splits small{text-transform:uppercase;color:var(--pale)}
+#splits strong{font-size:.94rem;color:var(--ink)}
+#splits span{color:#ffd386}
+#splits [data-ahead=true]{color:var(--mint)}
+#mapPanel[data-sprint=true]{grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:1fr}
+#mapPanel[data-sprint=true] .mapFoot span:last-child{display:none}
+#mapPanel[data-sprint=true] #chart{cursor:grab}
+#mapPanel[data-sprint=true] .mapHead{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:555px),(max-height:515px) and (min-width:620px){
+ #menu .matchActions{gap:5px}
+ #menu #sprint,#menu #explore,#menu #onslaught{font-size:.68rem;padding:4px 6px}
+ #menu #start{font-size:.88rem;padding:4px}
+ #sprintBest{font-size:.57rem}
+ #heads[data-sprint=true] .round{min-width:88px}
+ #heads[data-sprint=true] .round strong{font-size:1rem}
+ #heads[data-sprint=true] .round time{font-size:.67rem}
+ #heads[data-sprint=true] .gauges{max-width:calc(100% - 158px)}
+ #sprintReady{padding:9px 12px}
+ #sprintReady small,#sprintReady b{font-size:.64rem}
+}
+@media(max-width:377px),(max-height:515px) and (min-width:620px) and (max-width:780px){
+ #menu .matchActions:has(#sprint:not([hidden])){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #menu .matchActions button{min-height:44px}
+}
+@media(max-height:515px){
+ #sprintReady{top:max(25%,88px);padding:6px 12px;width:min(52%,340px)}
+ #sprintReady small{display:none}
+ #sprintReady p{margin:2px 0;font-size:.73rem}
+ #sprintReady strong{font-size:1.25rem}
+}
+@media(max-height:515px) and (min-width:530px){
+ #shell[data-mode=ended]:has(#nextSprint:not([hidden])){min-height:0}
+ #result:has(#nextSprint:not([hidden])){padding:5px}
+ .end:has(#nextSprint:not([hidden])){width:100%;max-width:630px;display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:5px 7px;padding:8px}
+ .end:has(#nextSprint:not([hidden]))>*{grid-column:1/-1;margin:0}
+ .end:has(#nextSprint:not([hidden])) #endTitle{grid-column:1;font-size:1.85rem}
+ .end:has(#nextSprint:not([hidden])) #endText{grid-column:2;text-align:right;font-size:.83rem}
+ .end:has(#nextSprint:not([hidden])) #endNote{font-size:.74rem;line-height:1.2}
+ #splits{grid-template-columns:repeat(6,minmax(0,1fr))}
+ #splits li{padding:4px}
+ #splits strong{font-size:.83rem}
+ .end:has(#nextSprint:not([hidden])) #copySummary,.end:has(#nextSprint:not([hidden])) #back{grid-column:auto;min-height:44px}
+ .end:has(#nextSprint:not([hidden])) #copyStatus{order:1}
+}
