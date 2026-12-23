@@ -2931,7 +2931,17 @@ function draw(g,s,o){
  for(const p of s.props)if(!p.style&&p.feature!=='shutter'&&p.feature!=='breakable'&&p.feature!=='pump'&&!obstructs(p)&&(!s.full||visible(p.x+p.w/2,p.y+p.h/2,Math.max(p.w,p.h)+58)))drawProp(p,s.props,admission,s.time,o.reduce);
  const env={s,cam,face,deckFace,box,ground,sign,visible,halo,obstructs,hideScreen,time:o.reduce?0:s.time,quiet:o.reduce};
  if(s.full){
-  const streets={...env,panel:(pts,name)=>gpu.panel(pts,name,NEAR),hardware:!!gpu};
+  const streets={...env,skin:kind=>gpu?.body(kind>0,kind),panel:(pts,name)=>gpu.panel(pts,name,NEAR),hardware:!!gpu};
+  if(gpu){
+   const loose=root.LCRProps?.update(s,o.flashes);
+   if(loose){
+    gpu.loose?.(loose);
+    for(const q of loose){
+     const dx=q.x-cam.x,dy=q.y-cam.y;
+     if(dx*dx+dy*dy<810000&&dx*F[0]+dy*F[1]>-30)gpu.shade?.(q.cx??q.x,q.cy??q.y,q.live?q.z-Math.max(0,q.z):q.home?q.z:0,q.a||0,q.r*1.25,q.r*1.1,.42);
+    }
+   }
+  }
   gpu?.scenery(visible,obstructs,o.dt);
   root.LCRStreets.draw(streets);
  }
