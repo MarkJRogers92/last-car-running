@@ -30,6 +30,8 @@ vec3 combatLight(vec2 p,float z){
  return sum;
 }
 float noiseAt(vec2 p){return texture(grain,p/256.).r;}
+// The same noise with rounded crests, for ripples that must not look folded.
+float rippleAt(vec2 p){vec2 i=floor(p),f=p-i;return texture(grain,(i+f*f*(3.-2.*f))/256.).r;}
 // Surface textures: slope, relief and tone of one material per layer. World
 // up is the top of each picture. The fine flag stays 0 until they have loaded.
 uniform sampler2DArray detail;
@@ -45,7 +47,7 @@ float headlights(vec2 p,float z,int i){
  float x=q.x-lamps[i].x;
  float width=11.+max(0.,x)*.23;
  float across=(abs(q.y)-9.)/width;
- float beam=max(0.,1.-across*across)*smoothstep(0.,14.,x)*(1.-smoothstep(20.,245.,x));
+ float beam=exp(-across*across*2.1)*smoothstep(-6.,34.,x)*(1.-smoothstep(10.,285.,x));
  return beam*lamps[i].z*(1.-smoothstep(6.,68.,abs(z-lamps[i].y)));
 }
 vec3 lightPool(vec2 p,vec2 xy,vec3 tint,float size){
@@ -152,14 +154,18 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  if(venue==0)base*=.93+.14*noiseAt(floor(p/28.)+.5);
  base*=mix(1.,.62,water*.8);
  vec2 slope=(skin.rg*2.-1.)*fine*(1.-water);
- vec2 swell=vec2(grit-.5,noiseAt(p*vec2(.63,.11))-.5)*(venue==0?.5:1.);
+ vec2 swell=vec2(rippleAt(p*.31),rippleAt(p*vec2(.35,.07)+61.5))*.8+vec2(grit,noiseAt(p*vec2(.63,.11)))*.2-.5;
+ swell*=venue==0?.42:.8;
  vec2 warp=slope*.9+swell;
  float wet=(venue==0?.62:venue==1?.56:venue==3?.48:venue==4?.56:.36)*mix(.42,1.,lane);
- vec4 reflection=texture(mirror,uv+warp*vec2(.008,.041)*(1.24-.80*water));
+ // Three looks along the ripple blur a thin neon line instead of folding it.
+ vec2 bend=warp*vec2(.008,.041)*(1.24-.80*water);
+ vec4 reflection=vec4(0.);
+ for(int i=0;i<3;i++){vec4 m=texture(mirror,uv+bend*(.45+.55*float(i)));reflection+=vec4(m.rgb*m.a,m.a)*(i==1?.4:.3);}
  vec3 up=normalize(vec3(ray.xy+warp*.22,incidence+.02));
  vec3 above=skyAt(up,mix(5.2,2.2,water));
  if(!wide&&venue==0)above=haze*1.19;
- vec3 reflected=mix(above,reflection.rgb,reflection.a);
+ vec3 reflected=above*(1.-reflection.a)+reflection.rgb;
  float fresnel=pow(max(0.,1.-incidence),4.);
  float gloss=clamp(wet*(.12+water*.52+.52*fresnel),0.,.92);
  vec3 color=mix(base,reflected,gloss);
@@ -169,7 +175,7 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  float relief=clamp(1.+dot(slope,vec2(.6,-.5)),.55,1.6);
  vec4 glow,beam;
  ${baked?'glow=texture(glowMap,uv);beam=texture(beamMap,uv);':'groundLight(p,glow,beam);'}
- color+=glow.rgb*(.40+.55*water+.26*fresnel)*relief;
+ color+=glow.rgb*(.50+.30*water+.26*fresnel)*relief;
  color+=vec3(.22,.28,.42)*storm*(.25+.65*water);
  if(wide)color+=(mark.g*vec3(.36,.165,.05)+mark.b*vec3(.024,.174,.290))*(.62*relief+water*.36);
  // Low beams rake across the surface, so its grain stands out in them.

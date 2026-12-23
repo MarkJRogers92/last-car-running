@@ -31,7 +31,8 @@ const extras=[
  ['TRAM LINE','#ffdc78','#351a3b'],['RAILGUN','#83fdff','#17384a'],['OVERDRIVE','#ffdf64','#51391d'],['MORTAR','#eeff79','#304126'],
  ['IRONWORKS','#ffba63','#351d1a'],['BLAST FURNACE','#ff823d','#2c1310'],['CRUSHER','#ffd77a','#3b251c'],['SLAG PIT','#ff6a2e','#28100a'],
  ['HILLCREST','#ffd878','#232b42'],['ELMWOOD','#88e2b2','#1f3028'],['CARNIVAL BLUFF','#ff9b48','#382032'],
- ['STAR MART','#72e8ff','#1d2a3f'],['CHAPEL RIDGE','#fff0c2','#2d2536'],['BELTWAY','#ffbe68','#262838']
+ ['STAR MART','#72e8ff','#1d2a3f'],['CHAPEL RIDGE','#fff0c2','#2d2536'],['BELTWAY','#ffbe68','#262838'],
+ ['SERVICE','#ffe2ad','#6e2f3d'],['OPEN 24H','#a8ffd6','#26333f'],['MALL ENTRANCE','#ffd9f1','#44204b'],['PRESS LINE','#ffd07a','#3a231b']
 ];
 function signs(s){
  const list=extras.slice();
@@ -42,6 +43,9 @@ function signs(s){
  }
  return list;
 }
+// What the breakable pieces say, and the star on the lamp-post banners.
+const lettering={screen:'DEAD AIR',store:'OPEN 24H',doors:'MALL ENTRANCE',sign:'SERVICE',machine:'PRESS LINE'};
+const STAR=Array.from({length:10},(_,i)=>[Math.sin(i*TAU/10)*(i%2?.42:1),Math.cos(i*TAU/10)*(i%2?.42:1)]);
 const gridCache=new WeakMap(),meshCache=new WeakMap(),lampCache=new WeakMap();
 // Every lamp is rooted inside an existing solid footprint. Fittings above
 // the lane are high enough to pass under, including on a charged jump.
@@ -118,15 +122,22 @@ function lanes(s){
    const hz=hInfo?hInfo.z:0;
    const point=(i,j,h)=>[a+u*i-v*j,b+v*i+u*j,h+hz];
    const line=(i,j,l,d,z)=>[point(i,j,z),point(i+l,j,z),point(i+l,j+d,z),point(i,j+d,z)];
-   const strip=[];
+   const strip=[],shade=[];
    for(const d of [-1,1]){
-    const e=r*d;
-    if(!open(a-v*e,b+u*e))continue;
-    strip.push(line(-w/2,e-1,w,2.1,.13),line(-w/2,e+4*d,w,11*d,.105));
-    if(r>128)strip.push(line(-w/2,e-10*d,18,3*d,.14));
+    const e=r*d,clear=t=>open(a+u*t-v*e,b+v*t+u*e);
+    // The kerb runs right up to a junction and stops there.
+    for(let i=0;i<8;i++){
+     let n=i;
+     while(n<8&&clear(-w/2+w*(n+.5)/8))n++;
+     if(n===i)continue;
+     const from=-w/2+w*i/8,long=w*(n-i)/8;
+     strip.push(line(from,e-1,long,2.1,.13));shade.push(line(from,e+4*d,long,11*d,.105));
+     i=n;
+    }
+    if(r>128&&clear(0))strip.push(line(-w/2,e-10*d,18,3*d,.14));
    }
    const dash=open(a,b)&&w>=38?line(-17,-1.45,34,2.9,.15):null;
-   pieces.push({a,b,r,strip,dash});
+   pieces.push({a,b,r,strip,shade,dash});
   }
  }
  gridCache.set(s,pieces);return pieces;
@@ -180,11 +191,9 @@ function prepare(s){
 function pavement({s,face,visible,group}){
  const lot=s.arena==='drivein',park=s.arena==='fossil',iron=s.arena==='ironworks',sub=s.arena==='suburbs',trim=sub?'#d9be8c':iron?'#e89c5e':lot?'#ffb66a':park?'#cbc598':'#c49eb9';
  const runs=lanes(s);
- function paint({r,strip,dash}){
-  for(let j=0;j<strip.length;j++){
-   const edge=j%(r>128?3:2)===1;
-   face(strip[j],edge?'#101925':trim,1,true,edge?.38:.47);
-  }
+ function paint({strip,shade,dash}){
+  for(const q of shade)face(q,'#101925',1,true,.38);
+  for(const q of strip)face(q,trim,1,true,.47);
   if(dash)face(dash,sub?'#ffcf70':iron?'#ff9c42':lot?'#ffcb6a':park?'#bac6b5':'#8dcddd',1,true,.56);
  }
  if(!group){
@@ -743,25 +752,27 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   if(!visible(x+w/2,y+h/2,Math.hypot(w,h)/2+190)||obstructs(p))return;
   const X=x+w/2,Y=y+h/2;
   if(!p.broken&&Math.hypot(cam.x-X,cam.y-Y)<600){
-   const text={screen:'DEAD AIR',store:'OPEN 24H',doors:'MALL ENTRANCE',
-    sign:'SERVICE',machine:'PRESS LINE',bone:'BONE QUARRY'}[visual];
+   // The rest carry painted lettering, unless there is no sign sheet to print.
+   const text=visual==='bone'?'BONE QUARRY':hardware?null:lettering[visual];
    if(text)sign(text,X,Y,(p.baseZ||0)+(visual==='screen'?126:visual==='bone'?111:visual==='sign'?68:76),
     visual==='bone'?'#ffe4b1':'#ffd18a',.9,s.props,600);
   }
   const fall=p.broken?(quiet?1:clamp((s.time-(p.brokenAt??s.time-2))/.84,0,1)):0;
   // Cache world-space vertices for the two stable poses. Always resubmit
   // through the dynamic pass, so broken pieces never reappear on rematch.
-  if(p.broken&&fall<1)return shape(p,fall,face,halo);
+  if(p.broken&&fall<1)return shape(p,fall,face,halo,letter);
   let mesh=pieces.get(p);
   if(!mesh||mesh.broken!==p.broken){
-   mesh={broken:p.broken,faces:[],lights:[]};
-   shape(p,fall,(...args)=>mesh.faces.push(args),(...args)=>mesh.lights.push(args));
+   mesh={broken:p.broken,faces:[],lights:[],words:[]};
+   shape(p,fall,(...args)=>mesh.faces.push(args),(...args)=>mesh.lights.push(args),(...args)=>mesh.words.push(args));
    pieces.set(p,mesh);
   }
   for(const args of mesh.faces)face(...args);
   for(const args of mesh.lights)halo(...args);
+  for(const args of mesh.words)letter(...args);
  }
- function shape(p,fall,face,halo){
+ function letter(pts,name){if(hardware)panel(pts,name);}
+ function shape(p,fall,face,halo,letter){
   const {x,y,w,h,visual}=p,bz=p.baseZ||0;
   const X=x+w/2,Y=y+h/2,half=w/2,depth=h/2;
   const ease=fall*fall*(3-2*fall);
@@ -792,6 +803,17 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    const A=end(a),B=end(b);
    for(let j=0;j<4;j++){const k=(j+1)%4;plate(A[j],A[k],B[k],B[j],color);}
    plate(...A,color);plate(...B,color);
+  }
+  // The same painted board on both faces of a slab from v to v+b.
+  function words(name,u,v,z,a,b,c){
+   letter([pt(u+a,v-.6,z+c),pt(u,v-.6,z+c),pt(u,v-.6,z),pt(u+a,v-.6,z)],name);
+   letter([pt(u,v+b+.6,z+c),pt(u+a,v+b+.6,z+c),pt(u+a,v+b+.6,z),pt(u,v+b+.6,z)],name);
+  }
+  // A lettered board standing on top of a row of bays.
+  function header(z,a,c){
+   angle();
+   slab(-a/2-2,-3,z,a+4,6,c+4,'#3b3140');
+   words(lettering[visual],-a/2,-3,z+2,a,6,c);
   }
   function angle(n=0){tilt=ease*Math.PI*.5*(.95+(n%3)*.025);}
   if(visual==='pump'){
@@ -825,7 +847,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    }
    return;
   }
-  const bays=visual==='fence'?4:visual==='bone'?5:visual==='screen'?3:visual==='doors'?3:2;
+  const bays=visual==='fence'?4:visual==='bone'?5:visual==='screen'?3:visual==='doors'?3:visual==='sign'?1:2;
   const width=w/bays;
   for(let i=0;i<bays;i++){
    angle(i);
@@ -855,6 +877,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
       panelAt(u+12,q+side*1.1,72,width-24,3,'#f2bd76',true);
      }
     }
+    if(i===1&&!p.broken)words(lettering.screen,u+9,v-1.2,88,width-18,12.4,(width-18)/3.4);
     slab(u,v,145,width,10,5,'#b59675');
    }else if(visual==='doors'||visual==='store'){
     const z=visual==='store'?72:60;
@@ -890,15 +913,15 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
      panelAt(u+5,q,62,width-10,3,'#ffd36c',true);
     }
    }else if(visual==='sign'){
-    slab(u+width*.45,v,0,5,10,75,'#655561');
+    for(const k of [.16,.8])slab(u+width*k,v+2,0,width*.04,6,40,'#655561');
     slab(u,v,40,width,10,35,'#864755');
-    for(const q of [v-.3,v+10.3]){
-     panelAt(u+4,q,45,width-8,4,'#ffbd6f',true);
-     panelAt(u+8,q,55,width-16,4,'#ffda9b',true);
-     panelAt(u+8,q,64,width-16,3,'#ffda9b',true);
-    }
+    slab(u-2,v-1,75,width+4,12,3,'#c9a06c');
+    words(lettering.sign,u+4,v,43,width-8,10,29);
    }
   }
+  if(visual==='store')header(79,96,20);
+  else if(visual==='doors')header(67,128,20);
+  else if(visual==='machine')header(73,104,20);
 
  }
  function shortcut(p){
@@ -931,7 +954,8 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    if(!lot){
     const sign=facade(x+u*5,y+v*5,u,v);
     rect(sign,-11,z-56,22,34,park?'#255444':'#773865',0);
-    for(let j=0;j<3;j++)rect(sign,-8,z-49+j*7,16-j*3,3,color,1,true,.79);
+    for(const h of [z-54,z-25])rect(sign,-11,h,22,1.6,color,.4,true,.79);
+    for(const d of [-.5,.5])face(STAR.map(([a,h])=>sign(a*8,z-39+h*8,d)),color,.92,false,1,-.4,true);
     stroke(pt(0,z-19,-13),pt(0,z-19,13),1.3,'#b59068');
    }
  }
@@ -1041,7 +1065,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    const z=h.z,topCol=z>=150?'#3b4254':z>=105?'#343d4d':'#2f3948';
    const wallCol='#282e3d',bandCol='#3d4559',trimCol=z>=150?'#ffbe58':'#79d4e8';
    // Top terrace deck
-   skin(EARTH);face([[x,y,z],[x+w,y,z],[x+w,y+dh,z],[x,y+dh,z]],topCol,.98,false,1,0);skin(0);
+   skin(10);face([[x,y,z],[x+w,y,z],[x+w,y+dh,z],[x,y+dh,z]],topCol,.98,false,1,0);skin(0);
    // Four retaining walls with concrete banding down to z=0
    const sides=[
     [[x,y],[x+w,y],.84],[[x+w,y],[x+w,y+dh],.74],

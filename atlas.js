@@ -2,6 +2,8 @@
 // including broken shortcuts, upper roads, resources and running rivals.
 (function(root){
 'use strict';
+// The page's own label lettering (--mono in style.css).
+const TYPE='ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace';
 const A=root.LCRArenas,W=root.Wreck,TAU=2*Math.PI;
 const $=key=>document.getElementById(key),memo=new WeakMap(),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const aqua='#79ffe5',pin='#ffde68',violet='#cf96ff',rival='#ff726c';
@@ -187,7 +189,7 @@ function tactical(g,s){
   }
   if(p.name&&Math.max(p.w,p.h)>92){
    g.save();g.translate(p.x+p.w/2,p.y+p.h/2);if(p.h>p.w*1.35)g.rotate(-Math.PI/2);
-   g.fillStyle='#fff2ce';g.font='bold 18px monospace';g.textAlign='center';g.fillText(p.name,0,5,Math.max(p.w,p.h)-12);g.restore();
+   g.fillStyle='#fff2ce';g.font='800 18px '+TYPE;g.textAlign='center';g.fillText(p.name,0,5,Math.max(p.w,p.h)-12);g.restore();
   }
  }
  for(const b of s.bridges){
@@ -202,7 +204,7 @@ function tactical(g,s){
  }
  for(const q of s.portals){
   dot(g,q.x,q.y,64,'#b87bff99');dot(g,q.x,q.y,48,'#291543');dot(g,q.x,q.y,29,'#bd7dff');
-  g.fillStyle='#ead0ff';g.textAlign='center';g.font='bold 17px monospace';g.fillText('SHORTCUT',q.x,q.y-76);
+  g.fillStyle='#ead0ff';g.textAlign='center';g.font='800 17px '+TYPE;g.fillText('SHORTCUT',q.x,q.y-76);
  }
  for(const h of s.hazards||[]){
   if(h.kind==='slagVent'){dot(g,h.x,h.y,h.r||68,h.state==='active'?'#ff5a22bb':h.state==='warn'?'#ffae4299':'#6b281c77');dot(g,h.x,h.y,24,'#ffdf55');}
@@ -279,7 +281,7 @@ function map(g,s,v,ox,oy,k,width,height,big){
  }
  if(big){
   const size=small?8.5:width<720?10:11.5;
-  g.font='800 '+size+'px monospace';g.textAlign='center';g.textBaseline='middle';
+  g.font='800 '+size+'px '+TYPE;g.textAlign='center';g.textBaseline='middle';
   const district=A.district(s,p.x,p.y),labels=[];
   const pins=[...s.cars,...s.portals,...s.pickups.filter(q=>q.ready<=s.time)].map(q=>[X(q.x),Y(q.y)]);
   for(const q of s.districts){
@@ -371,7 +373,7 @@ function radar(g,s,w,h,device,tactical){
  map(g,s,v,width/2-p.x*k,height/2-p.y*k,k,width,height,false);
  g.fillStyle='#0b1220ee';g.fillRect(0,-cap,width,cap);
  g.strokeStyle='#889ba9b0';g.lineWidth=1;g.strokeRect(.5,-cap+.5,width-1,height+cap-1);
- g.font='800 '+(tiny?9:11)+'px monospace';g.textAlign='left';g.textBaseline='middle';
+ g.font='800 '+(tiny?9:11)+'px '+TYPE;g.textAlign='left';g.textBaseline='middle';
  g.fillStyle=v.target?pin:aqua;
  const caption=v.target?name(s,v.target).toUpperCase():A.district(s,p.x,p.y);
  g.fillText(caption,6,-cap*.5+.5,width-(tiny?(v.target?39:32):62));

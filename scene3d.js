@@ -83,8 +83,8 @@ function blocked(x,y,z,props){
 function sign(text,x,y,z,color,scale=1,props,range=670,armor){
  const p=view([x,y,z]);if(p[2]<NEAR*2||p[2]>range)return;const a=screen(p);if(a[0]<-220||a[0]>w+220||a[1]<-30||a[1]>h+30)return;
  if(props&&(a[0]<0||a[0]>w||blocked(x,y,z,props)))return;
- const size=limit(f/p[2]*10*scale,armor===undefined?8:11,w<500?22:36);
- const inset=Math.ceil(size*text.length*.31+4);
+ const size=limit(f/p[2]*10*scale,armor===undefined?8:11,w<500?22:armor===undefined?36:25);
+ const inset=Math.ceil(size*text.length*.36+4);
  const opacity=fullMap?limit((range-p[2])/Math.min(116,range*.26),0,1):1;
  labels.push({text,armor,opacity,marker:!!props,x:props?limit(a[0],inset,w-inset):a[0],y:a[1],s:size,d:p[2],color});
 }
@@ -584,7 +584,7 @@ function supplyCrate(p,props){
   face([[X-7,Y,bz+66],[X+7,Y,bz+66],[X,Y,bz+52]],'#ffd84d',1,true);
   face([[X,Y-7,bz+66],[X,Y+7,bz+66],[X,Y,bz+52]],'#ffd84d',1,true);
  }
- sign(p.feature==='target'?'SHOOT THIS':repair?'CRATE + HP':p.drop==='weapon'?'CRATE ◇ AMMO':'CRATE  '+(item?.label||'AMMO').toUpperCase(),X,Y,bz+34,tint,.63,props,310);
+ sign(p.feature==='target'?'SHOOT THIS':repair?'ARMOR CRATE':(item?.label||'AMMO').toUpperCase()+' CRATE',X,Y,bz+34,tint,.63,props,310);
 }
 function barrel(p,props){
  const {x,y,w:a,h:b}=p,X=x+a/2,Y=y+b/2,bz=p.baseZ||0;
@@ -825,10 +825,10 @@ function gatherLights(s,flashes,time,quiet,calm){
  }
  for(const c of s.cars){
   if(c.hp<=0)push(c.x,c.y,20+(c.z||0),185,'#ff6622',(quiet?.7:.75+.25*Math.sin(time*9+c.id*2))*fx,4.5);
-  else if(c.overdrive>0)push(c.x,c.y,20+(c.z||0),185,'#ffd84d',1.2*fx,4.6);
+  else if(c.overdrive>0)push(c.x,c.y,20+(c.z||0),165,'#ffcf5a',.62*fx,4.6);
   else if(c.ramBoost>0)push(c.x,c.y,18+(c.z||0),190,'#ff8c28',1.4*fx,4.5);
   else if(c.burning>0)push(c.x,c.y,18+(c.z||0),160,'#ff5d28',.95*fx,4.2);
-  else if(c.shield>0)push(c.x,c.y,18+(c.z||0),165,'#55f2ff',.9*fx,4.2);
+  else if(c.shield>0)push(c.x,c.y,18+(c.z||0),160,'#55f2ff',.6*fx,4.2);
   else if(c.frozen>0)push(c.x,c.y,18+(c.z||0),155,'#72ecff',.85*fx,4);
  }
  out.sort((a,b)=>b.score-a.score);
@@ -848,10 +848,15 @@ function firePools(s,time,quiet,calm){
  for(const f of s.fires){
   if(!visible(f.x,f.y,f.r+45))continue;
   const fade=limit(f.life/1.1,0,1),z=f.z||0;
-  const ring=(r,h)=>UNIT[12].map(([u,v])=>[f.x+r*u,f.y+r*v,z+h]);
-  face(ring(f.r,.26),'#1b0e0d',1,true,.68*fade);
-  additiveFace(ring(f.r*.88,.44),'#ff4d1e',.30*fade*mul);
-  additiveFace(ring(f.r*.52,.58),'#ff9c2e',.34*fade*mul);
+  // An uneven puddle that fades out at its rim, not a cut disc. It stays
+  // convex, which is much cheaper to fill.
+  const spill=UNIT[36].map(([u,v],i)=>{
+   const a=i*TAU/36+f.x*.7,k=.94+.065*Math.sin(a*3)+.015*Math.sin(a*5+f.y);
+   return [u*k,v*k];
+  });
+  const ring=(r,h)=>spill.map(([u,v])=>[f.x+r*u,f.y+r*v,z+h]);
+  for(const [r,h,k] of [[1.1,.2,.2],[1.02,.26,.3],[.93,.32,.36]])face(ring(f.r*r,h),'#1b0e0d',1,true,k*fade);
+  for(const [r,h,c,k] of [[.96,.4,'#ff4d1e',.1],[.84,.46,'#ff4d1e',.13],[.7,.52,'#ff5a20',.13],[.55,.58,'#ff9c2e',.15],[.38,.64,'#ffb040',.17]])additiveFace(ring(f.r*r,h),c,k*fade*mul);
   gpu?.halo([f.x,f.y,z+14],f.r*.95,'#ff6628',.28*fade*mul,true);
   if(soft){
    blaze([f.x,f.y,z],calm?4:7,f.r*.62,1.05*fade*mul,{wide:f.r*.72,quiet,seed:Math.round(f.x)%97,floor:z-3});
@@ -1006,8 +1011,10 @@ function drawHazards(s,time,quiet){
     if(warn)sign('⚡',rx,ry,hz+34,'#8ceeff',1,s.props,520);
    }
   }else if(h.kind==='spotlight'){
-   additiveFace(ring(rad,.35),'#fff3a8',.28);
-   additiveFace(ring(rad*.52,.45),'#fffbe0',.32);
+   // A round pool that brightens toward the middle. Its outer edge stays
+   // visible, because that is where the light catches a car.
+   const pool=(r,z)=>UNIT[36].map(([u,v])=>[rx+r*u,ry+r*v,hz+z]);
+   for(const [r,z,c,k] of [[1,.35,'#fff3a8',.13],[.9,.39,'#fff3a8',.07],[.77,.43,'#fff3a8',.07],[.62,.47,'#fff7c4',.08],[.46,.51,'#fffbe0',.09],[.29,.55,'#fffbe0',.1]])additiveFace(pool(rad*r,z),c,k);
    gpu?.halo([rx,ry,hz+16],rad*.9,'#ffe899',.25,true);
   }else if(h.kind==='tram'){
    streetcar(h,quiet?0:time);
@@ -1458,6 +1465,19 @@ function jumpLane(pad,time,props){
  }
  if((x-cam.x)*dir>0&&dir*F[0]>.42)sign('JUMP  »',x,y,pz+14,'#76ecff',.86,props,490);
 }
+// The band of light around a car while a timed power runs: bright at the foot
+// and fading upward. Waves of brightness travel round it as it turns.
+function powerBand(tr,a,b,z,h,color,alpha,turn=0,waves=0){
+ const u=UNIT[36],c=Math.cos(turn),d=Math.sin(turn);
+ const ring=t=>u.map(([x,y])=>tr((x*c-y*d)*a,(x*d+y*c)*b,z+t));
+ const low=ring(0),mid=ring(h*.7),high=ring(h*2.4);
+ for(let i=0;i<36;i++){
+  const j=(i+1)%36,k=waves?.5+.5*Math.cos(i*waves*TAU/36):1;
+  if(k<.03)continue;
+  additiveFace([low[i],low[j],mid[j],mid[i]],color,alpha*k);
+  additiveFace([mid[i],mid[j],high[j],high[i]],color,alpha*k*.3);
+ }
+}
 // The silhouettes match the pickups. Everything moves in chassis space,
 // so a passing car shows its current weapon even without a nameplate.
 function weaponPods(c,time,quiet,near,W,tr,b){
@@ -1474,59 +1494,95 @@ function weaponPods(c,time,quiet,near,W,tr,b){
   for(const u of [-9,3])b(u,side*(W-1)-5.4,3.5,10.8,z-3.6,2.3,'#968d81');
   b(-10,y-3.35,20,6.7,z-2.9,1.45,'#847c76');
   const at=(u,v,h)=>tr(x+u,y+v,z+h);
-  function end(u,v,h,r,col,lit=false){
-   const pts=Array.from({length:8},(_,j)=>at(u,v+Math.cos(j*TAU/8)*r,h+Math.sin(j*TAU/8)*r));
-   face(pts,col,1,false,1,-2,lit);
-   return pts;
+  function end(u,v,h,r,col,lit=false,n=10){
+   face(UNIT[n].map(([a,q])=>at(u,v+a*r,h+q*r)),col,1,false,1,-2,lit);
+  }
+  // A turned part: [distance along the barrel, radius] from back to front.
+  function turned(cuts,v,h,col,n=10,lit=false){
+   const u=UNIT[n];
+   for(let i=1;i<cuts.length;i++){
+    const [a,r]=cuts[i-1],[d,q]=cuts[i],slope=limit((r-q)/Math.max(.4,d-a),-1,1)*.10;
+    for(let k=0;k<n;k++){
+     const m=(k+1)%n,up=(u[k][1]+u[m][1])*.5;
+     face([at(a,v+u[k][0]*r,h+u[k][1]*r),at(a,v+u[m][0]*r,h+u[m][1]*r),at(d,v+u[m][0]*q,h+u[m][1]*q),at(d,v+u[k][0]*q,h+u[k][1]*q)],col,lit?1:.84+.32*up+slope,false,1,0,lit);
+    }
+   }
+  }
+  // A casing with bevelled edges: [distance, half width, half height, middle].
+  const LIT=[.88,1.02,1.16,1.02,.88,.70,.58,.70];
+  function casing(cuts,col,v=0,bevel=.34){
+   const rings=cuts.map(([u,a,h,mid])=>{
+    const k=Math.min(a,h)*bevel*2;
+    return [[-a,k-h],[-a,h-k],[k-a,h],[a-k,h],[a,h-k],[a,k-h],[a-k,-h],[k-a,-h]].map(([q,t])=>at(u,v+q,mid+t));
+   });
+   for(let i=1;i<rings.length;i++)for(let k=0;k<8;k++){
+    const m=(k+1)%8;
+    face([rings[i-1][k],rings[i-1][m],rings[i][m],rings[i][k]],col,LIT[k]);
+   }
+   face(rings[0],col,.74);face(rings.at(-1),col,.92);
   }
   if(gun==='napalm'){
-   b(x-2,y-4.2,18,8.4,z-2.5,6.8,'#422526');
-   b(x+1,y-4.5,6,9,z-2.2,7.2,tint);
-   b(x+14,y-2.5,10,5,z-.5,4,'#8f8580');
-   end(24.2,0,1.5,1.8,'#ffe066',true);
-   end(-.2,0,1,2.2,tint,true);
+   // Twin fuel bottles feeding one nozzle, with the pilot flame lit.
+   for(const v of [-2.25,2.25]){
+    turned([[-4,1.1],[-3.2,2.1],[-2,2.5],[8,2.5],[9.4,2],[10.4,1]],v,1,'#a83a22');
+    for(const u of [.2,5.2])turned([[u,2.66],[u+1.3,2.66]],v,1,'#8f8478');
+    end(-4.05,v,1,1.1,tint,true);
+   }
+   casing([[8.6,3.2,2.2,.9],[12,2.6,2,.9],[13.4,1.8,1.6,.9]],'#3b3438');
+   turned([[13,1.35],[20,1.35],[20.8,2.1],[24,2.45]],0,.9,'#a59c93');
+   end(24.05,0,.9,2.3,'#33201c');end(24.2,0,.9,1.25,'#ffe066',true);
   }else if(gun==='mortar'){
-   b(x-3,y-4.4,19,8.8,z-2.2,8,'#3a3f30');
-   b(x+4,y-4.7,6,9.4,z-1.8,8.4,tint);
-   end(16.2,0,2.2,3.4,'#181c18');
-   end(16.3,0,2.2,2.1,tint,true);
+   // A short, wide tube with a heavy collar at each end.
+   turned([[-4,3.1],[-3,4.1],[-.4,4.1],[0,3.6],[11.4,3.6],[12,4.2],[16.4,4.2],[17,3.7]],0,2.2,'#59604a');
+   turned([[3.4,3.76],[6.4,3.76]],0,2.2,tint,10,true);
+   end(17.05,0,2.2,3.5,'#14180f');end(17.2,0,2.2,1.5,tint,true);
+   end(-4.05,0,2.2,3,'#2d3126');end(-4.2,0,2.2,1.4,tint,true);
+   casing([[-1,1.5,1,6.1],[7.5,1.5,1,6.1]],'#2d3126');
   }else if(gun==='rail'){
-   b(x-2,y-4.2,20,8.4,z-2.5,6.8,'#213244');
-   for(const v of [-3.2,1.6])b(x+6,y+v,22,1.6,z-.6,3.4,'#d2f7ff');
-   b(x+4,y-1.2,24,2.4,z+.2,2.0,tint);
-   end(28,0,1.2,2.1,'#e6ffff',true);
+   // Two long rails either side of a charged core.
+   casing([[-4,2.6,2.2,1],[-2.6,3.9,3.1,1.2],[5.4,3.9,3.1,1.2],[7.6,3,2.4,1.2]],'#2c4157');
+   for(const v of [-2.35,2.35])casing([[6,.95,1.7,1.2],[25,.95,1.7,1.2],[28.4,.6,.8,1.6]],'#93a9b8',v,.24);
+   turned([[7,.95],[26,.95]],0,1.2,tint,8,true);
+   for(const u of [-1.6,1.6,4.8])turned([[u,3.95],[u+.9,3.95]],0,1.2,tint,10,true);
+   for(const u of [12,19])casing([[u,3.5,2.3,1.2],[u+1.5,3.5,2.3,1.2]],'#45566a');
+   end(-4.1,0,1,1.6,tint,true);
   }else if(gun==='seeker'){
-   const a=end(-3,0,1,3.2,'#787480'),d=end(18,0,1,3.2,tint);
-   const nose=at(25,0,1);
-   for(let i=0;i<8;i++){
-    const j=(i+1)%8;
-    face([a[i],a[j],d[j],d[i]],'#c6c3b3',.81+.28*Math.sin(i*TAU/8));
-    face([d[i],d[j],nose],tint,1+.26*Math.sin(i*TAU/8));
+   const rim=UNIT[10],nose=[[18,3.2],[21,2.5],[23.4,1.35],[25,.2]];
+   turned([[-3,2.7],[-2,3.2],[17.6,3.2],[18,3.2]],0,1,'#aaa598');
+   turned(nose,0,1,tint,rim.length);
+   for(const u of [1,13.4])turned([[u,3.3],[u+1,3.3]],0,1,'#5d5a66');
+   for(const q of [1,-1]){
+    face([at(-4,q*6.4*side,1),at(-1.4,q*3.1*side,1),at(6.6,q*3.1*side,1)],tint,1);
+    face([at(-4,0,1+q*6.4),at(-1.4,0,1+q*3.1),at(6.6,0,1+q*3.1)],tint,1.12);
    }
-   face([at(-4,0,7.7),at(-1,0,3),at(7,0,3)],tint,1.16);
-   face([at(-4,side*6,1),at(-1,side*2,1),at(6,side*2,1)],tint);
-   end(-3.15,0,1,2.44,'#382938');end(-3.28,0,1,1.57,tint,true);
+   end(-3.05,0,1,2.6,'#382938');end(-3.2,0,1,1.7,tint,true);
   }else if(gun==='scatter'){
-   b(x,y-4,14,8,z-2,7.5,'#394152');
-   b(x+2,y-4.25,5,8.5,z-1,6.8,tint);
-   for(const [v,h] of [[-2,.15],[2,.15],[0,3.4]]){
-    b(x+12,y+v-1.36,10,2.72,z+h-1.36,2.72,'#9295a3');
-    end(22.1,v,h,1.15,'#171927');
-    end(-.14,v,h,1.32,tint,true);
+   // Three stubby barrels held by a collar.
+   casing([[-3,2.6,2.2,1.4],[-1.6,3.9,3.3,1.4],[7.6,3.9,3.3,1.4],[10,3.1,2.7,1.4]],'#353e54');
+   casing([[1.4,4.05,3.45,1.4],[4.2,4.05,3.45,1.4]],'#5a80c4');
+   for(const [v,h] of [[-1.85,.1],[1.85,.1],[0,3.2]]){
+    turned([[9,1.45],[20.6,1.45],[21.2,1.72],[23,1.72]],v,h,'#7f8696',8);
+    end(23.05,v,h,1.2,'#12141f',false,8);
+    end(-3.1,v*.7,h*.7+.4,.85,tint,true,8);
    }
+   casing([[15,3.6,3.2,1.2],[16.8,3.6,3.2,1.2]],'#3a4152');
+  }else if(gun==='breaker'){
+   // A splitting wedge: two prongs around glowing coils.
+   casing([[-3.4,2.8,2.2,1],[-2,3.9,3,1],[6,3.9,3,1],[8.4,2.9,2.4,1]],'#34323d');
+   for(const v of [-2.7,2.7])casing([[4,1.05,2.3,1.6],[19,1.05,2.3,1.6],[26,.5,.8,1.2]],'#8d96a0',v,.26);
+   turned([[7,1.3],[22,1.1]],0,1.6,tint,8,true);
+   for(const u of [-.4,3.2,11,15])turned([[u,3.35],[u+.6,3.75],[u+1.2,3.35]],0,1.4,tint,10,true);
+   end(-3.5,0,1,1.7,tint,true);
   }else{
-   b(x,y-3.7,17,7.4,z-2,5.7,'#34323d');
-   if(gun==='breaker'){
-    for(const v of [-3.6,2.1])b(x+3,y+v,22,1.5,z+.1,4.3,'#afb5bb');
-    b(x+2,y-1.6,21,3.2,z+1,2.8,tint);
-    for(const k of [1,6,11])b(x+k,y-4,2,8,z-.5,5,tint);
-   }else{
-    b(x+9,y-3.3,13,6.6,z-.7,3.8,'#b59765');
-    for(const u of [1,6])face([at(u,-3,3.9),at(u+2,0,3.9),at(u,3,3.9),at(u+2,3,3.9),at(u+4,0,3.9),at(u+2,-3,3.9)],tint,1,false,1,-2,true);
-   }
-   face([at(-.1,-2.6,-.4),at(-.1,2.6,-.4),at(-.1,2.6,2.2),at(-.1,-2.6,2.2)],tint,1,false,1,-2,true);
+   // Ricochet: a brass barrel behind a six-sided sight glass.
+   casing([[-3,2.6,2.1,1],[-1.6,3.7,2.9,1],[8,3.7,2.9,1],[10.4,2.8,2.3,1]],'#3a3846');
+   turned([[9.6,2.1],[18,2.1],[18.8,2.7],[22,2.7]],0,1.1,'#a68450');
+   for(const u of [11.6,14,16.4])turned([[u,2.42],[u+.9,2.42]],0,1.1,'#7d6643');
+   end(22.05,0,1.1,2,'#191620');end(22.2,0,1.1,1.05,tint,true);
+   for(const u of [.2,4.6])face(UNIT[6].map(([a,q])=>at(u+1.7+a*1.7,q*2.2,4.1)),tint,1,false,1,-2,true);
+   end(-3.1,0,1,1.7,tint,true);
   }
-  gpu?.halo(at(-3,0,1),7.5,tint,.56);
+  gpu?.halo(at(-3.4,0,1),6,tint,.34);
   if(!quiet&&c.visualFire>time)gpu?.halo(at(24,0,1),19,tint,.9);
  }
 }
@@ -2400,16 +2456,12 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
  if(c.hp>0&&c.shield>0){
   const pulse=.55+.25*Math.sin((quiet?0:time)*11);
   gpu?.halo(tr(0,0,18),58,'#6af6ff',.38*pulse,true);
-  for(const zh of [10,20,30]){
-   const ring=Array.from({length:12},(_,i)=>{const a=i*TAU/12+(quiet?0:time)*2.4;return tr(Math.cos(a)*(L+10),Math.sin(a)*(W+10),zh);});
-   for(let i=0;i<12;i+=2)additiveFace([ring[i],ring[(i+1)%12],[ring[(i+1)%12][0],ring[(i+1)%12][1],ring[(i+1)%12][2]+2.6],[ring[i][0],ring[i][1],ring[i][2]+2.6]],'#76f7ff',.52*pulse);
-  }
+  for(const zh of [10,20,30])powerBand(tr,L+10-Math.abs(zh-16)*.12,W+10-Math.abs(zh-16)*.12,zh,1.9,'#76f7ff',.5*pulse,(quiet?0:time)*(zh===20?-2.4:2.4),3);
  }
  if(c.hp>0&&c.overdrive>0){
   const pulse=.6+.3*Math.sin((quiet?0:time)*13);
   gpu?.halo(tr(0,0,19),62,'#ffd84d',.42*pulse,true);
-  const ring=Array.from({length:12},(_,i)=>{const a=i*TAU/12-(quiet?0:time)*3;return tr(Math.cos(a)*(L+8),Math.sin(a)*(W+8),12);});
-  for(let i=0;i<12;i++)additiveFace([ring[i],ring[(i+1)%12],[ring[(i+1)%12][0],ring[(i+1)%12][1],ring[(i+1)%12][2]+2],[ring[i][0],ring[i][1],ring[i][2]+2]],'#ffd84d',.58*pulse);
+  powerBand(tr,L+8,W+8,9,2,'#ffd84d',.62*pulse,-(quiet?0:time)*3,2);
  }
  if(c.hp>0&&c.ramBoost>0){
   gpu?.halo(tr(-L-10,0,12),48,'#ff7d26',.8,true);
@@ -2418,14 +2470,12 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
  if(c.hp>0&&c.cloak>0){
   const pulse=.45+.25*Math.sin((quiet?0:time)*9);
   gpu?.halo(tr(0,0,18),56,'#b68cff',.36*pulse,true);
-  const ring=UNIT[12].map(([u,v])=>tr(u*(L+9),v*(W+9),16));
-  for(let i=0;i<12;i+=2)additiveFace([ring[i],ring[(i+1)%12],[ring[(i+1)%12][0],ring[(i+1)%12][1],ring[(i+1)%12][2]+2.4],[ring[i][0],ring[i][1],ring[i][2]+2.4]],'#c7a4ff',.48*pulse);
+  powerBand(tr,L+9,W+9,14,2.2,'#c7a4ff',.5*pulse,(quiet?0:time)*1.2,4);
  }
  if(c.hp>0&&c.juggernaut>0){
   const pulse=.6+.28*Math.sin((quiet?0:time)*10);
   gpu?.halo(tr(0,0,19),62,'#ff9b38',.44*pulse,true);
-  const ring=UNIT[8].map(([u,v])=>tr(u*(L+10),v*(W+10),13));
-  for(let i=0;i<8;i++)additiveFace([ring[i],ring[(i+1)%8],[ring[(i+1)%8][0],ring[(i+1)%8][1],ring[(i+1)%8][2]+3],[ring[i][0],ring[i][1],ring[i][2]+3]],'#ffb24d',.58*pulse);
+  powerBand(tr,L+10,W+10,11,2.4,'#ffb24d',.46*pulse);
  }
  if(c.hp>0&&c.boss){
   const pulse=.65+.3*Math.sin((quiet?0:time)*7);
@@ -2500,7 +2550,7 @@ function arrangeLabels(){
  const used=[];
  // Keep hovering health bars and supply names separate in a crowded lane.
  for(const t of labels.filter(t=>t.marker).sort((a,b)=>Number(b.armor!==undefined)-Number(a.armor!==undefined)||a.d-b.d)){
-  const half=Math.max(19,t.s*t.text.length*.31)+4;
+  const half=Math.max(19,t.s*t.text.length*.36)+4;
   for(let i=0;i<used.length+1;i++){
    const other=used.find(q=>Math.abs(q.x-t.x)<q.half+half&&t.y+10>q.top&&t.y-t.s-3<q.bottom);
    if(!other)break;
@@ -2511,8 +2561,8 @@ function arrangeLabels(){
 }
 function drawLabel(t){
  ctx.globalAlpha=t.opacity;
- ctx.font='900 '+t.s+'px monospace';ctx.textAlign='center';ctx.lineJoin='round';
- ctx.strokeStyle='#11101f';ctx.lineWidth=Math.max(2,t.s*.15);
+ ctx.font='900 '+t.s+'px Arial,sans-serif';ctx.textAlign='center';ctx.lineJoin='round';
+ ctx.strokeStyle='#11101f';ctx.lineWidth=Math.max(2.5,t.s*.2);
  ctx.strokeText(t.text,t.x,t.y);ctx.fillStyle=t.color;ctx.fillText(t.text,t.x,t.y);
  if(t.armor!==undefined){
   const width=limit(t.s*4,36,76),x=t.x-width/2,y=t.y+4;
@@ -3024,7 +3074,7 @@ function draw(g,s,o){
    ctx.strokeStyle='#14121c';ctx.lineWidth=3.8;ctx.stroke();ctx.strokeStyle=gun==='seeker'?'#ff9654':target?'#68ffce':gun==='breaker'?'#54fbff':gun==='rail'?'#66e3ff':gun==='scatter'?'#86c5ff':gun==='napalm'?'#ff653c':gun==='mortar'?'#e3ff52':'#ffebbd';ctx.lineWidth=target?2.2:1.6;ctx.stroke();
    if(target){
     const dist=Math.round(Math.hypot(target.x-p.x,target.y-p.y)/10);
-    ctx.save();ctx.font='800 11px monospace';ctx.textAlign='center';
+    ctx.save();ctx.font='800 11px ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace';ctx.textAlign='center';
     const readout=dist+'m · '+Math.ceil(target.hp)+' HP';
     ctx.strokeStyle='#120d18';ctx.lineWidth=3;ctx.strokeText(readout,x,y+23);
     ctx.fillStyle=gun==='seeker'?'#ff9654':'#96ffde';ctx.fillText(readout,x,y+23);ctx.restore();
