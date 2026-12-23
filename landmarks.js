@@ -3,6 +3,7 @@
 (function(root){
 'use strict';
 const TAU=Math.PI*2;
+let circuit; // When the coaster train passes each point of its track.
 function draw({s,cam,face,box,ground,sign,visible,halo,time,quiet,hideScreen}){
  const park=s.arena==='fossil',lot=s.arena==='drivein',pier=s.arena==='pier';
  function strip(a,b,r,col,lit=false){
@@ -110,6 +111,55 @@ function draw({s,cam,face,box,ground,sign,visible,halo,time,quiet,hideScreen}){
   }
   halo(p(0,Z,-29),62,'#ff9c63',.75);
   sign('BLACKWATER WHEEL',...p(0,65,-52),'#ffce8c',1.35,s.props,960);
+ }
+ // A train runs the whole coaster circuit: slowly up the lift hill, then as
+ // fast as the drop makes it. Its place depends only on the clock.
+ function pierCoaster(){
+  const item=s.structures.find(q=>q.mesh==='coaster'),path=root.LCRMeshes?.coaster?.path;
+  if(!item||!path||!visible(item.x,item.y,1150))return;
+  const k=item.size*.001,n=path.length;
+  if(!circuit){
+   let top=0;path.forEach((p,i)=>{if(p[2]>path[top][2])top=i;});
+   const start=path.findIndex((p,i)=>i>2&&path[i+1][2]>p[2]+1.5);
+   circuit=[0];
+   for(let i=0;i<n;i++){
+    const a=path[i],b=path[(i+1)%n],len=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2])*k;
+    circuit.push(circuit[i]+len/(i>=start&&i<top?130:95+Math.sqrt(300*(path[top][2]-a[2])*k)));
+   }
+  }
+  const lap=circuit[n],spot=t=>{
+   t=(t%lap+lap)%lap;let i=0;while(circuit[i+1]<t)i++;
+   const a=path[i],b=path[(i+1)%n],f=(t-circuit[i])/(circuit[i+1]-circuit[i]);
+   return [0,1,2].map(j=>item[j?j>1?'z':'y':'x']+(a[j]+(b[j]-a[j])*f)*k);
+  };
+  for(let i=0;i<6;i++){
+   // Cars stay a fixed distance apart, so their gap in time follows the speed.
+   const p=spot(time-i*.001),q=spot(time-.05);
+   const v=Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])/Math.max(.001,.05-i*.001),lag=i*34/Math.max(60,v);
+   const a=spot(time-lag),b=spot(time-lag-26/Math.max(60,v));
+   const dx=a[0]-b[0],dy=a[1]-b[1],l=Math.hypot(dx,dy)||1,u=-dy/l*9,w=dx/l*9;
+   const at=(end,d,z)=>[end[0]+u*d,end[1]+w*d,end[2]+z],col=i?i%2?'#d9596a':'#2f9a97':'#ffce6a';
+   for(const d of [-1,1])face([at(a,d,2),at(b,d,2),at(b,d,15),at(a,d,15)],col,d<0?.9:1);
+   face([at(a,-1,15),at(a,1,15),at(b,1,15),at(b,-1,15)],'#3a2c3c');
+   face([at(a,-1,2),at(a,1,2),at(a,1,15),at(a,-1,15)],col,1.05);
+   face([at(b,-1,2),at(b,1,2),at(b,1,19),at(b,-1,19)],col,.8);
+   if(i===0||i===5)halo([(i?b:a)[0],(i?b:a)[1],(i?b:a)[2]+10],i?30:52,i?'#ff4b60':'#ffe2a6',.75);
+  }
+ }
+ // The ring climbs, waits at the top and drops.
+ function pierDrop(){
+  const item=s.structures.find(q=>q.mesh==='droptower');
+  if(!item||!visible(item.x,item.y,140))return;
+  const t=time%15,rise=t<8?t/8:t<9.6?1:t<10.7?1-((t-9.6)/1.1)**2:0;
+  const z=item.z+item.size*(.06+.8*rise*rise*(3-2*rise)),n=12;
+  const at=(i,r,h)=>[item.x+r*Math.cos(i*TAU/n),item.y+r*Math.sin(i*TAU/n),z+h];
+  for(let i=0;i<n;i++){
+   face([at(i,44,0),at(i+1,44,0),at(i+1,44,22),at(i,44,22)],i%2?'#d9596a':'#f0dfbf',.95);
+   face([at(i,44,22),at(i+1,44,22),at(i+1,25,22),at(i,25,22)],'#2c4763');
+   face([at(i,45,8),at(i+1,45,8),at(i+1,45,12),at(i,45,12)],'#ffd98f',1,false,1,-2,true);
+  }
+  halo([item.x,item.y,z+11],92,t<9.6?'#ffb45e':'#ff6f91',.45);
+  halo([item.x,item.y,item.z+item.size*.955],70,'#ffd98f',.4+.2*Math.sin(time*3));
  }
  function pierArcade(){
   const X=-700,Y=-850;
@@ -342,7 +392,7 @@ function draw({s,cam,face,box,ground,sign,visible,halo,time,quiet,hideScreen}){
  }
  if(park){if(!s.full)conifers();wheel();falls();parkTrim();}
  else if(lot){if(!s.full){powerLines();marquee();}if(!hideScreen)projection();}
- else if(pier){pierWheel();pierArcade();}
+ else if(pier){pierWheel();pierArcade();pierCoaster();pierDrop();}
  else if(!s.full&&s.arena!=='ironworks'){mallWindows();impound();}
  aftermath();
 }
