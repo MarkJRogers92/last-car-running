@@ -438,8 +438,15 @@ function pier({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,p
  supply('BMHLFO',-2700,-1100,-1300,-650,200,-1450,2010,-650,3450,-1450,4300,-650);
  supply('RSHFBM',-1300,1250,1700,1260,3450,1260,-1300,2320,1700,2300,3450,2300);
  supply('HBSRLO',-2100,2640,-1200,2640,300,2640,1500,2640,2500,2640,3950,2640);
+ supply('NHBFRN',-2200,-1450,-1600,-1450,1150,-1450,2180,-1450,2800,-1450,3950,-1450);
+ supply('SBHNFR',-2200,-550,-1300,-550,-400,-550,200,-550,2850,-550,3850,-550);
+ supply('HNFBSR',-2700,-1850,-1700,-1850,650,-1850,1850,-1850,3050,-1850,4250,-1850);
+ supply('BFRHNS',-1000,465,200,465,1600,465,2350,465,3900,465,4300,465);
+ supply('NHSRBF',-2650,100,-1300,100,1150,100,2180,100,3450,100,4300,100);
+ supply('RB',650,-1450,-1300,150);
  supply('CJ',-700,-1450,3450,2640);
  supply('DD',-1300,925,2180,-550);
+ hazard({kind:'crest',x:200,y:2640,r:110,route:'The Crest',tip:'Hit the raised coaster crest at speed for boost and a Breaker.',color:'#5fffe5'});
  caches(-2600,820,-1700,-710,-1080,1130,440,-760,250,880,2560,760,3710,1080,-2300,2640,600,2640,2350,2640);
  barrels(-1580,370,-1580,550,200,370,200,550,3120,370,3120,550,-1300,1680,3450,1680);
  pad(-2100,465,1);pad(-1300,-1450,1);pad(2000,-1450,-1);pad(3500,465,-1);pad(3100,1260,-1);pad(-500,1260,1);pad(500,2640,1);pad(-2100,2640,-1);
@@ -623,7 +630,7 @@ function suburbs({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrel
  // 6 full-map jump pads (+ 2 from lanes['hillcrest'] = 8 total).
  pad(-1580,465,1);pad(1950,465,1);pad(850,1480,1);pad(2450,2550,-1);pad(-1450,-900,1);pad(2600,-1950,-1);
  // Paired storm-drain portal linking SW Ravine (z=0) <-> NE Hillcrest Overlook (z=185).
- link(-920,1480,3720,-1820);
+ link(-920,1480,3940,-1480);
  // Route hazard + ridge lightning.
  hazard({kind:'spotlight',x:650,y:1480,r:82,orbit:220,speed:.52,phase:.4,route:'Beltway Sweep',tip:'Slip past the sweeping spotlight across the Sunken Beltway.',color:'#ffe080'});
  hazard({kind:'lightning',x:2550,y:-1250,r:74,period:8.0,phase:0});

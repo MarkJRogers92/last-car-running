@@ -153,7 +153,7 @@ test('the rival setting is saved, bad saves fall back, and saved ranks reach the
 test('a controller reaches Hillcrest, Campaign and Onslaught, and flicks Hop and Rear-Fire once each',()=>{
  const pad={axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))},q=setup({pad});q.go();
  const press=i=>{pad.buttons[i].pressed=true;q.go(2);pad.buttons[i].pressed=false;q.go();};
- for(let i=0;i<3;i++)press(13);assert.equal(q.run('state.arena'),'suburbs');press(13);assert.equal(q.run('state.arena'),'pier');press(13);assert.equal(q.run('arena'),0);
+ for(let i=0;i<4;i++)press(13);assert.equal(q.run('state.arena'),'suburbs');press(13);assert.equal(q.run('state.arena'),'pier');press(13);assert.equal(q.run('arena'),0);
  press(1);assert.match(q.id('skillButton').textContent,/Hard/);
  press(11);assert.equal(q.run('state.onslaught'),true);
  for(const [y,name] of [[-1,'hop'],[1,'rearFire']]){

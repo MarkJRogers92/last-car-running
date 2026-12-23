@@ -81,9 +81,9 @@ test('arena picker starts on the mall, retains the new arena in a rematch, and s
 });
 test('holding the controller arena button changes arena only once',()=>{
  const q=setup();const p={buttons:Array.from({length:16},()=>({pressed:false,value:0})),axes:[0]};
- q.pad(p);q.go();p.buttons[12].pressed=true;q.go(3);assert.equal(q.run('state.arena'),'fossil');
- q.go(2);assert.equal(q.run('state.arena'),'fossil');
- p.buttons[12].pressed=false;q.go();p.buttons[12].pressed=true;q.go();assert.equal(q.run('state.arena'),undefined);
+ q.pad(p);q.go();p.buttons[12].pressed=true;q.go(3);assert.equal(q.run('state.arena'),'pier');
+ q.go(2);assert.equal(q.run('state.arena'),'pier');
+ p.buttons[12].pressed=false;q.go();p.buttons[12].pressed=true;q.go();assert.equal(q.run('state.arena'),'suburbs');
 });
 test('impact direction and capped damage reach the HUD; pause and restart do not retain the recap',()=>{
  const q=setup();q.id('start').onclick();
@@ -154,7 +154,7 @@ test('Dead Air plays its station ID, exposes a marked decoy, and rematches on th
 });
 test('controller D-pad Down selects the drive-in once and Menu starts it',()=>{
  const q=setup(),p={buttons:Array.from({length:16},()=>({pressed:false,value:0})),axes:[0]};
- q.pad(p);q.go();p.buttons[13].pressed=true;q.go(3);p.buttons[9].pressed=true;q.go(2);
+ q.pad(p);q.go();p.buttons[13].pressed=true;q.go(3);p.buttons[13].pressed=false;q.go();p.buttons[13].pressed=true;q.go(3);p.buttons[9].pressed=true;q.go(2);
  assert.equal(q.run('state.chapter'),'dead-air');assert.equal(q.run('mode'),'playing');
 });
 test('circuit wins advance, retry stays, pausing preserves the bout, and final recaps vary by driver',()=>{

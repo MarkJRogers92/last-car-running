@@ -1,24 +1,44 @@
 'use strict';
-const CACHE='lcr-v57';
-const version=CACHE.slice('lcr-v'.length);
-const assets=[
+const CACHE='lcr-v58',ASSETS_CACHE='lcr-assets-v58',AUDIO_CACHE='lcr-audio-v34';
+const version=CACHE.slice('lcr-v'.length),assetsVersion=ASSETS_CACHE.slice('lcr-assets-v'.length),audioVersion=AUDIO_CACHE.slice('lcr-audio-v'.length);
+const shellAssets=[
  'style.css','garage-lineup.webp','manifest.webmanifest','icon.png',
- ...'arenas shows world sky materials effects roadgl car-meshes prop-models landmarks landmark-meshes props streets dressing show-fx scene3d sound atlas sprint game'.split(' ').map(name=>name+'.js')
+ ...'arenas shows world sky roadgl landmarks props streets dressing show-fx scene3d sound atlas sprint game'.split(' ').map(name=>name+'.js')
 ];
+const heavyAssets='materials effects car-meshes prop-models landmark-meshes'.split(' ').map(name=>name+'.js');
 const audio=[
  'bgm','bgm-boss','bgm-suburbs',
  ...'drop emp explode freeze furnace mark rail ram rare rewind smash stoke'.split(' ').map(name=>'sfx-'+name),
  ...'airtime double frozen grudge0 grudge1 grudge2 grudge3 grudge4 grudge5 grudge6 grudge7 hillcrest kiln kiln2 overdrive start surveyor surveyor2 warden warden2 win wreck'.split(' ').map(name=>'vo-'+name)
 ];
-const files=[new Request(self.registration.scope,{cache:'reload'}),'icon.png',...assets.map(path=>path+'?v='+version),...audio.map(name=>'audio/'+name+'.mp3?v=34')];
+const shellFiles=[new Request(self.registration.scope,{cache:'reload'}),'icon.png',...shellAssets.map(path=>path+'?v='+version)];
+const assetFiles=heavyAssets.map(path=>path+'?v='+assetsVersion);
+const audioFiles=audio.map(name=>'audio/'+name+'.mp3?v='+audioVersion);
 
-// Install a complete playable version before retiring the previous one.
+async function fillMissing(name,list){
+ const cache=await caches.open(name);
+ const missing=[];
+ for(const item of list)if(!(await cache.match(item)))missing.push(item);
+ if(missing.length)await cache.addAll(missing);
+}
+function oldCache(k){
+ for(const [prefix,v] of [['lcr-v',version],['lcr-assets-v',assetsVersion],['lcr-audio-v',audioVersion]]){
+  if(k.startsWith(prefix)&&/^\d+$/.test(k.slice(prefix.length))&&Number(k.slice(prefix.length))<Number(v))return true;
+ }
+ return false;
+}
+
+// Install a complete playable version before retiring previous caches, reusing unchanged asset/audio entries.
 self.addEventListener('install',e=>{
- e.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(files)).then(()=>self.skipWaiting()));
+ e.waitUntil(Promise.all([
+  caches.open(CACHE).then(cache=>cache.addAll(shellFiles)),
+  fillMissing(ASSETS_CACHE,assetFiles),
+  fillMissing(AUDIO_CACHE,audioFiles)
+ ]).then(()=>self.skipWaiting()));
 });
 self.addEventListener('activate',e=>{
  e.waitUntil(caches.keys()
-  .then(keys=>Promise.all(keys.filter(k=>/^lcr-v\d+$/.test(k)&&Number(k.slice(5))<Number(version)).map(k=>caches.delete(k))))
+  .then(keys=>Promise.all(keys.filter(oldCache).map(k=>caches.delete(k))))
   .then(()=>self.clients.claim()));
 });
 
@@ -36,13 +56,18 @@ async function audioRange(response,header){
  }});
 }
 async function serve(req,page){
- const cache=await caches.open(CACHE);
  if(page){
+  const cache=await caches.open(CACHE);
   // Check for a newer release online, retaining the last complete page for offline launches.
   try{const res=await fetch(req);if(res.ok)return res;}catch(_){}
   return (await cache.match('./'))||Response.error();
  }
- const hit=await cache.match(req);
+ let hit=null;
+ for(const name of [CACHE,ASSETS_CACHE,AUDIO_CACHE]){
+  const cache=await caches.open(name);
+  hit=await cache.match(req);
+  if(hit)break;
+ }
  if(!hit)return fetch(req);
  const range=req.headers.get('range');
  return range&&new URL(req.url).pathname.endsWith('.mp3')?audioRange(hit,range):hit;

@@ -4,6 +4,24 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 58 · Tuning & Polish
+
+A balance, visual, and responsiveness pass across Night Sprint, combat, WebGL performance, and offline caching.
+
+- **Night Sprint tuning & cleaner HUD.** Redesigned routes, tighter gold medals, clear barrels/pumps, no combat drops or wheel hazards, `R` instant restart, per-car `byCar` records, gate delta HUD (`#sprintDelta`), tabbed Help manual, and a clean Sprint HUD without combat reticle/arsenal/tactics.
+- **Suburbs & Pier polish.** Shifted Hillcrest Suburbs NE Overlook portal clear of Gate 5→6; expanded Blackwater Pier to 60 pickups including Napalm and **The Crest** coaster attraction.
+- **Combat, AI & events.** Campaign final boss spawns as The Warden, non-boss Marrow fires EMP, enraged Warden widens EMP radius, Overdrive + Boost reaches `1.66×` max speed, Juggernaut mass & ram stacking, Railgun `30` primary damage, stronger Burn & fire pools, armed Remote C4 priority & close self-blast, Tow Line whiff refund, 3-mine Confetti (full maps), Hairpin boost/charge, Shock Mine EMP stall, Nova Shield early detonate, multi-lane Runaway Wheel, and Spotlight Cloak break / `1.25×` vulnerability.
+- **Engine, loading & offline caching.** 2-slot LRU sky dome eviction, hardened async loading/progress, hit-flash & Undertow/Hotwire lighting/damage/mirror fixes, Sprint gate beacons & ghost scaling, and a 3-tier offline cache (`lcr-v58` shell, `lcr-assets-v58` heavy models/materials/effects, `lcr-audio-v34` MP3s) so updates skip re-downloading unchanged audio.
+
+| Arena | Course | Gold | Silver | Bronze |
+| --- | --- | ---: | ---: | ---: |
+| Mall After Midnight | Closing Time | 0:21 | 0:26 | 0:34 |
+| Fossil Falls | Spillway Run | 0:26 | 0:33 | 0:42 |
+| Dead Air Drive-In | Last Showing | 0:35 | 0:44 | 0:56 |
+| Ironworks Scrapyard | Gantry Express | 0:29 | 0:36 | 0:46 |
+| Hillcrest Suburbs | Summit Run | 0:27 | 0:34 | 0:43 |
+| Blackwater Pier | High Roller | 0:28 | 0:35 | 0:45 |
+
 ## Build 57 · Night Sprint
 
 Choose a car and a **Full** arena, then select **Sprint**, press **T** or flick the right stick up. The clock starts when you accelerate. Follow the gold arrows through six gates in order. Each gate refills your boost. You can cut corners, jump and shoot through shutters. The map pauses the clock and shows the whole course. Pause to restart.

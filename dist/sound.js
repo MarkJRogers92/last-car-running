@@ -35,7 +35,8 @@ const cues={
  waveClear:[330,780,.42,'sine',.15],waveStart:[180,440,.28,'triangle',.13],
  showWarn:[330,520,.8,'triangle',.16],showStart:[70,30,.9,'triangle',.2],quake:[52,34,.9,'triangle',.12],hum:[150,190,.8,'sine',.1],
  napalm:[250,470,.18,'triangle',.11],mortar:[205,400,.2,'triangle',.11],bank:[620,1150,.12,'triangle',.11],surge:[90,240,.2,'triangle',.08],collect:[660,1320,.24,'sine',.12],revive:[330,880,.4,'sine',.14],draft:[130,545,.2,'triangle',.1],
- container:[110,30,.6,'triangle',.25],bowled:[190,48,.4,'triangle',.24],beamed:[240,900,.5,'sine',.14],twisted:[420,90,.5,'triangle',.18]
+ container:[110,30,.6,'triangle',.25],bowled:[190,48,.4,'triangle',.24],beamed:[240,900,.5,'sine',.14],twisted:[420,90,.5,'triangle',.18],
+ gateAhead:[580,1040,.22,'sine',.12],gateBehind:[360,210,.22,'triangle',.11]
 };
 const texture={
  tear:[5700,340,.52,.29],scrape:[4800,1600,.26,.18],
@@ -80,7 +81,8 @@ const voices={
  charged:['chime',1,.4],collect:['chime',1.122,.4],rare:['chime',.75,.45],lock:['ping',1,.25],change:['tap',1,.49],
  hit:['tick',1,.65],incoming:['thwack',1,.66],finish:['fall',1.26,.36],ko:['fall',1,.52],doubleKill:['fanfare',1,.52],
  waveClear:['clear',1,.54],waveStart:['horn',1,.48],boss:['horn',.75,.55],bossRage:['horn',.89,.55],ambush:['horn',1.5,.36],
- bossMark:['ping',.63,.3],bossStoke:['jetburn',.7,.5],bossBroken:['crack',.8,.8],burn:['sizzle',1,.5],rewind:['veil',1.8,.2]
+ bossMark:['ping',.63,.3],bossStoke:['jetburn',.7,.5],bossBroken:['crack',.8,.8],burn:['sizzle',1,.5],rewind:['veil',1.8,.2],
+ gateAhead:['chime',1.15,.45],gateBehind:['ping',.68,.38]
 };
 // Notes stay in tune; every other sound is a little different each time.
 const tuned=new Set(['grab','mend','chime','ping','power','veil','armor','fanfare','clear','fall','horn']);

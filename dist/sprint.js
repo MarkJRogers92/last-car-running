@@ -6,12 +6,12 @@
 })(globalThis,function(){
 'use strict';
 const courses={
- mall:{name:'Closing Time',gold:31,points:[[-669,465],[-561,-1250],[2060,-1250],[2060,1390],[765,1390],[765,2180]]},
- fossil:{name:'Spillway Run',gold:30,points:[[-275,465],[-275,1710],[1810,1710],[2140,465],[3390,465],[3390,2920]]},
- drivein:{name:'Last Showing',gold:40,points:[[-447,465],[-447,-1450],[3700,-1450],[3700,465],[1730,465],[1730,2300]]},
- ironworks:{name:'Gantry Express',gold:33,points:[[-350,465],[-350,1950],[1950,1950],[3450,1950,1],[5000,1950],[5000,-1100]]},
- suburbs:{name:'Summit Run',gold:32,points:[[200,465],[200,-1350],[1350,-1350],[1350,-1950],[3650,-1950],[3650,465]]},
- pier:{name:'High Roller',gold:34,points:[[-1300,465],[-1300,2640],[500,2640],[3450,2640],[3450,465],[2050,465]]}
+ mall:{name:'Closing Time',gold:21,points:[[-669,465],[-561,-1250],[-561,-2150],[-1420,-2150],[-1420,-1250,0],[-1420,1390]]},
+ fossil:{name:'Spillway Run',gold:26,points:[[-275,465],[-275,1710],[1810,1710],[2140,465],[3390,465],[3390,2920]]},
+ drivein:{name:'Last Showing',gold:35,points:[[-447,465],[-447,-1450],[1730,-1450],[1730,2520],[3700,2520,1],[5590,2520]]},
+ ironworks:{name:'Gantry Express',gold:29,points:[[-350,465],[-350,1950],[1950,1950],[3450,1950,1],[5000,1950],[5000,-1100]]},
+ suburbs:{name:'Summit Run',gold:27,points:[[200,465],[200,148],[1700,148],[3650,465],[3650,-1950],[1350,-1950]]},
+ pier:{name:'High Roller',gold:28,points:[[-1300,465],[-1300,2640],[500,2640],[3450,2640],[3450,465],[2050,465]]}
 };
 const radius=142,interval=6,limit=60*180;
 function clock(ticks){
@@ -25,7 +25,18 @@ function records(saved,cars){
  for(const [id,c] of Object.entries(courses)){
   const r=saved?.[id];
   if(Number.isInteger(r?.car)&&r.car>=0&&r.car<cars&&Array.isArray(r.splits)&&r.splits.length===c.points.length&&
-     r.splits.every((n,i)=>Number.isSafeInteger(n)&&n>(r.splits[i-1]||0)))out[id]={car:r.car,splits:r.splits};
+     r.splits.every((n,i)=>Number.isSafeInteger(n)&&n>(r.splits[i-1]||0))){
+   const entry={car:r.car,splits:r.splits};
+   if(r.byCar&&typeof r.byCar==='object'&&!Array.isArray(r.byCar)){
+    const byCar={};
+    for(const [k,v] of Object.entries(r.byCar)){
+     const ci=Number(k);
+     if(Number.isInteger(ci)&&String(ci)===k&&ci>=0&&ci<cars&&Number.isSafeInteger(v)&&v>0&&v<1e7)byCar[ci]=v;
+    }
+    if(Object.keys(byCar).length)entry.byCar=byCar;
+   }
+   out[id]=entry;
+  }
  }
  return out;
 }
@@ -52,14 +63,16 @@ function start(s,id,best,ghost){
  const gates=course.points.map(([x,y,deck=-1],i,pts)=>{
   const [u,v]=pts[i-1]||[p.x,p.y],a=Math.atan2(y-v,x-u);
   const next=pts[i+1],bend=next?Math.atan2(next[1]-y,next[0]-x)-a:0;
-  const turn=Math.abs(Math.sin(bend))<.5?0:Math.sign(Math.sin(bend));
-  const cue=!next?'Finish':turn>0?'Right':turn<0?'Left':'Straight';
+  const reverse=next&&Math.cos(bend)<-.7;
+  const turn=reverse?0:Math.abs(Math.sin(bend))<.5?0:Math.sign(Math.sin(bend));
+  const cue=!next?'Finish':reverse?'Turn':turn>0?'Right':turn<0?'Left':'Straight';
   return {x,y,deck,a,turn,cue,checkpoint:i+1,title:next?'Gate '+(i+1):'Finish'};
  });
  const run=s.sprint={id,gates,gate:gates[0],ticks:0,best,splits:[],line:[],ghost,echo:null};
  sample(run.line,p);
- // Keep only pickups that let the player push the car harder.
+ // Keep only pickups that let the player push the car harder, and clear explosives.
  s.pickups=s.pickups.filter(q=>q.kind==='boost'||q.kind==='overdrive');
+ for(const prop of s.props)if(prop.feature==='barrel'||prop.feature==='pump')prop.broken=true;
  return run;
 }
 function tick(s){

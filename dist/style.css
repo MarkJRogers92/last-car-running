@@ -40,7 +40,7 @@ kbd{display:inline-block;border:1px solid #62616e;border-radius:3px;padding:0 .2
 
 /* Original lineup art, with the text and active choice legible even without the artwork. */
 #garage .vehicle{position:relative;min-height:76px;padding:.28em .42em .46em;background:linear-gradient(150deg,#26222a,#14151e)}
-#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.webp?v=57);background-repeat:no-repeat;background-size:100% 800%}
+#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.webp?v=58);background-repeat:no-repeat;background-size:100% 800%}
 #garage .vehicle[data-car="1"]::before{background-position:0 14.285714%}
 #garage .vehicle[data-car="2"]::before{background-position:0 28.571429%}
 #garage .vehicle[data-car="3"]::before{background-position:0 42.857143%}
@@ -230,8 +230,10 @@ body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090
  #menu #circuit{margin-bottom:6px}
 }
 
-/* The ammunition readout is also the touch target. It stays clear of the map. */
-#arsenal{position:absolute;left:10px;bottom:10px;display:grid;gap:3px;min-width:135px;min-height:48px;text-align:left;border-color:#606576;border-left:4px solid var(--weapon);background:#0c121df0;box-shadow:0 3px 11px #0006;padding:7px 10px;font:900 .82rem/1.1 var(--mono);touch-action:manipulation}
+/* The ammunition readout and Loadout button share a flex row so long names never collide. */
+#weaponBar{position:absolute;left:10px;bottom:10px;display:flex;align-items:stretch;gap:6px;z-index:3;pointer-events:none}
+#weaponBar>*{pointer-events:auto}
+#arsenal{position:relative;display:grid;gap:3px;min-width:135px;max-width:210px;min-height:48px;text-align:left;border-color:#606576;border-left:4px solid var(--weapon);background:#0c121df0;box-shadow:0 3px 11px #0006;padding:7px 10px;font:900 .82rem/1.1 var(--mono);touch-action:manipulation}
 #arsenal:enabled:hover{border-color:var(--weapon)}
 #arsenal:disabled{cursor:default;opacity:1;-webkit-text-fill-color:currentColor}
 #ammo{color:var(--weapon)}
@@ -291,9 +293,7 @@ body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090
 
 .runHead{display:flex;justify-content:space-between;align-items:center;gap:5px;margin-bottom:6px}
 #menu .runHead .tag{margin:0;letter-spacing:.065em}
-#menu #sizeButton{font:800 .7rem var(--mono);min-height:28px;padding:5px 9px;white-space:nowrap;border-radius:4px;text-transform:uppercase;color:var(--pale)}
-#menu #sizeButton[aria-pressed=true]{background:#163235;color:var(--aqua);border-color:#57d2c3}
-@media (max-height:650px),(max-width:510px){#menu #sizeButton{font-size:.63rem;min-height:25px}.runHead{margin-bottom:4px}#menu .runHead .tag{font-size:.62rem}}
+/* Dead pre-Build-35 garage buttons removed; layout uses #settings. */
 
 
 #openMap{position:absolute;right:9px;bottom:9px;background:transparent;border:1px solid transparent;border-radius:5px;cursor:zoom-in}
@@ -420,7 +420,7 @@ body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090
 #rearView::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 15px #07111e99}
 #rearView span{display:block;color:#9ee7e1;font:800 .55rem/1 var(--mono);letter-spacing:.13em;text-align:center;padding:3px 0;background:#101722}
 #rearCanvas{display:block;width:100%;height:auto;aspect-ratio:224/78}
-#inventoryToggle{position:absolute;left:153px;bottom:10px;min-height:48px;padding:6px 9px;font:800 .67rem var(--mono);text-transform:uppercase;background:#111b27ed;z-index:3}
+#inventoryToggle{position:relative;min-height:48px;padding:6px 9px;font:800 .67rem var(--mono);text-transform:uppercase;background:#111b27ed;z-index:3}
 #inventoryToggle[aria-expanded=true]{color:var(--aqua);border-color:var(--aqua)}
 #inventoryPanel{position:absolute;left:10px;bottom:118px;width:min(310px,calc(100% - 20px));padding:10px;background:#101722f5;border:1px solid #647787;border-top:2px solid var(--aqua);border-radius:5px;box-shadow:0 5px 18px #0009;z-index:5}
 #inventoryPanel header{display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;font:800 .74rem var(--mono);color:var(--aqua);text-transform:uppercase}
@@ -455,7 +455,7 @@ body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090
 .arena-picker button[data-rank=S]:not([data-rank=""])::after{background:#ffd84d}
 .arena-picker button[data-rank=A]:not([data-rank=""])::after{background:#6bf9c8}
 #endNote{margin:.2rem 0 .5rem;font:650 .82rem/1.4 system-ui;color:#ffcf89}
-@media(max-width:510px){.runHead{flex-wrap:wrap}#menu #skillButton,#menu #sizeButton{font-size:.6rem;min-height:25px;padding:5px 6px}#menu .runHead .tag{font-size:.58rem;letter-spacing:0}}
+@media(max-width:510px){.runHead{flex-wrap:wrap}#menu .runHead .tag{font-size:.58rem;letter-spacing:0}}
 /* Build 35: keep keyboard hints visible in garage, collapse masthead in play, add Settings & Pause tools */
 #shell[data-mode=playing] .top,#shell[data-mode=replay] .top{display:none}
 #shell[data-mode=playing],#shell[data-mode=replay]{padding:clamp(4px,.8vw,10px);gap:0}
@@ -477,13 +477,11 @@ body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090
 .settingsFoot button{min-height:40px;padding:6px 14px;font:800 .74rem var(--mono);text-transform:uppercase;color:var(--pale)}
 .pauseTools{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
 .pauseTools button{flex:1 1 88px;min-height:42px;padding:6px 10px;font:800 .72rem var(--mono);text-transform:uppercase;color:var(--pale)}
-#menu #skillButton,#menu #sizeButton{font:800 .7rem var(--mono)}
 #lesson[data-new=true]{color:var(--mint);background:var(--surface-2);border-color:var(--mint)}
 #inventoryPanel{z-index:8;max-height:calc(100% - 170px);overflow-y:auto}
-#stage:has(#tell:not([hidden])) #toast,#stage:has(#tell:not([hidden])) #killfeed{visibility:hidden;opacity:0;pointer-events:none}
-/* Explicit boss warning safe zones across desktop, portrait and landscape */
+/* Consolidated boss/warning safe zones — warnings never hide kill feed or toasts. */
 #rearView{left:50%;transform:translateX(-50%);top:10px}
-#tell{top:72px;left:50%;transform:translateX(-50%);z-index:6;border:1px solid var(--amber);border-left:4px solid var(--amber);color:#fff2d4;background:#17120ef7}
+#tell{top:72px;left:50%;transform:translateX(-50%);bottom:auto;z-index:6;border:1px solid var(--amber);border-left:4px solid var(--amber);color:#fff2d4;background:#17120ef7}
 #stage:has(#rearView:not([hidden])) #tell{top:112px}
 #killfeed{top:72px;right:10px}
 @media(max-width:820px) and (min-height:516px){
@@ -519,8 +517,9 @@ body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090
  #killfeed{top:78px;right:8px;max-width:30vw}
  #tactics{bottom:52px;left:8px;gap:3px}
  #tactics button{min-height:30px;padding:4px 6px;font-size:.58rem}
- #arsenal{bottom:6px;min-height:40px;padding:4px 8px}
- #inventoryToggle{bottom:6px;min-height:40px}
+ #weaponBar{bottom:6px;left:8px}
+ #arsenal{min-height:40px;padding:4px 8px}
+ #inventoryToggle{min-height:40px}
  #inventoryPanel{left:8px;bottom:90px;width:min(380px,calc(100% - 16px));padding:6px;max-height:calc(100% - 196px);overflow-y:auto}
  #inventoryPanel .inventoryGrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
  #inventoryPanel .inventoryGrid button{min-height:26px;padding:3px;font-size:.56rem}
@@ -599,30 +598,9 @@ body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090
  #coachSkip{position:absolute;top:6px;right:8px;margin:0;padding:3px 8px;min-height:30px}
  #coach p{padding-right:78px}
 }
-/* The boss bar sits below the gauges on desktop/portrait/landscape.
-   #heads .round docks right in landscape so center stays clear for #rearView & #tell. */
+/* Boss bar sits below the gauges; safe zones live in the single consolidated block above. */
 @media(max-width:660px){#bossBar{width:min(31vw,150px);padding:3px 6px}#bossBar strong{font-size:.55rem;letter-spacing:0;white-space:nowrap}}
 @media(max-width:360px){#bossBar{width:92px}#bossBar strong{font-size:.5rem}}
-/* Build 35 authoritative boss warning safe zones across all viewports. */
-#rearView{left:50%;transform:translateX(-50%);top:10px}
-#tell{top:72px;left:50%;transform:translateX(-50%);bottom:auto;z-index:6}
-#stage:has(#rearView:not([hidden])) #tell{top:112px}
-#killfeed{top:72px;right:10px}
-@media(max-width:660px){
- #rearView{top:84px;left:50%;width:108px}
- #tell{top:90px;bottom:auto;font-size:.66rem;padding:.38em .7em;max-width:calc(100% - 16px)}
- #stage:has(#rearView:not([hidden])) #tell{top:156px}
- #killfeed{top:88px;right:6px;max-width:46vw}
-}
-@media(max-height:515px) and (min-width:556px){
- #heads .round{margin-left:auto}
- #bossBar{top:calc(100% + 4px);left:0;width:170px;padding:3px 6px}
- #bossBar strong{font-size:.54rem}
- #rearView{top:6px;left:50%;width:98px}
- #tell{top:12px;bottom:auto;left:50%;transform:translateX(-50%);font-size:.6rem;padding:3px 8px}
- #stage:has(#rearView:not([hidden])) #tell{top:58px}
- #killfeed{top:78px;right:8px;max-width:30vw}
-}
 /* Build 46: one look for every card, and room for each label on its line. */
 @media(min-width:511px) and (min-height:516px){
  .rideHead .tag{white-space:nowrap}
@@ -666,7 +644,6 @@ body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090
 @media(pointer:coarse){
  #tactics button{min-height:44px;padding:6px 8px}
  #mapPanel button,#mapPanel .mapKey button{min-height:44px}
- #menu #sizeButton,#menu #skillButton{min-height:44px}
 }
 @media(pointer:coarse) and (min-width:601px){
  #tactics{bottom:62px}
@@ -796,8 +773,21 @@ body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090
 #splits li{padding:7px;background:#0b121f;border-left:2px solid #52647a;text-align:left;display:grid;gap:2px;font:700 .72rem var(--mono)}
 #splits small{text-transform:uppercase;color:var(--pale)}
 #splits strong{font-size:.94rem;color:var(--ink)}
-#splits span{color:#ffd386}
+#splits span{color:#ff8d7a}
 #splits [data-ahead=true]{color:var(--mint)}
+#sprintDelta{display:block;margin-top:2px;font:800 .66rem var(--mono);color:#ff8d7a;font-variant-numeric:tabular-nums}
+#sprintDelta[data-ahead=true]{color:var(--mint)}
+#heads[data-sprint=true] #armor,#heads[data-sprint=true] #hp,#heads[data-sprint=true] #sp{display:none}
+#shell[data-sprint=true] #touch [data-input=fire],#shell[data-sprint=true] #touch [data-input=special]{display:none}
+#rulesStrip{display:inline-flex;align-items:center;gap:6px;margin:0 0 8px;padding:4px 10px;min-height:28px;border:1px solid #49566e;border-radius:999px;background:#101727cc;color:#c9d6e8;font:700 .64rem var(--mono);letter-spacing:.04em;text-transform:uppercase;cursor:pointer}
+#rulesStrip[data-mut=true]{border-color:#d4973c;color:#ffd885;background:#2a1d10dd}
+#rulesStrip:hover,#rulesStrip:focus-visible{border-color:#7be6d8;color:#effffc}
+.helpTabs{display:flex;gap:6px;margin:8px 0 12px}
+.helpTabs button{flex:1;min-height:36px;font:800 .72rem var(--mono);text-transform:uppercase;border:1px solid #46546a;background:#101726;color:#bac6d8}
+.helpTabs button[aria-pressed=true]{border-color:var(--mint);color:#091815;background:var(--mint)}
+#killfeed span[data-tone=mint]{border-left-color:var(--mint);color:#dbfff1}
+#killfeed span[data-tone=coral]{border-left-color:#ff7d6b;color:#ffe2dc}
+#actHop,#actRear{opacity:.82}
 #mapPanel[data-sprint=true]{grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:1fr}
 #mapPanel[data-sprint=true] .mapFoot span:last-child{display:none}
 #mapPanel[data-sprint=true] #chart{cursor:grab}
