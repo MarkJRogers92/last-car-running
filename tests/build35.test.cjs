@@ -6,9 +6,9 @@ const {setup,source,W,A}=require('./game-harness.cjs');
 test('Build 35 markup removes footer, moves controls into Settings, and uses Build 37 keys',()=>{
  const html=source('index.html');
  assert.doesNotMatch(html,/<footer[\s>]/i);
- assert.match(html,/BUILD 45/);
- assert.match(html,/style\.css\?v=45/);
- assert.match(html,/game\.js\?v=45/);
+ assert.match(html,/BUILD 46/);
+ assert.match(html,/style\.css\?v=46/);
+ assert.match(html,/game\.js\?v=46/);
  assert.match(html,/id="settingsOpen"/);
  assert.match(html,/id="settings"/);
  assert.match(html,/id="mirrorToggle"/);
@@ -38,9 +38,9 @@ test('Settings defaults, persistence, partial corrupt saves and garage-only guar
  const reloaded=setup({saved});
  assert.deepEqual(JSON.parse(reloaded.run('JSON.stringify(prefs)')),{skill:'hard',sound:false,music:false,camera:'tactical',mirror:true,shake:false,fx:'calm'});
  assert.equal(reloaded.run('tactical'),true);
- assert.equal(reloaded.id('mirrorToggle').textContent,'Mirror on');
- assert.equal(reloaded.id('shakeToggle').textContent,'Shake off');
- assert.equal(reloaded.id('fxToggle').textContent,'Effects: Calm');
+ assert.equal(reloaded.id('mirrorToggle').textContent,'On');
+ assert.equal(reloaded.id('shakeToggle').textContent,'Off');
+ assert.equal(reloaded.id('fxToggle').textContent,'Calm');
 
  // Partial/corrupt fields fall back cleanly without discarding valid entries.
  const mixed=setup({saved:{'lcr-prefs-v31':JSON.stringify({skill:'easy',camera:'broken',mirror:'yes',shake:false,fx:'calm'})}});

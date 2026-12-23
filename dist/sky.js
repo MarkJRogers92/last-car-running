@@ -339,6 +339,8 @@ vec3 shoot(vec3 r){
   vec2 b=vec2(a,z-.146);col+=vec3(1.,.10,.06)*(exp(-dot(b,b)*70000.)*2.+exp(-length(b)*200.)*.3);
  }
  // Everything stands in the same air, and below the horizon there is only air.
+ // The forest rises out of ground mist, so its foot needs a longer fade.
+ if(venue==1)return mix(air,col,smoothstep(-.004,.044,z));
  return mix(air,col,smoothstep(-.004,.030,z)*.55+.45*smoothstep(-.004,.004,z));
 }
 void main(){

@@ -19,7 +19,7 @@ Plain HTML, CSS, and vanilla JavaScript. **No bundler, no package install, no bu
 | `dist/sky.js`, `dist/materials.js`, `dist/dressing.js` | Sky painter (one GLSL painting per arena, baked when the arena loads), embedded surface textures (made by `tools/build37-materials.py`), and static roof/wall/skyline dressing recorded once per map |
 | `dist/streets.js`, `dist/landmarks.js`, `dist/landmark-meshes.js` | Full-map blocks, animated landmarks, and exported Blender geometry |
 | `dist/sound.js` | Opt-in procedural Web Audio synthesizer (single continuous engine oscillator + one-shot SFX) |
-| `tests/` | Node test runner suite (`node --test`), 335 tests in Build 45 |
+| `tests/` | Node test runner suite (`node --test`), 340 tests in Build 46 |
 | `tools/` | Blender exporter and optional browser/playtest helpers |
 | `docs/` | Driver guide (`after-hours-circuit.md`) and playtest docs |
 
@@ -74,6 +74,8 @@ git diff --check
    - The glow pass (`glowPass()` in `dist/roadgl.js`) needs `EXT_color_buffer_float`. Without it the scene must still draw straight to the screen.
    - Paint, underglow and plates live in `LOOKS` in `dist/game.js` and reach the renderer as `cars[0].paint/glow/plate`. They must never affect the simulation. A new plate name also needs adding to the plate list in `dist/roadgl.js`.
    - The driving lesson (`LESSON` in `dist/game.js`) is an Explore match. `leaveLesson()` restores the player's arena and map size.
+   - Canvas text never uses the bare `monospace` font, which turns into Courier: world labels use Arial like the printed signs, readouts use the `--mono` stack (`tests/build46.test.cjs`). Words on breakable signs live in `lettering` in `dist/streets.js` and must also be in `extras` there, or nothing is printed.
+   - `powerBand()` in `dist/scene3d.js` draws the ring for every timed power, and `turned()`/`casing()` in `weaponPods()` build the weapons.
    - Full maps finish through `beginFinale()` in `dist/game.js`; compact maps go straight to `result()`.
    - Keep static scenery preloaded per map in `dist/roadgl.js` (`prepare()`); breakable props (shutters, crates, barrels) stay dynamic.
 

@@ -4,6 +4,18 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 46 · Fresh coat
+
+No new features, just a cleaner game.
+
+- **Lettering:** names, pickups, signs and maps no longer use a typewriter font.
+- **Street signs:** the Service, Open 24H, Mall Entrance, Press Line and Dead Air signs have their words painted on, and fall over with them. Lamp-post banners carry a star.
+- **Weapons:** the weapons mounted on the cars have round barrels, tanks and casings instead of plain boxes.
+- **Light:** Overdrive no longer paints yellow blotches on the road, shields and other powers glow in smooth rings, headlight beams have soft edges, and burning puddles and the drive-in's roaming spotlight are soft pools instead of cut shapes.
+- **Arenas:** thin neon lines ripple in the wet road instead of zigzagging, the Fossil Falls forest rises out of mist, Hillcrest's hilltops are paved, and road edges run right up to each junction.
+- **Menus:** every card has the same look, the driving display steps aside while one is open, settings say simply On or Off, and the map is larger with its key beside it.
+- **Energy buttons:** the shared recharge time shows once, not five times.
+
 ## Build 45 · Body shop
 
 - **Switchback:** the roof is whole again, its four lamps sit on a bar instead of floating, the number plate can be read, and both bumpers have clean lower corners.

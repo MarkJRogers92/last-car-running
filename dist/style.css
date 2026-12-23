@@ -8,7 +8,7 @@
 @media(pointer:coarse),(max-width:660px){#touch:not([hidden]){display:flex;justify-content:space-between;gap:5px;touch-action:none}#touch div{display:flex;gap:4px}#touch button{min-width:34px;min-height:44px;padding:3px 5px;font:800 .73rem var(--mono);touch-action:none;user-select:none}#touch button.active{background:#c94f6e;color:white}.right span{display:none}.card{max-width:390px}.card h2{font-size:clamp(1.85rem,9vw,3.5rem)}.lead{font-size:.84rem}.start span{font-size:.54rem}#shell{padding-bottom:max(8px,env(safe-area-inset-bottom))}}@media(max-height:515px){.scrim{padding:6px 12px}.card{padding:7px 13px}.card h2{font-size:clamp(1.4rem,7vh,3rem);margin:.1em 0}.card .tag{margin:.35em 0}.lead{margin:.1em 0 .4em}.vehicle{padding:.35em .3em}#garage{margin:4px 0}.card #carDesc{margin:2px 0 5px}.start{padding:.36em .7em}}
 /* Keep the opening view readable without hiding the mall. */
 .scrim{background:linear-gradient(95deg,#0b0a13e6 0%,#0b0a13b5 36%,#09091215 70%),linear-gradient(0deg,#100c1a8c,transparent 43%)}
-.card{background:linear-gradient(140deg,#211a29ed,#100e18ef);border-left-color:#e37080;box-shadow:0 18px 48px #000b}
+.card{background:linear-gradient(155deg,#171c28f7,#0e121bf7);border:1px solid var(--border-strong);border-top:3px solid var(--coral);border-radius:4px;box-shadow:0 18px 48px #000b}
 .start{background:#df7386}
 @media(max-width:530px){.right{gap:4px}.right button{font-size:.63rem}.top .tag{letter-spacing:.06em}}
 /* Build 03: controls stay close to the action. */
@@ -16,7 +16,7 @@
 .quick b{color:var(--aqua);margin-right:.15em}.quick b:not(:first-child){margin-left:.6em}.quick p{margin:.32rem 0 0;color:#dcd1da}
 kbd{display:inline-block;border:1px solid #62616e;border-radius:3px;padding:0 .23em;background:#272731;color:#ffebcf;font:inherit;white-space:nowrap}
 .touchQuick{display:none}#controls,#settingsOpen{color:var(--pale);border-color:var(--border)}#controls:hover,#settingsOpen:hover{color:var(--ink);border-color:var(--mint)}#touch button[data-input=fire]{background:#743448;border-color:#fd7188;color:white}#touch button[data-input=fire].active{background:#c94f6e}#view:focus{outline:none}
-.help{z-index:4;justify-content:center;background:#080910db}.guide{width:min(100%,630px);max-width:630px;border-left-color:var(--aqua)}.guide h2{font-size:clamp(1.75rem,5vh,3rem)}.guide table{width:100%;border-collapse:collapse;font:.84rem/1.3 var(--mono);text-align:left}.guide th,.guide td{padding:.31rem .38rem;border-bottom:1px solid #3c3946}.guide thead{color:#b8efe2}.guide .fireRow{background:#572d3e;color:#fff6e4}.guideTip{font-size:.86rem;line-height:1.35;color:#d7c9d5;margin:.55rem 0}
+.help{z-index:4;justify-content:center;background:#080910db}.guide{width:min(100%,630px);max-width:630px;border-top-color:var(--mint)}.guide h2{font-size:clamp(1.75rem,5vh,3rem)}.guide table{width:100%;border-collapse:collapse;font:.84rem/1.3 var(--mono);text-align:left}.guide th,.guide td{padding:.31rem .38rem;border-bottom:1px solid #3c3946}.guide thead{color:#b8efe2}.guide .fireRow{background:#572d3e;color:#fff6e4}.guideTip{font-size:.86rem;line-height:1.35;color:#d7c9d5;margin:.55rem 0}
 @media(pointer:coarse){.keyQuick{display:none}.touchQuick{display:block}}
 @media(pointer:coarse),(max-width:660px){#touch button{font-size:.68rem;padding:3px 4px}.guide th,.guide td{padding:.25rem .18rem;font-size:.72rem}}
 @media(max-width:430px){.right{gap:3px}.right button{padding:.5em .38em}.top h1{font-size:1.3rem}.top .tag{font-size:.53rem}}
@@ -40,7 +40,7 @@ kbd{display:inline-block;border:1px solid #62616e;border-radius:3px;padding:0 .2
 
 /* Original lineup art, with the text and active choice legible even without the artwork. */
 #garage .vehicle{position:relative;min-height:76px;padding:.28em .42em .46em;background:linear-gradient(150deg,#26222a,#14151e)}
-#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.webp?v=45);background-repeat:no-repeat;background-size:100% 600%}
+#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.webp?v=46);background-repeat:no-repeat;background-size:100% 600%}
 #garage .vehicle[data-car="1"]::before{background-position:0 20%}
 #garage .vehicle[data-car="2"]::before{background-position:0 40%}
 #garage .vehicle[data-car="3"]::before{background-position:0 60%}
@@ -101,11 +101,11 @@ kbd{display:inline-block;border:1px solid #62616e;border-radius:3px;padding:0 .2
 }
 /* After Hours garage */
 body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090f}
-.top h1,#rideName,.end h2{transform:skewX(-9deg);transform-origin:left bottom}
+.top h1,#rideName,.end h2,.guide h2,.settingsHead h2,#looksTitle,#mapTitle{transform:skewX(-9deg);transform-origin:left bottom}
 .top .tag,.loadout .tag,.events .tag{color:var(--aqua)}
 .top .tag::before{content:"";display:inline-block;background:repeating-linear-gradient(110deg,var(--coral) 0 5px,transparent 5px 8px);width:26px;height:.8em;margin-right:7px}
 #menu{padding:clamp(10px,2.6vh,34px) clamp(12px,3vw,42px);background:linear-gradient(90deg,#080910eb,#0a0b1470 43%,transparent 70%)}
-#menu .card{width:min(100%,484px);padding:clamp(14px,2.2vh,24px);background:linear-gradient(145deg,#201d2afc,#0d101aef 68%);border:1px solid #625262;border-top:3px solid var(--coral);box-shadow:0 16px 46px #03020acc;border-radius:4px}
+#menu .card{width:min(100%,484px);padding:clamp(14px,2.2vh,24px);background:linear-gradient(155deg,#171c28f7,#0e121bf2);border:1px solid var(--border-strong);border-top:3px solid var(--coral);box-shadow:0 16px 46px #03020acc;border-radius:4px}
 #menu .tag{margin:0;font-size:.69rem}
 #rideName{font-size:clamp(1.8rem,4.7vh,3.2rem);margin:.14em 0 .32em}
 #garage .vehicle{min-height:0;padding:.42em .28em;text-align:center}
@@ -301,7 +301,7 @@ body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090
 .mapHead,.mapKey,.mapFoot{display:flex;align-items:center;gap:8px}
 .mapHead div{margin-right:auto}
 #mapPlace{color:var(--aqua);letter-spacing:.09em;font-size:.71rem}
-#mapTitle{font-size:clamp(1rem,2vw,1.7rem);margin:3px 0 0;color:#fdf7e8}
+#mapTitle{font:900 clamp(1rem,2vw,1.7rem)/1.1 var(--display);letter-spacing:-.05em;text-transform:uppercase;margin:3px 0 0;color:var(--ink)}
 #mapPanel button{font:700 .77rem var(--mono);padding:9px 12px;white-space:nowrap;min-height:36px}
 #mapClose{color:#071b23;background:var(--aqua);border-color:var(--aqua)}
 #mapClear:disabled{opacity:.48}
@@ -458,7 +458,7 @@ body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090
 #shell[data-mode=playing],#shell[data-mode=replay]{padding:clamp(4px,.8vw,10px);gap:0}
 @media(pointer:coarse){.keyOnly{display:none!important}}
 .settings{z-index:8;justify-content:center;background:#07090ee0}
-.settingsCard{width:min(100%,460px);max-width:460px;border-top:3px solid var(--mint);border-left:1px solid var(--border-strong);background:linear-gradient(155deg,#171c28f7,#0e121bf7);padding:16px}
+.settingsCard{width:min(100%,460px);max-width:460px;border-top-color:var(--mint);padding:16px}
 .settingsHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
 .settingsHead .tag{margin:0;color:var(--mint)}
 .settingsHead h2{font-size:clamp(1.35rem,3.6vw,2rem);margin:.1em 0 0}
@@ -471,7 +471,7 @@ body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090
 .settingsRow button[data-on=true],.pauseTools button[data-on=true],#result button[data-on=true],#inventoryPanel button[data-on=true]{outline:2px solid var(--mint);outline-offset:1px}
 .settingsRow button:disabled{opacity:.42;color:var(--muted);border-style:dashed;background:#12151e}
 .settingsFoot{display:flex;justify-content:flex-end}
-.settingsFoot button{min-height:40px;padding:6px 12px;font:750 .72rem var(--mono);color:var(--pale)}
+.settingsFoot button{min-height:40px;padding:6px 14px;font:800 .74rem var(--mono);text-transform:uppercase;color:var(--pale)}
 .pauseTools{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
 .pauseTools button{flex:1 1 88px;min-height:42px;padding:6px 10px;font:800 .72rem var(--mono);text-transform:uppercase;color:var(--pale)}
 #menu #skillButton,#menu #sizeButton{font:800 .7rem var(--mono)}
@@ -547,9 +547,9 @@ body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090
 #perks{justify-content:center;background:#080910b8;z-index:4}
 .perkCard{width:min(100%,780px);text-align:center}
 .perkCard .tag{color:#ffd84d;margin:0}
-.perkCard h2{font:900 clamp(1.3rem,4.6vh,2.5rem)/1 var(--display);letter-spacing:-.05em;margin:.3em 0 .55em}
+.perkCard h2{font:900 clamp(1.3rem,4.6vh,2.5rem)/1 var(--display);letter-spacing:-.05em;text-transform:uppercase;transform:skewX(-9deg);margin:.3em 0 .55em}
 #perkList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;outline:none}
-.perk{display:flex;flex-direction:column;align-items:center;gap:7px;min-height:168px;padding:14px 12px;background:linear-gradient(160deg,#251f30f7,#10131df7);border:1px solid #5d5568;border-top:3px solid #ffd84d}
+.perk{display:flex;flex-direction:column;align-items:center;gap:7px;min-height:168px;padding:14px 12px;background:linear-gradient(155deg,#171c28f7,#0e121bf7);border:1px solid var(--border-strong);border-top:3px solid #ffd84d}
 .perk strong{font:900 1.06rem/1.1 system-ui}
 .perk span{font:500 .88rem/1.35 system-ui;color:#e1dae1}
 .perk small{margin-top:auto;font:700 .66rem var(--mono);color:#ffcf89}
@@ -619,4 +619,33 @@ body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090
  #tell{top:12px;bottom:auto;left:50%;transform:translateX(-50%);font-size:.6rem;padding:3px 8px}
  #stage:has(#rearView:not([hidden])) #tell{top:58px}
  #killfeed{top:78px;right:8px;max-width:30vw}
+}
+/* Build 46: one look for every card, and room for each label on its line. */
+@media(min-width:511px) and (min-height:516px){
+ .rideHead .tag{white-space:nowrap}
+ #menu .rideHead .tag{letter-spacing:.06em;word-spacing:-.28em}
+}
+.quick small{display:block;font:inherit;line-height:1.25;color:var(--muted)}
+#pause{position:relative;font-size:0}
+#pause::before{content:"";position:absolute;inset:0;margin:auto;width:12px;height:14px;border:solid var(--ink);border-width:0 4px}
+.end .start{justify-content:center;text-align:center}
+#back{display:block;width:100%;min-height:42px;margin-top:7px;padding:6px 14px;font:800 .76rem var(--mono);text-transform:uppercase;color:var(--pale)}
+#back:hover{color:var(--ink);border-color:var(--mint)}
+/* The energy buttons share one recharge clock, shown once above the row. */
+#tactics button[data-shared=true] small{display:none}
+#actFreeze[data-cooling=true] small{position:absolute;left:0;bottom:calc(100% + 5px);padding:3px 6px;border-radius:3px;background:#0e131ee6;font-size:.62rem;white-space:nowrap}
+#actFreeze[data-cooling=true] small::before{content:"RECHARGING "}
+/* A wide screen has room beside the square map, so the key goes there. */
+@media(min-width:1081px) and (min-height:680px){
+ #mapPanel{grid-template-columns:minmax(0,1fr) 168px;grid-template-rows:auto minmax(0,1fr) auto;column-gap:16px}
+ #mapPanel .mapHead,#mapPanel .mapFoot{grid-column:1/-1}
+ #mapPanel .mapKey{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:5px}
+ #mapPanel .mapKey button{flex:0 1 40px;min-height:0;padding:4px 12px;text-align:left}
+ #mapPanel .mapKey b{display:inline-block;width:1.5em}
+}
+/* Keep Start match in full view on small laptop windows. */
+@media(min-width:661px) and (min-height:516px) and (max-height:740px){
+ #menu .card{padding:8px 12px}
+ #garage{margin:4px 0}
+ #circuit{margin-bottom:6px}
 }

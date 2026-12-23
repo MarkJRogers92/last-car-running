@@ -32,7 +32,7 @@ test('actual frame loop renders at desktop and phone aspect, actual shot exists,
   q.id('start').onclick();q.key(' ');q.go(3);q.key(' ','keyup');assert.equal(q.run('state.shots.some(s=>s.owner===0)'),true);
   const start=q.run('state.time');q.id('controls').onclick();q.go(4);assert.equal(q.run('state.time'),start);assert.equal(q.id('help').hidden,false);assert.equal(q.id('controls').attrs['aria-expanded'],'true');
   q.key('Escape');q.go(4);assert.ok(q.run('state.time')>start);assert.equal(q.id('help').hidden,true);
-  q.id('camera').onclick();q.go(3);assert.equal(q.id('camera').textContent,'Chase cam');q.id('camera').onclick();q.go(3);
+  q.id('camera').onclick();q.go(3);assert.equal(q.id('camera').textContent,'Tactical');q.id('camera').onclick();q.go(3);
   q.blur();const stop=q.run('state.time');q.go(3);assert.equal(q.run('mode'),'paused');assert.equal(q.run('state.time'),stop);
  }
 });
@@ -74,7 +74,7 @@ test('arena picker starts on the mall, retains the new arena in a rematch, and s
  q.id('fossilArena').onclick();q.go();assert.equal(q.run('state.arena'),'fossil');assert.equal(q.id('fossilArena').attrs['aria-pressed'],'true');
  assert.equal(q.id('arenaName').textContent,'Exit 96: Fossil Falls');
  q.id('start').onclick();q.go(3);assert.equal(q.run('state.arena'),'fossil');
- q.id('camera').onclick();q.go(3);assert.equal(q.id('camera').textContent,'Chase cam');
+ q.id('camera').onclick();q.go(3);assert.equal(q.id('camera').textContent,'Tactical');
  q.run("result('win')");assert.match(q.id('endTag').textContent,/FOSSIL FALLS/);
  q.id('again').onclick();q.go(3);assert.equal(q.run('state.arena'),'fossil');
  q.id('back').onclick();q.id('mallArena').onclick();q.go();assert.equal(q.run('state.arena'),undefined);
