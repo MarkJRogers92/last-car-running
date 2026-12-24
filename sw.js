@@ -93,12 +93,30 @@ const songs=new Set('mall ironworks pier drivein suburbs fossil sprint boss'.spl
 for(const id of ['deciding','callout','laststop'])songs.add(self.registration.scope+'signal/'+id+'.mp3?v=76');
 for(const id of ['overtime','press'])songs.add(self.registration.scope+'night/'+id+'.mp3?v=77');
 const loading=new Map();
+// A media element can start before install. The browser may then satisfy a
+// full fetch with that element's cached 206. Cache Storage only accepts a
+// whole song. Verify both the declared range and the actual body first.
+async function fetchSong(url){
+ for(let attempt=0;attempt<2;attempt++){
+  const r=await fetch(url,attempt?{cache:'reload'}:undefined);
+  if(r.status!==206)return r;
+  const range=/^bytes 0-(\d+)\/(\d+)$/i.exec(r.headers.get('Content-Range'));
+  if(range&&Number(range[1])+1===Number(range[2])){
+   const data=await r.arrayBuffer().catch(()=>null);
+   if(data&&data.byteLength===Number(range[2]))return new Response(data,{headers:{
+    'Content-Type':r.headers.get('Content-Type')||'audio/mpeg',
+    'Content-Length':String(data.byteLength),'Accept-Ranges':'bytes'
+   }});
+  }
+ }
+ throw Error('Incomplete song download');
+}
 async function songResponse(url){
  const cache=await caches.open(AUDIO_CACHE);
  const saved=await cache.match(url);
  if(saved)return saved;
  if(!loading.has(url)){
-  const job=fetch(url).then(async response=>{
+  const job=fetchSong(url).then(async response=>{
    if(response.status===200)await cache.put(url,response.clone()).catch(()=>{});
    return response;
   }).finally(()=>loading.delete(url));
