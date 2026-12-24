@@ -4,6 +4,16 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 68 · Night Shift
+
+- **Night Sprint.** Reverse starts just behind the first gate in all six arenas. You can finish Reverse first, and each direction keeps its own records. **This car** follows your selected car’s ghost, finish time and splits, even when another car holds the course record. Gold in either direction counts once per arena toward unlocks.
+- **Race displays.** See all three medal times before you start, a light for each gate and a live countdown to the next medal cutoff. The results show your medal and either the duration of each leg or the gap to your saved run.
+- **Explore photos.** Press **O** or choose **Photo mode** from Pause. Drag to orbit and tilt, use **+** and **−** to zoom, and turn on the grid to frame a shot. **Save photo** downloads a PNG without the controls. **Escape** returns you to driving or Pause.
+- **Garage.** Switch between Paint, Glow, Plate, Flame and Horn. Try a boost flame on the car before fitting it. Settings group the driving, sprint and match rules and explain what each mutator does.
+- **Combat.** Bumper Cars keeps rams, specials and energy moves while removing guns, weapon drops and gun upgrades. Thermal Shock now works on player fire pools and chain explosions. Warnings track attacks from any rival. Tidebreaker uses the full wagon model with a working radar, teal beacons and striped guards.
+
+Existing times stay in your career. A Reverse ghost recorded at the old starting position stays hidden until you beat that time on the new grid. New runs save per-car splits. The large models and textures retain their existing offline cache keys.
+
 ## Build 67 · Living Night & High Stakes
 
 A full pass across visuals, audio, gameplay, Night Sprint, customization and quality of life. All 13 heavy asset files keep their Build 59–61 cache keys, so updates stay small.

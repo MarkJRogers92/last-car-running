@@ -21,7 +21,7 @@ function modelRunner(){
 
 test('sky, surfaces, dressing and car models load before the scene that draws them',()=>{
  const html=source('index.html'),at=f=>html.indexOf('src="'+f+'.js?v=');
- assert.match(html,/BUILD 67/);
+ assert.match(html,/BUILD 68/);
  const order=['arenas','world','sky','materials','effects','roadgl','landmarks','landmark-meshes','streets','dressing','scene3d','sound','atlas','sprint','game'].map(at);
  assert.ok(order.every(i=>i>0));
  assert.deepEqual(order,[...order].sort((a,b)=>a-b));
@@ -89,9 +89,12 @@ test('named rivals keep their fittings on both the new and the drawn bodies',()=
  }
 });
 
-test('bosses keep their own bodies',()=>{
+test('dedicated boss bodies stay separate and Tidebreaker mounts equipment on its wagon',()=>{
  const code=source('scene3d.js');
- assert.match(code,/const ride=c\.bossKind\?null:gpu\?\.car\?\.\(/);
+ assert.match(code,/const BOSS_KITS=\{warden:'bossWarden',surveyor:'bossSurveyor',kiln:'bossKiln'\}/);
+ assert.match(code,/const ride=BOSS_KITS\[c\.bossKind\]\?null:gpu\?\.car\?\.\(/);
+ assert.match(code,/if\(c\.bossKind==='tide'&&c\.hp>0\)/);
+ assert.match(code,/if\(\(whole\|\|c\.bossKind==='tide'\)&&c\.hp>0\)bossGlow/);
 });
 
 // Records the static scenery of a map, with or without the optional dressing.

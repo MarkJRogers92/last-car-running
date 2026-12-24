@@ -47,7 +47,9 @@ test('loading names the arena and the mode, and lights more bulbs as files arriv
 });
 
 test('the sprint card says how to start, and messages read as sentences',()=>{
- assert.match(live('sprint').id('sprintGo').textContent,/^Gold is \d:\d\d\.\d\d\. Press W or ↑ to start, R to restart\.$/);
+ const card=live('sprint');
+ assert.deepEqual(['goldTime','silverTime','bronzeTime'].map(k=>card.id(k).textContent),['0:21.00','0:26.00','0:34.00']);
+ assert.equal(card.id('sprintGo').textContent,'Press W or ↑ to start, R to restart.');
  assert.match(live('sprint',{coarse:true}).id('sprintGo').textContent,/Hold Gas to start\.$/);
  for(const f of ['game.js','shows.js','atlas.js'])assert.doesNotMatch(source(f),/  \/  /,f);
 });

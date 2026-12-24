@@ -69,6 +69,12 @@ test('a boss drives its own model, so its car is not fetched for it',()=>{
  assert.deepEqual(v.asked(),['car-2']);
 });
 
+test('only the boss with a garage chassis requests a car file',()=>{
+ const v=visit(),bosses=require('../dist/world.js').BOSSES;
+ v.road.waiting({cars:Object.entries(bosses).map(([bossKind,boss])=>({type:boss.type,bossKind}))});
+ assert.deepEqual(v.asked(),['car-6']);
+});
+
 test('the offline helper starts after the visit has its own files',()=>{
  const game=source('game.js');
  assert.match(game,/if\(document\.readyState==='complete'\)save\(\);else window\.addEventListener\('load',save,\{once:true\}\)/);
