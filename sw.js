@@ -1,7 +1,9 @@
 'use strict';
-const CACHE='lcr-v72',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
+const CACHE='lcr-v73',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
 const version=CACHE.slice('lcr-v'.length),assetsVersion=ASSETS_CACHE.slice('lcr-assets-v'.length),audioVersion=AUDIO_CACHE.slice('lcr-audio-v'.length);
 const shellAssets=[
+ 'drivers.css','drivers.js',
+ ...'frankie calder june surveyor marrow kiln rosie johnny mona kit knox'.split(' ').map(id=>'drivers/'+id+'.webp'),
  'style.css','garage-lineup.webp','manifest.webmanifest','icon.png','bungee.woff2','barlow-condensed-600.woff2','barlow-condensed-800.woff2',
  ...'arenas shows world sky roadgl landmarks props streets dressing show-fx scene3d sound atlas sprint game'.split(' ').map(name=>name+'.js')
 ];
@@ -10,7 +12,7 @@ const shellAssets=[
 // keeps its name for the same reason.
 const heavyAssets={
  materials:59,effects:59,'prop-models':61,'yard-models':61,'combat-models':71.1,'landmark-meshes':59,
- 'car-0':60,'car-1':60,'car-2':60,'car-3':60,'car-4':60,'car-5':60,'car-6':60,'car-7':60
+ 'car-0':60,'car-1':60,'car-2':60,'car-3':60,'car-4':60,'car-5':60,'car-6':60,'car-7':60,'car-8':73,'car-9':73,'car-10':73
 };
 const audio=[
  'bgm','bgm-boss','bgm-suburbs',
@@ -19,7 +21,10 @@ const audio=[
 ];
 const shellFiles=[new Request(self.registration.scope,{cache:'reload'}),'icon.png',...shellAssets.map(path=>path+'?v='+version)];
 const assetFiles=Object.entries(heavyAssets).map(([name,v])=>name+'.js?v='+v);
-const audioFiles=audio.map(name=>'audio/'+name+'.mp3?v='+audioVersion);
+const audioFiles=[
+ ...audio.map(name=>'audio/'+name+'.mp3?v='+audioVersion),
+ ...['grudge','crown','returning','duel','win'].flatMap(kind=>Array.from({length:11},(_,i)=>'drivers/vo-'+kind+i+'.mp3?v=73'))
+];
 
 async function fillMissing(name,list){
  const cache=await caches.open(name);

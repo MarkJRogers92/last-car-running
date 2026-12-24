@@ -573,6 +573,8 @@ layout(location=3) in vec3 tint;
 uniform float flip;
 uniform vec3 at[4];   // origin, then the car's x, y and z directions in the world
 uniform vec4 axle;    // wheel x, y, radius and width; no radius draws the body
+layout(location=4) in float hinged;
+uniform vec2 paddle;  // opening angle, downward bend on impact
 uniform vec2 roll;    // spin, steer
 uniform vec4 dent;    // crushed corner: start x, reach (signed), side, depth across
 uniform vec3 push;
@@ -593,6 +595,13 @@ void main(){
  }else if(dent.z!=0.){
   crush=clamp((p.x-dent.x)/dent.y,0.,1.)*clamp(p.y*dent.z/dent.w,0.,1.)*clamp((p.z-5.)/5.,0.,1.);
   p+=push*crush;
+ }
+ if(!wheel&&hinged>.5){
+  // The bus sign is a separate textured part of the original body.
+  float reach=6.15-p.x,thickness=-p.y-17.94;
+  p.x=6.15-reach*cos(paddle.x)+thickness*sin(paddle.x);
+  p.y=-17.94-reach*sin(paddle.x)-thickness*cos(paddle.x);
+  p.z-=reach*paddle.y;
  }
  if(!wheel&&wreck.x>0.){
   // The shell folds: panels buckle in broad creases and the roof sinks.
@@ -998,7 +1007,7 @@ function pipeline(gl){
   gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
   const u={p};
-  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','carCount','flashPos','flashCol','storm','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','state','door','coat','shade','skin','bump','parts','glowMap','beamMap','films','wreck','unit','plan','smoothed'])u[name]=gl.getUniformLocation(p,name);
+  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','carCount','flashPos','flashCol','storm','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','paddle','state','door','coat','shade','skin','bump','parts','glowMap','beamMap','films','wreck','unit','plan','smoothed'])u[name]=gl.getUniformLocation(p,name);
   gl.useProgram(p);gl.uniform1i(u.grain,0);gl.uniform1i(u.mirror,1);gl.uniform1i(u.signs,2);gl.uniform1i(u.street,3);gl.uniform1i(u.plan,15);gl.uniform1i(u.dome,9);gl.uniform1i(u.detail,10);gl.uniform1i(u.glowMap,11);gl.uniform1i(u.beamMap,12);gl.uniform1i(u.films,13);gl.uniform1f(u.presence,1);
   return u;
  }
@@ -1141,9 +1150,12 @@ function pipeline(gl){
  function printSigns(s){
   panels.clear();
   const sheet=document.createElement('canvas'),list=root.LCRStreets.signs(s);
-  // Reuse the sign atlas and its mipmaps for the eight vehicle plates.
+  // Reuse the sign atlas and its mipmaps for the vehicle plates.
+  // The small vehicle decals use the same mipmapped lettering as plates.
+  const firstDecal=list.length;
+  list.push(['TAXI','#17140f','#ffdb64'],['STOP','#fff6dc','#b71114']);
   const firstPlate=list.length;
-  for(const plate of ['REWIND','HOOKED','FR33BIE','APEX','RIP-66','NO-BRK','HI-TIDE','NO-KEY'])list.push([plate,'#181b2b','#efdfb9']);
+  for(const plate of ['REWIND','HOOKED','FR33BIE','APEX','RIP-66','NO-BRK','HI-TIDE','NO-KEY','TAXI-87','TILT','LAST STOP'])list.push([plate,'#181b2b',plate==='TAXI-87'?'#f2d249':'#efdfb9']);
   // Plates the player can earn. The names match LOOKS in game.js.
   for(const plate of ['ROOKIE','HUNTER','S-RANK','NIGHT','ENDLESS','LEGEND','APEX-1','GOLD-6','CHAMP','MAYHEM','CROWN'])list.push([plate,'#181b2b',plate==='LEGEND'||plate==='GOLD-6'||plate==='CHAMP'||plate==='CROWN'?'#ffcf4a':'#efdfb9']);
   const cols=4,rows=Math.max(1,Math.ceil(list.length/cols));
@@ -1155,10 +1167,13 @@ function pipeline(gl){
    g.fillStyle=bg;g.fillRect(x,y,384,96);
    g.fillStyle=color;g.fillRect(x+7,y+8,370,2);g.fillRect(x+7,y+86,370,2);
    const plate=i>=firstPlate;
-   g.shadowColor=color;g.shadowBlur=plate?0:10;
-   g.font=plate?'900 76px Arial, sans-serif':'900 53px Arial, sans-serif';g.fillText(name,x+192,y+50,345);
+   const decal=i>=firstDecal&&!plate;
+   g.shadowColor=color;g.shadowBlur=i>=firstDecal?0:10;
+   g.font=decal?'900 92px Arial, sans-serif':plate?'900 76px Arial, sans-serif':'900 53px Arial, sans-serif';
+   if(decal){g.save();g.translate(x+192,y+50);g.scale(1.38,1);g.fillText(name,0,0,243);g.restore();}
+   else g.fillText(name,x+192,y+50,345);
    g.shadowBlur=0;
-   panels.set(plate?i-firstPlate<8?i-firstPlate:'plate:'+name:name,[[x+3,y+4],[x+381,y+4],[x+381,y+92],[x+3,y+92]].map(([u,v])=>[u/sheet.width,v/sheet.height]));
+   panels.set(plate?i-firstPlate<11?i-firstPlate:'plate:'+name:decal?'car:'+name:name,[[x+3,y+4],[x+381,y+4],[x+381,y+92],[x+3,y+92]].map(([u,v])=>[u/sheet.width,v/sheet.height]));
   });
   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,signs);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sheet);
@@ -1612,7 +1627,7 @@ function pipeline(gl){
    const c=s.cars[i],j=i*4;
    cars[j]=c?c.x:-1e4;cars[j+1]=c?c.y:-1e4;
    cars[j+2]=Math.cos(c?.a||0);cars[j+3]=Math.sin(c?.a||0);
-   lamps[j]=[29,37,33,25,35,38,37.7,37.6][c?.type]||29;
+   lamps[j]=[29,37,33,25,35,38,37.7,37.6,34.2,37,39][c?.type]||29;
    lamps[j+1]=c?.z||0;lamps[j+2]=c?.hp>0?1:0;lamps[j+3]=i===0&&boosting?1:0;
   }
   for(const u of looks){
@@ -1695,7 +1710,7 @@ function pipeline(gl){
    if(!car){model.failed=true;return model;}
    model.started=true;model.car=car;
    try{
-    model.body=mesh(car.body,12,[[0,3,gl.SHORT,false,0],[1,2,gl.UNSIGNED_SHORT,true,8]]);
+    model.body=mesh(car.body,12,[[0,3,gl.SHORT,false,0],[4,1,gl.SHORT,false,6],[1,2,gl.UNSIGNED_SHORT,true,8]]);
     model.wheel=mesh(car.wheel,12,[[0,3,gl.SHORT,false,0],[2,3,gl.BYTE,true,6],[3,3,gl.UNSIGNED_BYTE,true,9]]);
    }catch(_){model.failed=true;return model;}
    ['color','normal','mask'].forEach((kind,i)=>{
@@ -1741,6 +1756,7 @@ function pipeline(gl){
    if(showroom)for(const [model,o] of queue){
     const car=model.car;
     model.maps.forEach((map,i)=>{gl.activeTexture(gl.TEXTURE6+i);gl.bindTexture(gl.TEXTURE_2D,map);});
+    gl.uniform2f(look.paddle,o.paddle||0,o.stage>=2?.27:0);
     gl.uniform4f(look.state,o.stage,o.brakes?1:0,o.alive?1:0,o.torn);
     gl.uniform4f(look.wreck,o.wreck||0,o.ember||0,o.seed||0,o.hit||0);gl.uniform4fv(look.door,o.door);gl.uniform3fv(look.coat,o.coat);gl.uniform1f(look.shade,car.ref);
     // Positions are stored as whole numbers, 400 to a game unit.
@@ -2002,7 +2018,7 @@ let renderer,lost=false;
 const redraw=()=>root.dispatchEvent(new Event('lcr-redraw'));
 // Each car is a file of its own, so a match waits only for the cars it shows.
 // The number is the build that last changed the file. sw.js lists the same ones.
-const carFiles=[60,60,60,60,60,60,60,60].map((v,i)=>'car-'+i+'.js?v='+v),asked=[];
+const carFiles=[60,60,60,60,60,60,60,60,73,73,73].map((v,i)=>'car-'+i+'.js?v='+v),asked=[];
 // The model, or undefined while it may still come, or 0 once its file is lost.
 function fetchCar(type){
  const cars=root.LCRCars||=[];
