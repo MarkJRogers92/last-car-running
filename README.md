@@ -4,6 +4,14 @@ Take on five rivals across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 72 · Find the Fight
+
+- **First drive.** A fresh profile starts music and effects when you play. Turn either off in Settings before starting for a quieter first drive. Existing mute choices carry over.
+- **Garage and controls.** The sign highlights Start match, Onslaught, Short Fuse and Daily Run. Controls opens with the five core actions. The Essential energy bar shows Freeze and Shield. Choose **Settings → Energy bar → All 5** for Mine, Hop and Rear. G, J, B and controller shortcuts work in either layout. Loadout appears at three weapons and is also available from Pause.
+- **Combat.** On full maps, a quiet spell of 3.5 seconds brings up a bearing and distance to a supply drop, a boss or the nearest visible rival. The hint clears as the fight closes in. Standard and Ricochet shots get a small correction toward nearby targets with a clear shot.
+- **Onslaught.** Waves start closer to the player. The first upgrade offer includes a special move or effect such as Frost Ring or Hot Bumper. Rare upgrades still follow boss waves.
+- **Next unlock.** Results show the cosmetic closest to completion, its requirement and your career progress.
+
 ## Build 71 · Under the Lights
 
 Choose **Start match** and drive toward the first rocket between the two red fuel drums at the mall.

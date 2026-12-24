@@ -185,7 +185,29 @@ for(const [i,m] of MASTERY.entries()){
 }
 const kindNames={paint:'paint',glow:'underglow',plate:'plate',flame:'boost flame',horn:'horn'};
 const earned=(q,c=career)=>!q.feat||feats[q.feat].have(c)>=q.goal;
-const earnedList=()=>Object.keys(LOOKS).flatMap(kind=>LOOKS[kind].filter(q=>q.feat&&earned(q)).map(q=>q.name+(kind==='horn'&&q.name.endsWith('Horn')?'':' '+kindNames[kind])));
+const lookName=(q,kind)=>q.name+(kind==='horn'&&q.name.endsWith('Horn')?'':' '+kindNames[kind]);
+const earnedList=()=>Object.keys(LOOKS).flatMap(kind=>LOOKS[kind].filter(q=>q.feat&&earned(q)).map(q=>lookName(q,kind)));
+function nextUnlock(record){
+ let best=null;
+ for(const [kind,items] of Object.entries(LOOKS))for(const q of items){
+  if(!q.feat)continue;
+  const feat=feats[q.feat],have=feat.have(record),ratio=have/q.goal;
+  if(!(ratio<1)||best&&ratio<=best.ratio)continue;
+  const left=q.goal-have;
+  const task=q.feat==='wrecks'?'Wreck '+left+' more '+(left===1?'rival':'rivals'):
+   q.feat==='crown'?'Win '+left+' more crown '+(left===1?'bounty':'bounties'):feat.text(q.goal).replace(' · ',' — ');
+  best={name:lookName(q,kind),have,goal:q.goal,ratio,task};
+ }
+ return best;
+}
+function showNextUnlock(){
+ const strip=$('nextUnlock');if(!strip)return;
+ const goal=mode==='ended'&&!state.sprint&&!state.explore&&!lesson&&nextUnlock(career);
+ strip.hidden=!goal;if(!goal)return;
+ hudText('unlockName',goal.name);hudText('unlockTask',goal.task);
+ hudText('unlockCount',goal.have+' of '+goal.goal);
+ $('unlockFill').style.setProperty('--level',goal.ratio*100+'%');
+}
 const LOOK_KEY='lcr-look-v32';
 let look={paint:'factory',glow:'none',plate:'factory',flame:'factory',horn:'factory'};
 try{const d=JSON.parse(window.localStorage?.getItem(LOOK_KEY)||'null');if(d&&typeof d==='object')for(const k of Object.keys(LOOKS))if(LOOKS[k].some(q=>q.id===d[k]&&earned(q)))look[k]=d[k];}catch(_){}
@@ -288,7 +310,7 @@ buildLooks();
 const PREFS_KEY='lcr-prefs-v31',skillNames=['easy','normal','hard'];
 const mutKeys=['mayhem','glass','heavy','blackout','bumper','lowgrav','vampire'];
 const mutButtons=[['mutMayhem','mayhem','Mayhem'],['mutGlass','glass','Glass'],['mutHeavy','heavy','Heavy'],['mutBlackout','blackout','Blackout'],['mutBumper','bumper','Bumper'],['mutLowgrav','lowgrav','Gravity'],['mutVampire','vampire','Vampire']];
-let prefs={grid:6,returns:0,bounties:true,skill:'normal',sound:false,music:false,camera:'chase',mirror:false,shake:true,fx:'full',steer:'buttons',sprintDir:'forward',sprintGhost:'best',sprintHazards:false,mutators:{mayhem:false,glass:false,heavy:false,blackout:false,bumper:false,lowgrav:false,vampire:false}},audioRestored=false,settingsReturn='garage',overlayAt=0;
+let prefs={grid:6,returns:0,bounties:true,skill:'normal',sound:null,music:null,energyHud:'essential',camera:'chase',mirror:false,shake:true,fx:'full',steer:'buttons',sprintDir:'forward',sprintGhost:'best',sprintHazards:false,mutators:{mayhem:false,glass:false,heavy:false,blackout:false,bumper:false,lowgrav:false,vampire:false}},audioRestored=false,settingsReturn='garage',overlayAt=0;
 const padLock=new Set();
 try{
  const d=JSON.parse(window.localStorage?.getItem(PREFS_KEY)||'null');
@@ -299,6 +321,7 @@ try{
   if(skillNames.includes(d.skill))prefs.skill=d.skill;
   if(typeof d.sound==='boolean')prefs.sound=d.sound;
   if(typeof d.music==='boolean')prefs.music=d.music;
+  if(d.energyHud==='all')prefs.energyHud='all';
   if(d.camera==='chase'||d.camera==='tactical')prefs.camera=d.camera;
   if(typeof d.mirror==='boolean')prefs.mirror=d.mirror;
   if(typeof d.shake==='boolean')prefs.shake=d.shake;
@@ -318,17 +341,18 @@ function syncSteerMode(){
 }
 function savePrefs(){try{window.localStorage?.setItem(PREFS_KEY,JSON.stringify(prefs));}catch(_){}}
 function restoreAudio(){
- if(audioRestored||navigator.userActivation&&!navigator.userActivation.hasBeenActive)return;
- audioRestored=true;
- if(prefs.sound&&audio&&!audio.enabled)$('mute').onclick();
- if(prefs.music&&audio&&!audio.musicEnabled)$('music')?.onclick?.();
+ if(audioRestored||!audio)return;
+ // A saved false is a decision, including on browsers with an older profile.
+ setAudio(onStart('sound'),onStart('music'));
 }
 function isGarageEditable(){return mode==='garage'||(mode==='settings'&&settingsReturn==='garage');}
 function refreshSettings(){
  const cam=$('camera');
  if(cam){hudText('camera',tactical?'Tactical':'Chase');hudAttr(cam,'aria-pressed',String(tactical));}
- if($('music')){hudText('music',audio?.musicEnabled?'On':'Off');hudAttr($('music'),'aria-pressed',String(!!audio?.musicEnabled));}
- if($('mute')){hudText('mute',audio?.enabled?'On':'Off');hudAttr($('mute'),'aria-pressed',String(!!audio?.enabled));}
+ labelSound();
+ const all=prefs.energyHud==='all';
+ hudText('energyToggle',all?'All 5':'Essential');
+ hudAttr($('energyToggle'),'aria-pressed',String(all));
  if($('mirrorToggle')){hudText('mirrorToggle',prefs.mirror?'On':'Off');hudAttr($('mirrorToggle'),'aria-pressed',String(prefs.mirror));}
  if($('shakeToggle')){hudText('shakeToggle',prefs.shake?'On':'Off');hudAttr($('shakeToggle'),'aria-pressed',String(prefs.shake));}
  if($('fxToggle')){hudText('fxToggle',prefs.fx==='calm'?'Calm':'Full');hudAttr($('fxToggle'),'aria-pressed',String(prefs.fx==='calm'));}
@@ -404,7 +428,7 @@ function refreshRulesStrip(){
  hudAttr(el,'data-mut',String(muts.length>0));
 }
 if($('rulesStrip'))$('rulesStrip').onclick=()=>{if(mode==='garage')toggleSettings(true);};
-const settingsIds=['camera','music','mute','skillButton','sizeButton','mirrorToggle','shakeToggle','fxToggle','steerToggle','sprintDirToggle','sprintGhostToggle','sprintHazToggle','gridToggle','returnToggle','bountyToggle',...mutButtons.map(([id])=>id),'settingsControls','settingsClose'];
+const settingsIds=['camera','music','mute','skillButton','sizeButton','mirrorToggle','shakeToggle','fxToggle','steerToggle','energyToggle','sprintDirToggle','sprintGhostToggle','sprintHazToggle','gridToggle','returnToggle','bountyToggle',...mutButtons.map(([id])=>id),'settingsControls','settingsClose'];
 const endIds=['again','nextSprint','watchReplay','copySummary','restartSprint','photoMode','pauseLoadout','pauseSettings','pauseControls','back'];
 function overlayButtons(){
  if(mode==='settings')return settingsIds.map($).filter(q=>q&&!q.hidden&&!q.disabled);
@@ -460,6 +484,10 @@ if($('settingsControls'))$('settingsControls').onclick=()=>{
 if($('mirrorToggle'))$('mirrorToggle').onclick=()=>{prefs.mirror=!prefs.mirror;savePrefs();refreshSettings();syncMirror();dirty=true;};
 if($('shakeToggle'))$('shakeToggle').onclick=()=>{prefs.shake=!prefs.shake;if(!prefs.shake)shake=0;savePrefs();refreshSettings();};
 if($('fxToggle'))$('fxToggle').onclick=()=>{prefs.fx=prefs.fx==='calm'?'full':'calm';savePrefs();refreshSettings();dirty=true;};
+if($('energyToggle'))$('energyToggle').onclick=()=>{
+ prefs.energyHud=prefs.energyHud==='all'?'essential':'all';
+ savePrefs();refreshSettings();energyHud(state.cars[0]);
+};
 if($('steerToggle'))$('steerToggle').onclick=()=>{prefs.steer=prefs.steer==='pad'?'buttons':'pad';analogSteer=0;savePrefs();refreshSettings();};
 if($('sprintDirToggle'))$('sprintDirToggle').onclick=()=>{if(!isGarageEditable())return;prefs.sprintDir=prefs.sprintDir==='reverse'?'forward':'reverse';savePrefs();refreshSettings();refreshSprint();};
 if($('sprintGhostToggle'))$('sprintGhostToggle').onclick=()=>{if(!isGarageEditable())return;prefs.sprintGhost=prefs.sprintGhost==='car'?'best':'car';savePrefs();refreshSettings();refreshSprint();};
@@ -797,7 +825,7 @@ function wreckReport(){
 const bountyScore=d=>300*d.crowns+200*d.paybacks;
 function show(newMode){
  const wasLive=mode==='playing'||mode==='replay',nowLive=newMode==='playing'||newMode==='replay';
- mode=newMode;driverBoard();wreckReport();
+ mode=newMode;driverBoard();wreckReport();showNextUnlock();
  hudAttr($('shell'),'data-mode',mode);
  // Showing the display again would play its last flip once more.
  hudAttr($('tile'),'data-flip','');
@@ -1318,6 +1346,8 @@ function start(explore=false,onslaught=false,daily=null,rush=false,sprint=false,
  activeDaily=plan;
  if(plan){onslaught=true;explore=false;bout=-1;runList=null;}
  labelArena();state=newBoard(true,explore===true&&full&&bout<0&&!onslaught,onslaught===true&&bout<0,fuse);acc=0;
+ lastContact=0;
+ if(!sprint&&!state.explore)state.assist=true;
  if(fuse)W.startFuse(state);
  else if(sprint)setupSprint();
  else if(rush)W.startRush(state);
@@ -1941,6 +1971,12 @@ window.addEventListener('keydown',e=>{
  }
  if(mode==='garage'&&looksOpen&&e.key==='Escape'){e.preventDefault();toggleLooks(false);return;}
  if(mode==='garage'&&!looksOpen&&(e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();aimMode(e.key==='ArrowUp'?-1:1);return;}
+ if(mode==='garage'&&!looksOpen&&kl==='enter'){
+  const lit=litMode();
+  if(lit>=0||!document.activeElement||document.activeElement===document.body){
+   e.preventDefault();e.stopImmediatePropagation?.();(modeButtons()[lit]||$('start')).click();return;
+  }
+ }
  if(mode==='garage'&&!looksOpen&&kl==='t'){startSprint();return;}
  if(mode!=='playing'&&mode!=='paused'||intro||mode==='playing'&&holdUntil)return;
  const k=kl;
@@ -2095,20 +2131,48 @@ for(const b of touch.querySelectorAll('[data-input]')){
  b.addEventListener('pointerdown',e=>{e.preventDefault();if(b.dataset.input==='reverse')setCruise(false);b.setPointerCapture(e.pointerId);held.set(e.pointerId,b.dataset.input);queueTap(b.dataset.input);b.classList.add('active');});
  for(const t of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(t,stop);
 }
-$('mute').onclick=async()=>{const enabled=await audio?.toggle();$('mute').textContent=enabled?'On':'Off';$('mute').setAttribute('aria-pressed',String(!!enabled));prefs.sound=!!enabled;audioRestored=true;savePrefs();labelSound();};
-if($('music'))$('music').onclick=()=>{const enabled=audio?.toggleMusic?.();$('music').textContent=enabled?'On':'Off';$('music').setAttribute('aria-pressed',String(!!enabled));prefs.music=tunes=!!enabled;savePrefs();labelSound();};
-// One button on every menu for sound and music together. Settings still has
-// both apart, and somebody who turned only the music off keeps it that way.
-let tunes=!prefs.sound||prefs.music;
-function heard(){return audioRestored?!!(audio?.enabled||audio?.musicEnabled):prefs.sound||prefs.music;}
-function labelSound(){const on=heard();hudText('soundWord',on?'Sound on':'Sound off');hudAttr($('soundAll'),'aria-pressed',String(on));}
-$('soundAll').onclick=async()=>{
- const on=!heard(),keep=tunes;
- // Browsers only start music during the click itself, so it goes first.
- if(!!audio?.musicEnabled!==(on&&tunes))$('music').onclick();
- if(!!audio?.enabled!==on)await $('mute').onclick();
- if(!on){prefs.sound=prefs.music=false;tunes=keep;audioRestored=true;savePrefs();}
+// Keep the two preferences independent. A master mute remembers an
+// effects-only mix, even when it happens before the first match.
+let tunes=!prefs.sound||!!prefs.music;
+function onStart(key){return !!prefs[key]||prefs.sound===null&&prefs.music===null;}
+function soundOn(){return audioRestored?!!audio?.enabled:!!prefs.sound;}
+function musicOn(){return audioRestored?!!audio?.musicEnabled:!!prefs.music;}
+function labelSound(){
+ const sound=soundOn(),music=musicOn(),on=sound||music;
+ hudText('soundWord',on?'Sound on':'Sound off');hudAttr($('soundAll'),'aria-pressed',String(on));
+ for(const [id,key,enabled] of [['mute','sound',sound],['music','music',music]]){
+  const pending=!audioRestored&&onStart(key);
+  hudText(id,pending?'On start':enabled?'On':'Off');hudAttr($(id),'aria-pressed',String(pending||enabled));
+ }
+}
+function setAudio(sound,music){
+ // Start both inside the gesture, music first, even if resume takes time.
+ if(!!audio?.musicEnabled!==music)audio?.toggleMusic?.();
+ const pending=!!audio?.enabled!==sound?audio?.toggle?.():null;
+ audioRestored=true;
+ if(prefs.sound!==sound||prefs.music!==music){
+  prefs.sound=sound;prefs.music=music;savePrefs();
+ }
  labelSound();
+ // A failed browser unlock can turn effects back off. Read the current
+ // switches again so a late resume can never reverse a newer mute.
+ return pending?.then?.(labelSound,labelSound);
+}
+function toggleChannel(key){
+ // Allow a quiet first launch. Turning one pending channel off in Settings
+ // must not start the other one as a side effect.
+ if(!audioRestored&&onStart(key)){
+  const sound=key!=='sound'&&onStart('sound'),music=key!=='music'&&onStart('music');
+  prefs.sound=sound;prefs.music=tunes=music;savePrefs();labelSound();return;
+ }
+ if(key==='music')tunes=!musicOn();
+ return setAudio(key==='sound'?!soundOn():soundOn(),key==='music'?tunes:musicOn());
+}
+$('mute').onclick=()=>toggleChannel('sound');
+if($('music'))$('music').onclick=()=>toggleChannel('music');
+$('soundAll').onclick=()=>{
+ const on=!soundOn()&&!musicOn();
+ return setAudio(on,on&&tunes);
 };
 labelSound();
 let analogSteer=0,steerPadPtr=null;
@@ -2637,6 +2701,8 @@ function energyHud(v){
   const cost=W.energyCost?.(state,v,action.toLowerCase())??base;
   const btn=$('act'+action);
   if(!btn)continue;
+  const hide=prefs.energyHud!=='all'&&action!=='Freeze'&&action!=='Shield';
+  if(btn.hidden!==hide)btn.hidden=hide;
   const delay=Math.max(wait,action==='Shield'?v.shield||0:v.frozen||0);
   const ready=!delay&&v.boost>=cost,cooling=delay>0;
   // The five share one clock, so only the first of them counts it down.
@@ -2654,6 +2720,24 @@ function energyHud(v){
 let boostHeld=0,wasBoosting=false,nextWhoosh=0,nextLowArmor=0,lastStorm=0,thunderAt=-1;
 // One plate for the decisive information. A return countdown takes priority
 // over the last opponent so the driver never misses the restart.
+// Use match time so pause, load screens and replays can't age this hint.
+let lastContact=0;
+function findFight(p,now){
+ if(!state.full||state.explore||state.sprint||state.fuse||state.rush||finale||!(state.matchRules||state.onslaught))return;
+ if(!p.hp||p.backAt){lastContact=now;return;}
+ let boss,nearest,range=Infinity;
+ for(const c of state.cars){
+  if(!c.id||c.hp<=0||c.backAt)continue;
+  const d=Math.hypot(c.x-p.x,c.y-p.y);
+  if(d<=650){lastContact=now;return;}
+  if(c.cloak>0)continue;
+  if(c.boss)boss=c;
+  if(d<range){range=d;nearest=c;}
+ }
+ if(now-lastContact<=3.5)return;
+ const drop=state.drop;
+ return drop&&(drop.expires==null||drop.expires>now)?drop:boss||nearest;
+}
 function battleHud(){
  const box=$('battle');if(!box)return;
  const p=state.cars[0],f=state.fuse,r=state.cars[state.duel?.id],now=state.time;
@@ -2667,7 +2751,8 @@ function battleHud(){
   return arrow+' '+Math.round(Math.hypot(dx,dy)/10)+'m';
  };
  if(saved)hudText('returns',p.safeUntil>now?'PROTECTED':p.returns?p.returns+(p.returns===1?' RETURN':' RETURNS'):'LAST LIFE');
- if(finale||!f&&!p.backAt&&!r&&!hunted&&!foe){box.hidden=true;return;}
+ const action=findFight(p,now);
+ if(finale||!f&&!p.backAt&&!r&&!hunted&&!foe&&!action){box.hidden=true;return;}
  let kind,label,value,line,frac;
  if(f){
   const remain=Math.max(0,f.end-now),mine=!f.holder;
@@ -2684,9 +2769,12 @@ function battleHud(){
   kind='crown';label=hunted.id?'HUNT THE CROWN':'DEFEND THE CROWN';
   const left=Math.max(0,crown.end-now);value=left.toFixed(1)+'s';frac=left/crown.span;
   line=hunted.id?carLabel(hunted.id)+'  '+locate(hunted):'Survive for +300 points';
- }else{
+ }else if(foe){
   kind='payback';label='PAYBACK';value='+200';frac=foe.hp/foe.maxHp;
   line=carLabel(foe.id)+'  '+locate(foe);
+ }else{
+  kind='find';label='FIND THE FIGHT';value=locate(action);frac=0;
+  line=action===state.drop?'SUPPLY DROP':W.BOSSES[action.bossKind]?.name.toUpperCase()||carLabel(action.id);
  }
  box.hidden=false;hudAttr(box,'data-kind',kind);
  hudText('battleLabel',label);hudText('battleValue',value);hudText('battleLine',line);

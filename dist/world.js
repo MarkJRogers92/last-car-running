@@ -87,14 +87,30 @@ const gunPerks=new Set(['reload','crate','encore','drift','twin','demolition','w
 function usablePerk(s,p){
  return (!p.energy||advanced(s))&&(!s.mutators?.bumper||!gunPerks.has(p.id))&&(p.id!=='showman'||!!s.full);
 }
+const starters=new Set(['overkill','hotrod','frost','stunt','encore']);
 function perkOffer(s,count=3){
  const left=list=>list.filter(p=>usablePerk(s,p)&&perk(s,s.cars[0],p.id)<p.max);
  let n=(s.perkSeed??7)>>>0;
- const picks=[];
- for(const pool of s.bossLine&&s.boss?[left(RARES),left(PERKS)]:[left(PERKS)])while(pool.length&&picks.length<count){
+ const picks=[],regular=left(PERKS);
+ function draw(pool){
   n=(Math.imul(n,1664525)+1013904223)>>>0;
   picks.push(pool.splice(Math.floor(n/4294967296*pool.length),1)[0]);
  }
+ if(s.bossLine&&s.boss){
+  const rare=left(RARES);
+  while(rare.length&&picks.length<count)draw(rare);
+ }else if(s.bossLine&&s.wave===1&&count>0){
+  // The offer opens before the wave number advances. Reserve one slot
+  // for a mechanic the player can use now, then roll two ordinary perks.
+  const special=regular.filter(p=>starters.has(p.id));
+  if(special.length){
+   draw(special);
+   const ordinary=regular.filter(p=>!starters.has(p.id));
+   while(ordinary.length&&picks.length<count)draw(ordinary);
+  }
+ }
+ const rest=regular.filter(p=>!picks.includes(p));
+ while(rest.length&&picks.length<count)draw(rest);
  s.perkSeed=n;
  if(picks.length<count)picks.push(PATCH);
  return picks;
@@ -362,6 +378,13 @@ function create(choice=0,arena='mall',match='classic',size='compact',round=0,rem
  }
  if(full){
   Arenas.setup(s,arena,round);
+  if(s.onslaught){
+   const line=arrivals(s,s.cars.length-1);
+   for(const c of s.cars.slice(1)){
+    const [x,y,a]=line[c.id-1],z=floorAt(s,x,y);
+    Object.assign(c,{x,y,a,z,roadZ:z});
+   }
+  }
   if(match!=='explore')Object.assign(s,{nextDrop:12,delivery:round%3,nextCleanup:0,drop:null});
   if(match==='explore'){
    s.explore=true;s.cars.length=1;delete s.chapter;
@@ -502,13 +525,17 @@ function coverBetween(s,source,target){
 // A lock is acquired once, inside a forward cone. It never switches targets
 // after launch, and a turn outside the cone or a wall can defeat a missile.
 function lockOn(s,c){
+ return forwardTarget(s,c,610,.54);
+}
+function forwardTarget(s,c,range,cone,bullet=false){
  let best=null,cost=Infinity;
  for(const t of s.cars){
   if(c===t||!t.hp||!sameStreet(c,t))continue;
+  if(bullet&&(t.backAt||Math.abs((t.z||0)-(c.z||0))>18))continue;
   const dx=t.x-c.x,dy=t.y-c.y,dist=Math.hypot(dx,dy);
   if(advanced(s)&&t.cloak>0&&dist>95)continue;
   const angle=Math.abs(gap(Math.atan2(dy,dx),c.a));
-  if(dist>610||angle>.54||angle*325+dist>=cost||coverBetween(s,c,t))continue;
+  if(dist>range||angle>cone||angle*325+dist>=cost||coverBetween(s,c,t))continue;
   cost=angle*325+dist;best=t;
  }
  return best;
@@ -594,27 +621,29 @@ function salvage(s,c){
  place('repair',1);
  if(weapon&&!s.mutators?.bumper)place(weapon,-1);
 }
-// Sample the painted roads only at dispatch. Favor a race both the player
-// and a surviving rival can reach without landing the crate on either car.
+// Sample painted roads only when a supply drop or a new wave needs a site.
+function* roadSites(s,spacing=380){
+ for(const {pts} of s.roads)for(let i=2;i<pts.length;i+=2){
+  const dx=pts[i]-pts[i-2],dy=pts[i+1]-pts[i-1],n=Math.ceil(Math.hypot(dx,dy)/spacing);
+  for(let j=0;j<n;j++)yield [pts[i-2]+dx*(j+.5)/n,pts[i-1]+dy*(j+.5)/n];
+ }
+}
+// Favor a race both drivers can reach without landing a crate on either car.
 function dispatch(s){
  const player=s.cars[0],rivals=s.cars.filter(c=>c.id&&c.hp);
  if(!player.hp||!rivals.length)return;
  const distance=(a,x,y)=>Math.hypot(a.x-x,a.y-y);
  let best=Infinity,site;
- for(const {pts} of s.roads)for(let i=2;i<pts.length;i+=2){
-  const dx=pts[i]-pts[i-2],dy=pts[i+1]-pts[i-1],n=Math.ceil(Math.hypot(dx,dy)/380);
-  for(let j=0;j<n;j++){
-   const x=pts[i-2]+dx*(j+.5)/n,y=pts[i-1]+dy*(j+.5)/n;
-   const me=distance(player,x,y),them=Math.min(...rivals.map(c=>distance(c,x,y)));
-   if(Math.min(me,them)<230)continue;
-   const cost=Math.abs(me-920)+Math.abs(them-1020)*.68+(s.lastSite&&distance(s.lastSite,x,y)<900?1400:0);
-   if(cost>=best||s.props.some(p=>!p.broken&&intersects(x,y,p,80))||
-      s.pickups.some(p=>distance(p,x,y)<110)||s.portals.some(p=>distance(p,x,y)<170)||
-      s.pads.some(p=>distance(p,x,y)<170)||s.bridges.some(b=>{
-       const [u,v]=Arenas.bridgeUV({x,y},b);return Math.abs(u)<b.reach+90&&Math.abs(v)<b.r+60;
-      }))continue;
-   site={x,y};best=cost;
-  }
+ for(const [x,y] of roadSites(s)){
+  const me=distance(player,x,y),them=Math.min(...rivals.map(c=>distance(c,x,y)));
+  if(Math.min(me,them)<230)continue;
+  const cost=Math.abs(me-920)+Math.abs(them-1020)*.68+(s.lastSite&&distance(s.lastSite,x,y)<900?1400:0);
+  if(cost>=best||s.props.some(p=>!p.broken&&intersects(x,y,p,80))||
+     s.pickups.some(p=>distance(p,x,y)<110)||s.portals.some(p=>distance(p,x,y)<170)||
+     s.pads.some(p=>distance(p,x,y)<170)||s.bridges.some(b=>{
+      const [u,v]=Arenas.bridgeUV({x,y},b);return Math.abs(u)<b.reach+90&&Math.abs(v)<b.r+60;
+     }))continue;
+  site={x,y};best=cost;
  }
  if(!site)return;
  const kind=s.mutators?.bumper?['overdrive','cloak','juggernaut'][s.delivery%3]:s.delivery<3?['rail','overdrive','mortar'][s.delivery]:['cloak','juggernaut','rail','overdrive','mortar'][(s.delivery-3)%5];
@@ -689,6 +718,38 @@ function arrivals(s,n){
  const p=s.cars[0],spots=s.starts?.length?s.starts.flat():[[170,435,0],[1345,500,Math.PI],[767,750,-Math.PI/2],[767,175,Math.PI/2]];
  const far=([x,y])=>Math.hypot(x-p.x,y-p.y),room=s.full?700:320,picked=[];
  const order=spots.slice().sort((a,b)=>(far(a)<room)-(far(b)<room)||(far(a)<room?far(b)-far(a):far(a)-far(b)));
+ if(s.full&&s.onslaught&&!s.rush){
+  // The starting grids are several districts apart. Fill gaps with clear
+  // road centres, avoiding portals, jumps, bridges and lingering hazards.
+  const {left,right,top,bottom}=bounds(s);
+  const available=([x,y])=>{
+   const d=Math.hypot(x-p.x,y-p.y),near=(q,r)=>Math.hypot(q.x-x,q.y-y)<r;
+   return d>=550&&d<=1400&&x>left+50&&x<right-50&&y>top+50&&y<bottom-50&&
+    !s.props.some(o=>!o.broken&&intersects(x,y,o,o.feature==='barrel'||o.feature==='pump'?125:46))&&
+    !spawnRisk(s,x,y)&&!s.pickups.some(q=>near(q,75))&&
+    !s.portals.some(q=>near(q,140))&&!s.pads.some(q=>near(q,120))&&
+    !s.bridges.some(b=>{const [u,v]=Arenas.bridgeUV({x,y},b);return Math.abs(u)<b.reach+50&&Math.abs(v)<b.r+35;});
+  };
+  const nearby=order.filter(available);
+  for(const [x,y] of roadSites(s,190))if(available([x,y]))nearby.push([x,y,Math.atan2(p.y-y,p.x-x)]);
+  // Aim for about four seconds of driving at normal speed. Prefer a
+  // clear approach ahead so the first rival isn't behind a building.
+  const approach=([x,y])=>Math.abs(Math.hypot(x-p.x,y-p.y)-1150)+
+   140*Math.abs(gap(Math.atan2(y-p.y,x-p.x),p.a))+(lineBlocked(s,p.x,p.y,x,y)?700:0);
+  let lead,best=Infinity;
+  for(const q of nearby){
+   const cost=approach(q);
+   if(cost<best){lead=q;best=cost;}
+  }
+  if(lead){picked.push(lead);if(n===1)return picked;}
+  // The other drivers need room to flank without starting so close
+  // behind that they can land a hit before the player can turn.
+  nearby.sort((a,b)=>Math.abs(far(a)-1150)-Math.abs(far(b)-1150));
+  for(const apart of [520,90])for(const q of nearby){
+   if(picked.every(k=>Math.hypot(k[0]-q[0],k[1]-q[1])>=apart))picked.push(q);
+   if(picked.length===n)return picked;
+  }
+ }
  for(const apart of [90,0])for(const q of order){
   if(picked.length===n)return picked;
   if(!picked.includes(q)&&picked.every(k=>Math.hypot(k[0]-q[0],k[1]-q[1])>=apart))picked.push(q);
@@ -709,6 +770,9 @@ function startRush(s){
  const car=s.cars[1],[x,y,a]=arrivals(s,1)[0],z=floorAt(s,x,y);
  Object.assign(car,{x,y,a,z,roadZ:z,deck:-1,vx:0,vy:0,spec,type:b.type,hp,maxHp:hp,boss:true,bossKind:kind,bossNext:4,rivalName:b.name});
 }
+function spawnRisk(s,x,y){
+ return s.fires.some(f=>Math.hypot(x-f.x,y-f.y)<f.r+75)||s.mines.some(m=>Math.hypot(x-m.x,y-m.y)<105);
+}
 // A grid slot belongs to the same driver for the whole match. A fresh copy
 // of their starting car discards damage, weapon timers and stale AI plans.
 function gridSpot(s,spots){
@@ -718,7 +782,7 @@ function gridSpot(s,spots){
   let room=Infinity;
   for(const c of s.cars)if(c.hp>0)room=Math.min(room,Math.hypot(c.x-x,c.y-y));
   if(room<85||s.props.some(p=>!p.broken&&intersects(x,y,p,24)))continue;
-  const risk=s.fires.some(f=>Math.hypot(x-f.x,y-f.y)<f.r+75)||s.mines.some(m=>Math.hypot(x-m.x,y-m.y)<105);
+  const risk=spawnRisk(s,x,y);
   // Leave room to accelerate but stay within reach of the fight.
   const score=(Number.isFinite(room)?Math.min(room,820)-Math.max(0,room-820)*.23:820)-(risk?2000:0);
   if(!point||score>best){best=score;point=q;}
@@ -1629,7 +1693,11 @@ function step(s,inputs,dt,onImpact){
    if(ambush)c.cloak=0;
    const power=!breaker&&gun==='weapon';if(power)c.ammo--;
    c.cool=(advanced(s)?(power?.37:gunDelay[c.type])+(c.id?(c.boss?.22:.4):0):power?.32:.26+(c.id?.23:0))*(od?.68:1);
-   const [sx,sy]=hairpin?dir(c.a):[ux,uy];
+   // Only the player's forward bullets get a small correction at launch.
+   // The car keeps its heading, and rear fire and Breakers stay manual.
+   const target=s.assist&&c.id===0&&!breaker&&(gun==='standard'||power)&&forwardTarget(s,c,520,.11,true);
+   const correction=target?clamp(gap(Math.atan2(target.y-c.y,target.x-c.x),c.a),-.08,.08):0;
+   const [sx,sy]=correction||hairpin?dir(c.a+correction):[ux,uy];
    s.shots.push({x:c.x+sx*31,y:c.y+sy*31,vx:sx*(power?620:680),vy:sy*(power?620:680),life:power?1.45:.85,owner:c.id,power,bounces:power?1:0});
    const shot=s.shots.at(-1);
    if(ambush)shot.ambush=true;
