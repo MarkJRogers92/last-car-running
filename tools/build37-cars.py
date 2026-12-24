@@ -936,14 +936,22 @@ def build(name):
     # glass already in the picture: bright lamps on the nose, dark panes above the belt
     if name in ('repotruck', 'freesample', 'switchback', 'flatliner', 'ironclad'):
         lamp[(x > .38) & (top > .62) & (sat < .26) & (y > .07) & (y < .2) & (z > (.235 if name == 'freesample' else hub)) & (z < hub * 3.4) & (name != 'freesample' or y > .118)] = 1
+    if name == 'switchback':
+        # The green at the ends of the wiper recess is yellower than the hood.
+        cowl = within(((.155, .19), (.105, .18), (.22, .24)))
+        paint[cowl & (away < .15) & (sat > .45) & (top > .29)] = 1
     if name == 'lastfare':
-        # Only the red rear and side lenses glow. The taxi's yellow
-        # quarter panels and trunk also pass a brightness-only test.
+        # Restrict the rear glow to red lenses. The taxi's yellow quarter
+        # panels and trunk also pass a brightness-only test.
         red = (rgb[..., 0] > 1.7 * np.maximum(rgb[..., 1], rgb[..., 2])) & (top > .42)
         tail = (x < -.485) & (y > .048) & (y < .149) & (z > .145) & (z < .192)
         marker = (x < -.425) & (y > .178) & (z > .15) & (z < .175)
         lamp[((tail | marker) & red) |
              ((x > .42) & (z > .15) & (z < .21) & (sat < .35) & (top > .45))] = 1
+        # Amber inserts in the silver bumper and the small cab sign lights.
+        indicator = (x > .47) & (abs(y - .139) < .024) & (abs(z - .105) < .012)
+        paint[indicator | (z > .382)] = 0
+        lamp[indicator & (sat > .5) & (top > .5)] = 1
     if name == 'tilt':
         # The eight red lenses share a bar below the painted deck.
         tail = (x < -.49) & (y > .058) & (y < .175) & (z > .166) & (z < .206)
@@ -957,9 +965,18 @@ def build(name):
         lamp[(head | rear_lenses) & (top > .35)] = 1
         # Repaint dark yellow seams along the bumpers and fenders, too.
         paint[(z < .42) & (away < .055) & (sat > .34) & (top > .1)] = 1
-        # Keep the amber roof markers and red warning lights out of the paint.
-        paint[(z > .49) | ((z > .42) & (rgb[..., 0] > rgb[..., 1] * 2.5))] = 0
+        # The indicator lenses project beyond their painted housings. Keep
+        # the roof markers and red warning lights out of the paint as well.
+        indicator = (x > .4675) & (abs(y - .165) < .022) & (abs(z - .151) < .010)
+        marker = (y > .2174) & (abs(x + .446) < .014) & (abs(z - .172) < .016)
+        paint[indicator | marker | (z > .49) | ((z > .42) & (rgb[..., 0] > rgb[..., 1] * 2.5))] = 0
+        lamp[(indicator | marker) & (sat > .62) & (top > .5)] = 1
     if name == 'flatliner':
+        # Neutralize the plum in the recessed trim behind the plate, keeping
+        # the shading and bright chrome ribs between the two tail lights.
+        trim = (x < -.47) & (y < .084) & (z > .088) & (z < .11)
+        rgb[trim] = rgb[trim].mean(axis=1, keepdims=True)
+        paint[trim] = 0
         lamp[(x < -.43) & (top > .5) & (sat > .5) & (np.minimum(hue, 1 - hue) < .05)] = 1
         lamp[(z > .222) & (top > .45) & (sat > .3) & (np.abs(hue - .5) < .06)] = 1
     if name == 'ironclad':
