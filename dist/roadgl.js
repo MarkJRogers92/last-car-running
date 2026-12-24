@@ -57,13 +57,14 @@ float castBeam(vec2 q,float z,int i){
   float cutoff=1.-smoothstep(3.,17.+x*.058,height);
   float u=(abs(q.y)-kit.x-.034*x)/(6.3+.222*x);
   float cone=.87*exp(-u*u*1.78)+.32*exp(-u*u*.52);
-  float bulb=kit.w*q.y>0.?.26:1.;
+  float bulb=(kit.w==2.||kit.w*q.y>0.)?.26:1.;
   return min(1.14,cone)*reach*cutoff*bulb*(1.-smoothstep(22.,68.,-height))*lamps[i].z;
  }
  float width=11.+max(0.,x)*.23;
  float across=(abs(q.y)-9.)/width;
  float beam=exp(-across*across*2.1)*smoothstep(-6.,34.,x)*(1.-smoothstep(10.,285.,x));
- return beam*lamps[i].z*(1.-smoothstep(6.,68.,abs(z-lamps[i].y)));
+  float bulb=(kit.w==2.||kit.w*q.y>0.)?.26:1.;
+ return beam*lamps[i].z*bulb*(1.-smoothstep(6.,68.,abs(z-lamps[i].y)));
 }
 float headlights(vec2 p,float z,int i){return castBeam(vehicleSpace(p,i),z,i);}
 vec3 lightPool(vec2 p,vec2 xy,vec3 tint,float size){
@@ -1269,7 +1270,7 @@ function pipeline(gl){
   const firstPlate=list.length;
   for(const plate of ['REWIND','HOOKED','FR33BIE','APEX','RIP-66','NO-BRK','HI-TIDE','NO-KEY','TAXI-87','TILT','LAST STOP'])list.push([plate,'#181b2b',plate==='TAXI-87'?'#f2d249':'#efdfb9']);
   // Plates the player can earn. The names match LOOKS in game.js.
-  for(const plate of ['ROOKIE','HUNTER','S-RANK','NIGHT','ENDLESS','LEGEND','APEX-1','GOLD-6','CHAMP','MAYHEM','CROWN','EVEN'])list.push([plate,'#181b2b',plate==='LEGEND'||plate==='GOLD-6'||plate==='CHAMP'||plate==='CROWN'?'#ffcf4a':plate==='EVEN'?'#6efff4':'#efdfb9']);
+  for(const plate of ['ROOKIE','HUNTER','S-RANK','NIGHT','ENDLESS','LEGEND','APEX-1','GOLD-6','CHAMP','MAYHEM','CROWN','EVEN','STUNT'])list.push([plate,'#181b2b',plate==='LEGEND'||plate==='GOLD-6'||plate==='CHAMP'||plate==='CROWN'?'#ffcf4a':plate==='EVEN'?'#6efff4':'#efdfb9']);
   const cols=4,rows=Math.max(1,Math.ceil(list.length/cols));
   posterY=rows*96;atlasHeight=posterY+(root.LCRSignal?224:0);
   sheet.width=cols*384;sheet.height=atlasHeight;
@@ -1779,9 +1780,15 @@ function pipeline(gl){
    const body=s.night&&root.LCRCars?.[c?.type];
    if(body?.head){
     lamps[j]=body.head[0];optics[j]=body.head[1];optics[j+1]=body.head[2];
-    optics[j+2]=body.axles[2];optics[j+3]=c.metal?.hood>.58?c.metal.lampSide||0:0;
+    optics[j+2]=body.axles[2];
+    const pd=c.panels?.lamps||[],panelSide=pd[0]>.58&&pd[1]>.58?2:pd[0]>.58?-1:pd[1]>.58?1:0;
+    optics[j+3]=panelSide||(c.metal?.hood>.58?c.metal.lampSide||0:0);
     if(c.cloak>0||c.metal?.rollUntil>s.time)lamps[j+2]=0;
-   }else optics.fill(0,j,j+4);
+   }else{
+    optics.fill(0,j,j+4);
+    // Daylight uses the broad fallback beam, but still honors headlamp damage.
+    const pd=c?.panels?.lamps||[];optics[j+3]=pd[0]>.58&&pd[1]>.58?2:pd[0]>.58?-1:pd[1]>.58?1:0;
+   }
   }
   for(const u of looks){
    gl.useProgram(u.p);gl.uniform3f(u.eye,cam.x,cam.y,cam.z);

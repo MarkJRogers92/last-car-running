@@ -4,6 +4,17 @@ Take on five rivals across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 82 · Airwaves
+
+Pick a full-size arena and open **More Modes**. **Combat race** puts four armed cars on a six-gate course. **Rival duel** gives you one opponent and the same finish line. **Escort convoy** and **Raid convoy** put you on opposite sides of a three-on-three fight over a moving carrier.
+
+- **Hijack 87.3** during a full-map match. Take the gold ring alone to earn points and boost. The last survivor still wins.
+- **Make your run** from the Explore map. Place six gates, save a route, share its code and chase your best ghost. Each arena has three slots.
+- **Try a signature move** in Customize. Each of the 11 cars has a different challenge. Complete three cars’ moves for the STUNT plate.
+- **Read the fight** with a moving aim guide, incoming missile warnings and damage on the panels that took the hit. Rivals look for safer openings to ram, cut you off or follow your line. Switch on **Hardcore** in Settings to make heavy hits slow a tire or jam your guns until they recover.
+
+See the [Airwaves driving guide](docs/airwaves.md) for controls, scoring and all 11 moves.
+
 ## Build 81 · Paint details
 
 **Switchback** now takes the selected paint all the way to the windshield. The small amber lights on **Detention** and **Last Fare** keep their color across finishes. **Flatliner** has neutral charcoal trim beside the rear plate.

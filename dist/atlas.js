@@ -11,10 +11,10 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function view(s){
  if(!memo.has(s)){
   const gates=s.props.filter(g=>g.feature==='shutter'&&g.drop).map(g=>({
-   x:g.x+g.w/2,y:g.y+g.h/2,gate:g,title:g.name,tip:g.name+(s.mutators?.bumper?
+   x:g.x+g.w/2,y:g.y+g.h/2,gate:g,title:g.name,tip:g.name+(s.sprint||s.mutators?.bumper?
     '. Ram at 50 mph to open the shortcut.':'. Ram at 50 mph or shoot for '+W.supplies[g.drop].label+'.')
   }));
-  memo.set(s,{target:null,path:[],updated:-1,gates});
+  memo.set(s,{target:s.convoy?.zone||null,path:[],updated:-1,gates});
  }
  return memo.get(s);
 }
@@ -22,10 +22,19 @@ function clear(s){
  const v=view(s);v.target=null;v.path=[];v.updated=-1;
 }
 // A cloak also hides a bounty marker, a pinned route and radar arrows.
-const trackable=(s,c)=>c.id&&c.hp>0&&!(s.matchRules&&c.cloak>0);
+const trackable=(s,c)=>c.id&&c.hp>0&&!((s.matchRules||s.eventId)&&c.cloak>0);
+function objective(s){
+ return s.convoy?.zone||(s.broadcast?.warned&&!s.broadcast.done?s.broadcast.zone:null);
+}
+function pinObjective(s){
+ const v=view(s),zone=objective(s);
+ if(!zone)return;
+ if(v.target===zone){clear(s);return;}
+ v.target=zone;v.updated=-1;v.center=null;
+}
 function nearest(s){
  const p=s.cars[0];
- return s.cars.filter(c=>trackable(s,c)).sort((a,b)=>distance(a,p)-distance(b,p))[0];
+ return s.cars.filter(c=>trackable(s,c)&&!W.allies?.(s,0,c.id)).sort((a,b)=>distance(a,p)-distance(b,p))[0];
 }
 function priority(s){
  const marked=s.cars[s.crown?.id],foe=s.cars[s.matchRules?.drivers[0].foe];
@@ -100,7 +109,7 @@ function mark(s,x,y){
  const v=view(s),b=s.bounds;
  if(x<v.ox+b.left*v.k||x>v.ox+b.right*v.k||y<v.oy+b.top*v.k||y>v.oy+b.bottom*v.k)return;
  const q={x:clamp((x-v.ox)/v.k,b.left+32,b.right-32),y:clamp((y-v.oy)/v.k,b.top+32,b.bottom-32)};
- const options=[...signals(s),...(s.attraction?[s.attraction]:[]),...s.cars.filter(c=>trackable(s,c)),...s.pickups.filter(p=>p.ready<=s.time||p===s.drop),...s.portals,...v.gates.filter(t=>!t.gate.broken)];
+ const options=[...(objective(s)?[objective(s)]:[]),...signals(s),...(s.attraction?[s.attraction]:[]),...s.cars.filter(c=>trackable(s,c)),...s.pickups.filter(p=>p.ready<=s.time||p===s.drop),...s.portals,...v.gates.filter(t=>!t.gate.broken)];
  const close=options.sort((a,b)=>distance(a,q)-distance(b,q))[0];
  if(close&&distance(close,q)<Math.min(310,14/v.k))v.target=close;
  else{
@@ -118,7 +127,9 @@ function mark(s,x,y){
 }
 function navigate(s){
  const p=s.cars[0],v=view(s);
- if(s.sprint&&v.target!==s.sprint.gate){v.target=s.sprint.gate;v.updated=-1;v.center=null;}
+ const race=s.sprint||s.race;
+ if(race&&v.target!==race.gate){v.target=race.gate;v.updated=-1;v.center=null;}
+ if(s.broadcast?.done&&v.target===s.broadcast.zone)clear(s);
  const t=v.target;
  if(s.air?.bus&&(s.air.collected&&t===s.air.bus||t===s.air.trigger&&s.props[s.air.switch]?.broken))clear(s);
  // Flying over the cassette is not a collection. Keep its route until
@@ -301,12 +312,19 @@ function tactical(g,s){
  root.LCRShows?.mark(s,(x,y,r,c)=>dot(g,x,y,r,c));
  const v=navigate(s);
  if(v.target)guidance(g,s,v,1,0,0,5);
- if(s.sprint?.gate){
-  const q=s.sprint.gate;
+ const race=s.sprint||s.race,ob=objective(s);
+ if(ob){
+  g.strokeStyle=pin;g.lineWidth=8;g.beginPath();g.arc(ob.x,ob.y,ob.r,0,TAU);g.stroke();
+  pointer(g,ob.x,ob.y,ob.a||0,38,pin);
+  g.font='900 29px '+TYPE;g.textAlign='center';g.fillStyle=pin;
+  g.fillText(s.convoy?'CARRIER':'87.3 FM',ob.x,ob.y-52);
+ }
+ if(race?.gate){
+  const q=race.gate;
   g.strokeStyle=pin;g.lineWidth=7;g.beginPath();g.arc(q.x,q.y,root.LCRSprint.radius,0,TAU);g.stroke();
   g.font='900 31px '+TYPE;g.textAlign='center';g.fillStyle=pin;
   g.fillText(q.cue.toUpperCase(),q.x,q.y-55);
-  const echo=s.sprint.echo;
+  const echo=race.echo;
   if(echo)pointer(g,echo.x,echo.y,echo.a,24,'#ff58af');
  }
  g.restore();
@@ -397,7 +415,7 @@ function map(g,s,v,ox,oy,k,width,height,big){
   const size=small?8.5:width<720?10:11.5;
   g.font='800 '+size+'px '+TYPE;g.textAlign='center';g.textBaseline='middle';
   const district=A.district(s,p.x,p.y),labels=[];
-  const pins=[...signals(s),...(s.sprint?.gates||[]),...s.cars,...s.portals,...s.pickups.filter(q=>q.ready<=s.time)].map(q=>[X(q.x),Y(q.y)]);
+  const pins=[...signals(s),...(s.sprint?.gates||s.race?.gates||[]),...s.cars,...s.portals,...s.pickups.filter(q=>q.ready<=s.time)].map(q=>[X(q.x),Y(q.y)]);
   for(const q of s.districts){
    const active=q.name===district,maxW=Math.min(width/(s.arena==='drivein'?5.4:3.4),g.measureText(q.name).width+9);
    let x,y,best=Infinity;
@@ -457,8 +475,26 @@ function map(g,s,v,ox,oy,k,width,height,big){
   const q=s.attraction;
   routeMark(g,X(q.x),Y(q.y),big?7:5,q.color);
  }
- if(s.sprint){
-  const r=s.sprint;
+ const race=s.sprint||s.race,ob=objective(s);
+ if(ob){
+  const x=X(ob.x),y=Y(ob.y),r=Math.max(big?8:5,k*ob.r);
+  g.strokeStyle=pin;g.lineWidth=2;g.beginPath();g.arc(x,y,r,0,TAU);g.stroke();
+  pointer(g,x,y,ob.a||0,big?8:5,pin);
+  if(!big&&(x<7||y<7||x>width-7||y>height-7)){
+   const a=Math.atan2(y-height/2,x-width/2),m=Math.min((width/2-9)/Math.max(.001,Math.abs(x-width/2)),(height/2-9)/Math.max(.001,Math.abs(y-height/2)));
+   pointer(g,width/2+(x-width/2)*m,height/2+(y-height/2)*m,a,6,pin);
+  }
+  if(big&&s.convoy){
+   g.setLineDash([5,6]);track(g,s.convoy.path.flatMap(p=>[X(p.x),Y(p.y)]),'#faca4499',1.8);g.setLineDash([]);
+   const finish=s.convoy.path.at(-1),fx=X(finish.x),fy=Y(finish.y);
+   g.fillStyle='#ffce45';g.fillRect(fx-1,fy-14,2,15);
+   for(let i=0;i<4;i++)for(let j=0;j<3;j++){
+    g.fillStyle=(i+j)%2?'#1a1717':'#fff3b2';g.fillRect(fx+1+i*3,fy-14+j*3,3,3);
+   }
+  }
+ }
+ if(race){
+  const r=race;
   if(big){
    g.setLineDash([4,5]);
    track(g,r.gates.flatMap(q=>[X(q.x),Y(q.y)]),'#fffbe999',1.75);
@@ -475,10 +511,22 @@ function map(g,s,v,ox,oy,k,width,height,big){
   g.fillStyle=q.collapse?'#ff7540':tape?'#ffcf39':'#5df9ec';g.fillRect(x-r,y-r,r*2,r*2);
   g.fillStyle='#17140f';g.font='900 '+(big?15:10)+'px '+TYPE;g.textAlign='center';g.textBaseline='middle';g.fillText(q.collapse?'!':tape?'13':'ϟ',x,y+.5);
  }
- if(s.sprint){
+ if(s.editor?.active&&big){
+  const e=s.editor;
+  if(e.points.length){
+   g.setLineDash([4,4]);track(g,[X(e.start.x),Y(e.start.y),...e.points.flatMap(([x,y])=>[X(x),Y(y)])],'#ffdb61',2);g.setLineDash([]);
+  }
+  g.textAlign='center';g.textBaseline='middle';g.font='900 13px '+TYPE;
+  dot(g,X(e.start.x),Y(e.start.y),11,'#12252b');g.fillStyle='#70f5e0';g.fillText('S',X(e.start.x),Y(e.start.y));
+  e.points.forEach(([x,y,deck],i)=>{
+   dot(g,X(x),Y(y),12,'#1b1719');dot(g,X(x),Y(y),10,i===5?'#76f6dc':pin);
+   g.fillStyle='#17140f';g.fillText(String(i+1)+(deck>=0?'↑':''),X(x),Y(y)+.5);
+  });
+ }
+ if(race){
   g.font='900 '+(big?12:10)+'px '+TYPE;g.textAlign='center';g.textBaseline='middle';
-  for(const q of s.sprint.gates){
-   const x=X(q.x),y=Y(q.y),active=q===v.target,done=q.checkpoint<=s.sprint.splits.length;
+  for(const q of race.gates){
+   const x=X(q.x),y=Y(q.y),active=q===v.target,done=q.checkpoint<=(s.race?race.progress[0]:race.splits.length);
    const r=big?10:7;
    dot(g,x,y,r+2,'#17140f');dot(g,x,y,r,active?pin:done?you:'#8f897c');
    g.fillStyle='#17140f';g.fillText(String(q.checkpoint),x,y+.5);
@@ -494,7 +542,7 @@ function map(g,s,v,ox,oy,k,width,height,big){
   let x=X(q.x),y=Y(q.y);
   const payback=s.matchRules?.drivers[0].foe===q.id;
   const rematch=q.id===s.rematch&&!(q.safeUntil>s.time);
-  const color=crowned?'#ffdb40':payback?'#ff8857':rematch?'#6efff4':q===series?'#f4abff':q.vendetta?'#ff9c45':q.rivalName?'#ffb754':rival;
+  const color=W.allies?.(s,0,q.id)?'#62f1d7':crowned?'#ffdb40':payback?'#ff8857':rematch?'#6efff4':q===series?'#f4abff':q.vendetta?'#ff9c45':q.rivalName?'#ffb754':rival;
   if(!big&&(x<6||y<6||x>width-6||y>height-6)){
    const angle=Math.atan2(y-height/2,x-width/2);
    const m=Math.min((width/2-7)/Math.abs(x-width/2),(height/2-7)/Math.abs(y-height/2));
@@ -564,9 +612,23 @@ function chart(s){
   station.hidden=!s.air?.bus||!!s.air.collected;
   station.setAttribute('aria-pressed',String(!!s.air?.bus&&view(s).target===s.air.bus));
  }
- btn.hidden=!s.attraction||!!s.sprint;
- $('mapClear').hidden=$('mapKey').hidden=!!s.sprint;
- $('mapPanel').setAttribute('data-sprint',String(!!s.sprint));
+ const editing=!!s.editor?.active,racing=!!(s.sprint||s.race);
+ const make=$('mapMake'),tools=$('routeTools'),objectiveButton=$('mapObjective');
+ if(make){
+  make.hidden=!s.routeStart||racing;make.setAttribute('aria-pressed',String(editing));
+  make.textContent=editing?'Map tools':'Make your run';
+ }
+ if(tools)tools.hidden=!editing;
+ if(objectiveButton){
+  const zone=objective(s);
+  objectiveButton.hidden=!zone;
+  objectiveButton.textContent=s.convoy?'Carrier':'87.3 FM';
+  objectiveButton.setAttribute('aria-pressed',String(!!zone&&view(s).target===zone));
+ }
+ btn.hidden=!s.attraction||racing||editing;
+ $('mapClear').hidden=$('mapKey').hidden=racing||editing;
+ $('mapPanel').setAttribute('data-sprint',String(racing));
+ $('mapPanel').setAttribute('data-editor',String(editing));
  if(s.attraction){
   btn.textContent=s.attraction.title;
   btn.style.setProperty('--route',s.attraction.color);
@@ -591,11 +653,20 @@ function chart(s){
  $('mapTitle').textContent=s.mapName;
  $('mapPlace').textContent='Paused in '+A.district(s,p.x,p.y);
  $('mapClear').disabled=!v.target;
- $('mapHunt').hidden=!!s.explore;
+ $('mapHunt').hidden=!!s.explore||!!s.race;
  $('mapHunt').setAttribute('aria-pressed',String(!!v.target?.spec));
  const rival=priority(s);
  $('mapHunt').textContent=v.target?.spec?'Tracking':!rival?'Hunt rival':rival.id===s.crown?.id?'Hunt crown':rival.id===s.matchRules?.drivers[0].foe?'Payback':rival.id===s.rematch?'Rematch':s.air?.tied?'Decider':'Rivalry';
- if(s.sprint){
+ if(editing){
+  const e=s.editor,n=e.points.length;
+  $('mapStatus').textContent=e.message||(n===6?'Ready. Copy the code or race your route.':'Tap an open road for gate '+(n+1)+'. S marks the start. Use Mark here to place a gate at your car.');
+  return;
+ }
+ if(v.target?.moving&&v.target===objective(s)){
+  $('mapStatus').textContent=s.convoy?'Carrier pinned. Follow the dashed line to the flag.':s.broadcast.target.title+'. Hold the ring alone.';
+  return;
+ }
+ if(racing&&v.target){
   $('mapStatus').textContent='Next: '+v.target.title+', '+A.district(s,v.target.x,v.target.y)+'. '+v.target.cue;
   return;
  }
@@ -609,5 +680,5 @@ function chart(s){
   btn.setAttribute('aria-pressed',String(v.target?.kind===kind));
  }
 }
-root.LCRAtlas={radar,tactical,danger,chart,mark,choose,nearestPickup,signalVisible,clear,view,navigate,hunt,attraction,bus,collapse};
+root.LCRAtlas={radar,tactical,danger,chart,mark,choose,nearestPickup,signalVisible,clear,view,navigate,hunt,attraction,bus,collapse,pinObjective};
 })(globalThis);

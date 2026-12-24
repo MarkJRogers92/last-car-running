@@ -2,12 +2,12 @@
 // Build 64: Roadside Sign — every way to play is a line on the sign, and the fonts travel with the game.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {setup,source}=require('./game-harness.cjs');
-const headlines=['start','onslaught','dailyRun','shortFuse','campaign'],extra=['bossRush','sprint','explore','circuit'];
+const headlines=['start','onslaught','dailyRun','shortFuse','campaign'],extra=['bossRush','sprint','explore','circuit','combatRace','rivalRace','convoy','raid'];
 const modes=[...headlines,...extra],lines=[...headlines,'moreModes',...extra];
 const freshPad=()=>({axes:[0,0,0,0],buttons:Array.from({length:16},()=>({pressed:false,value:0}))});
 const lit=q=>q.run('modeIds[modeIds.map($).indexOf(document.activeElement)]')||'';
 
-test('all nine modes are on the same sign once, with a description and an inline expansion',()=>{
+test('all thirteen modes are on the same sign once, with a description and an inline expansion',()=>{
  const html=source('index.html'),bill=html.slice(html.indexOf('id="bill"'),html.indexOf('<section id="looks"'));
  for(const id of modes){
   assert.equal(html.split('id="'+id+'"').length,2,id+' appears once');
@@ -19,13 +19,13 @@ test('all nine modes are on the same sign once, with a description and an inline
  // Night Sprint's line waits for its script, so ask the running game which lines show.
  const q=setup();q.go();assert.equal(q.run('modeButtons().length'),6);
  assert.equal(q.id('extraModes').hidden,true);assert.equal(q.id('moreModes').attrs['aria-expanded'],'false');
- q.id('moreModes').click();assert.equal(q.run('modeButtons().length'),10);
+ q.id('moreModes').click();assert.equal(q.run('modeButtons().length'),14);
  assert.equal(q.id('extraModes').hidden,false);assert.equal(q.id('moreModes').attrs['aria-expanded'],'true');
- assert.equal(q.run('modeButtons().filter(b=>b!==$("moreModes")).length'),9);
+ assert.equal(q.run('modeButtons().filter(b=>b!==$("moreModes")).length'),13);
 });
 
 test('every mode starts from the sign and comes back to its line',()=>{
- const started={start:'!state.onslaught&&!state.explore&&!state.daily&&!runList',onslaught:'state.onslaught&&!state.rush&&!state.daily',bossRush:'!!state.rush',shortFuse:'!!state.fuse',sprint:'!!state.sprint',explore:'state.explore&&!state.sprint',circuit:'runList===circuit',campaign:'runList===campaign',dailyRun:'!!state.daily'};
+ const started={start:'!state.onslaught&&!state.explore&&!state.daily&&!runList',onslaught:'state.onslaught&&!state.rush&&!state.daily',bossRush:'!!state.rush',shortFuse:'!!state.fuse',sprint:'!!state.sprint',explore:'state.explore&&!state.sprint',circuit:'runList===circuit',campaign:'runList===campaign',dailyRun:'!!state.daily',combatRace:'!!state.race&&state.cars.length===4',rivalRace:'!!state.race&&state.cars.length===2',convoy:'!!state.convoy&&!state.convoy.attack',raid:'!!state.convoy&&state.convoy.attack'};
  for(const id of modes){
   const q=setup({focus:true});q.go();if(extra.includes(id))q.id('moreModes').click();q.id(id).onclick();
   assert.equal(q.run('mode'),'playing',id);assert.equal(q.run(started[id]),true,id);
@@ -39,9 +39,9 @@ test('the up and down arrows walk the sign, wrap round, and skip what compact ma
  const walk=(key,n)=>Array.from({length:n},()=>{q.key(key);return lit(q);});
  assert.deepEqual(walk('ArrowDown',7),[...headlines,'moreModes','start']);
  assert.deepEqual(walk('ArrowUp',1),['moreModes']);q.key('Enter');
- assert.deepEqual(walk('ArrowDown',5),[...extra,'start']);
- assert.deepEqual(walk('ArrowDown',10),[...lines.slice(1),'start']);
- assert.deepEqual(walk('ArrowUp',2),['circuit','explore']);
+ assert.deepEqual(walk('ArrowDown',9),[...extra,'start']);
+ assert.deepEqual(walk('ArrowDown',14),[...lines.slice(1),'start']);
+ assert.deepEqual(walk('ArrowUp',6),['raid','convoy','rivalRace','combatRace','circuit','explore']);
  q.id('sizeButton').onclick();q.id('start').focus();
  assert.deepEqual(walk('ArrowDown',8),['onslaught','dailyRun','shortFuse','campaign','moreModes','bossRush','circuit','start']);
  q.key('Escape');assert.equal(lit(q),'moreModes');assert.equal(q.id('extraModes').hidden,true);

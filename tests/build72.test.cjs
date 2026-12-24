@@ -2,7 +2,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {setup,source,W}=require('./game-harness.cjs');
 const prefsKey='lcr-prefs-v31';
-const modes=['start','onslaught','dailyRun','shortFuse','campaign','bossRush','sprint','explore','circuit'];
+const modes=['start','onslaught','dailyRun','shortFuse','campaign','bossRush','sprint','explore','circuit','combatRace','rivalRace','convoy','raid'];
 const starters=new Set(['overkill','hotrod','frost','stunt','encore']);
 const pad=()=>({axes:[0,0,0,0],buttons:Array.from({length:16},()=>({pressed:false,value:0}))});
 
@@ -194,7 +194,7 @@ test('Next Unlock ranks all cosmetics by fractional progress and uses the comple
  run('returnToGarage()');id('sprint').click();run("show('ended')");
  assert.equal(id('nextUnlock').hidden,true);
  assert.equal(run(`nextUnlock({...career,crowns:4,records:recordBook([{settled:1},{settled:1},{settled:1}]),bestWave:20,bestScore:9000,totalWrecks:300,
-  rushBest:3,mutWins:1,lesson:true,mastery:MASTERY.map(m=>m.goal),clearedCars:W.GARAGE.map((_,i)=>i),
+  rushBest:3,mutWins:1,lesson:true,signatures:[1,1,1],mastery:MASTERY.map(m=>m.goal),clearedCars:W.GARAGE.map((_,i)=>i),
   sprints:Object.fromEntries(W.ARENAS.map(a=>[a.id,{splits:[1,2,3,4,5,6]}])),
   arenaRanks:Object.fromEntries(W.ARENAS.map(a=>[a.id,'S']))})`),null);
 });
