@@ -5,7 +5,7 @@ const {chromium,webkit}=require('playwright-core'),assert=require('node:assert/s
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path');
 // Stop the server to exercise a real outage. WebKit's simulated offline
 // switch can block the service worker itself on macOS.
-const dist=path.join(__dirname,'../dist'),mime={'.js':'application/javascript','.html':'text/html','.css':'text/css','.mp3':'audio/mpeg','.webp':'image/webp','.png':'image/png','.webmanifest':'application/manifest+json'};
+const dist=path.join(__dirname,'../dist'),mime={'.js':'application/javascript','.html':'text/html','.css':'text/css','.mp3':'audio/mpeg','.webp':'image/webp','.png':'image/png','.woff2':'font/woff2','.webmanifest':'application/manifest+json'};
 const server=http.createServer((req,res)=>{
  const url=req.url.split('?')[0],file=path.join(dist,url==='/'?'index.html':url);
  if(!file.startsWith(dist+path.sep)||!mime[path.extname(file)]||!fs.existsSync(file)){res.writeHead(404);res.end();return;}
@@ -54,7 +54,7 @@ async function checkCover(browser,url,errors){
   page.setDefaultTimeout(60000);
   page.on('pageerror',e=>{console.error(e);errors.push(e.message);});
   await page.goto(url,{waitUntil:'domcontentloaded'});
-  await page.click('#pierArena');await page.click('#modesOpen');await page.click('#sprint');
+  await page.click('#pierArena');await page.click('#sprint');
   await page.waitForFunction(()=>state.sprint&&!holdUntil);
   await page.keyboard.press('m');await page.waitForFunction(()=>mode==='map');
   assert.equal(await page.isVisible('#mapKey'),false);

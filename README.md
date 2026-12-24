@@ -4,6 +4,18 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 64 · Roadside Sign
+
+A new look for the garage, and every way to play is back on the first screen. Nothing about play changes.
+
+- **All eight on one sign.** Start match, Onslaught, Boss Rush, Night Sprint, Explore, After Hours Circuit, Night Shift Campaign and Daily Run are lines on a lit roadside sign. Point at one and the bottom of the sign says what it is. The separate list from Build 63 has gone.
+- **The look comes from the game's own world:** a yellow arrow with chasing bulbs, black and red changeable letters, and a yard sign for the driving lesson. The bulbs hold still if your computer asks for less motion.
+- **The scene fills the window.** Your car, its details and the other seven stand along the bottom.
+- **Settings, Controls, Pause, Results and the upgrade screen match.** Match readouts keep their layout and colours with the new lettering.
+- **Keyboard and controller:** the up and down arrows or the left stick move along the sign, and Enter or A plays the lit line. After a match, the line you played is lit again. The old shortcuts still work.
+
+The lettering is Bungee and Barlow Condensed, both under the free SIL Open Font License (`dist/fonts-license.txt`), and it is stored with the game for offline play.
+
 ## Build 63 · Clear the Bench
 
 A calmer garage. Nothing about play changes, and no mode has gone.

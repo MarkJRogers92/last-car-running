@@ -11,7 +11,7 @@ const {chromium,webkit}=require('playwright-core'),assert=require('node:assert/s
   await page.goto(process.argv[3]||'http://127.0.0.1:4199/');
   await page.waitForFunction(()=>typeof mode==='string'&&mode==='garage');
   assert.ok((await page.innerText('#masteryTask')).length>5);
-  await page.click('#modesOpen');await page.click('#bossRush');
+  await page.click('#bossRush');
   for(const kind of ['warden','surveyor','kiln']){
    await page.waitForFunction(k=>mode==='playing'&&state.cars[1].bossKind===k,kind);
    await page.keyboard.down('w');await page.waitForFunction(()=>state.time>.12);await page.keyboard.up('w');

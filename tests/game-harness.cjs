@@ -7,13 +7,14 @@ const source=f=>fs.readFileSync(path.join(dist,f),'utf8');
 // The eight car models, each from its own file. CARS can name another folder.
 const carSource=()=>Array.from({length:8},(_,i)=>fs.readFileSync(path.join(process.env.CARS||dist,'car-'+i+'.js'),'utf8')).join('\n');
 
-function setup({saved={},pad=null,reduce=false,coarse=false,render=false,audio=null,sprint=true}={}){
+// `focus` lets the page know which button is lit, the way a browser does.
+function setup({saved={},focus=false,pad=null,reduce=false,coarse=false,render=false,audio=null,sprint=true}={}){
  const els=new Map(),storage=new Map(Object.entries(saved)),listeners={};let next=null,now=0;
  const draws=[],rumbles=[];
  const g=new Proxy({},{get:(o,k)=>k in o?o[k]:/Gradient$/.test(String(k))?()=>({addColorStop(){}}):k==='measureText'?t=>({width:t.length*7}):()=>{},set:(o,k,v)=>(o[k]=v,true)});
  const el=()=>({hidden:false,disabled:false,textContent:'',value:0,scrollTop:0,dataset:{},children:[],attrs:{},style:{setProperty(){}},
   classList:{add(){},remove(){},contains:()=>false},setAttribute(k,v){this.attrs[k]=String(v);},getAttribute(k){return this.attrs[k]??null;},
-  append(...q){this.children.push(...q);},after(){},focus(){this.focused=true;},click(){if(!this.disabled)this.onclick?.();},querySelectorAll:()=>[],addEventListener(){},
+  append(...q){this.children.push(...q);},after(){},focus(){this.focused=true;if(focus)win.document.activeElement=this;},blur(){if(focus&&win.document.activeElement===this)win.document.activeElement=null;},click(){if(!this.disabled)this.onclick?.();},querySelectorAll:()=>[],addEventListener(){},
   getBoundingClientRect:()=>({left:0,top:0,width:900,height:600,right:900,bottom:600}),getContext:()=>g});
  const id=k=>{if(!els.has(k))els.set(k,el());return els.get(k);};
  id('menu').firstElementChild=el();

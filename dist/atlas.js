@@ -3,7 +3,7 @@
 (function(root){
 'use strict';
 // The page's own label lettering (--mono in style.css).
-const TYPE='ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace';
+const TYPE='"Barlow Small","Arial Narrow",Arial,sans-serif';
 const A=root.LCRArenas,W=root.Wreck,TAU=2*Math.PI;
 const $=key=>document.getElementById(key),memo=new WeakMap(),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const aqua='#79ffe5',pin='#ffde68',violet='#cf96ff',rival='#ff726c';

@@ -3203,7 +3203,7 @@ function draw(g,s,o){
    ctx.strokeStyle='#14121c';ctx.lineWidth=3.8;ctx.stroke();ctx.strokeStyle=gun==='seeker'?'#ff9654':target?'#68ffce':gun==='breaker'?'#54fbff':gun==='rail'?'#66e3ff':gun==='scatter'?'#86c5ff':gun==='napalm'?'#ff653c':gun==='mortar'?'#e3ff52':'#ffebbd';ctx.lineWidth=target?2.2:1.6;ctx.stroke();
    if(target){
     const dist=Math.round(Math.hypot(target.x-p.x,target.y-p.y)/10);
-    ctx.save();ctx.font='800 11px ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace';ctx.textAlign='center';
+    ctx.save();ctx.font='800 11px "Barlow Small","Arial Narrow",Arial,sans-serif';ctx.textAlign='center';
     const readout=dist+'m · '+Math.ceil(target.hp)+' HP';
     ctx.strokeStyle='#120d18';ctx.lineWidth=3;ctx.strokeText(readout,x,y+23);
     ctx.fillStyle=gun==='seeker'?'#ff9654':'#96ffde';ctx.fillText(readout,x,y+23);ctx.restore();

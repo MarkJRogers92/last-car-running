@@ -1,6 +1,6 @@
 # After Hours Circuit · Build 34
 
-Open the [game](https://markjrogers92.github.io/last-car-running/) or unzip the offline copy and open **index.html**. Choose a car first, then open **More ways to play** and select **After Hours Circuit** for four bouts. Choose an arena and **Start match** for a single fight. The game runs locally with no sign-in or network services.
+Open the [game](https://markjrogers92.github.io/last-car-running/) or unzip the offline copy and open **index.html**. Choose a car and an arena first, then pick a line on the sign: **After Hours Circuit** for four bouts, or **Start match** for a single fight. The game runs locally with no sign-in or network services.
 
 **Set the Rivals level.** The button beside the map-size switch cycles Easy, Normal and Hard. It controls how many rivals may hunt you at once (one, two or three) and how hard their hits land (60%, 80% or full damage). Rivals who aren’t hunting you fight each other. Hit one and it is likely to come after you. On Easy and Normal, a full-map fight opens with 8 or 5 quiet seconds before anybody comes for you, then one rival at a time for a while. Hitting a rival ends the quiet for that car. Onslaught adds another hunter every three waves.
 
@@ -36,7 +36,7 @@ Open the [game](https://markjrogers92.github.io/last-car-running/) or unzip the 
 
 ## Find your way
 
-The full-size maps are selected by default. The game prepares the selected arena before the drive, including both ends of each transfer route. Choose **Explore** in **More ways to play** to scout a location safely. The counter shows how many districts you have entered. Return to the garage through Pause to choose a fight. The **Full map ⇄** switch changes both the circuit and single matches. A rematch or retry rotates the starting grid. The next circuit bout starts at its own entrance.
+The full-size maps are selected by default. The game prepares the selected arena before the drive, including both ends of each transfer route. Choose **Explore** on the sign to scout a location safely. The counter shows how many districts you have entered. Return to the garage through Pause to choose a fight. The **Full map ⇄** switch changes both the circuit and single matches. A rematch or retry rotates the starting grid. The next circuit bout starts at its own entrance.
 
 The local radar stays north-up. Its mint arrow is your heading, red triangles at the edge indicate distant rivals, and the small mint route helps you close the gap. The name above the radar shows your district until you pin a destination.
 
@@ -93,7 +93,7 @@ One car must survive. The same driver continues with a fresh vehicle and board e
 
 Use WASD or arrows, Space to shoot, Shift with gas to boost, X to drift and E for Special. Spend boost energy with **F** (Freeze bolt, 45 boost), **R** (Energy shield, 40 boost, cuts weapon damage 75%, breaks ice and puts out fire) or **G** (Rear mine, 30 boost). C changes camera. Escape or P pauses. Tab and Enter operate menu buttons. Press Enter, tap the caption, drive or use LB to skip radio. Continue from the recap right away.
 
-On a standard pad, choose a car with D-pad left or right. In the garage, X toggles map size, Y starts Explore on a full map, and a flick down on the right stick opens **More ways to play**. LB starts the circuit (during play, LB fires Freeze, D-pad ↑ raises Shield, D-pad ↓ drops a Mine). Menu starts a single fight, pauses, resumes or accepts the recap. View returns to the garage from pause or results. Drive with the left stick and triggers. A fires, B boosts, X drifts and Y uses Special. On touch, Cruise frees a thumb for steering and Fire. Brake cancels Cruise.
+On a standard pad, choose a car with D-pad left or right and an arena with up or down. The left stick moves along the lines on the sign, A plays the lit one and B steps away. In the garage, X toggles map size and Y starts Explore on a full map. LB starts the circuit (during play, LB fires Freeze, D-pad ↑ raises Shield, D-pad ↓ drops a Mine). Menu starts a single fight, pauses, resumes or accepts the recap. View returns to the garage from pause or results. Drive with the left stick and triggers. A fires, B boosts, X drifts and Y uses Special. On touch, Cruise frees a thumb for steering and Fire. Brake cancels Cruise.
 
 ## Six ways out
 
