@@ -4,6 +4,20 @@ Take on five rivals across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 71 · Under the Lights
+
+Choose **Start match** and drive toward the first rocket between the two red fuel drums at the mall.
+
+- **Pickups.** All twelve supplies have textured 3D models. Look for a green toolbox for armor, a cyan nitrous bottle for boost and a rhino shield for Juggernaut. The rails on breakable crates match their contents. Once you pass a supply, its floating label and model clear the view of your car.
+- **Crown bounties.** A gold crown with ruby settings leans with the car on ramps. The crown, supplies, airdrops and fuel drums reflect in wet roads.
+- **Cars.** Streetlights sweep over the paint and windows. Hold Shift while driving to see twin boost jets stretch with speed and bend during slides. The jets use your selected flame color. Calm effects and reduced motion keep them steady.
+- **Traps.** Watch for the mine’s blinking red sensor, the glowing pink Remote C4 trigger and the purple gift box that bursts into confetti.
+- **Mounted weapons.** Check the lights on the back of each mount to see how much ammo is left. The Remote cradle empties when you plant a charge and turns gold while it’s armed. The Scatter barrels rotate as they recoil.
+- **Destruction.** Smash through striped barricades and folding chain-link fences. Blown fuel pumps leave a scorched base. Glass, sparks and debris scatter at the height of the road you’re on.
+- **Loading.** The new models share one optional file under 1.2 MiB. The original shapes still appear far away, while textures load and on the Canvas renderer. Match rules, saves and collision sizes are unchanged.
+
+The pack uses original ImageGen reference drawings and twenty Meshy Smart Topology models with N1 textures. To rebuild from the source GLBs, run `python3 -B tools/build54-pack.py GLB_DIR dist/combat-models.js LCRCombatModels`. See `tools/combat_models.py` for filenames and dimensions.
+
 ## Build 70 · Crown Bounties
 
 Choose **Start match** to play. The last driver standing still wins.

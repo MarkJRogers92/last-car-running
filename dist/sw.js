@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='lcr-v70',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
+const CACHE='lcr-v71',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
 const version=CACHE.slice('lcr-v'.length),assetsVersion=ASSETS_CACHE.slice('lcr-assets-v'.length),audioVersion=AUDIO_CACHE.slice('lcr-audio-v'.length);
 const shellAssets=[
  'style.css','garage-lineup.webp','manifest.webmanifest','icon.png','bungee.woff2','barlow-condensed-600.woff2','barlow-condensed-800.woff2',
@@ -9,7 +9,7 @@ const shellAssets=[
 // number here and where it is loaded, so nobody downloads it twice. The cache
 // keeps its name for the same reason.
 const heavyAssets={
- materials:59,effects:59,'prop-models':61,'yard-models':61,'landmark-meshes':59,
+ materials:59,effects:59,'prop-models':61,'yard-models':61,'combat-models':71.1,'landmark-meshes':59,
  'car-0':60,'car-1':60,'car-2':60,'car-3':60,'car-4':60,'car-5':60,'car-6':60,'car-7':60
 };
 const audio=[

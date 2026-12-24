@@ -369,7 +369,7 @@ function create(choice=0,arena='mall',match='classic',size='compact',round=0,rem
  }
  return s;}
 function rand(s){s.seed=(s.seed*1664525+1013904223)>>>0;return s.seed/4294967296;}
-function event(s,type,x,y,car){s.events.push({type,x,y,car});if(s.events.length>50)s.events.shift();}
+function event(s,type,x,y,car,z){s.events.push({type,x,y,car,...(z!==undefined?{z}:{})});if(s.events.length>50)s.events.shift();}
 // Each supply has a silhouette, ammunition limit and refill interval.
 // 'weapon' remains the original ricochet slot, including classic saves.
 const WEAPONS={
@@ -563,8 +563,12 @@ function nearbySupply(s,c,d){
  }
  return best;
 }
-function burst(s,x,y,color,count=12){for(let i=0;i<count;i++){const a=rand(s)*TAU,v=35+rand(s)*225;const bit={x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.35+rand(s)*.7,color,k:2+rand(s)*5};
+// Debris physics stays relative to its landing surface. Keep the surface
+// height and material for the renderer, without consuming extra random draws.
+function burst(s,x,y,color,count=12,baseZ=0,material){for(let i=0;i<count;i++){const a=rand(s)*TAU,v=35+rand(s)*225;const bit={x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.35+rand(s)*.7,color,k:2+rand(s)*5};
  if(advanced(s))Object.assign(bit,{z:9,vz:v*.67+16,spin:a});
+ if(baseZ)bit.baseZ=baseZ;
+ if(material){bit.material=material;bit.piece=i;}
  s.crumbs.push(bit);}if(s.crumbs.length>220)s.crumbs.splice(0,s.crumbs.length-220);}
 // A wreck leaves one small repair and at most one partial clip. Keep both
 // on the road the car occupied, even if it was jumping when it was hit.
@@ -665,7 +669,7 @@ function damage(s,c,n,sx=c.x,sy=c.y){
  }
 }
 function hitProp(s,p,n,vx,vy,onDetonate){if(p.broken||p.kind==='wall'||p.kind==='fountain')return;p.hp-=n;if(p.hp>0)return;p.broken=true;p.brokenAt=s.time;const x=p.x+p.w/2,y=p.y+p.h/2;
- if(p.feature==='barrel'||p.feature==='pump'){burst(s,x,y,'#ff6d30',24);event(s,'blast',x,y);if(onDetonate)onDetonate(x,y,p);return;}
+ if(p.feature==='barrel'||p.feature==='pump'){burst(s,x,y,'#ff6d30',24,p.baseZ,'fuel');event(s,'blast',x,y,undefined,p.baseZ);if(onDetonate)onDetonate(x,y,p);return;}
  const drop=p.drop&&!s.fuse&&(!s.sprint||p.drop==='overdrive'||p.drop==='boost')&&(!s.mutators?.bumper||!supplies[p.drop]?.field);
  if(drop)s.pickups.push({x,y,kind:p.drop,permanent:false,ready:0,...(p.baseZ?{z:p.baseZ}:{})});
  if(p.feature==='setpiece'){
@@ -675,9 +679,9 @@ function hitProp(s,p,n,vx,vy,onDetonate){if(p.broken||p.kind==='wall'||p.kind===
   if(p.trigger==='wheel'&&!s.sprint)s.hazards.push({kind:'wheel',x,y,z:p.baseZ||0,vx:210,vy:115,r:58,life:14,trail:0});
   return;
  }
- burst(s,x,y,p.kind==='gate'?'#df638a':'#e0b46a',p.kind==='gate'?24:13);
+ burst(s,x,y,p.kind==='gate'?'#df638a':'#e0b46a',p.kind==='gate'?24:13,p.baseZ,p.visual||p.kind);
  if(p.kind==='kiosk'){const {left,right,top,bottom}=bounds(s),m=Math.max(1,Math.hypot(vx,vy));s.zones.push({x:clamp(x+46*vx/m,left+65,right-65),y:clamp(y+46*vy/m,top+65,bottom-65),r:35});}
- event(s,p.feature==='breakable'?'smash':p.kind==='gate'?'route':p.feature==='backdrop'?'backdrop':drop?'supply':'cover',x,y);
+ event(s,p.feature==='breakable'?'smash':p.kind==='gate'?'route':p.feature==='backdrop'?'backdrop':drop?'supply':'cover',x,y,undefined,p.baseZ);
 }
 // Wave arrivals use the painted grids, clear of the player and each other but
 // close enough that the next fight starts promptly.
@@ -1464,9 +1468,9 @@ function step(s,inputs,dt,onImpact){
  };
  const queueBlast=by=>Object.assign((x,y)=>blasts.push({x,y,z:floorAt(s,x,y),r:115,maxDmg:22,owner:by,kind:'barrel',ignite:true}),{by});
  const explode=(x,y,z,radius,maxDmg,owner,kind,ignite)=>{
-  event(s,'blast',x,y,owner);
+  event(s,'blast',x,y,owner,z);
   if(kind==='nova'||kind==='furnace')s.events[s.events.length-1].ring=true;
-  burst(s,x,y,ignite?'#ff6430':'#ffcf56',24);
+  burst(s,x,y,ignite?'#ff6430':'#ffcf56',24,z);
   const onDet=queueBlast(owner);
   for(const c of s.cars){
    if(!c.hp||Math.abs((c.z||0)-(z||0))>28)continue;
@@ -1860,9 +1864,9 @@ function step(s,inputs,dt,onImpact){
    c.vx+=dx/d*180/c.spec.mass;c.vy+=dy/d*180/c.spec.mass;
    c.empStall=Math.max(c.empStall||0,1.0);
    strike(c,22,m.owner,m.x,m.y,'mine');
-   burst(s,m.x,m.y,'#ff7d47',22);event(s,'blast',m.x,m.y,m.owner);
+   burst(s,m.x,m.y,'#ff7d47',22,m.z,'mine');event(s,'blast',m.x,m.y,m.owner,m.z);
   }else{
-   strike(c,17,m.owner,m.x,m.y,'decoy');c.vx*=.28;c.vy*=.28;burst(s,m.x,m.y,'#b082f8',20);
+   strike(c,17,m.owner,m.x,m.y,'decoy');c.vx*=.28;c.vy*=.28;burst(s,m.x,m.y,'#b082f8',20,m.z,'confetti');
   }
   m.life=0;
  }}

@@ -9,6 +9,7 @@ const {source}=require('./game-harness.cjs');
 const RECORD={
  'materials.js?v=59':'12dc8fb00ba5b8df',
  'effects.js?v=59':'bc42c2d2ef01a8c3',
+ 'combat-models.js?v=71.1':'7394da4d9f086732',
  'prop-models.js?v=61':'1413cddcc0e3b126',
  'yard-models.js?v=61':'d898643c74a5de69',
  'landmark-meshes.js?v=59':'ff8839ffa7f4b35b',

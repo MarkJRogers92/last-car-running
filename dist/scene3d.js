@@ -557,6 +557,21 @@ function parkExhibit(p,props){
 function supplyCrate(p,props){
  const {x,y,w:a,h:b}=p,X=x+a/2,Y=y+b/2,bz=p.baseZ||0;
  const repair=p.drop==='repair',item=root.Wreck?.supplies[p.drop],tint=repair?'#83f9bf':p.drop==='weapon'?'#ffd679':item?.color||'#ffd679';
+ const packed=p.feature!=='reel'&&Math.hypot(X-cam.x,Y-cam.y)<800&&gpu?.item?.('cargo',X,Y,bz,-Math.PI/2,a/36,null,tint);
+ if(packed){
+  gpu.shade?.(X,Y,bz,0,a*.79,b*.79,.8);
+  gpu.halo([X,Y,bz+25],24,tint,.28,true);
+ }else cratePanels(p,X,Y,bz,tint,repair);
+ // The driving lesson's crate is lit so a new player cannot miss it.
+ if(p.feature==='target'){
+  gpu?.halo([X,Y,bz+16],46,'#ffd84d',.6,true);
+  face([[X-7,Y,bz+66],[X+7,Y,bz+66],[X,Y,bz+52]],'#ffd84d',1,true);
+  face([[X,Y-7,bz+66],[X,Y+7,bz+66],[X,Y,bz+52]],'#ffd84d',1,true);
+ }
+ sign(p.feature==='target'?'SHOOT THIS':repair?'ARMOR CRATE':(item?.label||'AMMO').toUpperCase()+' CRATE',X,Y,bz+34,tint,.63,props,310);
+}
+function cratePanels(p,X,Y,bz,tint,repair){
+ const {x,y,w:a,h:b}=p;
  gpu?.body(true,16);
  box(x,y,a,b,bz,22,repair?'#4a7a72':'#9a6a50');
  gpu?.body(false);
@@ -578,13 +593,6 @@ function supplyCrate(p,props){
    face(icon.map(([v,h])=>at(v,h)),tint,1,false,1,-2,true);
   }
  }
- // The driving lesson's crate is lit so a new player cannot miss it.
- if(p.feature==='target'){
-  gpu?.halo([X,Y,bz+16],46,'#ffd84d',.6,true);
-  face([[X-7,Y,bz+66],[X+7,Y,bz+66],[X,Y,bz+52]],'#ffd84d',1,true);
-  face([[X,Y-7,bz+66],[X,Y+7,bz+66],[X,Y,bz+52]],'#ffd84d',1,true);
- }
- sign(p.feature==='target'?'SHOOT THIS':repair?'ARMOR CRATE':(item?.label||'AMMO').toUpperCase()+' CRATE',X,Y,bz+34,tint,.63,props,310);
 }
 function barrel(p,props){
  const {x,y,w:a,h:b}=p,X=x+a/2,Y=y+b/2,bz=p.baseZ||0;
@@ -592,6 +600,13 @@ function barrel(p,props){
   ground(x-4,y-4,a+8,b+8,bz+.32,'#191216',1,false,.72);
   return;
  }
+ if(Math.hypot(X-cam.x,Y-cam.y)<800&&gpu?.item?.('fuel',X,Y,bz,-Math.PI/2)){
+  gpu.shade?.(X,Y,bz,0,19,19,.78);
+ }else drumPanels(X,Y,bz);
+ gpu?.halo([X,Y,bz+22],22,'#ff6633',.22,true);
+ sign('FUEL',X,Y,bz+39,'#ffd470',.56,props,310);
+}
+function drumPanels(X,Y,bz){
  const sides=14,pts=(r,z)=>Array.from({length:sides},(_,i)=>[X+r*Math.cos(i*TAU/sides),Y+r*Math.sin(i*TAU/sides),bz+z]);
  // A steel drum: rolled hoops, a hazard band and a rimmed lid with two bungs.
  const hoops=[[11.5,0],[12,1.4],[12,9.4],[12.8,10.4],[12,11.4],[12,18.8],[12.8,19.8],[12,20.8],[12,28.6],[12.5,29.4],[12.3,30.6]].map(([r,z])=>pts(r,z));
@@ -603,8 +618,6 @@ function barrel(p,props){
  face(pts(11.4,29.6),'#4c1b1d',.9);
  gpu?.body(false);
  for(const [r,a] of [[2.1,.7],[1.2,3.8]])face(UNIT[10].map(([u,v])=>[X+7.5*Math.cos(a)+r*u,Y+7.5*Math.sin(a)+r*v,bz+30]),'#b9a48c',1,false,1,-1);
- gpu?.halo([X,Y,bz+22],22,'#ff6633',.22,true);
- sign('FUEL',X,Y,bz+39,'#ffd470',.56,props,310);
 }
 function additiveFace(pts,col,alpha){
  if(gpu?.add)gpu.add(pts,col,alpha);
@@ -620,7 +633,7 @@ function recordScorch(s,flashes){
   const key=e.time.toFixed(3)+'|'+Math.round(e.x)+'|'+Math.round(e.y);
   if(store.seen.has(key))continue;
   store.seen.add(key);
-  store.list.push({x:e.x,y:e.y,z:e.z>25?e.z-14:0,r:e.type==='wreck'?52:38,t:e.time,wreck:e.type==='wreck',power:limit(e.life/(e.type==='wreck'?.98:.72),.5,1)});
+  store.list.push({x:e.x,y:e.y,z:Math.max(0,(e.z||0)-(e.type==='wreck'?18:16)),r:e.type==='wreck'?52:38,t:e.time,wreck:e.type==='wreck',power:limit(e.life/(e.type==='wreck'?.98:.72),.5,1)});
  }
  while(store.list.length&&s.time-store.list[0].t>18)store.list.shift();
  if(store.list.length>36)store.list.splice(0,store.list.length-36);
@@ -1407,10 +1420,12 @@ function cargoBeacon(q,s,reduce){
  gpu?.halo([x,y,bz+3],68,gold,.68);
  if(left){
   const z=reduce?47:6+left*40;
-  box(x-17,y-17,34,34,bz+z,26,'#573b30');
-  for(const d of [-1,1]){
-   box(x+d*10-2,y-18,4,36,bz+z-1,28,gold);
-   box(x-18,y+d*10-2,36,4,bz+z-1,28,gold);
+  if(!gpu?.item?.('cargo',x,y,bz+z,cam.a-Math.PI/2+.14*Math.sin(tick),1,null,gold)){
+   box(x-17,y-17,34,34,bz+z,26,'#573b30');
+   for(const d of [-1,1]){
+    box(x+d*10-2,y-18,4,36,bz+z-1,28,gold);
+    box(x-18,y+d*10-2,36,4,bz+z-1,28,gold);
+   }
   }
   for(let i=0;i<12;i++){
    const edge=pt(i,59,z+93),tip=pt(i,17,z+121);
@@ -1449,6 +1464,10 @@ function supplyStand(q,s,reduce){
   if(q.ready-time<=5)sign(Math.ceil(q.ready-time)+'s',x,y,8+rise,'#b7d5de',.64,props,255);
   return;
  }
+ // The pad stays on the road when the car passes. Clear the floating
+ // object and its label from the sightline between the lens and the roof.
+ const ahead=(x-cam.driverX)*F[0]+(y-cam.driverY)*F[1];
+ if(!cam.replay&&ahead<0&&Math.abs(pos[0])<36&&Math.abs(rise-cam.lift)<38)return;
  const turn=.30*Math.sin(t*1.9+x),u=Math.cos(turn),v=Math.sin(turn);
  const base=17+rise+(reduce?0:Math.sin(phase)*2.3);
  function tr(a,b,z){
@@ -1462,8 +1481,20 @@ function supplyStand(q,s,reduce){
   }
   face(pts,tint,1,false,1,-1-layer,true);
  }
- if(near){gpu?.halo([x,y,11+rise],34,color,.44*near);gpu?.halo([x,y,1+rise],38,color,.45*near);}
- if(kind==='repair'){
+ const packed=pos[2]<680&&gpu?.item?.(kind,x,y,base,cam.a-Math.PI/2+turn);
+ if(near){
+  gpu?.halo([x,y,11+rise],34,color,(packed?.26:.44)*near);
+  gpu?.halo([x,y,1+rise],38,color,.45*near);
+ }
+ if(packed){
+  // Four short trails rise from the powered rim. Stop them in reduced motion.
+  if(!reduce&&pos[2]<390)for(let i=0;i<4;i++){
+   const life=(t*.71+i*.27+(x+20000)*.01)%1,a=i*3+t*.88;
+   const p=point(a,17,2+life*24),b=point(a-.14,17,p[2]-rise-3);
+   const side=(p,r)=>[p[0]+R[0]*r,p[1]+R[1]*r,p[2]];
+   additiveFace([side(b,-.14),side(b,.14),side(p,.56),side(p,-.56)],color,Math.sin(life*Math.PI)*.8);
+  }
+ }else if(kind==='repair'){
   emblem([[-11,4],[-4,4],[-4,11],[4,11],[4,4],[11,4],[11,-4],[4,-4],[4,-11],[-4,-11],[-4,-4],[-11,-4]],color,0,4);
   emblem([[-9,1],[9,1],[9,-1],[-9,-1]],'#eaffef',.5);
   emblem([[-1,9],[1,9],[1,-9],[-1,-9]],'#eaffef',.5);
@@ -1514,7 +1545,42 @@ function supplyStand(q,s,reduce){
  }
  const name=kind==='repair'?'+ ARMOR':kind==='boost'?'» BOOST':kind==='weapon'?'◇ RICOCHET':item?.label.toUpperCase();
  const label=q.cargo?'DROP  /  '+name:q.salvage?name+'  +'+q.amount:name;
- sign(label,x,y,36+rise,q.cargo?'#ffcf64':color,.7,props,q.cargo?870:465);
+ sign(label,x,y,(packed?40:36)+rise,q.cargo?'#ffcf64':color,.7,props,q.cargo?870:465);
+}
+// The pickup is a hand control. The charge it deploys is a separate object.
+function deployedDevice(m,kind,s,still,lot){
+ const {x,y,z=0}=m;
+ if(!visible(x,y,80))return;
+ const decoy=kind==='decoy',mine=kind==='mine',near=Math.hypot(cam.x-x,cam.y-y)<565;
+ const color=decoy?'#d888ff':mine?'#ff522a':'#ff347a';
+ const pulse=still?.54:.5+.5*Math.sin(s.time*(mine?10:7)+x);
+ const packed=near&&gpu?.item?.(kind,x,y,z,-Math.PI/2);
+ if(packed)gpu.shade?.(x,y,z,0,14,13,.7);
+ else if(decoy)box(x-6,y-6,12,12,z,10,'#c86dea');
+ else{
+  const r=mine?7:8;
+  box(x-r,y-r,r*2,r*2,z,mine?4:6,mine?'#2b2d38':'#2f2738');
+  box(x-3,y-3,6,6,z+(mine?4:6),mine?2.5:3,pulse>.5?color:mine?'#ff9d3b':'#ffdf70');
+ }
+ if(decoy){
+  if(lot){
+   for(const [u,v] of UNIT[8])ground(x+25*u-4,y+25*v-4,8,8,z+.3,'#ed8aff',1.25,true,.94);
+   sign('DECOY',x,y,z+23,'#ef9bff',.75,s.props);
+  }
+  return;
+ }
+ const top=z+(mine?7.25:9.25);
+ gpu?.halo([x,y,top],mine?18:22,color,.36+.35*pulse,true);
+ if(packed){
+  const r=1.3+pulse;
+  face(UNIT[10].map(([u,v])=>[x+u*r,y+v*r,top]),pulse>.68?'#ffeadc':color,1.16,false,.88,-1,true);
+ }
+ if(mine){
+  for(const [u,v] of UNIT[8])ground(x+20*u-2,y+20*v-2,4,4,z+.3,'#ff5c44',1,true,.55+.3*pulse);
+ }else{
+  additiveFace(UNIT[36].map(([u,v])=>[x+u*32,y+v*32,z+.45]),'#ff4d79',.22+.12*pulse);
+  if(m.owner===0)sign('C4 ARMED',x,y,z+22,'#ff7aa0',.64,s.props,480);
+ }
 }
 function jumpLane(pad,time,props){
  const {x,y,dir}=pad,pz=pad.z||0;
@@ -1552,7 +1618,11 @@ function weaponPods(c,time,quiet,near,W,tr,b){
  const gun=c.breaker?'breaker':root.Wreck?.equipped(c);
  if(!gun||gun==='standard')return;
  const tint=gun==='breaker'?'#62f8ff':root.Wreck.supplies[gun].color;
- const recoil=quiet?0:limit(((c.visualFire||0)-time+.051)/.116,0,1)*3;
+ const shot=quiet||!c.visualFire?0:limit((c.visualFire-time+.095)/.16,0,1);
+ const recoil=3.8*shot*shot,armed=gun==='remote'&&c.armedRemote;
+ const supply=root.Wreck?.supplies[gun];
+ const rounds=gun==='breaker'?1:limit((c[supply.field]||0)/supply.cap,0,1);
+ const close=!c.id||Math.hypot(c.x-cam.x,c.y-cam.y)<380;
  const z=[19,22,28,21,23,26,20,19][c.type]||19,x=-9-recoil;
  for(const side of [-1,1]){
   const y=side*(W+2.85);
@@ -1589,7 +1659,15 @@ function weaponPods(c,time,quiet,near,W,tr,b){
    }
    face(rings[0],col,.74);face(rings.at(-1),col,.92);
   }
-  if(gun==='napalm'){
+  if(gun==='remote'){
+   // A short square launch cradle with a matching fuchsia charge. The
+   // empty cradle stays visible while the remote trigger is armed.
+   casing([[-4,3.4,2.4,1],[-2,4.3,3.2,1],[6,4.3,3.2,1],[8,3.6,2.8,1]],'#422942');
+   for(const r of [-3.4,3.4])casing([[6,1,2.6,1],[17,1,2.6,1],[19,.6,1.5,1]],'#adb2b9',r);
+   casing([[7,3,.8,-.8],[18,3,.8,-.8]],'#222638');
+   if(!armed)casing([[8,2.2,1.5,2],[15,2.2,1.5,2],[17,1.7,1,2]],tint);
+   end(-4.12,0,1,2.1,'#1c1727');end(-4.3,0,1,1.5,armed?'#fff09b':tint,true);
+  }else if(gun==='napalm'){
    // Twin fuel bottles feeding one nozzle, with the pilot flame lit.
    for(const v of [-2.25,2.25]){
     turned([[-4,1.1],[-3.2,2.1],[-2,2.5],[8,2.5],[9.4,2],[10.4,1]],v,1,'#a83a22');
@@ -1628,7 +1706,9 @@ function weaponPods(c,time,quiet,near,W,tr,b){
    // Three stubby barrels held by a collar.
    casing([[-3,2.6,2.2,1.4],[-1.6,3.9,3.3,1.4],[7.6,3.9,3.3,1.4],[10,3.1,2.7,1.4]],'#353e54');
    casing([[1.4,4.05,3.45,1.4],[4.2,4.05,3.45,1.4]],'#5a80c4');
-   for(const [v,h] of [[-1.85,.1],[1.85,.1],[0,3.2]]){
+   // The triple barrel indexes by one chamber after each shot.
+   for(let j=0;j<3;j++){
+    const a=Math.PI/2+(j+shot)*TAU/3,v=2.1*Math.cos(a),h=1.1+2.1*Math.sin(a);
     turned([[9,1.45],[20.6,1.45],[21.2,1.72],[23,1.72]],v,h,'#7f8696',8);
     end(23.05,v,h,1.2,'#12141f',false,8);
     end(-3.1,v*.7,h*.7+.4,.85,tint,true,8);
@@ -1650,8 +1730,26 @@ function weaponPods(c,time,quiet,near,W,tr,b){
    for(const u of [.2,4.6])face(UNIT[6].map(([a,q])=>at(u+1.7+a*1.7,q*2.2,4.1)),tint,1,false,1,-2,true);
    end(-3.1,0,1,1.7,tint,true);
   }
-  gpu?.halo(at(-3.4,0,1),6,tint,.34);
-  if(!quiet&&c.visualFire>time)gpu?.halo(at(24,0,1),19,tint,.9);
+  if(close){
+   // A four-segment magazine gauge on the rear of the fixed mounting rail.
+   // The moving weapon slides above it, leaving the gauge visible on recoil.
+   const led=(v,h)=>tr(-18.4,y+v,z-3.1+h);
+   b(-18.2,y-4.3,9,8.6,z-4.55,2.9,'#262537');
+   for(let i=0;i<4;i++){
+    const v=-3.65+1.92*i,lit=armed||i<Math.ceil(rounds*4);
+    face([led(v,-.6),led(v+1.4,-.6),led(v+1.4,.65),led(v,.65)],lit?armed?'#ffe390':tint:'#545260',1.1,false,1,-1,lit);
+   }
+   if(shot>.59&&gun!=='remote'){
+    const front=gun==='rail'?28:gun==='mortar'?17:gun==='weapon'?22:25;
+    const len=(shot-.59)*(gun==='rail'?56:33),r=gun==='mortar'?4:2.7;
+    for(const [u,v] of [[r,0],[0,r]]){
+     additiveFace([at(front,-u,1-v),at(front+len,0,1),at(front,u,1+v)],tint,.62*shot);
+     additiveFace([at(front,-u*.5,1-v*.5),at(front+len*.66,0,1),at(front,u*.5,1+v*.5)],'#fff5d5',.82*shot);
+    }
+    gpu?.halo(at(front,0,1),19,tint,.84*shot,true);
+   }
+  }
+  gpu?.halo(at(-3.4,0,1),6,armed?'#ffe390':tint,armed&&!quiet?.58+.22*Math.sin(time*7):.34);
  }
 }
 // Unit circles shared by the tires, brake discs and hubs on every chassis.
@@ -1749,10 +1847,20 @@ function bossGlow(c,time,quiet,tr){
   additiveFace([tr(x-ph*16-r,y,z+ph*26),tr(x-ph*16+r,y,z+ph*26),tr(x-ph*18,y,z+6+ph*32)],i%3?'#ff7a1f':'#ffd35a',.8*(1-ph));
  }
 }
-// A floating brass crown, with a faceted band and six ruby settings.
-// Keep every part in the car's local frame, including on banked roads.
+// Place the crown in the roof's tilted plane, including on banked roads.
 function crownModel(tr,top,t,L,W,player){
  const k=player?.5:.89,x=player?-L*.42:-3,z=top+(player?2:6)+k*Math.sin(2.7*t),turn=t*.74;
+ const center=tr(x,0,z),up=tr(x,0,z+1);
+ // Rotate vertical onto the local roof normal, then turn about that axis.
+ const u=center[1]-up[1],v=up[0]-center[0],w=1+up[2]-center[2],len=Math.hypot(u,v,w);
+ const a=(cam.a-Math.PI/2+.54*Math.sin(turn))/2,sa=Math.sin(a)/len,ca=Math.cos(a)/len;
+ const q=[u*ca+v*sa,v*ca-u*sa,w*sa,w*ca];
+ if(gpu?.item?.('crown',...center,0,k,q)){
+  gpu.halo(tr(x,0,z+8*k),29*k,'#ffbd21',.31,true);
+ }else brassCrown(tr,x,z,k,turn);
+ powerBand(tr,L+12,W+12,2.4,2.2,'#ffb20c',.8,-t*1.8,3);
+}
+function brassCrown(tr,x,z,k,turn){
  const pt=(i,r,h)=>{const a=turn+i*TAU/12;return tr(x+Math.cos(a)*r*k,Math.sin(a)*r*k,z+h*k);};
  for(let i=0;i<12;i++){
   const j=i+1,glint=.84+.26*Math.cos(turn*2+(i+.5)*TAU/6);
@@ -1766,7 +1874,35 @@ function crownModel(tr,top,t,L,W,player){
   gpu?.halo?.(peak(i),3.5*k,'#ffcf35',.48,true);
  }
  gpu?.halo?.(tr(x,0,z+6*k),28*k,'#ffa60d',.19,true);
- powerBand(tr,L+12,W+12,2.4,2.2,'#ffb20c',.8,-t*1.8,3);
+}
+// The exhaust plume starts at the bumper, bends away from a slide, and
+// changes length with speed. Its clock is simulation time, even in a replay.
+function boostPlume(tr,c,ride,L,W,side,color,time,still){
+ const rear=ride?.lo?.[0]??-L,port=side*W*.52;
+ const speed=limit(Math.hypot(c.vx,c.vy)/360,0,1);
+ const drift=still?0:limit((c.vx*Math.sin(c.a)-c.vy*Math.cos(c.a))*.035,-5,5);
+ const pulse=still?0:Math.sin(time*37+side)*.06+Math.sin(time*23-side)*.08;
+ const reach=(still?18:17+speed*13)*(1+pulse);
+ const point=(t,u,v)=>tr(rear+1-t*reach,port+u+drift*t*t,8+v+t*(1+pulse*5));
+ const cone=(t0,r0,t1,r1,tint,alpha)=>{
+  const ring=(t,r)=>UNIT[6].map(([u,v])=>point(t,u*r,v*r));
+  const a=ring(t0,r0),b=ring(t1,r1);
+  for(let i=0;i<6;i++){
+   const j=(i+1)%6;
+   additiveFace([a[i],a[j],b[j],b[i]],tint,alpha);
+  }
+ };
+ cone(0,1.45,.28,2.65,color,.32);
+ cone(.28,2.65,1,.08,color,.22);
+ cone(0,1.2,.58,.05,'#e5faff',.52);
+ gpu?.halo(point(.25,0,0),14,color,.76,true);
+ gpu?.halo(point(.64,0,0),9,color,.36,true);
+ if(still||speed<.42)return;
+ for(let i=0;i<4;i++){
+  const t=(time*3.2+i*.25+.09*side)%1,y=Math.cos(i*2.4+side)*(2+t*3),z=Math.sin(i*2.4+side)*(1+t*3);
+  const d=.32+.94*t;
+  additiveFace([point(d,y-.28,z),point(d,y+.28,z),point(d+.21,y,z)],color,(1-t)*.88);
+ }
 }
 function model(c,time,props,admission,chapter,boosting,quiet,calm){
  const hatch=c.type===3,hearse=c.type===4,rig=c.type===5;
@@ -1892,12 +2028,7 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
    }
    gpu?.halo(clear(ride?tr(ride.tail[0]-1,side*ride.tail[1],ride.tail[2]):tr(-L-3,y,14),-1),m.brakes?15:9,'#ff2045',m.brakes?.94:.55);
    gpu?.halo(clear(ride?tr(ride.head[0]+1,side*ride.head[1],ride.head[2]):tr(L+1.2,y,13),1),13,'#ffe2a6',.64);
-   if(boosting){
-    gpu?.halo(tr(-L-8,side*W*.48,9),19,col,.9);
-    const jet=(x,v,z)=>tr(-L-x,side*W*.48+v,z);
-    face([jet(2,-3,9),jet(24,0,7),jet(2,3,9),jet(2,0,12)],col,1.25,false,.85,-4);
-    face([jet(2,-1.8,10),jet(15,0,8),jet(2,1.8,10)],'#edffff',1,false,1,-5);
-   }
+   if(boosting)boostPlume(tr,c,ride,L,W,side,col,time,quiet||calm);
   }
  }else if(near)patch(0,0,L+15,W+11,.23,'#140f12',.49);
  gpu?.body(true,7);
@@ -2637,7 +2768,7 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
    additiveFace([tr(Math.cos(ang0)*12,Math.sin(ang0)*10,14),tr(Math.cos(ang0)*24,Math.sin(ang0)*18,24),tr(Math.cos(ang0+.2)*14,Math.sin(ang0+.2)*12,26)],'#70f3ff',.8);
   }
  }
- if(chapter&&c.hp>0&&!whole)weaponPods(c,time,quiet,near,W,tr,b);
+ if(chapter&&c.hp>0&&!whole)weaponPods(c,time,quiet||calm,near,W,tr,b);
  if(c.hp>0&&c.visualFire>time){
   gpu?.halo(tr(L+7,0,16),24,c.visualBreaker>time?'#66f6ff':'#ffb545',.93);
   if(soft&&!quiet){
@@ -2856,6 +2987,33 @@ function gateLights(gate,col){
   }
  }
 }
+const fractureColors={
+ fence:['#bac8d0','#646877','#fc6537'],barrier:['#ff8329','#fff1c4','#565968'],
+ fuel:['#ed3428','#ffb948','#683534'],mine:['#55566b','#ff8831','#b5b6c6'],
+ crate:['#f6b93a','#474855','#a2acbc'],store:['#a2efff','#d7f5fa','#8995ae'],
+ doors:['#82cdda','#e1faff','#8696af'],confetti:['#ff52a1','#5ffff8','#ffcf39','#b971fa']
+};
+// Use the existing bouncing fragments as pivots. No extra simulation, and
+// the debris spins the same way when the last hit is played back.
+function fragment(c,z,colors,still){
+ const paper=c.material==='confetti',glass=c.material==='store'||c.material==='doors';
+ const a=still?c.piece:c.spin??c.life*11+c.piece;
+ const u=Math.cos(a),v=Math.sin(a),pitch=a*1.73;
+ const long=c.k*(paper?.69:c.material==='fence'?1.42:1),wide=long*(paper?.37:.46);
+ const tip=Math.sin(pitch),tilt=Math.cos(pitch);
+ const pt=(i,j,d=0)=>[c.x+i*u*long-j*v*wide*tilt,c.y+i*v*long+j*u*wide*tilt,
+  Math.max((c.baseZ||0)+.45,z+j*wide*tip+d)];
+ const col=colors[c.piece%colors.length],opacity=Math.min(1,c.life*5)*(glass?.7:1);
+ const left=pt(-1,-1),right=pt(1,-.72),peak=pt(paper?.88:.4,1);
+ face([left,right,peak,pt(-.94,.84)],col,.86+.3*Math.abs(tilt),false,opacity,0,paper);
+ if(!paper){
+  face([left,pt(0,-.28,1.4),right],glass?'#daffff':'#513f42',1,false,opacity);
+  if(!still&&c.piece%4===0&&z>(c.baseZ||0)+5){
+   const tail=[c.x-c.vx*.042,c.y-c.vy*.042,Math.max((c.baseZ||0)+1,z-(c.vz||0)*.042)];
+   additiveFace([pt(-.21,0),pt(.21,0),tail],glass?'#b9efff':'#ffb255',opacity*.75);
+  }
+ }
+}
 function combatEffects(flashes,time,quiet,calm){
  const mul=calm?.6:1;
  if(soft&&!quiet)for(const d of scorchMap.get(scene)?.list||[])fireball(d,time,calm);
@@ -2877,9 +3035,10 @@ function combatEffects(flashes,time,quiet,calm){
   }
   if(soft&&!quiet&&(type==='wreck'||type==='blast'))continue;
   const wreck=type==='wreck',blast=type==='blast',loot=type==='collect',dust=type==='dust';
+  const floor=Math.max(0,z-(wreck?18:blast?16:type==='break'?21:dust?2:14));
   const radius=quiet?23:loot?19+t*16:wreck?17+t*72:blast?14+t*62:dust?8+t*44:4+t*26;
   if(type!=='spark'){
-   const v=(i,r)=>[x+r*Math.cos(i*TAU/16),y+r*Math.sin(i*TAU/16),.61+(loot?t*24:0)];
+   const v=(i,r)=>[x+r*Math.cos(i*TAU/16),y+r*Math.sin(i*TAU/16),floor+.61+(loot?t*24:0)];
    for(let i=0;i<16;i++){
     additiveFace([v(i,radius),v(i+.85,radius),v(i+.85,radius+3),v(i,radius+3)],color,.85*end*mul);
    }
@@ -2890,7 +3049,7 @@ function combatEffects(flashes,time,quiet,calm){
    if(t<.68){
     // Two expanding fronts separate the hot core from the ground pressure wave.
     const r=radius*(1.05+t*.35),thick=2.5+4*end;
-    const ring=(i,d)=>[x+d*Math.cos(i*TAU/12),y+d*Math.sin(i*TAU/12),Math.max(.8,z-14)];
+    const ring=(i,d)=>[x+d*Math.cos(i*TAU/12),y+d*Math.sin(i*TAU/12),floor+.8];
     for(let i=0;i<12;i++){
      additiveFace([ring(i,r),ring(i+.8,r),ring(i+.8,r+thick),ring(i,r+thick)],'#ffe8b1',end*.42*mul);
     }
@@ -2899,7 +3058,7 @@ function combatEffects(flashes,time,quiet,calm){
    for(let i=0;i<count;i++){
     const a=i*2.406,u=x+Math.cos(a)*(6+t*(wreck?38:30)),v=y+Math.sin(a)*(6+t*(wreck?38:30));
     const r=(12+12*Math.sin(t*Math.PI))*(.58+(i%4)*.19)*(blast?.85:1);
-    const pos=[u,v,15+t*(38+i*5)+i*.96];
+    const pos=[u,v,floor+15+t*(38+i*5)+i*.96];
     const c=t>.56?'#433a45':i%3?'#ff7528':'#ffc878';
     const ball=Array.from({length:8},(_,j)=>[pos[0]+R[0]*r*Math.cos(j*TAU/8),pos[1]+R[1]*r*Math.cos(j*TAU/8),pos[2]+r*Math.sin(j*TAU/8)]);
     if(t<.56)additiveFace(ball,c,Math.min(.58,end*.95)*mul);
@@ -2909,13 +3068,13 @@ function combatEffects(flashes,time,quiet,calm){
    if(wreck)for(let i=0;i<7;i++){
     // Sheet metal and glass tumble away from an eliminated vehicle.
     const a=i*2.399+x*.03,dx=Math.cos(a),dy=Math.sin(a),r=12+t*(46+i*5);
-    const u=x+dx*r,v=y+dy*r,h=Math.max(1,z+(32+i*4)*Math.sin(t*Math.PI)-z*t*t);
+    const u=x+dx*r,v=y+dy*r,h=Math.max(floor+1,z+(32+i*4)*Math.sin(t*Math.PI)-(z-floor)*t*t);
     const spin=a+t*13,ax=Math.cos(spin)*4,ay=Math.sin(spin)*4;
     face([[u-ax,v-ay,h],[u+ax,v+ay,h+2],[u+ay*.6,v-ax*.6,h+4]],i%3?'#a79483':'#9bc4ce',1,false,end,-2);
    }
   }
   if(soft&&!loot){
-   const seed=Math.round(x*3+y)%997,cold=/^#[4-9]/.test(color),ground=Math.max(0,z-(dust?2:14));
+   const seed=Math.round(x*3+y)%997,cold=/^#[4-9]/.test(color),ground=floor;
    if(dust||type==='break')for(let i=0;i<(calm?5:9);i++){
     const a=i*2.399+seed,d=8+(dust?46:34)*(1-Math.exp(-3*t))*(.5+chance(seed+i)*.6),q=(dust?6:9)+17*Math.sqrt(t);
     gpu.puff(SMOKE,8+t*50,x+Math.cos(a)*d,y+Math.sin(a)*d,ground+q*.6+(dust?0:12*chance(i+seed)),q,a,.46,.42,.40,.46*end*Math.min(1,t*12),0,ground);
@@ -2930,7 +3089,7 @@ function combatEffects(flashes,time,quiet,calm){
   for(let i=0;i<n;i++){
    const a=i*2.4+x*.13,dist=(.6+(i*5%11)*.12)*radius;
    const dx=Math.cos(a),dy=Math.sin(a),h=(6+(i*11)%17)*(wreck?2.1:1);
-   const at=(r,off)=>[x+r*dx+R[0]*off,y+r*dy+R[1]*off,Math.max(.5,z+h*Math.sin(t*Math.PI)-z*t*t+(r-dist)*.23)];
+   const at=(r,off)=>[x+r*dx+R[0]*off,y+r*dy+R[1]*off,Math.max(floor+.5,z+h*Math.sin(t*Math.PI)-(z-floor)*t*t+(r-dist)*.23)];
    face([at(dist-9,0),at(dist,-1.12),at(dist+2,0),at(dist,1.12)],i%2?color:'#fff6ca',1.18,false,end,-1,true);
   }
  }
@@ -3168,7 +3327,7 @@ function draw(g,s,o){
   if(s.sprint?.gate)sprintGate(s,s.sprint.gate);
   if(s.sprint?.echo)sprintGhost(s,s.sprint.echo,calm);
  }
- if(!isGarage&&!o.photo)for(const q of s.pickups)if(!s.full||visible(q.x,q.y,45))supplyStand(q,s,o.reduce);
+ if(!isGarage&&!o.photo)for(const q of s.pickups)if(!s.full||visible(q.x,q.y,45))supplyStand(q,s,o.reduce||calm);
  gpu?.body(true);
  for(const c of s.cars)if(!c.id||!isGarage&&(!s.full||visible(c.x,c.y,105)))model(c,s.time,s.props,admission,s.chapter||s.full,!c.id&&o.boosting,o.reduce,calm);
  gpu?.body(false);
@@ -3181,7 +3340,7 @@ function draw(g,s,o){
  for(const p of s.props)if(!p.style&&p.feature!=='shutter'&&p.feature!=='breakable'&&p.feature!=='pump'&&!obstructs(p)&&(!s.full||visible(p.x+p.w/2,p.y+p.h/2,Math.max(p.w,p.h)+58)))drawProp(p,s.props,admission,s.time,o.reduce);
  const env={s,cam,face,deckFace,box,ground,sign,visible,halo,obstructs,hideScreen,time:o.reduce?0:s.time,quiet:o.reduce};
  if(s.full){
-  const streets={...env,skin:kind=>gpu?.body(kind>0,kind),panel:(pts,name)=>gpu.panel(pts,name,NEAR),hardware:!!gpu};
+  const streets={...env,item:gpu?.item,shade:gpu?.shade,calm,skin:kind=>gpu?.body(kind>0,kind),panel:(pts,name)=>gpu.panel(pts,name,NEAR),hardware:!!gpu};
   if(gpu){
    const loose=root.LCRProps?.update(s,o.flashes);
    if(loose){
@@ -3192,45 +3351,19 @@ function draw(g,s,o){
     }
    }
   }
-  gpu?.scenery(visible,obstructs,o.dt);
   root.LCRStreets.draw(streets);
  }
  root.LCRPlaces?.draw(env);
  for(const z of s.zones){box(z.x-19,z.y-12,38,25,0,9,'#755b56');box(z.x-8,z.y-10,21,15,8,6,'#635363');}
- for(const m of s.mines){
-  if(m.kind==='mine'){
-   const pulse=.5+.5*Math.sin((o.reduce?0:s.time)*12+m.x);
-   box(m.x-7,m.y-7,14,14,m.z||0,4,'#2b2d38');
-   box(m.x-3,m.y-3,6,6,(m.z||0)+4,2.5,pulse>.5?'#ff4438':'#ff9d3b');
-   gpu?.halo([m.x,m.y,(m.z||0)+7],20,'#ff4a33',.45+.35*pulse,true);
-   for(let j=0;j<8;j++){
-    const a=j*TAU/8;
-    ground(m.x+20*Math.cos(a)-2,m.y+20*Math.sin(a)-2,4,4,.3+(m.z||0),'#ff5c44',1,true,.55+.3*pulse);
-   }
-  }else{
-   box(m.x-6,m.y-6,12,12,m.z||0,10,'#c86dea');
-   if(lot){
-    for(let j=0;j<8;j++){
-     const a=j*TAU/8;
-     ground(m.x+25*Math.cos(a)-4,m.y+25*Math.sin(a)-4,8,8,.3+(m.z||0),'#ed8aff',1.25,true,.94);
-    }
-    sign('DECOY',m.x,m.y,17+(m.z||0),'#ef9bff',.75,s.props);
-   }
-  }
- }
- if(s.remotes?.length)for(const rm of s.remotes){
-  if(!visible(rm.x,rm.y,80))continue;
-  const pulse=.5+.5*Math.sin((o.reduce?0:s.time)*14+rm.x),rz=rm.z||0;
-  box(rm.x-8,rm.y-8,16,16,rz,6,'#2f2738');
-  box(rm.x-3,rm.y-3,6,6,rz+6,3,pulse>.5?'#ff3c6e':'#ffdf70');
-  gpu?.halo([rm.x,rm.y,rz+10],28,'#ff3c6e',.55+.35*pulse,true);
-  const ring=UNIT[36].map(([u,v])=>[rm.x+u*32,rm.y+v*32,rz+.45]);
-  additiveFace(ring,'#ff4d79',.22+.12*pulse);
-  if(rm.owner===0)sign('C4 ARMED',rm.x,rm.y,rz+22,'#ff7aa0',.64,s.props,480);
- }
+ for(const m of s.mines)deployedDevice(m,m.kind==='mine'?'mine':'decoy',s,calm,lot);
+ for(const rm of s.remotes||[])deployedDevice(rm,'charge',s,calm,lot);
  for(const c of s.crumbs){
-  const q=limit(c.k,2,7),z=Math.max(1,c.z??c.life*17);
-  if(q>4.8){
+  if(!visible(c.x,c.y,28))continue;
+  const q=limit(c.k,2,7),z=(c.baseZ||0)+Math.max(1,c.z??c.life*17);
+  const colors=fractureColors[c.material];
+  if(colors&&(q>3||c.material==='confetti')){
+   fragment(c,z,colors,calm);
+  }else if(q>4.8){
    const a=c.spin||0,u=Math.cos(a)*q,v=Math.sin(a)*q;
    face([[c.x-u,c.y-v,z],[c.x+v*.5,c.y-u*.5,z+q],[c.x+u,c.y+v,z],[c.x-v*.55,c.y+u*.55,z-q*.55]],c.color,1.1);
    face([[c.x-u,c.y-v,z],[c.x+u,c.y+v,z],[c.x-v*.55,c.y+u*.55,z-q*.55]],'#59404a',.96);
@@ -3274,6 +3407,9 @@ function draw(g,s,o){
  drawArcs(s,s.time,o.reduce);
  combatEffects(o.flashes||[],s.time,o.reduce,calm);
  if(!fossil&&!lot&&!iron&&!suburbs&&!pier)sign(s.full?'CLOCK COURT':'FOOD COURT',765,375,67,'#a8cde7',1.05,s.props);
+ // Gather the instanced models only after the street obstacles and traps
+ // have submitted this frame's poses. Compact maps collect them in finish().
+ if(gpu&&s.full)gpu.scenery(visible,obstructs,o.dt);
  if(gpu)gpu.finish();
  else faces.sort((a,b)=>b.d-a.d).forEach(paint);
  if(isGarage){

@@ -77,6 +77,11 @@ def row(name, m):
     return json.dumps(name) + ':' + json.dumps(m, separators=(',', ':'))
 
 
+if ROOT == 'LCRCombatModels':
+    from combat_models import pack
+    pack(work, out, model, picture)
+    sys.exit(0)
+
 kept = {line.split('"')[1]: line.rstrip(',') for line in out.read_text().split('\n') if line.startswith('"')} if out.exists() else {}
 rows = []
 for name in NAMES:
