@@ -4,6 +4,15 @@ Take on five rivals across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 70 · Crown Bounties
+
+Choose **Start match** to play. The last driver standing still wins.
+
+- **Hunt or defend.** After seven seconds, the driver who's dealt the most damage gets a gold crown. A driver with a cloak or respawn protection can't be chosen. If no eligible driver has dealt damage, the hunt waits. Wreck the marked driver and survive the impact, or hold the crown for 15 seconds. Either earns full boost, an instant special recharge and 300 points. The next hunt starts after a nine-second break and favors a different driver. The final two fight without bounties.
+- **Payback.** With respawns enabled, wreck the driver who took you out to earn 200 bonus points. The orange bullseye marks them on the radar. On full maps, press **H**, click the right stick or use **Hunt** on the map. It prioritizes the crowned rival, then the payback target, then the nearest visible car. Cloak removes a rival from tracking until it wears off.
+- **Wreck report.** Compare every driver's wrecks, damage and crowns after each match. Earn three bounties across completed matches to unlock the gold **CROWN** plate in Customize. Only credited attacks on other drivers count for wreck points. Watching a replay won't change your totals.
+- **Your rules.** Crown bounties start on. Switch them off in **Settings → Start match**. The garage remembers your choice. Bounties apply to regular four- and six-car matches only.
+
 ## Build 69 · Full House
 
 **Start match** now puts you on the road with five rivals. The two switches below the button change the regular match. The garage remembers both choices.

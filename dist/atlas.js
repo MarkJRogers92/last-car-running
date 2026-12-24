@@ -21,15 +21,22 @@ function view(s){
 function clear(s){
  const v=view(s);v.target=null;v.path=[];v.updated=-1;
 }
+// A cloak also hides a bounty marker, a pinned route and radar arrows.
+const trackable=(s,c)=>c.id&&c.hp>0&&!(s.matchRules&&c.cloak>0);
 function nearest(s){
  const p=s.cars[0];
- return s.cars.filter(c=>c.id&&c.hp>0).sort((a,b)=>distance(a,p)-distance(b,p))[0];
+ return s.cars.filter(c=>trackable(s,c)).sort((a,b)=>distance(a,p)-distance(b,p))[0];
+}
+function priority(s){
+ const marked=s.cars[s.crown?.id],foe=s.cars[s.matchRules?.drivers[0].foe];
+ if(marked&&trackable(s,marked))return marked;
+ if(foe&&trackable(s,foe))return foe;
 }
 function hunt(s){
  if(s.explore)return;
  const v=view(s);
  if(v.target?.spec){clear(s);return;}
- const car=nearest(s);
+ const car=priority(s)||nearest(s);
  if(!car)return;
  v.target=car;v.updated=-1;
  if(v.zoom)v.center={x:car.x,y:car.y};
@@ -55,7 +62,7 @@ function mark(s,x,y){
  const v=view(s),b=s.bounds;
  if(x<v.ox+b.left*v.k||x>v.ox+b.right*v.k||y<v.oy+b.top*v.k||y>v.oy+b.bottom*v.k)return;
  const q={x:clamp((x-v.ox)/v.k,b.left+32,b.right-32),y:clamp((y-v.oy)/v.k,b.top+32,b.bottom-32)};
- const options=[...(s.attraction?[s.attraction]:[]),...s.cars.filter(c=>c.id&&c.hp>0),...s.pickups.filter(p=>p.ready<=s.time||p===s.drop),...s.portals,...v.gates.filter(t=>!t.gate.broken)];
+ const options=[...(s.attraction?[s.attraction]:[]),...s.cars.filter(c=>trackable(s,c)),...s.pickups.filter(p=>p.ready<=s.time||p===s.drop),...s.portals,...v.gates.filter(t=>!t.gate.broken)];
  const close=options.sort((a,b)=>distance(a,q)-distance(b,q))[0];
  if(close&&distance(close,q)<Math.min(310,14/v.k))v.target=close;
  else{
@@ -75,7 +82,7 @@ function navigate(s){
  const p=s.cars[0],v=view(s);
  if(s.sprint&&v.target!==s.sprint.gate){v.target=s.sprint.gate;v.updated=-1;v.center=null;}
  const t=v.target;
- if(t&&!t.checkpoint&&(t.spec?t.hp<=0:t.cargo?t!==s.drop:t.gate?.broken||t.ready>s.time||!t.moving&&distance(p,t)<41&&(!(t.deck>=0)||t.deck===p.deck)))clear(s);
+ if(t&&!t.checkpoint&&(t.spec?!trackable(s,t):t.cargo?t!==s.drop:t.gate?.broken||t.ready>s.time||!t.moving&&distance(p,t)<41&&(!(t.deck>=0)||t.deck===p.deck)))clear(s);
  if(s.time<v.updated)return v;
  const near=v.target?null:nearest(s);
  const target=v.target||(near&&distance(near,p)>656?near:null);
@@ -380,13 +387,21 @@ function map(g,s,v,ox,oy,k,width,height,big){
   g.strokeStyle=pin;g.lineWidth=2.4;g.beginPath();g.arc(x,y,8,0,TAU);g.stroke();
  }
  for(const q of s.cars){
-  if(!q.id||!q.hp)continue;
+  if(!trackable(s,q))continue;
+  const crowned=s.crown?.id===q.id;
   let x=X(q.x),y=Y(q.y);
-  const color=q.vendetta?'#ff9c45':q.rivalName?'#ffb754':rival;
+  const payback=s.matchRules?.drivers[0].foe===q.id;
+  const color=crowned?'#ffdb40':payback?'#ff8857':q.vendetta?'#ff9c45':q.rivalName?'#ffb754':rival;
   if(!big&&(x<6||y<6||x>width-6||y>height-6)){
    const angle=Math.atan2(y-height/2,x-width/2);
    const m=Math.min((width/2-7)/Math.abs(x-width/2),(height/2-7)/Math.abs(y-height/2));
    pointer(g,width/2+(x-width/2)*m,height/2+(y-height/2)*m,angle,5.2,color);
+  }else if(crowned){
+   const r=big?9:7;
+   const peak=[x-r,y-r*.5,x-r*.42,y,x,y-r*.85,x+r*.42,y,x+r,y-r*.5,x+r*.7,y+r*.56,x-r*.7,y+r*.56,x-r,y-r*.5];
+   track(g,peak,'#17140f',3.7);g.fillStyle=color;g.fill();
+  }else if(payback){
+   dot(g,x,y,7.2,'#17140f');dot(g,x,y,5.7,color);dot(g,x,y,3.8,'#17140f');dot(g,x,y,1.9,color);
   }else if(q.vendetta){
    dot(g,x,y,6.3,'#17140f');
    for(const d of [-1,1])track(g,[x-3.6,y-d*3.6,x+3.6,y+d*3.6],color,2.4);
@@ -460,7 +475,8 @@ function chart(s){
  $('mapClear').disabled=!v.target;
  $('mapHunt').hidden=!!s.explore;
  $('mapHunt').setAttribute('aria-pressed',String(!!v.target?.spec));
- $('mapHunt').textContent=v.target?.spec?'Tracking':'Hunt rival';
+ const rival=priority(s);
+ $('mapHunt').textContent=v.target?.spec?'Tracking':!rival?'Hunt rival':rival.id===s.crown?.id?'Hunt crown':'Payback';
  if(s.sprint){
   $('mapStatus').textContent='Next: '+v.target.title+', '+A.district(s,v.target.x,v.target.y)+'. '+v.target.cue;
   return;

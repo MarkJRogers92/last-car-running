@@ -784,6 +784,10 @@ function gatherLights(s,flashes,time,quiet,calm){
   out.push({x,y,z,r,rgb:hexRgb(hex),intensity,score:prio-dist*.001});
  };
  if(s.arena==='ironworks')push(770,465,56,320,'#ff681d',(quiet?1.4:1.4+.12*Math.sin(time*6))*fx,3);
+ if(s.crown){
+  const c=s.cars[s.crown.id];
+  if(c.hp&&!(c.cloak>0))push(c.x,c.y,(c.z||0)+38,157,'#ffae2c',.53*fx,8);
+ }
  if(s.fuse&&!s.fuse.done){
   const c=s.cars[s.fuse.holder];
   push(c.x,c.y,40,170,'#ff431b',(quiet||calm?1.2:1.25+.45*Math.cos(time*8))*fx,9);
@@ -1745,6 +1749,25 @@ function bossGlow(c,time,quiet,tr){
   additiveFace([tr(x-ph*16-r,y,z+ph*26),tr(x-ph*16+r,y,z+ph*26),tr(x-ph*18,y,z+6+ph*32)],i%3?'#ff7a1f':'#ffd35a',.8*(1-ph));
  }
 }
+// A floating brass crown, with a faceted band and six ruby settings.
+// Keep every part in the car's local frame, including on banked roads.
+function crownModel(tr,top,t,L,W,player){
+ const k=player?.5:.89,x=player?-L*.42:-3,z=top+(player?2:6)+k*Math.sin(2.7*t),turn=t*.74;
+ const pt=(i,r,h)=>{const a=turn+i*TAU/12;return tr(x+Math.cos(a)*r*k,Math.sin(a)*r*k,z+h*k);};
+ for(let i=0;i<12;i++){
+  const j=i+1,glint=.84+.26*Math.cos(turn*2+(i+.5)*TAU/6);
+  const a=pt(i,11,0),b=pt(j,11,0),c=pt(j,11.6,5),d=pt(i,11.6,5);
+  face([a,b,c,d],'#ee8810',glint);
+  face([pt(i,11.5,-1),pt(j,11.5,-1),b,a],'#ffe26c',1.25,false,1,0,true);
+  const peak=n=>n%2?pt(n,12,7):pt(n,15,16);
+  face([d,c,peak(j),peak(i)],i%2?'#ffad12':'#ffdd46',glint*1.12,false,1,0,true);
+  if(i%2)continue;
+  face([pt(i,12.3,0),pt(i+.38,12.3,3.4),pt(i,12.7,7),pt(i-.38,12.3,3.4)],'#f32529',1.08,false,1,0,true);
+  gpu?.halo?.(peak(i),3.5*k,'#ffcf35',.48,true);
+ }
+ gpu?.halo?.(tr(x,0,z+6*k),28*k,'#ffa60d',.19,true);
+ powerBand(tr,L+12,W+12,2.4,2.2,'#ffb20c',.8,-t*1.8,3);
+}
 function model(c,time,props,admission,chapter,boosting,quiet,calm){
  const hatch=c.type===3,hearse=c.type===4,rig=c.type===5;
  const L=[29,37,33,25,35,38,37.7,37.6][c.type]||29,W=[15,18,17,15.8,16.5,19.5,18.1,18][c.type]||15,ca=Math.cos(c.a),sa=Math.sin(c.a),hp=c.hp/c.maxHp,paint=hp<=0?'#41343c':hp<.32?(rig?'#6b3522':hearse?'#3a2558':c.type===1?'#8f623e':c.type===2?'#514357':hatch?'#454937':'#5f2e35'):c.paint||paintwork[c.type];
@@ -2489,6 +2512,8 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
   for(const d of [-1,1])gpu?.halo(sweep(d*13,0,54),5,d>0?'#ff632a':teal,.44,true);
  }
  if((whole||c.bossKind==='tide')&&c.hp>0)bossGlow(c,time,quiet||calm,tr);
+ const crowned=c.hp>0&&scene?.crown?.id===c.id&&!(c.cloak>0);
+ if(crowned)crownModel(tr,top,quiet||calm?0:time,L,W,!c.id);
  // A strapped roof canister. Each square goes dark as its part of the fuse burns.
  const fuse=scene?.fuse,carrying=fuse&&!fuse.done&&fuse.holder===c.id;
  if(c.hp&&carrying){
@@ -2623,9 +2648,13 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
  }
  if(c.hp>0&&c.id&&!cam.replay&&(fuse||scene?.matchRules)&&!c.tow&&!c.windup&&!c.chargeUp){
   const returning=c.safeUntil>time;
-  const name=carrying?'FUSE':returning?'PROTECTED':(c.vendetta?'× ':'')+(c.rivalName||c.spec.name).toUpperCase();
+  const payback=scene.matchRules?.drivers[0].foe===c.id;
+  if(c.cloak>0&&scene.matchRules)return;
+  const name=carrying?'FUSE':returning?'PROTECTED':(payback?'PAYBACK  ':c.vendetta?'× ':'')+(c.rivalName||c.spec.name).toUpperCase();
   const final=scene?.duel?.id===c.id;
-  sign(name+(c.returns?'  +'+c.returns:''),c.x,c.y,lift+top+(carrying?34:15),carrying?'#ff8451':returning?'#7affd2':final||c.vendetta?'#ffcb4f':'#ffd5cb',(carrying||final)?.86:.59,props,carrying||final?1100:670,fuse?undefined:hp);
+  const focus=carrying||final||crowned||payback;
+  const color=carrying?'#ff8451':returning?'#7affd2':crowned?'#ffdf4a':payback?'#ff9364':final||c.vendetta?'#ffcb4f':'#ffd5cb';
+  sign(name+(c.returns?'  +'+c.returns:''),c.x,c.y,lift+top+(carrying||crowned?34:15),color,focus?.86:.59,props,focus?1100:670,fuse?undefined:hp);
  }else if(c.hp>0&&c.id&&!cam.replay)sign(c.tow?'TOW LOCK':c.chargeUp?'RAM CHARGE!':c.windup?(c.windup.side<0?'↶ HAIRPIN':'HAIRPIN ↷'):c.vendetta?'× '+(c.rivalName||c.spec.name).toUpperCase():c.rivalName?.toUpperCase()||'RIVAL '+c.id,c.x,c.y,lift+(c.bossKind?78:c.rivalName&&c.type===2?76:c.rivalName?61:top+12),c.windup||c.chargeUp?'#ffbc50':c.vendetta?'#ff9c45':'#ffd5cb',c.windup||c.chargeUp?.94:.56,props,670,hp);
 }
 // Check the current firing lane, including cover. No steering or shot correction.
