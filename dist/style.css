@@ -33,14 +33,14 @@ kbd{display:inline-block;border:1px solid #62616e;border-radius:3px;padding:0 .2
  #cruise[aria-pressed=true]{background:#216858;border-color:var(--aqua);color:#fff}
 }
 @media(pointer:coarse) and (min-width:690px) and (max-height:515px){
- #touch .steering{grid-template-columns:repeat(4,clamp(44px,6vw,68px))}
- #touch .actions{grid-template-columns:repeat(5,clamp(44px,6vw,68px))}
+ #touch .steering{grid-template-columns:repeat(3,clamp(44px,6vw,68px)) clamp(56px,6vw,68px)}
+ #touch .actions{grid-template-columns:repeat(4,clamp(44px,6vw,68px)) clamp(66px,8vw,76px)}
  #touch [data-input=special]{grid-column:auto}
 }
 
 /* Original lineup art, with the text and active choice legible even without the artwork. */
 #garage .vehicle{position:relative;min-height:76px;padding:.28em .42em .46em;background:linear-gradient(150deg,#26222a,#14151e)}
-#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.webp?v=61);background-repeat:no-repeat;background-size:100% 800%}
+#garage .vehicle::before{content:"";display:block;margin:-.06em 0 .15em;width:min(100%,120px);aspect-ratio:4;background-image:url(garage-lineup.webp?v=62);background-repeat:no-repeat;background-size:100% 800%}
 #garage .vehicle[data-car="1"]::before{background-position:0 14.285714%}
 #garage .vehicle[data-car="2"]::before{background-position:0 28.571429%}
 #garage .vehicle[data-car="3"]::before{background-position:0 42.857143%}
@@ -605,6 +605,12 @@ body{background:radial-gradient(ellipse at 68% 0,#1b1927,transparent 65%),#08090
 @media(min-width:511px) and (min-height:516px){
  .rideHead .tag{white-space:nowrap}
  #menu .rideHead .tag{letter-spacing:.06em;word-spacing:-.28em}
+}
+/* A phone held sideways has no room beside the two buttons, so the heading takes its own line. */
+@media(min-width:511px) and (max-height:515px){
+ .rideHead:has(.tag){flex-wrap:wrap;gap:3px 6px}
+ #menu .rideHead .tag{flex:1 0 100%;line-height:1.1;white-space:nowrap}
+ .rideHead:has(.tag) button{flex:1 1 auto}
 }
 .quick small{display:block;font:inherit;line-height:1.25;color:var(--muted)}
 #pause{position:relative;font-size:0}

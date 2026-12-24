@@ -83,7 +83,7 @@ test('every wave arrives clear of the player, without state or a title left over
 
 test('the rival setting caps how many cars hunt the player and Hard keeps every hunter',()=>{
  for(const [skill,cap] of [['easy',1],['normal',2],['hard',null]]){
-  const s=W.create(0,'fossil','classic','full');s.skill=skill;step(s);
+  const s=W.create(0,'fossil','classic','full');s.skill=skill;s.time=60;step(s);
   assert.equal(s.hunters?.length??null,cap,skill);
  }
  const s=W.create(0,'fossil','onslaught','full');s.skill='easy';s.wave=7;step(s);

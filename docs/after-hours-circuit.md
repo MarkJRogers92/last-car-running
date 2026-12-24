@@ -2,7 +2,7 @@
 
 Open the [game](https://markjrogers92.github.io/last-car-running/) or unzip the offline copy and open **index.html**. Choose a car first, then select **After Hours Circuit** for four bouts. The button shows your current car. Choose an arena and **Start match** for a single fight. The game runs locally with no sign-in or network services.
 
-**Set the Rivals level.** The button beside the map-size switch cycles Easy, Normal and Hard. It controls how many rivals may hunt you at once (one, two or three) and how hard their hits land (60%, 80% or full damage). Rivals who aren’t hunting you fight each other. Hit one and it is likely to come after you. Onslaught adds another hunter every three waves.
+**Set the Rivals level.** The button beside the map-size switch cycles Easy, Normal and Hard. It controls how many rivals may hunt you at once (one, two or three) and how hard their hits land (60%, 80% or full damage). Rivals who aren’t hunting you fight each other. Hit one and it is likely to come after you. On Easy and Normal, a full-map fight opens with 8 or 5 quiet seconds before anybody comes for you, then one rival at a time for a while. Hitting a rival ends the quiet for that car. Onslaught adds another hunter every three waves.
 
 **Take the driving lesson.** New drivers can press **Driving lesson** in the garage, or pull LT on a controller. It runs on the full mall map with no rivals and no damage. The card at the top gives the controls for whatever you are using: keyboard, touch or controller.
 

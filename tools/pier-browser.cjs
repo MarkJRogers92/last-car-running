@@ -13,7 +13,7 @@ const {chromium,webkit}=require('playwright-core'),assert=require('node:assert/s
   page.on('pageerror',e=>{console.error(e.message);errors.push(e.message);});
   await page.goto(process.argv[3]||'http://127.0.0.1:4200/',{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>typeof mode==='string'&&mode==='garage');
-  assert.match(await page.innerText('.top'),/BUILD 61/);
+  assert.match(await page.innerText('.top'),/BUILD 62/);
   assert.equal(await page.locator('#garage .vehicle').count(),8);
   await page.click('#pierArena');
   await page.click('#garage [data-car="6"]');

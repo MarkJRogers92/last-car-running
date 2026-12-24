@@ -92,7 +92,7 @@ async function mobile(browser,origin){
    assert.ok(Math.abs(await p.evaluate(()=>garageOrbit))>1);
   }
   await p.tap('#settingsOpen');await p.tap('#steerToggle');await p.tap('#settingsClose');await p.tap('#start');
-  for(const [width,height] of [[390,844],[360,740],[667,375],[844,390]]){
+  for(const [width,height] of [[390,844],[360,740],[667,375],[740,360],[844,390]]){
    await p.setViewportSize({width,height});
    await p.waitForFunction(w=>window.innerWidth===w,width);
    const pts=await p.evaluate(()=>{
@@ -103,7 +103,7 @@ async function mobile(browser,origin){
      const r=el.getBoundingClientRect(),x=r.x+r.width*(el.id==='steerPad'?.84:.5),y=r.y+r.height/2;
      const hits=el.contains(document.elementFromPoint(x,y));
      const overlaps=controls.some(b=>{if(el===b)return false;const t=b.getBoundingClientRect();return r.left<t.right&&r.right>t.left&&r.top<t.bottom&&r.bottom>t.top;});
-     return {x,y,key:el.id||el.dataset.input,ok:hits&&!overlaps&&r.width>=44&&r.height>=44};
+     return {x,y,key:el.id||el.dataset.input,ok:hits&&!overlaps&&r.width>=44&&r.height>=44&&el.scrollWidth<=el.clientWidth};
     });
    });
    assert.ok(pts.every(p=>p.ok),JSON.stringify({width,pts}));
@@ -113,7 +113,7 @@ async function mobile(browser,origin){
     await send('touchEnd',[]);assert.equal(await p.evaluate(()=>input().steer),0);
    }
   }
-  console.log('PASS mobile controls across four viewports'+(session?', touch rotation and simultaneous steering + drift + fire':''));
+  console.log('PASS mobile controls across five viewports'+(session?', touch rotation and simultaneous steering + drift + fire':''));
  }finally{await p.context().close();}
 }
 (async()=>{

@@ -4,6 +4,15 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 62 · Room to Breathe
+
+A calmer start to a match, and a tidier garage and controls on phones.
+
+- **Time to get going.** On Easy and Normal, rivals on the full maps start on each other. Nobody comes for you for the first 8 seconds on Easy or 5 on Normal, and then only one at a time until 24 or 15 seconds. Before this, the nearest rival usually drove straight into you within three seconds.
+- **Start it yourself if you like.** Hit a rival early and that car fights back at once. A driver with a grudge still comes straight for you.
+- **Hard, Onslaught, Boss Rush and compact maps play as before.**
+- **Phones held sideways:** "Special" fits its button, and the "Choose your car" heading stays on one line.
+
 ## Build 61 · True Colours
 
 A tidy-up of the scenery added in Build 59. Nothing about play changes.
