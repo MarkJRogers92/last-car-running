@@ -114,3 +114,43 @@ test('an upgrade hands tracks to the new worker and skips a song that failed to 
  sw.controller={postMessage(m){posted.push(m.url);}};
  changed();assert.deepEqual(posted,['night/press.mp3?v=77']);
 });
+function mediaWorker(replies){
+ const hooks={},scope='https://example.test/game/',url=scope+'signal/deciding.mp3?v=76',requests=[];
+ let saved;
+ const cache={async match(key){assert.equal(key,url);return saved?.clone();},async put(key,response){
+  assert.equal(key,url);assert.equal(response.status,200);saved=response;
+ }};
+ const box={self:{registration:{scope},addEventListener:(key,callback)=>hooks[key]=callback},Request,Response,URL,
+  caches:{open:async()=>cache},fetch:async(key,options)=>{
+   assert.equal(key,url);requests.push(options?.cache);const reply=replies.shift();
+   if(!reply)throw Error('offline');
+   return reply;
+  }};
+ vm.runInNewContext(source('sw.js'),box);
+ return {requests,cached:()=>saved?.clone(),
+  save(){
+   let pending;hooks.message({data:{type:'save-song',url},waitUntil:p=>pending=p});return pending;
+  },
+  read(range){
+   let result;hooks.fetch({request:new Request(url,{headers:{range}}),respondWith:p=>result=p});return result;
+  }};
+}
+const partial=(bytes,range)=>new Response(bytes,{status:206,headers:{'Content-Range':range,'Content-Type':'audio/mpeg'}});
+test('a complete first-play media range is stored once and can be sought after disconnecting',async()=>{
+ const media=mediaWorker([partial('abcdefgh','bytes 0-7/8')]);
+ await media.save();const cached=media.cached();
+ assert.equal(cached?.status,200);assert.equal(cached.headers.get('Content-Range'),null);
+ assert.equal(cached.headers.get('Content-Length'),'8');assert.equal(await cached.text(),'abcdefgh');
+ const r=await media.read('bytes=2-4');
+ assert.equal(r.status,206);assert.equal(r.headers.get('Content-Range'),'bytes 2-4/8');
+ assert.equal(await r.text(),'cde');assert.equal(media.requests.length,1);
+});
+test('a genuine fragment, a missing range or a truncated body retries without poisoning offline audio',async()=>{
+ for(const broken of [partial('efgh','bytes 4-7/8'),partial('abc','bytes 0-2/8'),partial('abc','bytes 0-7/8'),new Response('abc',{status:206})]){
+  const media=mediaWorker([broken,new Response('abcdefgh')]);
+  await media.save();assert.equal(media.requests.length,2);assert.equal(media.requests[1],'reload');
+  assert.equal(await media.cached().text(),'abcdefgh');assert.equal(await (await media.read('bytes=-3')).text(),'fgh');
+ }
+ const short=mediaWorker([partial('abc','bytes 0-2/8'),partial('abc','bytes 0-7/8')]);
+ await short.save();assert.equal(short.requests.length,2);assert.equal(short.cached(),undefined);
+});
