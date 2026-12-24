@@ -398,7 +398,7 @@ function pavement({s,face,visible,group}){
  }
 }
 const pieces=new WeakMap();
-function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,skin=()=>{},quiet=false,obstructs=()=>false}){
+function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,skin=()=>{},quiet=false,obstructs=()=>false,item,shade,calm=false}){
  const fixed=!!group;
  const park=s.arena==='fossil',lot=s.arena==='drivein',iron=s.arena==='ironworks',sub=s.arena==='suburbs',pier=s.arena==='pier',mall=!park&&!lot&&!iron&&!sub&&!pier;
  const rand=(n)=>((Math.imul(n,1664525)+1013904223)>>>0)/4294967296;
@@ -1050,21 +1050,43 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
  function breakable(p){
   const {x,y,w,h,visual}=p;
   if(!visible(x+w/2,y+h/2,Math.hypot(w,h)/2+190)||obstructs(p))return;
-  const X=x+w/2,Y=y+h/2;
-  if(!p.broken&&Math.hypot(cam.x-X,cam.y-Y)<600){
+  const X=x+w/2,Y=y+h/2,bz=p.baseZ||0,distance=Math.hypot(cam.x-X,cam.y-Y);
+  // Replays share the map with the match. A future impact has not happened yet.
+  if(p.broken&&p.brokenAt>s.time)p={...p,broken:false};
+  const fall=p.broken?(quiet?1:clamp((s.time-(p.brokenAt??s.time-2))/.84,0,1)):0;
+  if(item&&distance<820){
+   if(visual==='pump'&&!p.broken&&item('pump',X,Y,bz,Y>465?0:Math.PI)){
+    shade?.(X,Y,bz,0,22,18,.7);
+    halo([X,Y,bz+46],17,'#ffb444',.56);
+    return;
+   }
+   if(visual==='barrier'){
+    const u=Math.min(1,fall*1.4),a=(u*u*(3-2*u)-.10*Math.sin((fall-u/1.4)*11))*Math.PI*.49;
+    const q=[Math.sin(a/2),0,0,Math.cos(a/2)];
+    if(item('barrier',X,Y,bz,0,1,q)){
+     shade?.(X,Y-16*Math.sin(a),bz,0,w*.68,12+18*Math.sin(a),.63);
+     if(!p.broken)for(const side of [-1,1]){
+      const glow=quiet||calm?.43:.4+.25*Math.sin(time*5.4+side*1.57+X);
+      halo([X+side*24,Y,bz+37],11,'#ffac28',glow);
+     }
+     return;
+    }
+   }
+  }
+  if(!p.broken&&distance<600){
    // The rest carry painted lettering, unless there is no sign sheet to print.
    const text=visual==='bone'?'BONE QUARRY':hardware?null:lettering[visual];
    if(text)sign(text,X,Y,(p.baseZ||0)+(visual==='screen'?126:visual==='bone'?111:visual==='sign'?68:76),
     visual==='bone'?'#ffe4b1':'#ffd18a',.9,s.props,600);
   }
-  const fall=p.broken?(quiet?1:clamp((s.time-(p.brokenAt??s.time-2))/.84,0,1)):0;
   // Cache world-space vertices for the two stable poses. Always resubmit
   // through the dynamic pass, so broken pieces never reappear on rematch.
-  if(p.broken&&fall<1)return shape(p,fall,face,halo,letter);
+  const links=visual==='fence'&&distance<580;
+  if(p.broken&&fall<1)return shape(p,fall,face,halo,letter,links);
   let mesh=pieces.get(p);
-  if(!mesh||mesh.broken!==p.broken){
-   mesh={broken:p.broken,faces:[],lights:[],words:[]};
-   shape(p,fall,(...args)=>mesh.faces.push(args),(...args)=>mesh.lights.push(args),(...args)=>mesh.words.push(args));
+  if(!mesh||mesh.broken!==p.broken||mesh.links!==links){
+   mesh={broken:p.broken,links,faces:[],lights:[],words:[]};
+   shape(p,fall,(...args)=>mesh.faces.push(args),(...args)=>mesh.lights.push(args),(...args)=>mesh.words.push(args),links);
    pieces.set(p,mesh);
   }
   for(const args of mesh.faces)face(...args);
@@ -1072,7 +1094,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   for(const args of mesh.words)letter(...args);
  }
  function letter(pts,name){if(hardware)panel(pts,name);}
- function shape(p,fall,face,halo,letter){
+ function shape(p,fall,face,halo,letter,links){
   const {x,y,w,h,visual}=p,bz=p.baseZ||0;
   const X=x+w/2,Y=y+h/2,half=w/2,depth=h/2;
   const ease=fall*fall*(3-2*fall);
@@ -1128,10 +1150,24 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
     }
     slab(10,-3,17,4,6,23,'#30313c');
     slab(8,-3,15,5,6,7,'#f6bc6b');
-    halo([X,Y,45],21,'#ffbe62',.35);
+    halo([X,Y,bz+45],21,'#ffbe62',.35);
    }else{
-    angle();slab(-14,-14,0,28,28,5,'#454551');
-    slab(-9,-8,7,18,16,31,'#693f39');slab(6,-5,3,7,10,8,'#e9a655');
+    // Leave the footplate bolted down as the scorched shell peels away.
+    slab(-13,-10,0,26,20,2.4,'#292431');
+    slab(-11,-8,2.4,22,16,1.4,'#635453');
+    slab(-9,-6,3.8,18,12,1.2,'#241e2a');
+    for(const u of [-8,6])for(const v of [-6,4])slab(u,v,4.8,2,2,1.6,'#a49789');
+    for(const u of [-5,3]){
+     const z=u<0?9:12;
+     slab(u,-2,5,3,4,z-5,'#43353a');
+     slab(u-.5,-2.5,z,4,5,1.5,'#bf7842');
+     slab(u+.4,-1.5,z+1.5,2.2,3,.25,'#231f2e');
+    }
+    angle();
+    slab(-10,-1,11,20,3,16,'#832e29');
+    slab(-9,2,12,18,1,9,'#422831');
+    slab(-11,-1,26,22,5,2,'#8c7975');
+    slab(-6,3,21,10,1,4,'#272332');
    }
    return;
   }
@@ -1153,10 +1189,35 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    angle(i);
    const u=-half+i*width,v=-Math.min(depth,5);
    if(visual==='fence'){
-    slab(u,v,0,5,10,52,'#78696a');
-    for(const z of [12,30,48])slab(u,v+2,z,width,5,3,'#9b8980');
-    // Diagonal braces remain visible from either side.
-    plate([u,v,12],[u+2,v,12],[u+width,v,48],[u+width-2,v,48],'#635d60');
+    // Buckle the middle sections first. Each bay carries its own mesh,
+    // reflector and brace through the fall, then rests at a different angle.
+    const delay=i===0||i===3?.16:.02,t=clamp((fall-delay-i*.027)/.71,0,1);
+    tilt=t*t*(3-2*t)*[1.42,1.54,1.49,1.38][i];
+    const edge=u+width-(i===bays-1?5:0);
+    for(const post of i===bays-1?[u,edge]:[u]){
+     slab(post,v,0,5,10,52,'#646472');
+     slab(post-.35,v-.4,52.2,5.7,10.8,1.8,'#abb6ba');
+     slab(post-.24,v-.3,35,5.48,10.6,5,'#ec653c');
+    }
+    for(const h of [8,48])slab(u+5,v+2,h,edge-u-5,5,3,'#a3a3a7');
+    if(links){
+     // Two offset layers of wire, clipped to the opening between rails.
+     const left=u+5,right=edge,lo=11,hi=48;
+     for(const dir of [-1,1])for(let k=left-(hi-lo);k<right;k+=12){
+      const x0=Math.max(k,left),x1=Math.min(k+hi-lo,right);
+      if(x1-x0<.8)continue;
+      const z0=dir>0?lo+x0-k:hi-x0+k,z1=z0+dir*(x1-x0),y=dir*.56;
+      plate([x0,y,z0],[x1,y,z1],[x1,y,z1+.64],[x0,y,z0+.64],dir>0?'#8b969f':'#626a76');
+     }
+    }
+    const [a,b]=i%2?[46,10]:[10,46];
+    plate([u+5,v+1,a],[u+5,v+1,a+2],[edge,v+1,b+2],[edge,v+1,b],'#9196a2');
+    for(const side of [-1,1]){
+     const mid=(u+5+edge)/2,y=side*4.5;
+     panelAt(mid-8,y,25,16,9,'#31262a');
+     for(const d of [-6,0])plate([mid+d,y+side*.32,26],[mid+d+3,y+side*.32,26],
+      [mid+d+6,y+side*.32,33],[mid+d+3,y+side*.32,33],'#ffd66a',true);
+    }
    }else if(visual==='bone'){
     // Curved ribs meet the spine above the road. Each rib falls with its
     // own section of the frame.

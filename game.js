@@ -1045,9 +1045,9 @@ function eventFX(e){
  }
  if(type==='bowled'||type==='beamed'||type==='twisted'){flash('spark',x,y,16+(state.cars[e.car]?.roadZ||0),.36,type==='beamed'?'#8affc9':'#ffd6ec');if(e.car===0)addShake(.8);}
  if(type==='blast'&&e.ring){if(Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<560)addShake(.5);}
- else if(type==='blast'){flash('blast',x,y,16,.72,'#ff7f32');if(Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<560)addShake(.72);}
+ else if(type==='blast'){flash('blast',x,y,16+(e.z||0),.72,'#ff7f32');if(Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<560)addShake(.72);}
  if(type==='landed')flash('dust',x,y,2+(state.hills?.length?window.LCRArenas.terrainAt(state,x,y).z:0),.65,'#ffb83e');
- if(type==='smash'||type==='route'||type==='cover'||type==='supply'||type==='backdrop')flash('break',x,y,21+(state.hills?.length?window.LCRArenas.terrainAt(state,x,y).z:0),.57,'#ffd78a');
+ if(type==='smash'||type==='route'||type==='cover'||type==='supply'||type==='backdrop')flash('break',x,y,21+(e.z??(state.hills?.length?window.LCRArenas.terrainAt(state,x,y).z:0)),.57,'#ffd78a');
  if(type==='wreck'){flash('wreck',x,y,18+(state.cars[e.car]?.z||0),.98,'#ff7738');if(e.car===0||Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<620)addShake(e.car===0?1:.68);}
  if(type==='freezeHit')flash('collect',x,y,15,.46,'#79f3ff');
  if(type==='shield')flash('collect',x,y,14,.42,'#70f8ff');
@@ -2781,7 +2781,7 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
     toast(W.supplies[state.drop.kind].label.toUpperCase()+' DROP: '+area,3.2);
    }
    if(k.type==='claimed')pushFeed(carLabel(k.car)+' CLAIMED THE DROP','gold',3);
-   if((k.type==='fire'||k.type.endsWith('Fire'))&&state.cars[k.car])state.cars[k.car].visualFire=state.time+.065;
+   if((k.type==='fire'||k.type.endsWith('Fire')||k.type==='remotePlant')&&state.cars[k.car])state.cars[k.car].visualFire=state.time+.065;
    if(k.type==='breaker')state.cars[k.car].visualBreaker=state.time+.12;
    if(k.car===0&&k.type==='transfer'){cx=k.x;cy=k.y;const v=atlas.view(state);v.updated=-1;if(v.target?.other!==undefined)atlas.clear(state);toast('SHORTCUT: '+window.LCRArenas.district(state,k.x,k.y));}
    if(k.car===0&&k.type==='breaker')toast('BREAKER FIRED',.85);
