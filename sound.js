@@ -37,7 +37,11 @@ const cues={
  napalm:[250,470,.18,'triangle',.11],mortar:[205,400,.2,'triangle',.11],bank:[620,1150,.12,'triangle',.11],surge:[90,240,.2,'triangle',.08],collect:[660,1320,.24,'sine',.12],revive:[330,880,.4,'sine',.14],draft:[130,545,.2,'triangle',.1],
  container:[110,30,.6,'triangle',.25],bowled:[190,48,.4,'triangle',.24],beamed:[240,900,.5,'sine',.14],twisted:[420,90,.5,'triangle',.18],
  gateAhead:[580,1040,.22,'sine',.12],gateBehind:[360,210,.22,'triangle',.11],
- countFlip:[1150,780,.04,'triangle',.05],signOn:[120,120,.16,'sawtooth',.02],signLine:[1500,1200,.02,'triangle',.025],signPress:[210,95,.07,'triangle',.08]
+ countFlip:[1150,780,.04,'triangle',.05],signOn:[120,120,.16,'sawtooth',.02],signLine:[1500,1200,.02,'triangle',.025],signPress:[210,95,.07,'triangle',.08],
+ blowoff:[2800,620,.26,'triangle',.08],whoosh:[480,190,.34,'sine',.11],lowArmor:[260,180,.18,'sine',.09],
+ medalGold:[523,1046,.42,'sine',.14],sprintGo:[440,880,.26,'triangle',.13],
+ shatter:[1620,240,.34,'triangle',.17],tide:[190,52,.58,'sine',.21],
+ hornAir:[392,392,.44,'sawtooth',.14],hornKlaxon:[620,420,.36,'square',.11],hornMuscle:[330,330,.42,'sawtooth',.13],hornOrgan:[220,220,.55,'triangle',.13],hornSurf:[587,784,.36,'sine',.12]
 };
 const texture={
  tear:[5700,340,.52,.29],scrape:[4800,1600,.26,.18],
@@ -61,7 +65,7 @@ const voList=['start','wreck','double','overdrive','frozen','win','hillcrest','a
 const RATE=32000;
 // Browsers turn a limited signal back up; this undoes it for ordinary sounds.
 const TRIM=.6;
-const sheets=[['boom',1],['wreck',5],['crunch',9],['boom2',3],['crunch2',14],['blaze',21],['shot',41],['shot2',43],...'surge tick thwack grab mend spool drop rocket spread flamer tube zap pierce bank frost crack guard clink arm plant pulse jet ramp jetburn power veil armor crate splinter shutter chime ping tap fall fanfare clear horn sizzle gush thunder grind shear whistle flap buzz letter switch'.split(' ').map((k,i)=>[k,45+2*i]),['siren',31],['quake',33],['hum',35],['pins',37]];
+const sheets=[['boom',1],['wreck',5],['crunch',9],['boom2',3],['crunch2',14],['blaze',21],['shot',41],['shot2',43],...'surge tick thwack grab mend spool drop rocket spread flamer tube zap pierce bank frost crack guard clink arm plant pulse jet ramp jetburn power veil armor crate splinter shutter chime ping tap fall fanfare clear horn sizzle gush thunder grind shear whistle flap buzz letter switch'.split(' ').map((k,i)=>[k,45+2*i]),['siren',31],['quake',33],['hum',35],['pins',37],['blowoff',161],['whoosh',163],['lowwarn',165],['medal',167],['sgo',169],['shatter',171],['tidal',173],['hornAir',175],['hornKlaxon',177],['hornMuscle',179],['hornOrgan',181],['hornSurf',183]];
 const sheetPriority=['buzz','flap','switch','letter','shot','shot2','boom','boom2','crunch','crunch2','tick','thwack','surge','spool','guard','grab','mend','tap','wreck','blaze'];
 const coreSamples=['sfx-explode','sfx-ram','sfx-rail','sfx-emp','sfx-freeze','sfx-smash','sfx-drop','vo-start','vo-wreck','vo-double','vo-win'];
 const voicePriority=name=>/^(warden|surveyor|kiln|win|double)/.test(name)?3:/^(grudge|wreck)/.test(name)?2:1;
@@ -84,7 +88,11 @@ const voices={
  waveClear:['clear',1,.54],waveStart:['horn',1,.48],boss:['horn',.75,.55],bossRage:['horn',.89,.55],ambush:['horn',1.5,.36],
  bossMark:['ping',.63,.3],bossStoke:['jetburn',.7,.5],bossBroken:['crack',.8,.8],burn:['sizzle',1,.5],rewind:['veil',1.8,.2],
  gateAhead:['chime',1.15,.45],gateBehind:['ping',.68,.38],
- countFlip:['flap',1,.5],signOn:['buzz',1,.21],signLine:['letter',1,.2],signPress:['switch',1,.38]
+ countFlip:['flap',1,.5],signOn:['buzz',1,.21],signLine:['letter',1,.2],signPress:['switch',1,.38],
+ blowoff:['blowoff',1,.32],whoosh:['whoosh',1,.46],lowArmor:['lowwarn',1,.24],
+ medalGold:['medal',1,.5],sprintGo:['sgo',1,.46],
+ shatter:['shatter',1,.62],tide:['tidal',1,.72],
+ hornAir:['hornAir',1,.45],hornKlaxon:['hornKlaxon',1,.42],hornMuscle:['hornMuscle',1,.44],hornOrgan:['hornOrgan',1,.45],hornSurf:['hornSurf',1,.42]
 };
 // Notes stay in tune; every other sound is a little different each time.
 const tuned=new Set(['grab','mend','chime','ping','power','veil','armor','fanfare','clear','fall','horn','buzz']);
@@ -151,7 +159,19 @@ const recipes={
  buzz:[.62,1.3,['n',0,.0004,.005,9000,3000,.7],['c',0,.12,.22],['t',.012,.014,.13,120,120,.5,6],['t',.012,.014,.11,240,240,.26,5],['k',.012,.008,.09,150,5200,.35],['n',.012,.014,.11,5400,4600,.16,3,.1,120]],
  letter:[.13,1.2,['n',0,.0004,.004,7000,3500,.5],['w',0,1900,.5],['t',0,.001,.01,1300,1000,.3]],
  switch:[.34,1.4,['n',0,.0005,.011,6000,1300,.8],['t',0,.001,.034,210,85,1,1,.015],['c',0,.3,.26],['n',.058,.0004,.007,6000,2200,.5],['c',.058,.2,.26,.2],['t',.058,.001,.018,340,180,.5]],
- whistle:[1.25,1.1,['t',0,.14,.38,1250,560,.4,0,.5,6],['n',0,.16,.34,2600,900,.7,1.4,.4]]
+ whistle:[1.25,1.1,['t',0,.14,.38,1250,560,.4,0,.5,6],['n',0,.16,.34,2600,900,.7,1.4,.4]],
+ blowoff:[.5,1.3,['n',0,.008,.18,4800,1100,1,2.2,.24],['n',.02,.01,.14,1900,520,.55]],
+ whoosh:[.62,1.25,['n',0,.14,.18,160,1200,.85,1.1,.28],['n',.1,.05,.24,1100,210,.9,1,.22]],
+ lowwarn:[.42,1.1,['t',0,.01,.11,220,165,.7,1.2,.1],['t',.16,.01,.11,196,155,.55,1.2,.1]],
+ medal:[1.25,1.15,['t',0,.004,.1,523.3,523.3,.38,.6],['t',.08,.004,.12,659.3,659.3,.38,.6],['t',.16,.004,.12,784,784,.4,.6],['t',.24,.004,.38,1046.5,1046.5,.46,.5],['t',.24,.004,.32,1568,1568,.18]],
+ sgo:[.7,1.2,['t',0,.003,.09,440,440,.42,.8],['t',.07,.003,.1,659.3,659.3,.44,.8],['t',.15,.003,.24,880,880,.5,.7]],
+ shatter:[.95,1.5,['n',0,.0004,.012,12000,6800,1.2],['k',0,.002,.2,180,5600,.95],['c',0,.26,.38],['c',.03,.19,.3,-.5],['c',.07,.24,.26,.5],['t',0,.002,.1,160,46,1.1,1,.04]],
+ tidal:[1.35,1.4,['n',0,.04,.46,240,1150,1.3,0,.32,8],['n',.02,.03,.38,3200,520,.7,.8],['t',0,.01,.36,88,36,1.2,1.6,.12],['k',.06,.06,.35,70,1800,.55]],
+ hornAir:[.75,1.4,['t',0,.015,.22,349.2,349.2,.5,3.2],['t',0,.015,.22,440,440,.4,3.2],['n',0,.01,.2,1800,900,.24,1.2]],
+ hornKlaxon:[.68,1.35,['t',0,.008,.12,587,440,.5,4],['t',.14,.008,.16,587,415,.5,4],['n',0,.006,.14,2200,1400,.22,1.5]],
+ hornMuscle:[.78,1.4,['t',0,.01,.28,277.2,277.2,.48,2.8],['t',0,.01,.28,349.2,349.2,.42,2.8],['t',0,.01,.28,138.6,138.6,.3,.8]],
+ hornOrgan:[.95,1.25,['t',0,.03,.42,220,220,.38,1.5],['t',0,.03,.42,261.6,261.6,.34,1.5],['t',0,.03,.42,311.1,311.1,.3,1.5],['t',0,.03,.42,110,110,.32,1.2]],
+ hornSurf:[.65,1.15,['t',0,.006,.12,523.3,523.3,.4,.8],['t',.08,.006,.12,659.3,659.3,.4,.8],['t',.16,.006,.24,784,784,.44,.8]]
 };
 function paint(kind,seed){
  const base=kind.replace(/\d$/,''),recipe=recipes[base],length=recipe?recipe[0]:{boom:2.5,wreck:3.3,crunch:.8,blaze:4.4,siren:2.9,quake:3.4,hum:2.7,pins:1.5}[base],n=Math.round(length*RATE);
@@ -403,6 +423,19 @@ function paintTrack(kind){
 function create(Context){
  let bed,flame,flameSide,lastFlame=-1,busy=[],light=[],boosted=false,painted=Object.create(null),synthBufs=Object.create(null),synthNode=null;
  let ac,mix,bgmGain,gain,motor,tread,filter,noise,on=false,ticket=0,last=Object.create(null),lastEngine=-1;
+ let spaceIn,spaceDelay,spaceFb,spaceLp,spaceWet,arenaSpace='mall';
+ const SPACE={
+  mall:[.095,.28,2100,.22],ironworks:[.135,.34,3200,.24],fossil:[.21,.26,1800,.18],
+  suburbs:[.11,.16,1700,.11],drivein:[.16,.12,1500,.08],pier:[.18,.20,2400,.14]
+ };
+ function tuneSpace(){
+  if(!spaceDelay||!ac)return;
+  const [dt,fb,hz,wet]=SPACE[arenaSpace]||SPACE.mall,t=ac.currentTime;
+  spaceDelay.delayTime.setTargetAtTime(dt,t,.1);
+  spaceFb.gain.setTargetAtTime(fb,t,.1);
+  spaceLp.frequency.setTargetAtTime(hz,t,.1);
+  spaceWet.gain.setTargetAtTime(wet,t,.1);
+ }
  let buffers=Object.create(null),requested=new Set(),samplesRequested=false,lastVoice=-10,queuedVoice=null,voiceTimer=null;
  let bgm=null,mediaKey=null,mediaPlaying=false,mediaTicket=0,musicOn=false,bgmTrack='bgm',home='bgm',bossOn=false,hiddenNow=false,musicContextFailed=false;
  const wiredBgm=typeof WeakSet==='function'?new WeakSet():new Set();
@@ -499,6 +532,18 @@ function create(Context){
    out.gain.value=TRIM;limit.connect(out);out.connect(ac.destination);output=limit;
   }
   mix.connect(output);bgmGain.connect(output);
+  if(ac.createDelay&&ac.createBiquadFilter&&ac.createGain){
+   try{
+    spaceIn=ac.createGain();spaceIn.gain.value=1;
+    spaceDelay=ac.createDelay(1);spaceFb=ac.createGain();
+    spaceLp=ac.createBiquadFilter();spaceLp.type='lowpass';spaceLp.Q.value=.5;
+    spaceWet=ac.createGain();
+    spaceIn.connect(spaceDelay);spaceDelay.connect(spaceLp);
+    spaceLp.connect(spaceFb);spaceFb.connect(spaceDelay);
+    spaceLp.connect(spaceWet);spaceWet.connect(mix);
+    tuneSpace();
+   }catch(_){spaceIn=spaceDelay=spaceFb=spaceLp=spaceWet=null;}
+  }
  }
  function suspendContext(){
   if(ac&&ac.state==='running'&&typeof ac.suspend==='function')try{ac.suspend().catch?.(()=>{});}catch(_){}
@@ -558,6 +603,7 @@ function create(Context){
   if(pan&&ac.createStereoPanner){
    output=ac.createStereoPanner();output.pan.value=Math.max(-1,Math.min(1,pan));output.connect(mix);
   }
+  if(spaceIn&&!/^sign|^countFlip|^lowArmor/.test(name))try{output.connect(spaceIn);}catch(_){}
   if(far>.02&&ac.createBiquadFilter){
    const air=ac.createBiquadFilter();air.type='lowpass';air.Q.value=.4;
    air.frequency.value=260+15000*Math.pow(1-Math.min(1,far),3);air.connect(output);output=air;
@@ -735,6 +781,7 @@ function create(Context){
   }else prepareMusic();
  }
  function setArena(id){
+  arenaSpace=SPACE[id]?id:'mall';tuneSpace();
   if(id==='suburbs'){ensureSample('vo-hillcrest');ensureSample('vo-airtime');}
   home=id==='suburbs'?'bgm-suburbs':synthTracks.has(id)?id:'bgm';track();
  }

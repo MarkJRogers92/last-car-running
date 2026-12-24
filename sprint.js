@@ -21,19 +21,26 @@ function clock(ticks){
 function goals(id){return [1,1.25,1.6].map(k=>Math.round(courses[id].gold*k)*60);}
 function medal(id,ticks){return ['Gold','Silver','Bronze'][goals(id).findIndex(t=>ticks<=t)]||'Finished';}
 function records(saved,cars){
+ const valid=r=>Number.isInteger(r?.car)&&r.car>=0&&r.car<cars&&Array.isArray(r.splits)&&r.splits.length===6&&
+  r.splits.every((n,i)=>Number.isSafeInteger(n)&&n>(r.splits[i-1]||0));
+ const cleanByCar=raw=>{
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+  const byCar={};
+  for(const [k,v] of Object.entries(raw)){
+   const ci=Number(k);
+   if(Number.isInteger(ci)&&String(ci)===k&&ci>=0&&ci<cars&&Number.isSafeInteger(v)&&v>0&&v<1e7)byCar[ci]=v;
+  }
+  return Object.keys(byCar).length?byCar:null;
+ };
  const out={};
  for(const [id,c] of Object.entries(courses)){
   const r=saved?.[id];
-  if(Number.isInteger(r?.car)&&r.car>=0&&r.car<cars&&Array.isArray(r.splits)&&r.splits.length===c.points.length&&
-     r.splits.every((n,i)=>Number.isSafeInteger(n)&&n>(r.splits[i-1]||0))){
+  if(valid(r)&&r.splits.length===c.points.length){
    const entry={car:r.car,splits:r.splits};
-   if(r.byCar&&typeof r.byCar==='object'&&!Array.isArray(r.byCar)){
-    const byCar={};
-    for(const [k,v] of Object.entries(r.byCar)){
-     const ci=Number(k);
-     if(Number.isInteger(ci)&&String(ci)===k&&ci>=0&&ci<cars&&Number.isSafeInteger(v)&&v>0&&v<1e7)byCar[ci]=v;
-    }
-    if(Object.keys(byCar).length)entry.byCar=byCar;
+   const bc=cleanByCar(r.byCar);if(bc)entry.byCar=bc;
+   if(valid(r.rev)&&r.rev.splits.length===c.points.length){
+    entry.rev={car:r.rev.car,splits:r.rev.splits};
+    const rbc=cleanByCar(r.rev.byCar);if(rbc)entry.rev.byCar=rbc;
    }
    out[id]=entry;
   }
@@ -58,21 +65,22 @@ function pose(line,t,end){
  const a=line[i+3]/1000,d=line[i+7]/1000-a;
  return {x:lerp(0),y:lerp(1),z:lerp(2),a:a+Math.atan2(Math.sin(d),Math.cos(d))*f};
 }
-function start(s,id,best,ghost){
- const course=courses[id],p=s.cars[0];
- const gates=course.points.map(([x,y,deck=-1],i,pts)=>{
-  const [u,v]=pts[i-1]||[p.x,p.y],a=Math.atan2(y-v,x-u);
-  const next=pts[i+1],bend=next?Math.atan2(next[1]-y,next[0]-x)-a:0;
-  const reverse=next&&Math.cos(bend)<-.7;
-  const turn=reverse?0:Math.abs(Math.sin(bend))<.5?0:Math.sign(Math.sin(bend));
-  const cue=!next?'Finish':reverse?'Turn':turn>0?'Right':turn<0?'Left':'Straight';
+function start(s,id,best,ghost,opts){
+ const course=courses[id],p=s.cars[0],reverse=!!opts?.reverse,hazards=!!opts?.hazards;
+ const pts=reverse?course.points.slice().reverse():course.points;
+ const gates=pts.map(([x,y,deck=-1],i,all)=>{
+  const [u,v]=all[i-1]||[p.x,p.y],a=Math.atan2(y-v,x-u);
+  const next=all[i+1],bend=next?Math.atan2(next[1]-y,next[0]-x)-a:0;
+  const flip=next&&Math.cos(bend)<-.7;
+  const turn=flip?0:Math.abs(Math.sin(bend))<.5?0:Math.sign(Math.sin(bend));
+  const cue=!next?'Finish':flip?'Turn':turn>0?'Right':turn<0?'Left':'Straight';
   return {x,y,deck,a,turn,cue,checkpoint:i+1,title:next?'Gate '+(i+1):'Finish'};
  });
- const run=s.sprint={id,gates,gate:gates[0],ticks:0,best,splits:[],line:[],ghost,echo:null};
+ const run=s.sprint={id,gates,gate:gates[0],ticks:0,best,splits:[],line:[],ghost,echo:null,...(reverse?{reverse:true}:{}),...(hazards?{hazards:true}:{})};
  sample(run.line,p);
- // Keep only pickups that let the player push the car harder, and clear explosives.
+ // Keep only pickups that let the player push the car harder, and clear explosives unless Hazard Sprint is on.
  s.pickups=s.pickups.filter(q=>q.kind==='boost'||q.kind==='overdrive');
- for(const prop of s.props)if(prop.feature==='barrel'||prop.feature==='pump')prop.broken=true;
+ if(!hazards)for(const prop of s.props)if(prop.feature==='barrel'||prop.feature==='pump')prop.broken=true;
  return run;
 }
 function tick(s){

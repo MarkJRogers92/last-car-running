@@ -17,7 +17,8 @@ uniform int venue;  // mall, park, drive-in, ironworks, suburbs
 uniform vec3 haze;
 uniform vec4 car[4],lamps[4]; // position, direction / half-length, height, alive, boost
 uniform vec4 flashPos[8],flashCol[8]; // xyz, radius; rgb, intensity
-uniform float storm;
+uniform float storm,time,dim;
+uniform vec3 boostCol;
 uniform sampler2D grain;
 vec3 combatLight(vec2 p,float z){
  vec3 sum=vec3(0.);
@@ -85,13 +86,15 @@ vec3 localLight(vec2 p){
 const groundLight=`
 void groundLight(vec2 p,out vec4 glow,out vec4 beam){
  vec3 cl=combatLight(p,0.);
- glow=vec4(cl/(1.+cl*.75)+localLight(p)*.52,1.);beam=vec4(0.);
+vec3 groundGlow=cl/(1.+cl*.75)+localLight(p)*.52*(1.-dim);
+ glow=vec4(groundGlow,1.);beam=vec4(0.);
  for(int i=0;i<4;i++){
   vec2 q=vehicleSpace(p,i);
   float L=lamps[i].x,lamp=headlights(p,0.,i);
   beam+=vec4(lamp,lamp*car[i].zw,0.);
   vec2 back=vec2((q.x+L+8.)/26.,(abs(q.y)-10.)/9.);
-  vec3 tail=mix(vec3(.93,.033,.076),vec3(.08,.74,1.),lamps[i].w);
+  vec3 customBoost=i==0&&dot(boostCol,vec3(1.))>.01?boostCol:vec3(.08,.74,1.);
+  vec3 tail=mix(vec3(.93,.033,.076),customBoost,lamps[i].w);
   float strength=1.-smoothstep(4.,70.,lamps[i].y);
   glow.rgb+=tail*exp(-dot(back,back))*.60*lamps[i].z*strength;
   vec2 offset=max(abs(q)-vec2(L*.77,12.),0.);
@@ -185,8 +188,8 @@ vec3 surface(vec2 p,float depth,vec3 ray){
   sea=p.y>=1460.;
   bool board=p.y>=1060.||(p.y>=618.&&lane<.5);
   if(sea){
-   float wave=sin(p.x*.039+p.y*.12+noiseAt(p*.023)*8.)*.5+.5;
-   float small=noiseAt(p*vec2(.075,.26));
+   float wave=sin(p.x*.039+p.y*.12-time*1.35+noiseAt(p*.023+vec2(time*.08,-time*.05))*8.)*.5+.5;
+   float small=noiseAt(p*vec2(.075,.26)+vec2(time*.16,-time*.12));
    base=vec3(.035,.195,.235)*(.74+.32*wave+.24*small);
    skin=vec4(.5,.5,.5,1.);
   }else if(board){
@@ -201,31 +204,40 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  if(venue==0)base*=1.+.14*(texture(grain,(floor(p/28.)+.5)/256.,-16.).r-.5)*clamp(1.3-depth/700.,0.,1.);
  base*=mix(1.,.62,water*.8);
  vec2 slope=(skin.rg*2.-1.)*fine*(1.-water);
- vec2 swell=vec2(rippleAt(p*.31),rippleAt(p*vec2(.35,.07)+61.5))*.8+vec2(grit,noiseAt(p*vec2(.63,.11)))*.2-.5;
+ vec2 swell=vec2(rippleAt(p*.31+vec2(time*.18,time*.09)),rippleAt(p*vec2(.35,.07)+61.5+vec2(-time*.12,time*.15)))*.8+vec2(grit,noiseAt(p*vec2(.63,.11)))*.2-.5;
+ if(water>.08&&!sea&&venue!=2&&venue!=3&&time>0.){
+  vec2 cell=floor(p/42.),local=fract(p/42.)-.5;
+  float seed=noiseAt(cell*13.7+.5);
+  float ph=fract(time*.95+seed*7.1);
+  vec2 off=(vec2(noiseAt(cell*5.1+3.),noiseAt(cell*8.3+11.))-.5)*.45;
+  float d=length(local-off);
+  float ring=sin((d-ph*.42)*42.)*exp(-abs(d-ph*.42)*16.)*(1.-ph)*step(d,.48);
+  swell+=normalize(local-off+1e-4)*ring*.42*water;
+ }
  swell*=venue==0?.42:.8;
  vec2 warp=slope*.9+swell;
- if(sea)warp=vec2(sin(p.y*.23+p.x*.028),cos(p.y*.14+noiseAt(p*.031)*6.))*.7;
+ if(sea)warp=vec2(sin(p.y*.23+p.x*.028-time*1.6),cos(p.y*.14-time*1.1+noiseAt(p*.031+vec2(time*.06,0.))*6.))*.7;
  float wet=sea?.91:(venue==0?.62:venue==1?.56:venue==3?.48:venue==4?.56:.36)*mix(.42,1.,lane);
  // Three looks along the ripple blur a thin neon line instead of folding it.
  vec2 bend=warp*vec2(.008,.041)*(1.24-.80*water);
  vec4 reflection=vec4(0.);
  for(int i=0;i<3;i++){vec4 m=texture(mirror,uv+bend*(.45+.55*float(i)));reflection+=vec4(m.rgb*m.a,m.a)*(i==1?.4:.3);}
  vec3 up=normalize(vec3(ray.xy+warp*.22,incidence+.02));
- vec3 above=skyAt(up,mix(5.2,2.2,water));
- if(!wide&&venue==0)above=haze*1.19;
+ vec3 above=skyAt(up,mix(5.2,2.2,water))*(1.-dim*.78);
+ if(!wide&&venue==0)above=haze*1.19*(1.-dim*.78);
  vec3 reflected=above*(1.-reflection.a)+reflection.rgb;
  float fresnel=pow(max(0.,1.-incidence),4.);
  float gloss=clamp(wet*(.12+water*.52+.52*fresnel),0.,.92);
- vec3 color=mix(base,reflected,gloss);
+ vec3 color=mix(base*(1.-dim*.58),reflected,gloss);
  vec3 key=keyWay();
  vec3 bump=normalize(vec3(slope*1.3,1.));
- color+=base*keyTint()*max(0.,dot(bump,key))*.42;
+ color+=base*keyTint()*max(0.,dot(bump,key))*.42*(1.-dim*.78);
  float relief=clamp(1.+dot(slope,vec2(.6,-.5)),.55,1.6);
  vec4 glow,beam;
  ${baked?'glow=texture(glowMap,uv);beam=texture(beamMap,uv);':'groundLight(p,glow,beam);'}
  color+=glow.rgb*(.50+.30*water+.26*fresnel)*relief;
  color+=vec3(.22,.28,.42)*storm*(.25+.65*water);
- if(wide)color+=(mark.g*vec3(.36,.165,.05)+mark.b*vec3(.024,.174,.290))*(.62*relief+water*.36);
+ if(wide)color+=(mark.g*vec3(.36,.165,.05)+mark.b*vec3(.024,.174,.290))*(.62*relief+water*.36)*(1.-dim*.78);
  // Low beams rake across the surface, so its grain stands out in them.
  color+=vec3(.41,.385,.28)*(beam.x*(.30+.24*water)+1.5*(base.r+base.g+base.b)*max(.55*beam.x,beam.x-.75*dot(slope,beam.yz)));
  color*=glow.a;
@@ -331,7 +343,7 @@ void main(){
  if(!lit){
   vec3 viewDir=normalize(eye-world);
   if(dot(n,viewDir)<0.)n=-n;
-  vec3 pools=localLight(world.xy);
+  vec3 pools=localLight(world.xy)*(1.-dim*.75);
   float light=0.;
   for(int i=0;i<4;i++)light+=headlights(world.xy,world.z,i);
   vec3 bounce=vec3(.65,.56,.41)*light+pools+combatLight(world.xy,world.z);
@@ -351,21 +363,23 @@ void main(){
   }else if(attr.y==23.){
    // A lake at night: ripples break up the sky, and the shallows show at the rim.
    float far=smoothstep(180.,1400.,rangeXY);
-   vec2 rip=(vec2(rippleAt(plane*vec2(.12,.29)),rippleAt(plane.yx*vec2(.13,.33)+9.))-.5)*mix(.30,.07,far);
+   vec2 rip=(vec2(rippleAt(plane*vec2(.12,.29)+time*vec2(.32,-.24)),rippleAt(plane.yx*vec2(.13,.33)+9.+time*vec2(-.22,.28)))-.5)*mix(.30,.07,far);
    vec3 up=normalize(vec3(rip,1.)),r=reflect(-viewDir,up);r.z=abs(r.z);
    float edge=1.-clamp(dot(viewDir,up),0.,1.);edge*=edge;edge*=edge;
-   col=paint.rgb*vec3(.13,.24,.28)*(.70+.65*rippleAt(plane*.041))*(1.+2.*bounce);
-   col+=skyAt(normalize(r),1.6)*(.22+.74*edge);
-   col+=keyTint()*(.55*pow(max(0.,dot(r,keyWay())),42.)+.05*smoothstep(.62,.9,rippleAt(plane*vec2(.05,.40))));
-   if(wide)col+=lampLight(street,(world.xy-limits.xy)/limits.zw)*.30*(.5+rip.x*2.5);
+   col=paint.rgb*vec3(.13,.24,.28)*(.70+.65*rippleAt(plane*.041+vec2(time*.12,-time*.08)))*(1.+2.*bounce);
+   col+=skyAt(normalize(r),1.6)*(.22+.74*edge)*(1.-dim*.75);
+   col+=keyTint()*(.55*pow(max(0.,dot(r,keyWay())),42.)+.05*smoothstep(.62,.9,rippleAt(plane*vec2(.05,.40)+vec2(time*.15,0.))))*(1.-dim*.75);
+   if(wide)col+=lampLight(street,(world.xy-limits.xy)/limits.zw)*.30*(.5+rip.x*2.5)*(1.-dim*.75);
    // A swimming pool is lit from below.
-   col+=paint.rgb*(.20+.30*rippleAt(plane*vec2(.09,.13)))*step(.9,paint.g);
+   col+=paint.rgb*(.20+.30*rippleAt(plane*vec2(.09,.13)+vec2(time*.22,time*.14)))*step(.9,paint.g);
   }else if(attr.y==22.){
    // Slag: the melt glows through seams in a cooling crust.
-   float slab=noiseAt(plane*.030)*.66+noiseAt(plane*.093+7.3)*.34,far=smoothstep(260.,1300.,rangeXY);
-   float seam=mix(1.-smoothstep(.012,.062,abs(slab-.5)),.34,far),pool=mix(smoothstep(.70,.80,slab),.10,far);
+   vec2 drift=plane*.030+vec2(time*.04,-time*.03);
+   float slab=noiseAt(drift)*.66+noiseAt(plane*.093+7.3-vec2(time*.08,-time*.05))*.34,far=smoothstep(260.,1300.,rangeXY);
+   float pulse=.92+.16*sin(time*2.5+plane.x*.025);
+   float seam=mix(1.-smoothstep(.012,.062,abs(slab-.5)),.34,far)*pulse,pool=mix(smoothstep(.70,.80,slab),.10,far)*pulse;
    col=mix(vec3(.150,.040,.026)*(.55+.9*noiseAt(plane*.31)),paint.rgb*vec3(1.05,.80,.55),clamp(seam*.85+pool,0.,1.));
-   col+=vec3(.42,.12,.02)*(1.-smoothstep(.0,.17,abs(slab-.5)))*.35+vec3(.50,.36,.09)*pool;
+   col+=vec3(.42,.12,.02)*(1.-smoothstep(.0,.17,abs(slab-.5)))*.35*pulse+vec3(.50,.36,.09)*pool;
   }else if(attr.y==1.||attr.y==6.){
    // Shared environment highlights, with a darker tint and sharper
    // horizon in the glass. No world-space grain sliding across the car.
@@ -421,9 +435,9 @@ void main(){
    vec3 key=keyWay(),tone=keyTint();
    // The moon or sun rakes across the relief, the sky fills from above, and
    // the nearest street lamps wash up the walls.
-   vec3 fill=(venue==0||venue==4?vec3(1.02,1.02,1.16):vec3(.92,.92,.98))*grime*(1.+.30*(bump.z-n.z));
-   fill+=tone*(.95*max(0.,dot(bump,key))-.10);
-   if(wide)fill+=lampLight(street,(world.xy-limits.xy)/limits.zw)*1.35*(1.-smoothstep(70.,250.,world.z))*(1.+dot(bump-n,vec3(.4,.3,.9)));
+   vec3 fill=(venue==0||venue==4?vec3(1.02,1.02,1.16):vec3(.92,.92,.98))*grime*(1.+.30*(bump.z-n.z))*(1.-dim*.75);
+   fill+=tone*(.95*max(0.,dot(bump,key))-.10)*(1.-dim*.75);
+   if(wide)fill+=lampLight(street,(world.xy-limits.xy)/limits.zw)*1.35*(1.-smoothstep(70.,250.,world.z))*(1.+dot(bump-n,vec3(.4,.3,.9)))*(1.-dim*.75);
    col=base*(max(fill,.12)+bounce*(1.+1.2*dot(bump-n,viewDir)));
    col+=bounce*.07;
    if(layer>=0){
@@ -511,6 +525,7 @@ precision highp float;
 uniform sampler2D src,glow;
 uniform vec3 lift,gain;
 uniform float bloom,rush;
+uniform vec4 mood; // lowArmor pulse, cloak tint, overdrive warmth, impact flash
 in vec2 uv;
 out vec4 frag;
 void main(){
@@ -525,10 +540,14 @@ void main(){
   col.r=mix(col.r,texture(src,uv-c*edge*.011).r,.6);
   col.b=mix(col.b,texture(src,uv+c*edge*.011).b,.6);
  }
- col+=texture(glow,uv).rgb*bloom;
+ col+=texture(glow,uv).rgb*(bloom+mood.z*.26+mood.w*.30);
  float lum=dot(col,vec3(.2126,.7152,.0722));
  col=mix(col+lift*(1.-smoothstep(0.,.42,lum)),col*gain,smoothstep(0.,.62,lum));
- col=mix(vec3(dot(col,vec3(.2126,.7152,.0722))),col,1.10);
+ col=mix(vec3(dot(col,vec3(.2126,.7152,.0722))),col,1.10-mood.x*.28);
+ if(mood.x>0.){float vig=smoothstep(.25,.72,length(c))*mood.x;col=mix(col,vec3(.48,.04,.06),vig*.52);}
+ if(mood.y>0.){col=mix(col,col*vec3(.78,.94,1.22)+vec3(.02,.04,.09),mood.y*.42);}
+ if(mood.z>0.){col*=mix(vec3(1.),vec3(1.12,1.03,.86),mood.z*.55);}
+ if(mood.w>0.){col+=vec3(.22,.19,.16)*mood.w;}
  col=max(col,0.);
  // Untouched up to mid grey, then a shoulder that keeps hue in the highlights.
  float top=max(col.r,max(col.g,col.b));
@@ -667,14 +686,14 @@ void main(){
  }else{
   metal=smoothstep(.34,.55,bright);
  }
- vec3 pools=localLight(world.xy);
+ vec3 pools=localLight(world.xy)*(1.-dim*.65);
  float beam=0.;
  for(int i=0;i<4;i++)beam+=headlights(world.xy,world.z,i);
  vec3 fire=combatLight(world.xy,world.z);
  vec3 key=normalize(vec3(-.37,.69,.62));
  vec3 warm=venue==2?vec3(1.,.74,.60):venue==3?vec3(1.,.76,.58):vec3(.86,.94,1.);
  float up=n.z*.5+.5;
- vec3 light=mix(vec3(.27,.25,.33),vec3(.70,.72,.82),up*up)+warm*.46*max(0.,dot(n,key))+vec3(.65,.56,.41)*beam+pools*1.4+fire;
+ vec3 light=mix(vec3(.27,.25,.33),vec3(.70,.72,.82),up*up)*(1.-dim*.65)+warm*.46*max(0.,dot(n,key))*(1.-dim*.65)+vec3(.65,.56,.41)*beam+pools*1.4+fire;
  light+=vec3(.14,.18,.28)*storm*(.4+.6*max(0.,n.z));
  float nv=clamp(dot(n,view),0.,1.),f=1.-nv;
  float fresnel=f*f;fresnel*=fresnel*f;
@@ -956,7 +975,7 @@ function pipeline(gl){
   gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
   const u={p};
-  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','flashPos','flashCol','storm','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','state','door','coat','shade','skin','bump','parts','glowMap','beamMap','films','wreck','unit','plan','smoothed'])u[name]=gl.getUniformLocation(p,name);
+  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','flashPos','flashCol','storm','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','state','door','coat','shade','skin','bump','parts','glowMap','beamMap','films','wreck','unit','plan','smoothed'])u[name]=gl.getUniformLocation(p,name);
   gl.useProgram(p);gl.uniform1i(u.grain,0);gl.uniform1i(u.mirror,1);gl.uniform1i(u.signs,2);gl.uniform1i(u.street,3);gl.uniform1i(u.plan,15);gl.uniform1i(u.dome,9);gl.uniform1i(u.detail,10);gl.uniform1i(u.glowMap,11);gl.uniform1i(u.beamMap,12);gl.uniform1i(u.films,13);gl.uniform1f(u.presence,1);
   return u;
  }
@@ -1044,7 +1063,7 @@ function pipeline(gl){
    [[.002,.008,.030],[1.05,1.00,.95],.76],
    [[.002,.014,.020],[1.02,1.01,1.04],.84]
   ];
-  function show(venue,rush){
+  function show(venue,rush,mood=[0,0,0,0]){
    gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.BLEND);gl.bindVertexArray(null);
    gl.bindFramebuffer(gl.READ_FRAMEBUFFER,draw);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,full.fb);
    gl.blitFramebuffer(0,0,full.w,full.h,0,0,full.w,full.h,gl.COLOR_BUFFER_BIT,gl.NEAREST);
@@ -1058,7 +1077,7 @@ function pipeline(gl){
    gl.disable(gl.BLEND);
    const [lift,gain,bloom]=looks[venue];
    gl.useProgram(out.p);gl.uniform3fv(out.lift,lift);gl.uniform3fv(out.gain,gain);
-   gl.uniform1f(out.bloom,bloom*1.12);gl.uniform1f(out.rush,rush);
+   gl.uniform1f(out.bloom,bloom*1.12);gl.uniform1f(out.rush,rush);gl.uniform4fv(out.mood,mood);
    gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,chain[0].tex);
    gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,full.tex);
    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,canvas.width,canvas.height);
@@ -1103,7 +1122,7 @@ function pipeline(gl){
   const firstPlate=list.length;
   for(const plate of ['REWIND','HOOKED','FR33BIE','APEX','RIP-66','NO-BRK','HI-TIDE','NO-KEY'])list.push([plate,'#181b2b','#efdfb9']);
   // Plates the player can earn. The names match LOOKS in game.js.
-  for(const plate of ['ROOKIE','HUNTER','S-RANK','NIGHT','ENDLESS','LEGEND'])list.push([plate,'#181b2b',plate==='LEGEND'?'#ffcf4a':'#efdfb9']);
+  for(const plate of ['ROOKIE','HUNTER','S-RANK','NIGHT','ENDLESS','LEGEND','APEX-1','GOLD-6','CHAMP','MAYHEM'])list.push([plate,'#181b2b',plate==='LEGEND'||plate==='GOLD-6'||plate==='CHAMP'?'#ffcf4a':'#efdfb9']);
   const cols=4,rows=Math.max(1,Math.ceil(list.length/cols));
   sheet.width=cols*384;sheet.height=rows*96;
   const g=sheet.getContext('2d');
@@ -1322,6 +1341,7 @@ function pipeline(gl){
  }
  const fog=[[.106,.098,.172],[.149,.255,.347],[.317,.15,.215],[.25,.105,.095],[.114,.129,.212],[.090,.179,.223]];
  let material=0,look=0,rush=0,showroom=0,spare=0;
+ const mood=new Float32Array(4),boostRgb=new Float32Array(3);
  // How large to draw the 3D picture, compared with the overlay.
  const sizes=[1,.90,.78,.62],keepPace=pacer(sizes.length);
  function fineScreen(){return (root.devicePixelRatio||1)>1.3;}
@@ -1368,28 +1388,22 @@ function pipeline(gl){
  }
  // Surface textures arrive as two grey strips, eight pictures tall. Slope math
  // runs with flat array indexing, sliced per layer so first load never hitches.
- let fine=0,matTex=null,matLoaded=false,matFailed=false;
+ let fine=0,matTex=null,matTexSize=0,matLoaded=false,matFailed=false;
  const spans=new Float32Array(8).fill(100);
  function initMaterials(){
   if(matLoaded)return;
   const kit=root.LCRMaterials;
-  if(!matTex){
-   matTex=gl.createTexture();
+  const wantSize=kit?Math.max(1,kit.size||1):1;
+  if(!matTex||matTexSize!==wantSize){
+   if(matTex)gl.deleteTexture(matTex);
+   matTex=gl.createTexture();matTexSize=wantSize;
    gl.activeTexture(gl.TEXTURE10);gl.bindTexture(gl.TEXTURE_2D_ARRAY,matTex);
-   gl.texStorage3D(gl.TEXTURE_2D_ARRAY,kit?Math.log2(kit.size)+1:1,gl.RGBA8,kit?kit.size:1,kit?kit.size:1,8);
+   gl.texStorage3D(gl.TEXTURE_2D_ARRAY,wantSize>1?Math.log2(wantSize)+1:1,gl.RGBA8,wantSize,wantSize,8);
    gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
    gl.activeTexture(gl.TEXTURE1);
   }
   if(!kit||typeof Image!=='function')return;
   matLoaded=true;
-  if(kit.size>1){
-   if(matTex)gl.deleteTexture(matTex);
-   matTex=gl.createTexture();
-   gl.activeTexture(gl.TEXTURE10);gl.bindTexture(gl.TEXTURE_2D_ARRAY,matTex);
-   gl.texStorage3D(gl.TEXTURE_2D_ARRAY,Math.log2(kit.size)+1,gl.RGBA8,kit.size,kit.size,8);
-   gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
-   gl.activeTexture(gl.TEXTURE1);
-  }
   spans.set(kit.span);
   const n=kit.size,grey=[],steep=[.6,1.3,1.5,1.6,1.7,1,1.6,1.1],wrap=n-1;
   const bakeLayers=()=>{
@@ -1471,7 +1485,9 @@ function pipeline(gl){
      g.drawImage(picture,0,0);
      grey[i][k]=g.getImageData(0,0,n,n).data;
      if(--left||gl.isContextLost())return;
-     gl.activeTexture(gl.TEXTURE13);gl.bindTexture(gl.TEXTURE_2D_ARRAY,gl.createTexture());
+     if(filmsTex)gl.deleteTexture(filmsTex);
+     filmsTex=gl.createTexture();
+     gl.activeTexture(gl.TEXTURE13);gl.bindTexture(gl.TEXTURE_2D_ARRAY,filmsTex);
      gl.texStorage3D(gl.TEXTURE_2D_ARRAY,4,gl.RGBA8,n,n,sheets.length);
      gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
      grey.forEach((part,z)=>{
@@ -1485,7 +1501,7 @@ function pipeline(gl){
    };
    picture.src=source;
   }
-  let ready=false;
+  let ready=false,filmsTex=null;
   return {look,clear(){count=0;},ready:()=>ready,waiting:()=>!ready&&!failed&&wanted.length>0,
    add(sheet,frame,x,y,z,size,turn,red,green,blue,alpha,heat,floor){
     const depth=(x-view.x)*view.fx+(y-view.y)*view.fy;
@@ -1534,7 +1550,7 @@ function pipeline(gl){
  if(films)looks.push(films.look);
  try{garage=carModels();}catch(e){console.warn('Simple car models enabled.',e.message);}
  if(garage)looks.push(garage.look);
- function begin({ctx,w,h,f,cx,cy,F,sp,cp,cam,s,boosting,lights,storm,calm,dt=0}){
+ function begin({ctx,w,h,f,cx,cy,F,sp,cp,cam,s,boosting,lights,storm,calm,dt=0,time=0,dim=0,mode=''}){
   const output=ctx.canvas;
   // First, so that a new drawing size takes effect whole. A frame later the
   // mirror picture would be missing, and every reflection would blink.
@@ -1558,6 +1574,16 @@ function pipeline(gl){
   look=venue;paintSky(venue);
   rush=calm?0:rush+((boosting?1:0)-rush)*Math.min(1,dt*7);
   if(rush<.004)rush=0;
+  const p0=s.cars[0],hpFrac=p0&&p0.maxHp?p0.hp/p0.maxHp:1,lowA=!calm&&mode==='playing'&&p0?.hp>0&&hpFrac<.25?(1-hpFrac/.25)*(.65+.35*Math.sin(time*7)):0;
+  mood[0]=lowA;
+  mood[1]=!calm&&mode==='playing'&&p0?.cloak>0?Math.min(1,p0.cloak/.4):0;
+  mood[2]=!calm&&mode==='playing'&&p0?.overdrive>0?Math.min(1,p0.overdrive/.5):0;
+  mood[3]=!calm&&mode==='playing'&&p0?.hit>0?Math.min(1,p0.hit/.15)*.45:0;
+  const fl=p0?.flame;
+  if(typeof fl==='string'&&fl[0]==='#'){
+   const hex=fl.slice(1),iv=parseInt(hex.length===3?hex.split('').map(x=>x+x).join(''):hex,16);
+   boostRgb[0]=(iv>>16)/255;boostRgb[1]=((iv>>8)&255)/255;boostRgb[2]=(iv&255)/255;
+  }else boostRgb.fill(0);
   for(let i=0;i<4;i++){
    const c=s.cars[i],j=i*4;
    cars[j]=c?c.x:-1e4;cars[j+1]=c?c.y:-1e4;
@@ -1573,6 +1599,7 @@ function pipeline(gl){
    gl.uniform1i(u.venue,venue);gl.uniform1i(u.wide,s.full?1:0);gl.uniform3fv(u.haze,fog[venue]);
    gl.uniform4fv(u.car,cars);gl.uniform4fv(u.lamps,lamps);
    gl.uniform4fv(u.flashPos,flashPos);gl.uniform4fv(u.flashCol,flashCol);gl.uniform1f(u.storm,storm||0);
+   gl.uniform1f(u.time,time||0);gl.uniform1f(u.dim,dim||0);gl.uniform3fv(u.boostCol,boostRgb);
    gl.uniform1f(u.fine,fine);gl.uniform1fv(u.span,spans);
   }
  }
@@ -1890,7 +1917,7 @@ function pipeline(gl){
   // Fade depth must never mask explosions and tracers behind a translucent wall.
   fadePass();
   gl.depthMask(true);gl.disable(gl.BLEND);gl.bindVertexArray(null);
-  post?.show(look,rush);
+  post?.show(look,rush,mood);
  }
  function panel(pts,name,clip){
   const uv=panels.get(name);
