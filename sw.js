@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='lcr-v80',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
+const CACHE='lcr-v81',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
 const version=CACHE.slice('lcr-v'.length),assetsVersion=ASSETS_CACHE.slice('lcr-assets-v'.length),audioVersion=AUDIO_CACHE.slice('lcr-audio-v'.length);
 const shellAssets=[
  'drivers.css','drivers.js','signal.css','signal.js','tapes.js','night.css','night.js','collapse.js','collapse-fx.js','stunts.js','highlight.js','night/wheel.webp','night/sleeve.webp',
@@ -11,7 +11,7 @@ const shellAssets=[
 // keeps its name for the same reason.
 const heavyAssets={
  materials:59,effects:59,'prop-models':61,'yard-models':61,'combat-models':71.1,'signal-models':76,'landmark-meshes':59,
- 'car-0':60,'car-1':60,'car-2':80,'car-3':79,'car-4':80,'car-5':60,'car-6':80,'car-7':60,'car-8':80,'car-9':80,'car-10':79
+ 'car-0':60,'car-1':60,'car-2':80,'car-3':81,'car-4':81,'car-5':60,'car-6':80,'car-7':60,'car-8':81,'car-9':80,'car-10':81
 };
 const audio=[
  'bgm','bgm-boss','bgm-suburbs',
