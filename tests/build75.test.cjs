@@ -64,7 +64,7 @@ test('the original four specials and six arena events route to their own cues wi
 test('each new recording has a single asset and the optional songs stay out of the install manifest',()=>{
  const scope='https://example.test/game/',box={self:{registration:{scope},addEventListener(){}},Request};
  vm.runInNewContext(source('sw.js')+';this.fm=audioFiles.filter(f=>f.startsWith("fm/"));this.urls=[...songs];',box);
- assert.equal(box.fm.length,24);assert.equal(box.urls.length,11);
+ assert.equal(box.fm.length,24);assert.equal(box.urls.length,13);
  const files=[...box.fm,...box.urls.map(url=>url.slice(scope.length))];
  const venue=files.filter(f=>f.startsWith('fm/'));
  assert.equal(venue.length,32);
@@ -76,7 +76,8 @@ test('each new recording has a single asset and the optional songs stay out of t
   const mp3=fs.readFileSync(path.join(__dirname,'../dist',file.split('?')[0]));
   assert.ok(mp3.length>(file.startsWith('fm/sfx-')?4000:1000000));content.add(mp3.toString('base64'));
  }
- assert.equal(content.size,35);
+ assert.deepEqual(files.filter(f=>f.startsWith('night/')).sort(),['night/overtime.mp3?v=77','night/press.mp3?v=77']);
+ assert.equal(content.size,37);
 });
 test('overlapping media ranges share one complete download and replay offline',async()=>{
  const hooks={},scope='https://example.test/game/',url=scope+'fm/pier.mp3?v=75';

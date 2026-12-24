@@ -1,4 +1,4 @@
-(function(root, factory){const node=typeof module==='object',api=factory(node?require('./arenas.js'):root.LCRArenas,node?require('./shows.js'):root.LCRShows,node?require('./signal.js'):root.LCRSignal);if(typeof module==='object')module.exports=api;else root.Wreck=api;})(typeof globalThis==='undefined'?this:globalThis, function(Arenas,Shows,Signal){
+(function(root, factory){const node=typeof module==='object',api=factory(node?require('./arenas.js'):root.LCRArenas,node?require('./shows.js'):root.LCRShows,node?require('./signal.js'):root.LCRSignal,node?require('./collapse.js'):root.LCRCollapse);if(typeof module==='object')module.exports=api;else root.Wreck=api;})(typeof globalThis==='undefined'?this:globalThis, function(Arenas,Shows,Signal,Collapse){
 'use strict';
 const WIDTH=1540,HEIGHT=930,TAU=2*Math.PI,HAIRPIN=1.92,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),gap=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b)),dir=a=>[Math.cos(a),Math.sin(a)];
 const block={left:0,top:0,right:WIDTH,bottom:HEIGHT,width:WIDTH,height:HEIGHT};
@@ -682,7 +682,8 @@ function damage(s,c,n,sx=c.x,sy=c.y){
  c.hp=Math.max(0,c.hp-n);c.hit=.15;
  // Freeze the impact side at the tear, also for final-hit replays.
  if(hp>=c.maxHp*.35&&c.hp<c.maxHp*.35){
-  c.doorSide=(sy-c.y)*Math.cos(c.a)-(sx-c.x)*Math.sin(c.a)>0?1:-1;
+  const loose=c.metal?.door>.21&&c.metal.doorSide;
+  c.doorSide=loose||((sy-c.y)*Math.cos(c.a)-(sx-c.x)*Math.sin(c.a)>0?1:-1);
  }
  if(c.hp===0&&perk(s,c,'revive')){
   s.perks={...s.perks,revive:0};c.hp=Math.min(35,c.maxHp);c.burning=0;
@@ -690,6 +691,18 @@ function damage(s,c,n,sx=c.x,sy=c.y){
   burst(s,c.x,c.y,'#88f7ff',24);event(s,'revive',c.x,c.y,c.id);return;
  }
  if(c.hp===0){
+  if(s.night){
+   // Match the missing wheel, the settling shell and the tire that rolls clear.
+   // A centered blast or a fire can finish a previously damaged corner.
+   const dx=sx-c.x,dy=sy-c.y,cs=Math.cos(c.a),sn=Math.sin(c.a);
+   const nose=dx*cs+dy*sn,side=dy*cs-dx*sn;
+   const front=Math.abs(nose)>1?nose>0:c.metal?.end===1;
+   const left=Math.abs(side)>1?side<0:c.metal?.doorSide===-1;
+   c.lostWheel=(front?2:0)+(left?1:0);
+   const pile=s.night.wrecks||(s.night.wrecks=[]);
+   pile.push({id:c.id,type:c.type,t:s.time,x:c.x,y:c.y,z:c.z||0,floor:c.roadZ||0,deck:c.deck??-1,
+    a:c.a,vx:c.vx,vy:c.vy,paint:c.paint,lost:c.lostWheel});
+  }
   if(c.returns>0){
    c.returns--;c.backAt=s.time+2.5;
    // A hazard or self-inflicted wreck has no payback target. An attacker
@@ -701,6 +714,8 @@ function damage(s,c,n,sx=c.x,sy=c.y){
  }
 }
 function hitProp(s,p,n,vx,vy,onDetonate){if(p.broken||p.kind==='wall'||p.kind==='fountain')return;p.hp-=n;if(p.hp>0)return;p.broken=true;p.brokenAt=s.time;const x=p.x+p.w/2,y=p.y+p.h/2;
+ if(p.collapse&&s.night)Collapse?.trigger(s,onDetonate?.by);
+ if(p.feature==='nightCollapse'){burst(s,x,y,'#ffc34c',16,p.baseZ,'barrier');return;}
  if(p.feature==='barrel'||p.feature==='pump'){burst(s,x,y,'#ff6d30',24,p.baseZ,'fuel');event(s,'blast',x,y,undefined,p.baseZ);if(onDetonate)onDetonate(x,y,p);return;}
  const drop=p.drop&&!s.fuse&&(!s.sprint||p.drop==='overdrive'||p.drop==='boost')&&(!s.mutators?.bumper||!supplies[p.drop]?.field);
  if(drop)s.pickups.push({x,y,kind:p.drop,permanent:false,ready:0,...(p.baseZ?{z:p.baseZ}:{})});
@@ -750,6 +765,63 @@ function hitProp(s,p,n,vx,vy,onDetonate){if(p.broken||p.kind==='wall'||p.kind===
  if(p.kind==='kiosk'){const {left,right,top,bottom}=bounds(s),m=Math.max(1,Math.hypot(vx,vy));s.zones.push({x:clamp(x+46*vx/m,left+65,right-65),y:clamp(y+46*vy/m,top+65,bottom-65),r:35});}
  event(s,p.feature==='breakable'?'smash':p.kind==='gate'?'route':p.feature==='backdrop'?'backdrop':drop?'supply':'cover',x,y,undefined,p.baseZ);
 }
+// Contact-local damage. Store small, immutable poses so a replay can keep
+// the earlier bend even if another car hits the same panel a second later.
+function metalImpact(s,c,other,speed,kind,canRoll,ux,uy){
+ if(speed<130||c.safeUntil>s.time||c.shield>0||c.juggernaut>0)return false;
+ const m=c.metal||{hood:0,glass:0,door:0,bumper:0,wheel:0,impacts:0};
+ const x=Math.cos(c.a),y=Math.sin(c.a),nose=x*ux+y*uy,cross=x*uy-y*ux;
+ const front=Math.abs(nose),side=Math.abs(cross),mass=Math.sqrt((other?.spec.mass||1)/c.spec.mass);
+ const k=clamp((speed-112)/610*mass,0,.52);
+ const q={...m,impacts:m.impacts+1,
+  hood:Math.min(1,m.hood+k*Math.max(0,nose)*1.2),
+  glass:Math.min(1,m.glass+k*(.24+.68*front)),
+  door:Math.min(1,m.door+k*side*1.4),
+  bumper:Math.min(1,m.bumper+k*(front+.32*side)),
+  wheel:Math.min(1,m.wheel+k*(.5*side+.12*front))};
+ if(side>.58&&(!m.doorSide||m.door<.25))q.doorSide=cross<0?-1:1;
+ if(front>.58&&(!m.end||m.bumper<.25))q.end=nose<0?-1:1;
+ if(nose>.45&&side>.09&&!m.lampSide)q.lampSide=cross<0?-1:1;
+ if(canRoll&&side>.72&&speed*mass>(kind==='airborne'?380:330)&&!(m.rollUntil>s.time)){
+  Object.assign(q,{rollAngle:Math.sign(cross)*TAU,rollStarted:s.time,rollDuration:1.25,
+   rollRoofAt:.43,rollRoofDuration:.24,rollUntil:s.time+1.32});
+  c.roofAt=s.time+q.rollRoofAt;
+ }else if(other&&side>.45&&!(m.rollUntil>s.time)){
+  // Off-centre clips yaw the struck car. A square front hit stays straight.
+  c.spinOut=clamp((c.spinOut||0)-cross*(nose<0?-1:1)*k*(kind==='sideswipe'?2.5:1.65),-1.3,1.3);
+ }
+ c.metal=q;
+ // Resting parts are scenery. Save their launch only, then solve the
+ // bounce from the match clock, including when scrubbing a replay.
+ if(speed>=185){
+  const parts=s.metalDebris||(s.metalDebris=[]),count=Math.min(4,Math.floor(speed/86));
+  for(let i=0;i<count&&parts.length<64;i++){
+   const a=Math.atan2(uy,ux)+(i%2?-1:1)*(1.08+.31*i),v=31+(i*31+c.id*17)%76;
+   parts.push({x:c.x+ux*15,y:c.y+uy*15,z:(c.z||0)+7+i*3,vx:Math.cos(a)*v+c.vx*.17,
+    vy:Math.sin(a)*v+c.vy*.17,vz:44+i%3*18,size:1.5+(i%3)*.85,a,t:s.time,car:c.id,
+    deck:c.deck??-1,floor:c.roadZ||0,paint:i%2?'#443d3a':c.paint});
+  }
+ }
+ return true;
+}
+function metalWall(s,c,speed,nx,ny){
+ if(!s.night||speed<130||c.metalWallAt>s.time-.45||!metalImpact(s,c,null,speed,'wall',false,-nx,-ny))return;
+ c.metalWallAt=s.time;
+ if(speed>=180)s.events.push({type:'metalWall',kind:'wall',at:s.time,car:c.id,wall:'wall',
+  speed,x:c.x,y:c.y,air:c.flight>0||(c.z||0)-(c.roadZ||0)>14});
+}
+function metalPair(s,a,b,v,share,nx,ny){
+ const sideA=Math.abs(-Math.sin(a.a)*nx+Math.cos(a.a)*ny),sideB=Math.abs(-Math.sin(b.a)*nx+Math.cos(b.a)*ny);
+ const air=c=>c.flight>0||c.airVz>34||(c.z||0)-(c.roadZ||0)>14;
+ const airborne=air(a)||air(b),kind=airborne?'airborne':(sideA>.72)!==(sideB>.72)?'t-bone':
+  sideA<.64&&sideB<.64?'head-on':'sideswipe';
+ const roll=v>245&&(kind==='t-bone'||airborne);
+ const hitA=metalImpact(s,a,b,v,kind,roll&&share<.42,nx,ny);
+ const hitB=metalImpact(s,b,a,v,kind,roll&&share>.58,-nx,-ny);
+ if(v>=180&&(hitA||hitB))s.events.push({type:'metalImpact',at:s.time,a:a.id,b:b.id,speed:v,kind,air:airborne,
+  x:(a.x+b.x)*.5,y:(a.y+b.y)*.5,roll:a.metal?.rollStarted===s.time||b.metal?.rollStarted===s.time});
+}
+
 // Wave arrivals use the painted grids, clear of the player and each other but
 // close enough that the next fight starts promptly.
 function arrivals(s,n){
@@ -919,9 +991,15 @@ function setupMatch(s,count,returns,bounties=true,history,rematch,guest){
 }
 const contender=c=>c.hp>0||!!c.backAt;
 // Only actual armor loss from a credited attack counts toward the next bounty.
-function contestHit(s,victim,by,loss){
+function contestHit(s,victim,by,loss,kind){
  const rules=s.matchRules,driver=rules.drivers[by];
  if(!driver||rules.done||by===victim.id)return;
+ if(s.night&&loss>0&&by>0&&victim.id>0&&kind!=='burn'){
+  const pair=s.night.pact;
+  if(pair&&pair.until>s.time&&!pair.broken&&
+     (pair.car===by&&pair.ally===victim.id||pair.ally===by&&pair.car===victim.id))
+   turnCoat(s,s.cars[by],victim,'hit');
+ }
  driver.dealt+=loss;driver.heat+=loss;
  if(victim.hp)return;
  driver.kos++;
@@ -935,6 +1013,7 @@ function contestHit(s,victim,by,loss){
  if(driver.foe===victim.id&&s.cars[by].hp>0){
   driver.foe=null;driver.paybacks++;
   event(s,'payback',victim.x,victim.y,by);
+  if(s.night)s.events.at(-1).target=victim.id;
  }
  if(victim.backAt)rules.drivers[victim.id].foe=by;
 }
@@ -1109,6 +1188,86 @@ function assignHunters(s){
  const cost=c=>c.vendetta?-Infinity:Math.hypot(c.x-p.x,c.y-p.y)-(old.includes(c.id)?170:0)-(c.id===s.chaser?400:0)-(c.grudge>s.time?600:0);
  s.hunters=s.cars.filter(c=>c.id&&c.hp>0).sort((a,b)=>cost(a)-cost(b)).slice(0,Math.min(cap,some)).map(c=>c.id);
 }
+// The pact is local to one match. Revenge uses the existing payback
+// ledger, so it works through a replacement car just like any other feud.
+function breakPact(s,reason){
+ const n=s.night,p=n?.pact;
+ if(!p)return;
+ p.broken=true;p.until=s.time;n.pact=null;
+ const c=s.cars[p.car];
+ event(s,'pactBroken',c.x,c.y,p.car);
+ Object.assign(s.events.at(-1),{target:p.target,ally:p.ally,reason});
+}
+function turnCoat(s,c,partner,reason){
+ breakPact(s,'betrayal');
+ partner.nightRevenge={id:c.id,until:s.time+12};
+ s.matchRules.drivers[partner.id].foe=c.id;
+ c.pursuit={id:partner.id,until:s.time+1.4};delete partner.pursuit;
+ event(s,'betrayal',c.x,c.y,c.id);
+ Object.assign(s.events.at(-1),{target:partner.id,ally:partner.id,reason});
+}
+function nightField(s){
+ const n=s.night;
+ if(!n||!s.matchRules||s.matchRules.done||s.onslaught||s.rush||s.fuse||s.explore)return;
+ const legal=c=>c?.hp>0&&!(c.safeUntil>s.time||c.cloak>0);
+ const p=n.pact;
+ if(p&&(p.until<=s.time||![p.car,p.ally,p.target].every(i=>legal(s.cars[i]))))breakPact(s,p.until<=s.time?'time':'out');
+ if(n.until>s.time)return;
+ n.until=s.time+1.2;
+ const drivers=s.matchRules.drivers;
+ const score=c=>{
+  const d=drivers[c.id];
+  return d.kos*210+d.dealt*.52+d.crowns*105;
+ };
+ const field=s.cars.filter(legal).sort((a,b)=>score(b)-score(a)||a.id-b.id);
+ // No pile-on at the starting line. Require a real lead, not a tie
+ // broken by slot order, or a comparison between different armor caps.
+ const leader=field[0],next=leader&&score(leader)>=35&&score(leader)-score(field[1]||leader)>=12?leader.id:-1;
+ if(n.leader!==next){
+  const previous=n.leader;n.leader=next;
+  if(next>=0){
+   event(s,'nightFocus',leader.x,leader.y,next);
+   Object.assign(s.events.at(-1),{target:next,previous,reason:previous==null?'lead':'shift'});
+  }
+  if(n.pact&&n.pact.target!==next)breakPact(s,'lead');
+ }
+ if(next<0||field.length<4||n.pact||s.time<(n.nextPact||0))return;
+ // No new hunter slots. Respect an active vendetta, cloak and opening grace.
+ const eligible=c=>c.id&&c.id!==next&&!(c.nightRevenge?.until>s.time)&&
+  (next?!(c.vendetta||c.id===s.chaser):s.skill!=='easy'&&(!s.hunters||s.hunters.includes(c.id)));
+ const distance=c=>Math.hypot(c.x-leader.x,c.y-leader.y);
+ // A truce lasts eight seconds. Don't announce one from another district.
+ // One car should already be engaging, with its ally a few seconds away.
+ const rivals=field.filter(eligible).sort((a,b)=>distance(a)-distance(b));
+ if(rivals.length<2||distance(rivals[0])>760||distance(rivals[1])>1280)return;
+ const a=rivals[0],b=rivals[1];
+ n.nextPact=s.time+15;n.pact={car:a.id,ally:b.id,target:next,since:s.time,until:s.time+8.2,broken:false};
+ n.pacts={[a.id]:n.pact,[b.id]:n.pact};
+ delete a.pursuit;delete b.pursuit;
+ event(s,'pactFormed',a.x,a.y,a.id);
+ Object.assign(s.events.at(-1),{target:next,ally:b.id,reason:'leader'});
+}
+// Target lead in seconds, flank offset, steering gain, power slide angle,
+// willingness to hunt the leader. No free boost, health, aim or speed.
+const driving=[
+ [.09,-42,2.09,.87,54],    // Frankie slips past on the inside.
+ [0,0,1.6,1.36,70],        // Calder stays in line for the hook.
+ [-.09,63,1.95,1.14,48],   // June swings wide for a rear decoy.
+ [.38,0,2.12,.88,58],      // The Surveyor cuts across the next turn.
+ [.03,0,1.61,1.24,43],     // Marrow looks for the weakest car.
+ [.14,0,1.56,1.48,100],    // Kiln commits to a straight charge.
+ [.19,-60,1.87,1.07,49],   // Rosie sweeps in for the wave.
+ [.07,76,2.08,.81,80],     // Johnny comes alongside to fire.
+ [-.23,0,1.78,1.04,61],    // Mona follows the slipstream.
+ [.18,-51,2.28,.73,64],    // Kit takes sharp banks.
+ [.32,0,1.48,1.53,85]      // Knox blocks the crossing.
+];
+function cutIn(s,c,t,style,d){
+ if(d<105||d>355||!sameStreet(c,t)||Math.abs(t.vx)+Math.abs(t.vy)<40)return;
+ const [lead,offset]=style,side=offset*clamp((d-105)/90,0,1)/d;
+ const q={x:t.x+t.vx*lead-(t.y-c.y)*side,y:t.y+t.vy*lead+(t.x-c.x)*side};
+ if(Arenas.passable(s,c,q,28)&&clearLane(s,c.x,c.y,q.x,q.y))return q;
+}
 function opponent(s,c){
  // A grudge uses one of the allowed hunter slots, even at long range.
  const eligible=!s.hunters||s.hunters.includes(c.id);
@@ -1121,6 +1280,19 @@ function opponent(s,c){
  // Pursue a nearby bounty when both choices are viable. Keep hunter
  // limits, the opening grace period and a grudge's priority intact.
  const nemesis=s.matchRules?.rivals?.feuds[c.type];
+ const night=s.night,pact=night?.pacts?.[c.id];
+ const pactLive=pact&&!pact.broken&&pact.until>s.time;
+ const partner=pact?.car===c.id?s.cars[pact.ally]:pact?.ally===c.id?s.cars[pact.car]:null;
+ const leader=night&&s.cars[night.leader];
+ // Voltage, Fuse and Mona will turn on a pact when its target is almost out
+ // and the former teammate is close. This is a deliberate, visible choice.
+ if(pactLive&&partner?.hp>0&&leader?.hp>0&&!(partner.safeUntil>s.time)&&!(leader.safeUntil>s.time)&&
+    !(advanced(s)&&partner.cloak>0&&distance(partner)>95)&&[7,8,9].includes(c.type)&&
+    s.time-pact.since>3.4&&leader.hp/leader.maxHp<.3&&distance(partner)<430&&
+    distance(leader)>distance(partner)*1.25){
+  turnCoat(s,c,partner,'finish');
+  return partner;
+ }
  const cost=q=>{
   const range=distance(q);
   if(q.cloak>0)return range;
@@ -1129,12 +1301,18 @@ function opponent(s,c){
   // player driving the same model for the rival who earned the feud.
   const revenge=q.id&&q.type===nemesis?155:0;
   const finish=c.tactic==='Finisher'&&range<510&&q.hp<q.maxHp*.35?110:0;
-  return range-Math.max(crown,q.safeUntil>s.time?0:Math.max(revenge,finish));
+  const leadBias=night&&q.id===night.leader?driving[c.type][4]:0;
+  const focusBias=pactLive&&q.id===pact.target?620:0;
+  const ally=pact?.car===c.id?pact.ally:pact?.ally===c.id?pact.car:-1;
+  const allyBias=pactLive&&q.id===ally?640:0;
+  const revengeBetrayed=c.nightRevenge?.until>s.time&&q.id===c.nightRevenge.id?165:0;
+  const weaken=night&&c.type===4&&q.hp<q.maxHp*.3?120:0;
+  return range+allyBias-Math.max(crown,q.safeUntil>s.time?0:Math.max(revenge,finish,weaken,leadBias+focusBias,revengeBetrayed));
  };
  const nearest=pool.sort((a,b)=>cost(a)-cost(b))[0];
  if(!advanced(s)||!nearest)return nearest;
  const current=s.cars[c.pursuit?.id];
- if(current?.hp&&pool.includes(current)&&s.time<c.pursuit.until){
+ if(current?.hp&&pool.includes(current)&&s.time<c.pursuit.until&&!(pactLive&&current===partner)){
   if(current===nearest)return current;
   const open=q=>clearLane(s,c.x,c.y,q.x,q.y);
   if(distance(current)<distance(nearest)+110&&(open(current)||!open(nearest)))return current;
@@ -1155,18 +1333,23 @@ function kickback(s,c,speed,nx,ny,x,y){
  Object.assign(s.events.at(-1),{nx,ny,angle:c.a,tangent:sign,magnitude:mag});
  return true;
 }
-function wallResponse(s,c,p,ox,oy,speed,dt){
+function wallResponse(s,c,p,ox,oy,speed,dt,report){
  c.x=ox;c.y=oy;
  let hit=speed;
- if(advanced(s)){
+ if(advanced(s)||s.night){
   const nx=ox-clamp(ox,p.x,p.x+p.w),ny=oy-clamp(oy,p.y,p.y+p.h);
   const length=Math.max(.001,Math.hypot(nx,ny));
-  hit=Math.max(0,-(nx*c.vx+ny*c.vy)/length);
-  c.vx+=1.28*hit*nx/length;c.vy+=1.28*hit*ny/length;
-  safePush(s,c,ox+c.vx*dt,oy+c.vy*dt);
- }else{c.vx*= -.28;c.vy*= -.28;}
+  const normal=Math.max(0,-(nx*c.vx+ny*c.vy)/length);
+  if(p.kind==='wall')metalWall(s,c,normal,nx/length,ny/length);
+  if(advanced(s)){
+   hit=normal;
+   c.vx+=1.28*hit*nx/length;c.vy+=1.28*hit*ny/length;
+   safePush(s,c,ox+c.vx*dt,oy+c.vy*dt);
+  }
+ }
+ if(!advanced(s)){c.vx*= -.28;c.vy*= -.28;}
  if(hit>230&&!c.ram){
-  damage(s,c,Math.round((hit-210)*.055));c.ram=.25;burst(s,c.x,c.y,'#e88f56',5);
+  report(c,Math.round((hit-210)*.055),'wall',hit);c.ram=.25;burst(s,c.x,c.y,'#e88f56',5);
  }
 }
 // Break contact before taking another run. Pick an open side of the
@@ -1389,6 +1572,10 @@ function ai(s,c){
  if(c.deck>=0)goal=Arenas.route(s,c,nearest);
  else if(diversion)goal=s.full?Arenas.route(s,c,diversion):diversion;
  else goal=(advanced(s)&&(passExit(s,c,nearest,d)||nearbySupply(s,c,d)))||waypoint(s,c,s.full?intercept(s,c,nearest):nearest);
+ const style=s.night&&s.full?driving[c.type]:null;
+ if(style&&!diversion&&!c.exit&&c.deck<0&&nearest.deck<0&&s.time>2.5&&d<355){
+  goal=cutIn(s,c,nearest,style,d)||goal;
+ }
  // Hold a clear cross street for an approaching driver, aim ahead of
  // their nose, and resume pursuit the moment they turn or pass the opening.
  let ambush=false;
@@ -1473,7 +1660,7 @@ function ai(s,c){
  const ram=counter!=='ram'&&c.tactic==='Bruiser'&&!escape&&!danger&&!diversion&&!ambush&&!c.exit&&
   d>65&&d<245&&Math.abs(aim)<.18&&Math.abs(gap(face,c.a))<.18&&c.boost>30&&
   sameStreet(c,nearest)&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y);
- return {gas,steer:(backing?-1:1)*clamp(aim*1.8,-1,1),fire:trigger,boost:(ram||d>150&&d<345&&Math.abs(aim)<.19&&c.boost>55||s.full&&(d>425||diversion)&&Math.abs(aim)<.13&&c.boost>(diversion?28:39)&&Math.hypot(goal.x-c.x,goal.y-c.y)>325),drift:Math.abs(aim)>1&&d>175,special:useSpecial,shield:wantShield,freeze:wantFreeze,mine:wantMine};
+ return {gas,steer:(backing?-1:1)*clamp(aim*(style?style[2]:1.8),-1,1),fire:trigger,boost:(ram||d>150&&d<345&&Math.abs(aim)<.19&&c.boost>55||s.full&&(d>425||diversion)&&Math.abs(aim)<.13&&c.boost>(diversion?28:39)&&Math.hypot(goal.x-c.x,goal.y-c.y)>325),drift:Math.abs(aim)>(style?style[3]:1)&&d>175,special:useSpecial,shield:wantShield,freeze:wantFreeze,mine:wantMine};
 }
 // A named route is optional and works in free drive as well as combat.
 // Keep recovery per car so a rival using a route cannot disable it for the player.
@@ -1634,7 +1821,14 @@ function step(s,inputs,dt,onImpact){
  // An optional observer, never part of simulation state. Take actual armor
  // loss, so overkill cannot inflate a result. The three arena damage paths
  // below retain their original numeric inputs and ordering.
- const strike=(victim,amount,by,sx,sy,kind,credited=true)=>{
+ // Wall and overtime damage bypass weapons, mutators and attack rewards.
+ // Only a fatal impact needs to enter the match's replay ledger.
+ function environment(c,n,kind,speed){
+  const hp=c.hp;
+  damage(s,c,n);
+  if(s.night&&hp>0&&!c.hp)onImpact?.({target:c.id,by:-1,kind,credited:false,x:c.x,y:c.y,dx:0,dy:0,amount:hp,ko:true,speed});
+ }
+ const strike=(victim,amount,by,sx,sy,kind,credited=true,group)=>{
   if(advanced(s)&&victim.shield>0&&kind!=='burn'&&amount>0){
    amount*=.25;
    event(s,'shieldHit',victim.x,victim.y,victim.id);
@@ -1667,9 +1861,9 @@ function step(s,inputs,dt,onImpact){
    if(by===0&&victim.id&&kind==='ram'&&me.hp>0&&perk(s,me,'leech'))me.hp=Math.min(me.maxHp,me.hp+.5*(hp-victim.hp));
    if(by===0&&victim.id&&hp>0&&victim.hp===0)spoils(victim);
   }
-  if(s.matchRules&&credited&&victim.hp<hp)contestHit(s,victim,by,hp-victim.hp);
+  if(s.matchRules&&credited&&victim.hp<hp)contestHit(s,victim,by,hp-victim.hp,kind);
   if(!onImpact||victim.hp>=hp)return;
-  onImpact({target:victim.id,by,kind,credited,x:victim.x,y:victim.y,dx:sx-victim.x,dy:sy-victim.y,amount:hp-victim.hp,ko:victim.hp===0});
+  onImpact({target:victim.id,by,kind,credited,x:victim.x,y:victim.y,dx:sx-victim.x,dy:sy-victim.y,amount:hp-victim.hp,ko:victim.hp===0,...(group?{group}:{})});
  };
  const thermalShock=v=>{
   v.frozen=0;v.burning=0;v.burnTick=0;
@@ -1686,7 +1880,7 @@ function step(s,inputs,dt,onImpact){
  };
  const blasts=[];
  function resolveBlasts(){
-  while(blasts.length){const b=blasts.shift();explode(b.x,b.y,b.z,b.r,b.maxDmg,b.owner,b.kind,b.ignite);}
+  while(blasts.length){const b=blasts.shift();explode(b.x,b.y,b.z,b.r,b.maxDmg,b.owner,b.kind,b.ignite,b.group);}
  }
  // What the player's perks pay out for a wreck.
  const spoils=v=>{
@@ -1698,12 +1892,15 @@ function step(s,inputs,dt,onImpact){
   }
   if(perk(s,c,'overkill'))blasts.push({x:v.x,y:v.y,z:v.z||0,r:150,maxDmg:26,owner:0,kind:'overkill',ignite:false});
  };
- const queueBlast=by=>Object.assign((x,y)=>blasts.push({x,y,z:floorAt(s,x,y),r:115,maxDmg:22,owner:by,kind:'barrel',ignite:true}),{by});
- const explode=(x,y,z,radius,maxDmg,owner,kind,ignite)=>{
+ // A barrel ignited by a blast shares its parent's token. A second
+ // independent detonation in this tick always starts a new family.
+ const queueBlast=(by,group)=>Object.assign((x,y)=>blasts.push({x,y,z:floorAt(s,x,y),r:115,maxDmg:22,owner:by,kind:'barrel',ignite:true,group}),{by});
+ const explode=(x,y,z,radius,maxDmg,owner,kind,ignite,group)=>{
+  if(s.night&&!group)group={};
   event(s,'blast',x,y,owner,z);
   if(kind==='nova'||kind==='furnace')s.events[s.events.length-1].ring=true;
   burst(s,x,y,ignite?'#ff6430':'#ffcf56',24,z);
-  const onDet=queueBlast(owner);
+  const onDet=queueBlast(owner,group);
   for(const c of s.cars){
    if(!c.hp||Math.abs((c.z||0)-(z||0))>28)continue;
    const dx=c.x-x,dy=c.y-y,d=Math.hypot(dx,dy);
@@ -1711,8 +1908,8 @@ function step(s,inputs,dt,onImpact){
    const amt=Math.max(4,maxDmg*(1-d/(radius*1.25)));
    const push=(1-d/radius)*210/c.spec.mass,nx=d>1e-3?dx/d:1,ny=d>1e-3?dy/d:0;
    if(c.id!==owner||kind==='barrel'){c.vx+=nx*push;c.vy+=ny*push;}
-   if(c.id!==owner||kind==='barrel')strike(c,amt,owner,x,y,kind,c.id!==owner);
-   else if(kind==='remote'&&d<=60){c.vx+=nx*push*.5;c.vy+=ny*push*.5;strike(c,amt*.5,owner,x,y,kind,false);}
+   if(c.id!==owner||kind==='barrel')strike(c,amt,owner,x,y,kind,c.id!==owner,group);
+   else if(kind==='remote'&&d<=60){c.vx+=nx*push*.5;c.vy+=ny*push*.5;strike(c,amt*.5,owner,x,y,kind,false,group);}
    if(ignite&&advanced(s)&&!(c.shield>0)&&!(c.juggernaut>0)&&c.id!==owner){
     if(owner===0&&c.frozen>0&&perk(s,s.cars[0],'thermal'))thermalShock(c);
     else{c.burning=3.2;c.burnBy=owner;event(s,'burn',c.x,c.y,c.id);}
@@ -1727,13 +1924,20 @@ function step(s,inputs,dt,onImpact){
  if(s.air)Signal?.tick(s);
  if(s.full&&!s.explore){deliveries(s);assignChase(s);}
  if(s.skill&&!s.explore&&!s.fuse)assignHunters(s);
+ if(s.night)nightField(s);
  for(const c of s.cars){
   if(c.hp<=0){
    if(c.z){c.z=Math.max(c.roadZ||0,c.z-225*dt);c.flight=0;}
    continue;
   }
   if(s.mutators?.vampire&&!s.explore&&c.hp>1)c.hp=Math.max(1,c.hp-1.6*dt);
-  const q=s.fuse?(c.id?fuseDriver(s,c):{gas:inputs.gas,steer:inputs.steer,boost:inputs.boost,drift:inputs.drift}):c.id?ai(s,c):inputs;
+  const rolling=c.metal?.rollUntil>s.time;
+  if(rolling){
+   const drag=Math.exp(-dt*(s.time<c.metal.rollStarted+c.metal.rollRoofAt?1.15:3.2));
+   c.vx*=drag;c.vy*=drag;
+   if(c.roofAt<=s.time){delete c.roofAt;event(s,'roofSlide',c.x,c.y,c.id,c.z||0);}
+  }else if(c.spinOut){c.a+=c.spinOut*dt;c.spinOut*=Math.exp(-dt*3.5);if(Math.abs(c.spinOut)<.02)delete c.spinOut;}
+  const q=rolling?{gas:0,steer:0}:s.fuse?(c.id?fuseDriver(s,c):{gas:inputs.gas,steer:inputs.steer,boost:inputs.boost,drift:inputs.drift}):c.id?ai(s,c):inputs;
   if(c.safeUntil&&(s.time>=c.safeUntil||q.fire||q.special||q.mine||q.freeze||q.rear))delete c.safeUntil;
   const spec=c.spec,speed=Math.hypot(c.vx,c.vy);
   c.cool=Math.max(0,c.cool-dt);c.alt=Math.max(0,c.alt-dt);c.hit=Math.max(0,c.hit-dt);c.ram=Math.max(0,c.ram-dt);
@@ -1870,7 +2074,7 @@ function step(s,inputs,dt,onImpact){
      const edge=Math.min(left,right,top,bottom),nx=edge===left?-1:edge===right?1:0,ny=edge===top?-1:edge===bottom?1:0;
      if(kickback(s,c,speed,nx,ny,ox,oy))break;
     }
-    blocked=true;wallResponse(s,c,p,ox,oy,speed,dt);break;
+    blocked=true;wallResponse(s,c,p,ox,oy,speed,dt,environment);break;
    }
    c.vx*=.79;c.vy*=.79;
   }
@@ -1880,10 +2084,11 @@ function step(s,inputs,dt,onImpact){
    const nx=c.x===left+22?1:c.x===right-22?-1:0,ny=c.y===top+22?1:c.y===bottom-22?-1:0;
    if(!kickback(s,c,speed,nx,ny,c.x,c.y)){
     edgeHit=Math.max(Math.abs(c.vx*nx),Math.abs(c.vy*ny));
+    if(edgeHit>130)metalWall(s,c,edgeHit,nx&&ny?nx*Math.SQRT1_2:nx,nx&&ny?ny*Math.SQRT1_2:ny);
     if(nx)c.vx*=-.26;if(ny)c.vy*=-.26;
    }
   }
-  if(edgeHit>200&&!c.ram){damage(s,c,(edgeHit-180)*.026);c.ram=.25;}
+  if(edgeHit>200&&!c.ram){environment(c,(edgeHit-180)*.026,'wall',edgeHit);c.ram=.25;}
   if(advanced(s)&&!s.fuse&&c.hp&&!(c.deck>=0))stunt(s,c,mq,ox,dt);
   c.stuck=(blocked||speed<25)&&mq.gas>.2?c.stuck+dt:Math.max(0,c.stuck-dt);
   // A same-frame shot follows the hatch's new nose; other specials keep their existing order.
@@ -2142,6 +2347,10 @@ function step(s,inputs,dt,onImpact){
    if(p.kind==='juggernaut'&&c.juggernaut>6)continue;
    if(advanced(s)?item.field&&c[item.field]>=item.cap:p.kind==='weapon'&&c.ammo>=9)continue;
    pickup(c,p.kind,p.amount);
+   if(c.metal&&p.kind==='repair'){
+    const m=c.metal,k=c.hp===c.maxHp?0:.46;
+    c.metal={...m,hood:m.hood*k,door:m.door*k,glass:m.glass*k,bumper:m.bumper*k,wheel:m.wheel*k};
+   }
    if(p.cargo){
     c.boost=100;s.drop=null;event(s,'claimed',p.x,p.y,c.id);
    }
@@ -2160,6 +2369,7 @@ function step(s,inputs,dt,onImpact){
   // decide who initiated a collision; a head-on hit can have two attackers.
   const da=Math.max(0,a.vx*nx+a.vy*ny),db=Math.max(0,-b.vx*nx-b.vy*ny);
   const share=da/(da+db);
+  if(s.night&&v>=130&&!a.ram&&!b.ram)metalPair(s,a,b,v,share,nx,ny);
   const mA=a.spec.mass*(a.juggernaut>0?1.6:1),mB=b.spec.mass*(b.juggernaut>0?1.6:1);
   // A shared impulse accounts for both masses. A truck carries more
   // speed through a light coupe. Cap the initial kick at extreme speeds.
@@ -2331,6 +2541,7 @@ function step(s,inputs,dt,onImpact){
   for(const a of s.arcs)a.life-=dt;
   s.arcs=s.arcs.filter(a=>a.life>0);
  }
+ if(s.night?.sites)Collapse?.tick(s,strike);
  stepHazards(s,dt,strike);
  if(s.hazards?.length)s.hazards=s.hazards.filter(h=>h.kind!=='wheel'||h.life>0);
  // Resolve set-piece map effects queued in this step
@@ -2413,7 +2624,7 @@ function step(s,inputs,dt,onImpact){
    if(c.z<1){c.z=1;c.vz=Math.abs(c.vz)*.31;c.vx*=.64;c.vy*=.64;}
   }
  }s.crumbs=s.crumbs.filter(c=>c.life>0);
- if(s.time>300&&!s.onslaught){for(const c of s.cars)if(c.hp>0)damage(s,c,dt*4);}
+ if(s.time>300&&!s.onslaught){for(const c of s.cars)if(c.hp>0)environment(c,dt*4,'overtime',0);}
  if(s.fuse)tickFuse(s);
  if(s.matchRules)advanceMatch(s);
 }

@@ -4,6 +4,17 @@ Take on five rivals across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 77 · Wreck of the Night
+
+Choose **Start match**. Every knockout, including a rival wrecking another rival, can win the gold wheel. Watch the winning hit from the results screen and use **Save video** to keep it. Try **Detention** in a three-car pileup for *Back to School*.
+
+- **Bring down the scenery.** On a full map press **M**, then **C**, or tap **Map → Collapse**. Shoot or ram the orange target and get clear of the stripes. At Blackwater Pier, watch for a second boat.
+- **Read the damage.** A broadside can swing a door open or roll a car onto its roof. A hard front hit folds the hood, cracks the glass and can leave a bumper dragging. The wheel that comes off stays on the road after a respawn.
+- **Listen for a deal.** Two rivals can pair up against the leader, then turn on each other. When only two drivers remain, June Static introduces them and the head-to-head record comes up on screen.
+- **Tune in.** Each car has its own engine. In Auto, *Bent Halo* takes over for a deciding duel and *Hard Copy* plays for the winning wreck. A pinned station keeps playing.
+
+[How to win the wheel, trigger all six collapses and keep your clip](docs/wreck-of-the-night.md)
+
 ## Build 76 · The Bus 13 Tapes
 
 Start a regular match on a full map. Press **N** to follow the gold line to the yellow bus, or open **Map → Bus 13**. Drive through the cassette for a repair and a full boost tank. Finish the match, win or lose, to keep the recording. Each arena has its own tape and three possible stops. Find all six to hear June’s final broadcast and unlock the **Homebound** livery.

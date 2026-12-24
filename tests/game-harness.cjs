@@ -8,7 +8,7 @@ const source=f=>fs.readFileSync(path.join(dist,f),'utf8');
 const carSource=()=>Array.from({length:W.GARAGE.length},(_,i)=>fs.readFileSync(path.join(process.env.CARS||dist,'car-'+i+'.js'),'utf8')).join('\n');
 
 // `focus` lets the page know which button is lit, the way a browser does.
-function setup({saved={},focus=false,pad=null,reduce=false,coarse=false,render=false,audio=null,sprint=true}={}){
+function setup({saved={},focus=false,pad=null,reduce=false,coarse=false,render=false,audio=null,sprint=true,night=true}={}){
  const els=new Map(),storage=new Map(Object.entries(saved)),listeners={};let next=null,now=0;
  const draws=[],rumbles=[];
  const g=new Proxy({},{get:(o,k)=>k in o?o[k]:/Gradient$/.test(String(k))?()=>({addColorStop(){}}):k==='measureText'?t=>({width:t.length*7}):()=>{},set:(o,k,v)=>(o[k]=v,true)});
@@ -30,6 +30,11 @@ function setup({saved={},focus=false,pad=null,reduce=false,coarse=false,render=f
  vm.runInContext(source('atlas.js'),ctx);
  if(sprint)vm.runInContext(source('sprint.js'),ctx);
  vm.runInContext(source('signal.js'),ctx);
+ if(night){
+  win.LCRCollapse=require(path.join(dist,'collapse.js'));
+  vm.runInContext(source('night.js'),ctx);
+  vm.runInContext(source('highlight.js'),ctx);
+ }
  vm.runInContext(source('drivers.js'),ctx);
  vm.runInContext(source('tapes.js'),ctx);
  vm.runInContext(source('game.js'),ctx);
