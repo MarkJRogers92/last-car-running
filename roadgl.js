@@ -1123,7 +1123,7 @@ function pipeline(gl){
   const firstPlate=list.length;
   for(const plate of ['REWIND','HOOKED','FR33BIE','APEX','RIP-66','NO-BRK','HI-TIDE','NO-KEY'])list.push([plate,'#181b2b','#efdfb9']);
   // Plates the player can earn. The names match LOOKS in game.js.
-  for(const plate of ['ROOKIE','HUNTER','S-RANK','NIGHT','ENDLESS','LEGEND','APEX-1','GOLD-6','CHAMP','MAYHEM'])list.push([plate,'#181b2b',plate==='LEGEND'||plate==='GOLD-6'||plate==='CHAMP'?'#ffcf4a':'#efdfb9']);
+  for(const plate of ['ROOKIE','HUNTER','S-RANK','NIGHT','ENDLESS','LEGEND','APEX-1','GOLD-6','CHAMP','MAYHEM','CROWN'])list.push([plate,'#181b2b',plate==='LEGEND'||plate==='GOLD-6'||plate==='CHAMP'||plate==='CROWN'?'#ffcf4a':'#efdfb9']);
   const cols=4,rows=Math.max(1,Math.ceil(list.length/cols));
   sheet.width=cols*384;sheet.height=rows*96;
   const g=sheet.getContext('2d');

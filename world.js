@@ -654,7 +654,12 @@ function damage(s,c,n,sx=c.x,sy=c.y){
   burst(s,c.x,c.y,'#88f7ff',24);event(s,'revive',c.x,c.y,c.id);return;
  }
  if(c.hp===0){
-  if(c.returns>0){c.returns--;c.backAt=s.time+2.5;}
+  if(c.returns>0){
+   c.returns--;c.backAt=s.time+2.5;
+   // A hazard or self-inflicted wreck has no payback target. An attacker
+   // gets recorded below only if this impact earned them the knockout.
+   s.matchRules.drivers[c.id].foe=null;
+  }
   if(s.full&&c.id)salvage(s,c);
   burst(s,c.x,c.y,'#ff8a44',32);event(s,'wreck',c.x,c.y,c.id);
  }
@@ -716,7 +721,7 @@ function gridSpot(s,spots){
  }
  return point;
 }
-function setupMatch(s,count,returns){
+function setupMatch(s,count,returns,bounties=true){
  const spots=s.starts?.flat()||s.cars.map(c=>[c.x,c.y,c.a]);
  if(s.full&&count===6){
   for(const type of GARAGE.keys()){
@@ -729,15 +734,59 @@ function setupMatch(s,count,returns){
    s.cars.push(c);
   }
  }
- s.matchRules={count:s.cars.length,returns,spots};
+ // Statistics belong to drivers. A wreck replaces the car, never the driver.
+ const drivers=s.cars.map(()=>({dealt:0,kos:0,crowns:0,paybacks:0,heat:0,foe:null}));
+ s.matchRules={count:s.cars.length,returns,spots,drivers,bounties,nextCrown:7};
  if(returns){
   for(const c of s.cars)c.returns=returns;
   s.matchRules.fresh=s.cars.map(c=>({...c}));
  }
 }
 const contender=c=>c.hp>0||!!c.backAt;
+// Only actual armor loss from a credited attack counts toward the next bounty.
+function contestHit(s,victim,by,loss){
+ const rules=s.matchRules,driver=rules.drivers[by];
+ if(!driver||rules.done||by===victim.id)return;
+ driver.dealt+=loss;driver.heat+=loss;
+ if(victim.hp)return;
+ driver.kos++;
+ if(s.crown?.id===victim.id)rules.claim=by;
+ if(driver.foe===victim.id&&s.cars[by].hp>0){
+  driver.foe=null;driver.paybacks++;
+  event(s,'payback',victim.x,victim.y,by);
+ }
+ if(victim.backAt)rules.drivers[victim.id].foe=by;
+}
+// Settle after all strikes in the tick. A mutual wreck has no surviving
+// claimant. A crown on a wrecked car never follows it through a respawn.
+function crownTick(s,field){
+ const rules=s.matchRules,drivers=rules.drivers;
+ if(s.crown){
+  const marked=s.cars[s.crown.id],held=marked.hp>0&&s.time>=s.crown.end;
+  if(marked.hp&&!held&&field>2&&contender(s.cars[0]))return;
+  const winner=held?marked:s.cars[rules.claim];
+  if(winner?.hp>0){
+   drivers[winner.id].crowns++;
+   winner.boost=100;winner.alt=0;
+   event(s,held?'defended':'claimedCrown',winner.x,winner.y,winner.id);
+  }
+  rules.lastCrown=marked.id;rules.nextCrown=s.time+9;
+  delete rules.claim;delete s.crown;
+ }
+ if(field<=2||!contender(s.cars[0])||s.time<rules.nextCrown)return;
+ // Give a new driver the spotlight each time. Don't mark a protected
+ // respawn or expose a cloaked car. Wait for a hit in a quiet opening.
+ const eligible=s.cars.filter(c=>c.hp>0&&!(c.safeUntil>s.time||c.cloak>0)&&drivers[c.id].heat>0);
+ if(!eligible.length){rules.nextCrown=s.time+.5;return;}
+ eligible.sort((a,b)=>Number(a.id===rules.lastCrown)-Number(b.id===rules.lastCrown)||drivers[b.id].heat-drivers[a.id].heat);
+ const c=eligible[0];
+ for(const d of drivers)d.heat=0;
+ s.crown={id:c.id,span:15,end:s.time+15};
+ event(s,'crowned',c.x,c.y,c.id);
+}
 function advanceMatch(s){
  const rules=s.matchRules;
+ if(rules.done)return;
  for(const c of s.cars)if(c.backAt&&s.time>=c.backAt){
   const spot=gridSpot(s,rules.spots);if(!spot)continue;
   const [x,y,a]=spot,z=floorAt(s,x,y);
@@ -747,12 +796,15 @@ function advanceMatch(s){
   s.checkHunters=s.checkChase=0;
   event(s,'respawn',x,y,c.id);
  }
- if(!s.duel&&contender(s.cars[0])){
-  const field=s.cars.filter(contender);
-  if(field.length===2){
-   s.duel={id:field[1].id,at:s.time};
-   event(s,'showdown',field[1].x,field[1].y,field[1].id);
-  }
+ const field=s.cars.filter(contender);
+ if(rules.bounties)crownTick(s,field.length);
+ for(const d of rules.drivers)if(d.foe!==null&&!contender(s.cars[d.foe]))d.foe=null;
+ if(!s.duel&&field.length===2&&contender(s.cars[0])){
+  s.duel={id:field[1].id,at:s.time};
+  event(s,'showdown',field[1].x,field[1].y,field[1].id);
+ }
+ if(!contender(s.cars[0])||field.length===1&&s.cars[0].hp>0){
+  rules.done=true;rules.finishedAt=s.time;rules.left=field.length;
  }
 }
 function outcome(s){if(s.explore)return null;
@@ -883,7 +935,10 @@ function opponent(s,c){
  let pool=visible.length?visible:s.cars.filter(q=>q.id!==c.id&&q.hp>0);
  if(!eligible&&(pool.length>1||s.vendetta))pool=pool.filter(q=>q.id);
  if(s.vendetta&&advanced(s)&&s.cars[0].cloak>0&&distance(s.cars[0])>95)pool=pool.filter(q=>q.id);
- const nearest=pool.sort((a,b)=>distance(a)-distance(b))[0];
+ // Pursue a nearby bounty when both choices are viable. Keep hunter
+ // limits, the opening grace period and a grudge's priority intact.
+ const cost=q=>distance(q)-(s.crown?.id===q.id&&!(q.cloak>0)?185:0);
+ const nearest=pool.sort((a,b)=>cost(a)-cost(b))[0];
  if(!advanced(s)||!nearest)return nearest;
  const current=s.cars[c.pursuit?.id];
  if(current?.hp&&pool.includes(current)&&s.time<c.pursuit.until){
@@ -1376,6 +1431,7 @@ function step(s,inputs,dt,onImpact){
    if(by===0&&victim.id&&kind==='ram'&&me.hp>0&&perk(s,me,'leech'))me.hp=Math.min(me.maxHp,me.hp+.5*(hp-victim.hp));
    if(by===0&&victim.id&&hp>0&&victim.hp===0)spoils(victim);
   }
+  if(s.matchRules&&credited&&victim.hp<hp)contestHit(s,victim,by,hp-victim.hp);
   if(!onImpact||victim.hp>=hp)return;
   onImpact({target:victim.id,by,kind,credited,x:victim.x,y:victim.y,dx:sx-victim.x,dy:sy-victim.y,amount:hp-victim.hp,ko:victim.hp===0});
  };
