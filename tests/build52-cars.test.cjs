@@ -5,8 +5,8 @@ vm.runInNewContext(require('./game-harness.cjs').carSource(),ctx);
 const cars=ctx.window.LCRCars;
 
 test('the two new cars have distinct, complete indexed models and valid texture coordinates',()=>{
- assert.equal(cars.length,8);
- for(const [i,car] of cars.slice(6).entries()){
+ assert.equal(cars.length,11);
+ for(const [i,car] of cars.slice(6,8).entries()){
   assert.ok(car.radius>=6.5&&car.radius<=8);
   assert.ok(car.width>=6&&car.width<=9);
   assert.ok(car.axles[0]<-15&&car.axles[1]>15&&car.axles[2]>10);
@@ -40,9 +40,9 @@ test('the two new cars have distinct, complete indexed models and valid texture 
  assert.notEqual(cars[6].body[0],cars[7].body[0]);
 });
 
-test('garage strip has eight equal rows',()=>{
+test('garage strip has eleven equal rows',()=>{
  const b=fs.readFileSync(require.resolve('../dist/garage-lineup.webp'));
  assert.equal(b.toString('ascii',12,16),'VP8X');
  assert.equal(b.readUIntLE(24,3)+1,360);
- assert.equal(b.readUIntLE(27,3)+1,720);
+ assert.equal(b.readUIntLE(27,3)+1,990);
 });

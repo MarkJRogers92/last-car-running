@@ -48,6 +48,11 @@ CARS = {
     'ironclad': dict(turn=90, keep=-1, scale=(88, 122, 170), shift=0, bend=((-.5, -.24, .24, .385, .5), (-40, -17, 13, 33, 47)), floor=1.3, wheel=(-.304, .312, .058, .058, .131, .187), radius=9.4, style='heavy', paint='dc4a1c', span=(.024, .010), plate=.073, tail=(.09, .072), head=(.075, .085)),
     'undertow': dict(turn=90, keep=1, scale=(76, 82, 65), shift=0, wheel=(-.250, .305, .093, .0905, .135, .232), radius=6.6, style='slot', paint='189880', plate=.132, tail=(.195, .25), head=(.165, .207)),
     'hotwire': dict(turn=90, keep=1, scale=(76, 78, 66), shift=0, wheel=(-.2945, .375, .097, .093, .150, .232), radius=6.7, style='moon', paint='f03000', mend=[((-.145, -.025), (.15, .2035), (.106, .170))], belly=.19, faces=6900, plate=.165, tail=(.19, .195), head=(.108, .235)),
+    # Studio imports include the complete textured body and asymmetric trim.  Keep both
+    # sides, orient -Y to +X and lift the source tire contact to the road first.
+    'lastfare': dict(studio=True, turn=90, keep=1, lift=.198486, scale=(67, 92, 70), shift=0, wheel=(-.255, .326, .099, .099, .120, .202), radius=7.0, style='steel', paint='e0a52d', span=(.105, .034), belt=.20, plate=.162, tail=(.128, .160), head=(.142, .173)),
+    'tilt': dict(studio=True, turn=90, keep=1, lift=.150146, scale=(72, 80, 68), shift=0, wheel=(-.329, .240, .075, .075, .144, .224), radius=6.5, style='mesh', paint='e43e9a', span=(.115, .038), belt=.17, plate=.112, tail=(.148, .108), head=(.150, .180)),
+    'detention': dict(studio=True, turn=90, keep=1, lift=.261475, scale=(78, 81, 63), shift=0, wheel=(-.265, .338, .128, .128, .152, .244), radius=8.0, style='heavy', paint='e3a631', span=(.115, .038), belt=.30, plate=.185, tail=(.175, .107), head=(.178, .176)),
 }
 
 
@@ -710,24 +715,67 @@ def corners(mesh):
     return co.reshape(-1, 3)[at], nor.reshape(-1, 3), uv.reshape(-1, 2)
 
 
+def repair_studio_decals(name):
+    """Unmirror only the text faces whose Studio atlas artwork is backwards."""
+    regions = {
+        # Atlas coordinates use the usual top-left image origin. The Y reflection
+        # selects the correct side for the side markings; only these roof boards
+        # still have backwards UVs in the game-facing view.
+        'lastfare': ((1306, 780, 1492, 858),),  # rear TAXI roof-sign face
+        'detention': (
+            (96, 500, 340, 582),     # rear roof LAST STOP
+            (850, 804, 960, 918),    # stop paddle artwork
+        ),
+    }.get(name, ())
+    if not regions:
+        return
+    image = bpy.data.images.get('Image_0')
+    if not image:
+        return
+    width, height = image.size
+    body_names = {'lastfare': 'Last Fare • Meshy body', 'detention': 'Detention • Meshy body'}
+    obj = bpy.data.objects.get(body_names.get(name))
+    if not obj or not obj.data.uv_layers.active:
+        return
+    uv = obj.data.uv_layers.active.data
+    changed = 0
+    for x0, y0, x1, y1 in regions:
+        u0, u1 = x0 / width, x1 / width
+        v0, v1 = 1 - y1 / height, 1 - y0 / height
+        for face in obj.data.polygons:
+            values = [uv[index].uv for index in face.loop_indices]
+            if all(u0 <= value.x <= u1 and v0 <= value.y <= v1 for value in values):
+                for index in face.loop_indices:
+                    uv[index].uv.x = u0 + u1 - uv[index].uv.x
+                changed += 1
+    print('DECAL UV faces', name, changed)
+
+
 def build(name):
     q = CARS[name]
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(source / f'{name}.glb'))
-    high = join([o for o in bpy.context.scene.objects if o.type == 'MESH'])
+    repair_studio_decals(name)
+    objects = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+    high = join(objects)
     high.data.transform(Matrix.Rotation(math.radians(q['turn']), 4, 'Z') @ high.matrix_world)
     high.parent = None
     high.matrix_world = Matrix()
-    # one good half, mirrored
-    bm = bmesh.new()
-    bm.from_mesh(high.data)
-    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, 0), plane_no=(0, -q['keep'], 0), clear_outer=True)
-    bm.to_mesh(high.data)
-    bm.free()
-    m = high.modifiers.new('mirror', 'MIRROR')
-    m.use_axis = (False, True, False)
-    m.merge_threshold = .0015
-    bpy.ops.object.modifier_apply(modifier='mirror')
+    if q.get('studio'):
+        # The Studio art is intentionally asymmetric (door lettering and one stop paddle).
+        # Orient, lift and apply these source transforms before removing static tires.
+        high.data.transform(Matrix.Translation((0, 0, q['lift'])))
+    else:
+        # one good half, mirrored
+        bm = bmesh.new()
+        bm.from_mesh(high.data)
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, 0), plane_no=(0, -q['keep'], 0), clear_outer=True)
+        bm.to_mesh(high.data)
+        bm.free()
+        m = high.modifiers.new('mirror', 'MIRROR')
+        m.use_axis = (False, True, False)
+        m.merge_threshold = .0015
+        bpy.ops.object.modifier_apply(modifier='mirror')
     rear, front, hub, r, inner, outer = q['wheel']
     sheets = mend(name, high.data, q['wheel'])
     if name == 'repotruck':
@@ -737,7 +785,7 @@ def build(name):
     if 'flank' in q:
         fine, plain = flank(high, q['wheel'], q['flank'])
     p = Parts(high.data)
-    lamps = details(name, p)
+    lamps = [] if q.get('studio') else details(name, p)
     for s in sheets:
         p.sheet(*s)
     def twin(o):
@@ -843,6 +891,19 @@ def build(name):
     # glass already in the picture: bright lamps on the nose, dark panes above the belt
     if name in ('repotruck', 'freesample', 'switchback', 'flatliner', 'ironclad'):
         lamp[(x > .38) & (top > .62) & (sat < .26) & (y > .07) & (y < .2) & (z > (.235 if name == 'freesample' else hub)) & (z < hub * 3.4) & (name != 'freesample' or y > .118)] = 1
+    if name == 'lastfare':
+        # Chrome bumper and three roof beacons are excluded. Preserve the original
+        # checker graphics and taxi number as texture, not as repaintable body colour.
+        lamp[((x < -.44) & (z > .13) & (z < .205) & (sat > .45) & (top > .42)) |
+             ((x > .42) & (z > .15) & (z < .21) & (sat < .35) & (top > .45))] = 1
+    if name == 'tilt':
+        # Eight amber rear light sections and the two flush pop-up headlamps.
+        lamp[((x < -.42) & (z > .18) & (z < .23) & (top > .5)) |
+             ((x > .43) & (z > .19) & (z < .25) & (sat < .4) & (top > .47))] = 1
+    if name == 'detention':
+        # Four warning lenses on each end, including the original rear roof lamps.
+        lamp[((x < -.44) & (z > .17) & (z < .23) & (top > .43)) |
+             ((x > .44) & (z > .17) & (z < .24) & (top > .43))] = 1
     if name == 'flatliner':
         lamp[(x < -.43) & (top > .5) & (sat > .5) & (np.minimum(hue, 1 - hue) < .05)] = 1
         lamp[(z > .222) & (top > .45) & (sat > .3) & (np.abs(hue - .5) < .06)] = 1
@@ -871,7 +932,7 @@ def build(name):
         top, bottom = rgb.max(axis=2), rgb.min(axis=2)
         sat = (top - bottom) / np.maximum(top, 1e-4)
     paint[lamp > 0] = 0
-    belt = dict(tapedeck=.235, repotruck=.36, freesample=.40, switchback=.235, flatliner=.142, undertow=.29, hotwire=.33).get(name, .2)
+    belt = q.get('belt', dict(tapedeck=.235, repotruck=.36, freesample=.40, switchback=.235, flatliner=.142, undertow=.29, hotwire=.33).get(name, .2))
     glass = ((z > belt) & (top < .44) & (sat < .5) & (paint < .2)).astype(np.float32)
     if name == 'undertow':
         glass[(x < .05) | (y > .206) | (z > .405)] = 0
@@ -879,6 +940,19 @@ def build(name):
         glass[(x > .13) | (y > .19)] = 0
     if name == 'repotruck':
         glass[x < .04] = 0
+    if name == 'lastfare':
+        glass[(x < -.03) | (x > .39)] = 0
+    if name == 'tilt':
+        # Keep the rear glass and windshield. The dark engine louvres and trim
+        # sit outside this upper-window band.
+        glass[(z < .205) | (z > .335) | (y > .225)] = 0
+    if name == 'detention':
+        # Side windows span most of the bus, with separate end glazing at the
+        # front and rear. Keep all three groups while dropping the destination
+        # boards above them and the dark bumper/trim below.
+        side_windows = (x > -.37) & (x < .36) & (y > .075) & (z > .31) & (z < .49)
+        end_windows = (np.abs(x) >= .37) & (y < .16) & (z > .31) & (z < .46)
+        glass *= side_windows | end_windows
     ref = float(np.median(top[paint > .9])) if (paint > .9).any() else 1
     # the game multiplies in its own lights, so only a soft contact shade is kept
     soft = np.clip(shade.mean(axis=2, keepdims=True) * 1.15, 0, 1)

@@ -14,7 +14,7 @@ from mathutils import Matrix
 
 work, out = map(Path, sys.argv[sys.argv.index('--') + 1:][:2])
 out.mkdir(parents=True, exist_ok=True)
-PAINT = dict(tapedeck='c72c47', repotruck='dc8735', freesample='437dbe', switchback='72a45a', flatliner='7f4bd6', ironclad='c85a2b', undertow='21b9ae', hotwire='f55938')
+PAINT = dict(tapedeck='c72c47', repotruck='dc8735', freesample='437dbe', switchback='72a45a', flatliner='7f4bd6', ironclad='c85a2b', undertow='21b9ae', hotwire='f55938', lastfare='e2b13b', tilt='e43e9a', detention='e3a631')
 for name, paint in PAINT.items():
     if not (work / f'{name}.json').exists():
         continue
@@ -53,7 +53,13 @@ for name, paint in PAINT.items():
         o = bpy.data.objects.new('part', mesh)
         scene.collection.objects.link(o)
 
-    add(m['body'], m['uv'])
+    if name in ('lastfare', 'tilt', 'detention'):
+        body = m['body'].reshape(-1, 3, 3)[:, [0, 2, 1], :].copy()
+        body[:, :, 1] *= -1
+        uv = m['uv'].reshape(-1, 3, 2)[:, [0, 2, 1], :].reshape(-1, 2)
+        add(body.reshape(-1, 3), uv)
+    else:
+        add(m['body'], m['uv'])
     rear, front, side = info['axles']
     for x in (rear, front):
         p = m['wheel'] * np.array([info['radius'], info['width'], info['radius']])

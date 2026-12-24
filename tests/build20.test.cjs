@@ -40,9 +40,8 @@ test('full-map rematches rotate through every available chassis and keep each na
  for(const [id,stage,rival] of [['mall','classic'],['fossil','last-admission',3],['drivein','dead-air',2],['mall','lost-property',1],['ironworks','meltdown',5],['suburbs','hillcrest',4],['pier','classic']]){
   for(let i=0;i<W.GARAGE.length;i++){
    const seen=new Set([i]);
-   // A featured rival in the player's model leaves two guest slots
-   // for seven other cars, requiring a fourth rotation.
-   const rounds=rival===i?4:3;
+   // Every rematch rolls the two guest slots forward by two cars.
+   const rounds=Math.ceil((W.GARAGE.length-1-Number(rival!==undefined&&rival!==i))/2);
    for(let r=0;r<rounds;r++){
     const s=W.create(i,id,stage,'full',r),types=s.cars.map(c=>c.type);
     assert.equal(types[0],i);assert.equal(types.length,4);

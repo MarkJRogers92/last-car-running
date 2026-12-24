@@ -3,7 +3,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),vm=requir
 const {source,carSource,W}=require('./game-harness.cjs');
 
 const cars=(()=>{const ctx={window:{}};vm.runInNewContext(carSource(),ctx);return ctx.window.LCRCars;})();
-const LENGTH=[29,37,33,25,35,38,38,38];
+const LENGTH=[29,37,33,25,35,38,38,38,34,36,39];
 
 // The drawing function on its own, with a chosen damage state and renderer.
 function modelRunner(){
@@ -21,15 +21,15 @@ function modelRunner(){
 
 test('sky, surfaces, dressing and car models load before the scene that draws them',()=>{
  const html=source('index.html'),at=f=>html.indexOf('src="'+f+'.js?v=');
- assert.match(html,/BUILD 72/);
+ assert.match(html,/BUILD 73/);
  const order=['arenas','world','sky','materials','effects','roadgl','landmarks','landmark-meshes','streets','dressing','scene3d','sound','atlas','sprint','game'].map(at);
  assert.ok(order.every(i=>i>0));
  assert.deepEqual(order,[...order].sort((a,b)=>a-b));
 });
 
-test('eight complete car models fit their collision size and stay inside the download budget',()=>{
+test('eleven complete car models fit their collision size and stay inside the download budget',()=>{
  assert.equal(cars.length,W.GARAGE.length);
- // Six cars had 7 MB between them. Eight keep the same allowance each.
+ // Six cars had 7 MB between them. Eleven keep the same allowance each.
  assert.ok(carSource().length<cars.length*7/6*1024*1024);
  for(const [i,car] of cars.entries())assert.ok(JSON.stringify(car).length<7/6*1024*1024,W.GARAGE[i].name+' download');
  for(const [i,car] of cars.entries()){
@@ -51,7 +51,7 @@ test('eight complete car models fit their collision size and stay inside the dow
 
 test('a ready car model replaces the panels, keeps plates and damage parts, and never edits the car',()=>{
  const draw=modelRunner();
- for(let type=0;type<8;type++)for(const fraction of [1,.56,.21,.1,0]){
+ for(let type=0;type<W.GARAGE.length;type++)for(const fraction of [1,.56,.21,.1,0]){
   const c=W.create(type,'suburbs','explore','full').cars[0];
   Object.assign(c,{x:0,y:0,z:0,a:.3,hp:0,paint:'#2f9bff'});c.hp=c.maxHp*fraction;
   const snapshot=JSON.stringify(c),seen=[];let plate=null,faces=0;

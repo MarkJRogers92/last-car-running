@@ -20,7 +20,10 @@ const RECORD={
  'car-4.js?v=60':'cd7efb794f12f045',
  'car-5.js?v=60':'7610906a37cda956',
  'car-6.js?v=60':'df92fd904ddb6a27',
- 'car-7.js?v=60':'32de936506f686d8'
+ 'car-7.js?v=60':'32de936506f686d8',
+ 'car-8.js?v=73':'493ff5e57e8dfb78',
+ 'car-9.js?v=73':'1940a49279441a7f',
+ 'car-10.js?v=73':'75c05cc312c4fb18'
 };
 const sw=()=>{const box={self:{registration:{scope:'https://example.test/'},addEventListener(){}},Request,URL,caches:{}};vm.runInNewContext(source('sw.js')+';this.list=assetFiles;',box);return [...box.list];};
 

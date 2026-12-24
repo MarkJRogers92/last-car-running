@@ -4,9 +4,9 @@ const {source}=require('./game-harness.cjs');
 
 const scope='https://example.test/last-car-running/';
 function worker({fail=false,prewarmAudio=false,prewarmAssets=[]}={}){
- const hooks={},keys=['lcr-v71','lcr-v72','lcr-v73','lcr-v73-else','lcr-assets-v58','lcr-assets-v59','lcr-assets-v60','lcr-audio-v33','lcr-audio-v34','another-app-v10'],deleted=[];
- const buckets=new Map([['lcr-v72',[]],['lcr-assets-v59',[]],['lcr-audio-v34',[]]]);
- const addedByBucket=new Map([['lcr-v72',[]],['lcr-assets-v59',[]],['lcr-audio-v34',[]]]);
+ const hooks={},keys=['lcr-v72','lcr-v73','lcr-v74','lcr-v74-else','lcr-assets-v58','lcr-assets-v59','lcr-assets-v60','lcr-audio-v33','lcr-audio-v34','another-app-v10'],deleted=[];
+ const buckets=new Map([['lcr-v73',[]],['lcr-assets-v59',[]],['lcr-audio-v34',[]]]);
+ const addedByBucket=new Map([['lcr-v73',[]],['lcr-assets-v59',[]],['lcr-audio-v34',[]]]);
  if(prewarmAudio){
   const audio=fs.readdirSync(path.resolve(__dirname,'../dist/audio')).filter(f=>f.endsWith('.mp3')).map(f=>'audio/'+f+'?v=34');
   buckets.get('lcr-audio-v34').push(...audio);
@@ -18,7 +18,7 @@ function worker({fail=false,prewarmAudio=false,prewarmAssets=[]}={}){
   async addAll(list){
    if(fail)throw Error('short download');
    const store=buckets.get(name),added=addedByBucket.get(name);
-   if(name==='lcr-v72'){
+   if(name==='lcr-v73'){
     assert.equal(list[0].url,scope);assert.equal(list[0].cache,'reload');
     store.push('./',...list.slice(1));added.push('./',...list.slice(1));
    }else{
@@ -56,12 +56,12 @@ test('first install splits shell, heavy assets, and audio across three caches be
  for(const file of fs.readdirSync(path.join(root,'audio')).filter(f=>f.endsWith('.mp3'))){
   assert.ok(w.buckets.get('lcr-audio-v34').includes('audio/'+file+'?v=34'),file);
  }
- for(const heavy of ['materials','effects','prop-models','yard-models','combat-models','landmark-meshes','car-0','car-7']){
+ for(const heavy of ['materials','effects','prop-models','yard-models','combat-models','landmark-meshes','car-0','car-7','car-8','car-9','car-10']){
   assert.ok(w.buckets.get('lcr-assets-v59').some(u=>u.startsWith(heavy+'.js?v=')),heavy);
  }
- assert.ok(!w.buckets.get('lcr-v72').some(u=>u.endsWith('.mp3?v=34')),'shell cache excludes mp3s');
+ assert.ok(!w.buckets.get('lcr-v73').some(u=>u.endsWith('.mp3?v=34')),'shell cache excludes mp3s');
  await w.emit('activate');
- assert.deepEqual(w.deleted.sort(),['lcr-assets-v58','lcr-audio-v33','lcr-v71']);
+ assert.deepEqual(w.deleted.sort(),['lcr-assets-v58','lcr-audio-v33','lcr-v72']);
  assert.equal(w.claimed(),true);
  for(const route of ['','?via=home','index.html','index.html?test']){
   const res=await w.emit('fetch',{url:scope+route,mode:'navigate',method:'GET'});
@@ -72,15 +72,17 @@ test('first install splits shell, heavy assets, and audio across three caches be
 test('upgrade reuses prewarmed audio cache without re-downloading MP3s',async()=>{
  const w=worker({prewarmAudio:true});
  await w.emit('install');
- assert.equal(w.addedByBucket.get('lcr-audio-v34').length,0);
- assert.ok(w.addedByBucket.get('lcr-v72').length>0);
+ const added=w.addedByBucket.get('lcr-audio-v34');
+ assert.equal(added.length,55);
+ assert.ok(added.every(path=>path.startsWith('drivers/vo-')&&path.endsWith('.mp3?v=73')));
+ assert.ok(w.addedByBucket.get('lcr-v73').length>0);
  assert.ok(w.addedByBucket.get('lcr-assets-v59').length>0);
 });
 test('an update downloads only the big files that changed, and drops the ones they replace',async()=>{
  const kept=[...['materials','effects','landmark-meshes'].map(f=>f+'.js?v=59'),...[0,1,2,3,4,5,6,7].map(i=>'car-'+i+'.js?v=60')],gone=['prop-models.js?v=59','yard-models.js?v=59'];
  const w=worker({prewarmAudio:true,prewarmAssets:[...kept,...gone]});
  await w.emit('install');
- assert.deepEqual(w.addedByBucket.get('lcr-assets-v59').sort(),['combat-models.js?v=71.1','prop-models.js?v=61','yard-models.js?v=61']);
+ assert.deepEqual(w.addedByBucket.get('lcr-assets-v59').sort(),['car-10.js?v=73','car-8.js?v=73','car-9.js?v=73','combat-models.js?v=71.1','prop-models.js?v=61','yard-models.js?v=61']);
  for(const f of gone)assert.ok(w.buckets.get('lcr-assets-v59').includes(f),'the old copy stays until the new version takes over');
  await w.emit('activate');
  for(const f of gone)assert.ok(!w.buckets.get('lcr-assets-v59').includes(f),f);

@@ -77,8 +77,8 @@ test('the Build 53 seaside landmarks are in the library, on the map and clear of
  }
 });
 
-test('all eight cars have their own rear plate',()=>{
- const list=source('roadgl.js').match(/for\(const plate of (\[[^\]]+\])\)list\.push\(\[plate,'#181b2b','#efdfb9'\]\)/)[1];
+test('all eleven cars have their own rear plate',()=>{
+ const list=source('roadgl.js').match(/for\(const plate of (\[[^\]]+\])\)list\.push\(\[plate,'#181b2b',plate==='TAXI-87'\?'#f2d249':'#efdfb9'\]\)/)[1];
  const plates=JSON.parse(list.replace(/'/g,'"'));
- assert.equal(plates.length,8);assert.equal(new Set(plates).size,8);
+ assert.equal(plates.length,11);assert.equal(new Set(plates).size,11);
 });

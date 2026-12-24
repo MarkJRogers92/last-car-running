@@ -4,6 +4,15 @@ Take on five rivals across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 73 · Bad Blood
+
+- **Meet the drivers.** Open the portrait in the garage or press D. All eleven drivers have their own illustrations, voices and stories. Win a regular match to unlock a chapter and a second outfit. Win again with that car to see the ending.
+- **Three new rides.** Charge Last Fare’s roof lights in pursuit and punch Rush Hour. Arm Tilt’s Kickback just before a wall hit. Drop Detention’s Crossing Guard behind the bus to brake a pursuer.
+- **Rivalries.** Six-car matches rotate opponents and remember who wrecked whom. Check the Pit Stop for driving styles and feuds. Listen for rivals taking the crown, coming back or challenging you in the final two.
+- **Existing careers.** Saves, old paint, Sprint records, campaign trophies and High Tide carry forward. The three cars add mastery paints and campaign endings.
+
+[Driver roster, controls and unlocks](docs/bad-blood.md)
+
 ## Build 72 · Find the Fight
 
 - **First drive.** A fresh profile starts music and effects when you play. Turn either off in Settings before starting for a quieter first drive. Existing mute choices carry over.

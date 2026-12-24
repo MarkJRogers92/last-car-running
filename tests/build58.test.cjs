@@ -318,13 +318,13 @@ test('getPropGrid invalidates when props are spliced and pushed at constant arra
 
 // --- Engine, Audio & Visuals ---
 
-test('roadgl sky dome LRU evicts oldest texture after 2 venues, exposes progress(), and lights cars 6/7',()=>{
+test('roadgl sky dome LRU evicts oldest texture after 2 venues, exposes progress(), and lights all eleven cars',()=>{
  const roadSrc=source('roadgl.js');
  assert.match(roadSrc,/domes=\[null,null,null,null,null,null\]/);
  assert.match(roadSrc,/const domeOrder=\[\]/);
  assert.match(roadSrc,/while\(domeOrder\.length>2\)/);
  assert.match(roadSrc,/gl\.deleteTexture\(domes\[old\]\)/);
- assert.match(roadSrc,/lamps\[j\]=\[29,37,33,25,35,38,37\.7,37\.6\]\[c\?\.type\]\|\|29/);
+ assert.match(roadSrc,/lamps\[j\]=\[29,37,33,25,35,38,37\.7,37\.6,34\.2,37,39\]\[c\?\.type\]\|\|29/);
  assert.match(roadSrc,/wreck\.w>0\.\)lit=mix\(lit,vec3\(1\.15,\.96,\.82\)/);
 
  // When !renderer, waiting() checks async asset globals and progress() counts [done, total]

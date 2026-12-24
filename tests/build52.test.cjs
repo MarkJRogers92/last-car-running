@@ -52,7 +52,7 @@ test('all eight drivers can fire and drift on every arena, full or compact',()=>
 test('six-car saves retain their unlocks, and both pier variants can be launched and retried',()=>{
  const saved={'lcr-career-v29':JSON.stringify({mastery:[6,1,2,3,4,2],clearedCars:[0,1,2,3,4,5],grudges:{suburbs:4}})};
  const q=setup({saved,render:true,reduce:true});
- assert.equal(q.run('career.mastery.join()'),'6,1,2,3,4,2,0,0');
+ assert.equal(q.run('career.mastery.join()'),'6,1,2,3,4,2,0,0,0,0,0');
  assert.equal(q.run('career.grudges.suburbs'),4);
  assert.equal(q.run("feats.campaign.have(career)>=LOOKS.plate.find(v=>v.id==='LEGEND').goal"),true);
  q.id('pierArena').click();assert.equal(q.id('pierBrief').hidden,false);

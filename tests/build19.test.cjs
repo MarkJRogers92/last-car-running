@@ -4,10 +4,10 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const W=require('../dist/world.js'),A=require('../dist/arenas.js'),Audio=require('../dist/sound.js');
 const dir=path.resolve(__dirname,'../dist');
 
-test('eight-car garage has distinct stats and Flatliner/Ironclad compact lineups',()=>{
- assert.equal(W.GARAGE.length,8);
- assert.equal(new Set(W.GARAGE.map(c=>c.turn)).size,8);
- assert.equal(new Set(W.GARAGE.map(c=>c.mass)).size,8);
+test('eleven-car garage has distinct stats and Flatliner/Ironclad compact lineups',()=>{
+ assert.equal(W.GARAGE.length,11);
+ assert.equal(new Set(W.GARAGE.map(c=>c.turn)).size,11);
+ assert.equal(new Set(W.GARAGE.map(c=>c.mass)).size,11);
  assert.equal(W.GARAGE[4].name,'Flatliner');
  assert.equal(W.GARAGE[5].name,'Ironclad');
  assert.deepEqual(W.create(4).cars.map(c=>c.type),[4,0,1,2]);
@@ -143,7 +143,7 @@ test('scene3d draws all 4 venues (compact and full) without mutating state or em
  }
 });
 
-test('sound module supports 8 cars, new cues, voice(), toggleMusic() with zero pre-toggle audio',async()=>{
+test('sound module supports 11 cars, new cues, voice(), toggleMusic() with zero pre-toggle audio',async()=>{
  let created=0;
  class FakeCtx{
   constructor(){created++;this.currentTime=1;this.state='running';this.destination={};}
@@ -157,6 +157,6 @@ test('sound module supports 8 cars, new cues, voice(), toggleMusic() with zero p
  assert.equal(await a.toggle(),true);
  assert.equal(created,1);
  for(const cue of ['railFire','emp','afterburn','overdrive','slag','lightning','doubleKill'])a.effect(cue);
- for(let type=0;type<8;type++)a.engine(260,true,type,false,0,false);
+ for(let type=0;type<W.GARAGE.length;type++)a.engine(260,true,type,false,0,false);
  assert.equal(a.musicEnabled,false);
 });

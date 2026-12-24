@@ -4,8 +4,8 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const dist=process.env.LCR_DIST||path.resolve(__dirname,'../dist');
 const W=require(path.join(dist,'world.js')),A=require(path.join(dist,'arenas.js'));
 const source=f=>fs.readFileSync(path.join(dist,f),'utf8');
-// The eight car models, each from its own file. CARS can name another folder.
-const carSource=()=>Array.from({length:8},(_,i)=>fs.readFileSync(path.join(process.env.CARS||dist,'car-'+i+'.js'),'utf8')).join('\n');
+// The car models, each from its own file. CARS can name another folder.
+const carSource=()=>Array.from({length:W.GARAGE.length},(_,i)=>fs.readFileSync(path.join(process.env.CARS||dist,'car-'+i+'.js'),'utf8')).join('\n');
 
 // `focus` lets the page know which button is lit, the way a browser does.
 function setup({saved={},focus=false,pad=null,reduce=false,coarse=false,render=false,audio=null,sprint=true}={}){
@@ -29,6 +29,7 @@ function setup({saved={},focus=false,pad=null,reduce=false,coarse=false,render=f
  const ctx=vm.createContext(win);
  vm.runInContext(source('atlas.js'),ctx);
  if(sprint)vm.runInContext(source('sprint.js'),ctx);
+ vm.runInContext(source('drivers.js'),ctx);
  vm.runInContext(source('game.js'),ctx);
  const run=s=>vm.runInContext(s,ctx);
  const key=(k,type='keydown')=>{let stop=false;const e={key:k,repeat:false,preventDefault(){},stopImmediatePropagation(){stop=true;}};for(const f of listeners[type]||[]){if(stop)break;f(e);}};

@@ -18,7 +18,7 @@ import numpy as np
 from PIL import Image
 
 work, out = Path(sys.argv[1]), Path(sys.argv[2])
-ORDER = ['tapedeck', 'repotruck', 'freesample', 'switchback', 'flatliner', 'ironclad', 'undertow', 'hotwire']
+ORDER = ['tapedeck', 'repotruck', 'freesample', 'switchback', 'flatliner', 'ironclad', 'undertow', 'hotwire', 'lastfare', 'tilt', 'detention']
 fresh = [name for name in ORDER if (work / f'{name}.json').exists()]
 
 
@@ -51,17 +51,43 @@ for name in fresh:
     m, t = np.load(work / f'{name}-mesh.npz'), np.load(work / f'{name}.npz')
     info = json.load(open(work / f'{name}.json'))
     body = np.zeros(len(m['body']), dtype=[('p', '<i2', 3), ('pad', '<i2'), ('uv', '<u2', 2)])
-    body['p'] = (m['body'] * 400).round()
+    source_body = m['body']
+    if name == 'detention':
+        # Mark the baked stop paddle so the renderer can rotate that panel.
+        tri = source_body.reshape(-1, 3, 3)
+        center = tri.mean(axis=1)
+        paddle_tri = ((center[:, 0] >= -.05) & (center[:, 0] <= 6.16) &
+                      (center[:, 1] >= 17.44) & (center[:, 1] <= 18.44) &
+                      (center[:, 2] >= 13.56) & (center[:, 2] <= 19.8))
+        body['pad'] = np.repeat(paddle_tri, 3).astype(np.int16)
+    if name in ('lastfare', 'tilt', 'detention'):
+        # The imported Studio cars are oriented on the opposite lateral side
+        # from the game's driver/passenger convention. Reflect only these new
+        # models so the intended driver side faces the player.
+        body['p'] = (source_body * np.array([400, -400, 400])).round()
+        for field in ('p', 'pad'):
+            values = body[field].reshape(-1, 3, 3 if field == 'p' else 1)
+            values[:, [1, 2]] = values[:, [2, 1]]
+    else:
+        body['p'] = (source_body * 400).round()
     body['uv'] = (np.stack([m['uv'][:, 0], 1 - m['uv'][:, 1]], axis=1).clip(0, 1) * 65535).round()
+    if name in ('lastfare', 'tilt', 'detention'):
+        uv_triangles = body['uv'].reshape(-1, 3, 2)
+        uv_triangles[:, [1, 2]] = uv_triangles[:, [2, 1]]
     wheel = np.zeros(len(m['wheel']), dtype=[('p', '<i2', 3), ('n', 'i1', 3), ('c', 'u1', 3)])
     wheel['p'] = (m['wheel'] * 16000).round()
     wheel['n'] = (m['wheelN'] * 127).round()
     wheel['c'] = m['tint']
     car = {k: ([round(v, 2) for v in info[k]] if isinstance(info[k], list) else round(info[k], 3)) for k in ('ref', 'radius', 'width', 'axles', 'plate', 'tail', 'head', 'lo', 'hi')}
+    if name in ('lastfare', 'tilt', 'detention'):
+        car['lo'][1], car['hi'][1] = -car['hi'][1], -car['lo'][1]
     car['body'] = indexed(body)
     car['wheel'] = indexed(wheel)
     car['color'] = share(t['color'], 'WEBP', 290, range(88, 70, -2), method=6)
-    car['normal'] = share(t['normal'], 'JPEG', 490, range(74, 54, -2), subsampling=0, optimize=True)
+    normal = t['normal'].copy()
+    if name in ('lastfare', 'tilt', 'detention'):
+        normal[:, :, 1] = 255 - normal[:, :, 1]
+    car['normal'] = share(normal, 'JPEG', 490, range(74, 54, -2), subsampling=0, optimize=True)
     car['mask'] = picture(t['mask'] // 51 * 51, 'WEBP', lossless=True, method=6)
     i = ORDER.index(name)
     file = out / f'car-{i}.js'

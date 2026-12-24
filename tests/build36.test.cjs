@@ -79,7 +79,7 @@ test('impact side locks until a repair, then a second tear can hit the opposite 
  }
 });
 
-test('all eight models shed glass and a door, drag hardware under 20%, stop sparks in flight and recover',()=>{
+test('all eleven models shed glass and a door, drag hardware under 20%, stop sparks in flight and recover',()=>{
  const root={Wreck:W,LCR3D:{}};
  vm.runInNewContext(source('scene3d.js').replace('root.LCR3D={draw};',`
  root.render=(s,calm)=>{
@@ -113,6 +113,6 @@ test('each returning driver gets one matching radio line when sound is ready, ne
   q.go(2);assert.equal(spoken.length,0);
   audio.enabled=true;q.go(4);
   assert.deepEqual(spoken,['grudge'+type]);
-  assert.ok(fs.statSync(path.resolve(process.env.LCR_DIST||path.resolve(__dirname,'../dist'),'audio/vo-grudge'+type+'.mp3')).size>1000);
+  assert.ok(fs.statSync(path.resolve(process.env.LCR_DIST||path.resolve(__dirname,'../dist'),'drivers/vo-grudge'+type+'.mp3')).size>1000);
  }
 });
