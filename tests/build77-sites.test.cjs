@@ -117,3 +117,20 @@ test('a warning follows cars entering a live strike zone and clears on exit or a
   assert.equal(C.cue(s),'');
  }
 });
+
+test('all six near switches tell the player what to hit, with no replay or post-trigger prompt',()=>{
+ const root={LCRCollapse:C};root.window=root;vm.createContext(root);
+ for(const file of ['stunts.js','collapse-fx.js','landmark-meshes.js','streets.js'])vm.runInContext(source(file),root);
+ const noop=()=>{};
+ for(const {id} of W.ARENAS){
+  const {s,q,p}=site(id),labels=[],driver=s.cars[0];
+  const k={s,time:1,cam:{x:q.x-330,y:q.y,z:q.z+60},R:[0,1],F:[1,0],quiet:false,calm:false,chance:()=>.5,toss:()=>1,
+   obstructs:()=>false,sign:t=>labels.push(t),halo:noop,box:noop,face:noop,scrap:noop};
+  const hint=()=>{labels.length=0;root.LCRCollapseFX.draw(q,0,k);return labels.find(t=>/^(HIT|SMASH|SHOOT|BREAK) THE /.test(t));};
+  Object.assign(driver,{x:q.tx-900,y:q.ty});assert.ok(!hint(),id);
+  driver.x=q.tx-260;assert.ok(hint(),id);
+  k.cam.replay=true;assert.ok(!hint(),id);
+  k.cam.replay=false;s.time=1;W.hitProp(s,p,50,0,0);assert.ok(!hint(),id);
+  assert.ok(labels.some(t=>t.startsWith('CLEAR!')),id);
+ }
+});

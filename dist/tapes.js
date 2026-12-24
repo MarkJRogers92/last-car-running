@@ -7,7 +7,9 @@ function create($,cast,drivers,book,audio,save,current,fit,pin){
  const desk=$('airDesk');
  if(!desk||!S||!drivers)return;
  const towns=['Mall','Fossil','Drive-In','Iron','Hillcrest','Pier','Finale'];
- let tab=0,tape=0,rival=0,up=false,origin,clip,hiddenSide=false;
+ let tab=0,tape=0,rival=0,driver=0,up=false,origin,clip,hiddenSide=false;
+ const tabs=['airTapes','airRivals','airDrivers'];
+ $('driverFiles').hidden=true;
  const text=(id,str)=>$(id).textContent=String(str);
  const pressed=(el,on)=>el.setAttribute('aria-pressed',String(on));
  const recovered=i=>i===6?S.total(book)===6:book.found[i];
@@ -16,10 +18,8 @@ function create($,cast,drivers,book,audio,save,current,fit,pin){
  const picked=()=>current().state.air?.points||[];
  function counts(){
   const n=S.total(book),i=book.invite;
-  text('tapeCount',i!=null&&i!==current().choice?'Call-out ›':n===6?'All tapes ›':n+' / 6 tapes ›');
+  text('tapeCount',i!=null&&i!==current().choice?'Call-out ›':n+'/6 tapes ›');
   text('airCount',n+'/6');text('airWins',scores()+'/11');
-  $('openTapes').hidden=false;$('openTapes').setAttribute('aria-label','Bus 13. '+n+' of 6 tapes. '+scores()+' rival trophies.');
-  $('openTapes').setAttribute('data-found',String(n===6));
   text('airTuned',book.tuned?'FM reports on':'FM reports off');pressed($('airTuned'),book.tuned);
  }
  function write(note){
@@ -107,16 +107,21 @@ function create($,cast,drivers,book,audio,save,current,fit,pin){
   }
  }
  function page(n,index){
+  if(tab===2){driver=drivers.selected;drivers.stopPreview();}
   stop();tab=n;
-  $('rivalPanel').hidden=!tab;$('tapePanel').hidden=!!tab;
-  pressed($('airTapes'),!tab);pressed($('airRivals'),!!tab);
+  $('rivalPanel').hidden=tab!==1;$('tapePanel').hidden=tab!==0;$('driverFiles').hidden=tab!==2;
+  tabs.forEach((id,i)=>pressed($(id),tab===i));
   text('airSave','');desk.scrollTop=0;
-  if(tab)showRival(index??rival);else showTape(index??tape);
+  if(tab===2)drivers.browse(index??driver);
+  else if(tab===1)showRival(index??rival);else showTape(index??tape);
  }
- function show(n=0,from=$('openTapes'),index){
+ function show(n=0,from=$('meetDriver'),index){
   const {arena,mode,state,choice}=current();
   if(up||!['garage','ended','paused'].includes(mode))return;
   origin=from;up=true;counts();desk.hidden=false;desk.showModal?.();
+  driver=choice;
+  $('fileNumber').textContent=(choice+1)+'/'+cast.length;
+  $('fileDrive').hidden=$('fileOutfit').hidden=mode!=='garage';
   tape=mode==='garage'?arena:state.air?.index??arena;
   rival=book.invite??(mode==='garage'?null:state.air?.lead.type)??Math.max(0,S.guest(book,choice));
   if(rival===choice)rival=(choice+1)%cast.length;
@@ -124,7 +129,8 @@ function create($,cast,drivers,book,audio,save,current,fit,pin){
  }
  function close(){
   if(!up)return;
-  stop();up=false;desk.close?.();desk.hidden=true;origin?.focus({preventScroll:true});
+  stop();drivers.stopPreview();$('driverFiles').hidden=true;
+  tab=0;up=false;desk.close?.();desk.hidden=true;origin?.focus({preventScroll:true});
  }
  function strip(s,mode){
   counts();
@@ -153,7 +159,11 @@ function create($,cast,drivers,book,audio,save,current,fit,pin){
  }
  function key(k){
   if(k==='escape')return close();
-  if(k==='arrowup'||k==='arrowdown')page(1-tab);
+  if(k==='arrowup'||k==='arrowdown'){
+   page((tab+(k==='arrowup'?1:2))%3);
+   $(tabs[tab]).focus({preventScroll:true});return;
+  }
+  if(tab===2)return drivers.key(k);
   if(k==='arrowleft'||k==='arrowright'){
    const dir=k==='arrowright'?1:-1;
    if(tab)showRival(rival+dir);else showTape(tape+dir);
@@ -162,7 +172,9 @@ function create($,cast,drivers,book,audio,save,current,fit,pin){
  }
  function pad(press){
   if(press(1)||press(9))return close();
-  if(press(12)||press(13)||press(4)||press(5))page(1-tab);
+  if(press(4)||press(5))return key(press(4)?'arrowup':'arrowdown');
+  if(tab===2)return drivers.pad(press);
+  if(press(12)||press(13))page(1-tab);
   if(press(14)||press(15))key(press(14)?'arrowleft':'arrowright');
   if(press(0))$(tab?'makeInvite':'playTape').click();
   if(press(2)){
@@ -185,7 +197,10 @@ function create($,cast,drivers,book,audio,save,current,fit,pin){
   const b=document.createElement('button');b.type='button';b.className='portrait';b.title=d.name;
   b.setAttribute('aria-label',d.name);b.onclick=()=>showRival(i);drivers.portrait(b,i,false);$('airCast').append(b);
  }
- $('openTapes').onclick=()=>show();$('airTapes').onclick=()=>page(0);$('airRivals').onclick=()=>page(1);
+ $('meetDriver').onclick=()=>show(2);
+ $('rematchTicket').onclick=()=>show(2,$('rematchTicket'),drivers.invite);
+ $('fileDrive').onclick=()=>{if(current().mode==='garage'){close();drivers.drive();}};
+ tabs.forEach((id,i)=>$(id).onclick=()=>page(i));
  $('airDone').onclick=$('airClose').onclick=close;
  $('playTape').onclick=play;$('wearWrap').onclick=()=>wear(rival);$('wearHome').onclick=()=>wear(11);
  $('airTuned').onclick=()=>{book.tuned=!book.tuned;write(book.tuned?'87.3 FM is on air.':'87.3 FM reports muted.');if(!book.tuned)audio?.cancelDialogue?.();};

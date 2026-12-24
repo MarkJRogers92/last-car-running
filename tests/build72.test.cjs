@@ -2,7 +2,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {setup,source,W}=require('./game-harness.cjs');
 const prefsKey='lcr-prefs-v31';
-const modes=['start','onslaught','bossRush','shortFuse','sprint','explore','circuit','campaign','dailyRun'];
+const modes=['start','onslaught','dailyRun','shortFuse','campaign','bossRush','sprint','explore','circuit'];
 const starters=new Set(['overkill','hotrod','frost','stunt','encore']);
 const pad=()=>({axes:[0,0,0,0],buttons:Array.from({length:16},()=>({pressed:false,value:0}))});
 
@@ -14,23 +14,25 @@ function player(prefs={},controller=null){
  return {...setup({focus:true,pad:controller,audio,saved:{[prefsKey]:JSON.stringify(prefs)}}),audio,calls};
 }
 
-test('the sign highlights four choices without changing its keyboard or controller order',()=>{
+test('the sign highlights four modes and matches the keyboard and controller order',()=>{
  const html=source('index.html'),bill=html.slice(html.indexOf('id="bill"'),html.indexOf('<section id="looks"'));
  const rows=[...bill.matchAll(/<button [^>]*id="([^"]+)"[^>]*><strong>/g)];
- assert.deepEqual(rows.map(m=>m[1]),modes);
- assert.deepEqual(rows.filter(m=>m[0].includes('featured')||m[1]==='start').map(m=>m[1]),['start','onslaught','shortFuse','dailyRun']);
+ const order=[...modes.slice(0,5),'moreModes',...modes.slice(5)];
+ assert.deepEqual(rows.map(m=>m[1]),order);
+ assert.deepEqual(rows.filter(m=>m[0].includes('featured')||m[1]==='start').map(m=>m[1]),['start','onslaught','shortFuse','campaign']);
  const tables=html.slice(html.indexOf('id="helpControls"'),html.indexOf('id="helpKit"')).match(/<tbody>[^]*?<\/tbody>/g);
  assert.deepEqual(tables.map(t=>t.match(/scope="row"/g).length),[5,16]);
  assert.match(tables[1],/Bus 13 archive<\/th><td><kbd>B<\/kbd> in garage<\/td><td>RB in garage/);
  assert.match(tables[1],/Pin Bus 13<\/th><td><kbd>N<\/kbd> or <kbd>B<\/kbd> on map<\/td><td>RB on map/);
  assert.match(tables[1],/Rear-fire<\/th><td><kbd>B<\/kbd>/);
- const q=setup();assert.deepEqual(Array.from(q.run('modeIds')),modes);
+ const q=setup();assert.deepEqual(Array.from(q.run('modeIds')),order);
 });
 
 test('first play requests music before effects synchronously, never when browsing cars or arenas',()=>{
  for(const mode of [...modes,'Enter','gamepad','soundAll']){
   const controller=mode==='gamepad'?pad():null,q=player({},controller);
   q.go();q.id('pierArena').click();q.id('mallArena').click();q.go();
+  if(modes.slice(5).includes(mode))q.id('moreModes').click();
   assert.deepEqual(q.calls,[]);
   if(controller){q.id('start').focus();controller.buttons[0].pressed=true;q.go();}
   else if(mode==='Enter'){q.id('onslaught').focus();q.key('Enter');assert.equal(q.run('state.onslaught'),true);}

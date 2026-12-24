@@ -54,7 +54,7 @@ async function checkCover(browser,url,errors){
   page.setDefaultTimeout(60000);
   page.on('pageerror',e=>{console.error(e);errors.push(e.message);});
   await page.goto(url,{waitUntil:'domcontentloaded'});
-  await page.click('#pierArena');await page.click('#sprint');
+  await page.click('#pierArena');await page.click('#moreModes');await page.click('#sprint');
   await page.waitForFunction(()=>state.sprint&&!holdUntil);
   await page.keyboard.press('m');await page.waitForFunction(()=>mode==='map');
   assert.equal(await page.isVisible('#mapKey'),false);

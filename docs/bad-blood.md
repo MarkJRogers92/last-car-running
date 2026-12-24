@@ -4,7 +4,7 @@
 
 ### Your first night
 
-Choose **Bus 13** in the garage, open **Rivalries**, and call out a driver. Pick a different driver from the one you’re using. Start a regular match on a full map. Once the grid clears, press **N** or choose **Map → Bus 13** to mark the cassette. The ring refills your boost and restores up to 18 armor. You can take one per match. The bus moves between three stops in each arena.
+Choose **Bad Blood** in the garage, open **Rivalries**, and call out a driver. Pick a different driver from the one you’re using. Start a regular match on a full map. Once the grid clears, press **N** or choose **Map → Bus 13** to mark the cassette. The ring refills your boost and restores up to 18 armor. You can take one per match. The bus moves between three stops in each arena.
 
 Finish the match to keep the tape, even if you lost. The archive lets you listen again, read the transcript, or select the next arena. There’s one tape in each of the six arenas and a final broadcast for a complete collection. Let the last tape play through the click.
 
@@ -40,8 +40,8 @@ The power relay by the van is a separate target. Hit it before the scheduled pow
 ### Controls and sound
 
 - **Keyboard** — B opens the archive in the garage. Up and down change tabs. Left and right browse. Escape closes it. N pins the bus on the road and B pins it on the map.
-- **Controller** — RB opens the archive in the garage. Use the D-pad to browse, A to play or call out, X to apply the selected livery or choose the route, Y for reports, and B to close. RB on the map toggles the bus route.
-- **Touch** — Open Bus 13 from the garage, pause screen or map. Tap a portrait or tape to select it. After a match, tap a series score to schedule a call-out.
+- **Controller** — RB opens the archive in the garage. Use LB and RB to switch tabs. Use the D-pad to browse, A to play or call out, X to apply the selected livery or choose the route, Y for reports, and B to close. RB on the map toggles the bus route.
+- **Touch** — Open **Bad Blood → Bus 13 tapes** in the garage, or use the pause screen or map. Tap a portrait or tape to select it. After a match, tap a series score to schedule a call-out.
 
 FM reports, the soundtrack and the sound effects have separate controls. Choosing Play tape is a deliberate preview and pauses the soundtrack until you stop or the recording ends. The download includes the short recordings and the three new songs cache as you play them. Play a song once online before relying on it offline.
 
@@ -69,7 +69,7 @@ Choose **Start match** with six cars on a full map. You can play with one life e
 
 ## Driver Files
 
-Open the portrait in the garage or press **D**. Use the portrait strip or left and right arrows to browse, then choose **Drive** to switch cars. **Voice** plays one recorded line for the page you're reading. This preview leaves the sound settings alone.
+Open **Bad Blood → Drivers** in the garage or press **D**. Use the portrait strip or left and right arrows to browse, then choose **Drive** to switch cars. **Voice** plays one recorded line for the page you're reading. This preview leaves the sound settings alone.
 
 One regular match win with a car unlocks its driver's second outfit and a chapter. Two wins reveal the ending. Switch outfits in Driver Files. Wins on either grid size count. Story, endurance, race and challenge modes keep their own scoring.
 

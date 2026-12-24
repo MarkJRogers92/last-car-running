@@ -13,6 +13,12 @@ const sites={
  suburbs:{name:'Elmwood House',mesh:'subhouse',x:-1450,y:-1772,w:199,h:98,tx:-1450,ty:-1710,tw:388,th:76,tip:'Smash the garage or fence to drop the house.'},
  pier:{name:'East Pier',x:3558,y:2108,w:97,h:146,tx:3595,ty:2028,tw:48,th:50,tip:'Cut the mooring. Watch for boats crossing the pier.'}
 };
+const actions={mall:'HIT THE CABINETS',fossil:'BREAK THE SUPPORT',drivein:'SMASH THE GATE',
+ ironworks:'SHOOT THE HOIST',suburbs:'SMASH THE FENCE',pier:'HIT THE MOORING'};
+function prompt(s){
+ const q=s.night?.sites?.[0],p=s.cars[0];
+ return q&&q.warnedAt===null&&p?.hp>0&&Math.hypot(p.x-q.tx,p.y-q.ty)<420?actions[q.arena]:'';
+}
 const floor=(s,x,y)=>s.hills?.length?Arenas.terrainAt(s,x,y).z:0;
 const clamp=t=>Math.min(1,Math.max(0,t));
 function begin(s){
@@ -98,5 +104,5 @@ function cue(s){
  }
  return '';
 }
-return {begin,trigger,tick,phase,boat,cue};
+return {begin,trigger,tick,phase,boat,cue,prompt};
 });

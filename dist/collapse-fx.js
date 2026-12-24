@@ -79,7 +79,8 @@ function warning(q,k,alarmed,age){
   beam(k,[px,py,at+2+dy],[u,v,at-10+dy],1.9,yellow,true);
  }
  halo([tx,ty,at-18],30,red,.32);
- if(q.arena!=='drivein')sign('COLLAPSE',tx,ty,at+11,'#ffc947',1.18,s.props,700,undefined,20);
+ const action=root.LCRCollapse.prompt(s);
+ if(action||q.arena!=='drivein')sign(action||'COLLAPSE',tx,ty,at+11,'#ffc947',1.18,s.props,700,undefined,20);
 }
 function movingLandmark(q,k,t){
  const item=k.s.structures?.find(it=>it.mesh===q.mesh);

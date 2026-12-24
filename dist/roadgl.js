@@ -1859,20 +1859,9 @@ function pipeline(gl){
    gl.bindVertexArray(null);
    return {vao,count,panels};
   }
-  let warmScheduled=false;
   const models=carFiles.map(()=>({car:null,left:3,maps:[],failed:false,started:false,body:null,wheel:null}));
-  // The other cars follow one at a time, once this visit's own files are in.
-  function warmRest(){
-   if(warmScheduled)return;warmScheduled=true;
-   const next=()=>{
-    if(gl.isContextLost())return;
-    const i=models.findIndex(m=>!m.started&&!m.failed);
-    if(i<0)return;
-    ensure(i);
-    setTimeout(next,120);
-   };
-   whenLoaded(()=>setTimeout(next,180));
-  }
+  // Only decode and upload a model when the grid uses it. The offline
+  // installer can cache the rest without allocating textures for all cars.
   function ensure(type){
    const model=models[type];
    if(!model||model.started||model.failed)return model;
@@ -1898,7 +1887,7 @@ function pipeline(gl){
      if(sharp)gl.texParameteri(gl.TEXTURE_2D,sharp.TEXTURE_MAX_ANISOTROPY_EXT,4);
      gl.activeTexture(gl.TEXTURE1);
      model.maps[i]=map;
-     if(!--model.left){redraw();warmRest();}
+     if(!--model.left)redraw();
     };
     picture.src=car[kind];
    });
@@ -2235,7 +2224,6 @@ function fetchCar(type){
 }
 const carTypes=s=>(s.cars||[]).filter(c=>!c.bossKind||c.bossKind==='tide').map(c=>c.type);
 const carsComing=s=>carTypes(s).map(fetchCar).includes(undefined);
-const whenLoaded=job=>root.document.readyState==='complete'?job():root.addEventListener('load',job,{once:true});
 canvas.addEventListener('webglcontextlost',event=>{
  event.preventDefault();lost=true;renderer=null;canvas.hidden=true;redraw();
 });

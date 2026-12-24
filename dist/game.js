@@ -341,9 +341,23 @@ function toggleLooks(open=!looksOpen){
 if($('looksOpen'))$('looksOpen').onclick=()=>toggleLooks(true);
 if($('looksClose'))$('looksClose').onclick=()=>toggleLooks(false);
 // The sign lists every way to play. Sticks and arrow keys move one highlight.
-const modeIds=['start','onslaught','bossRush','shortFuse','sprint','explore','circuit','campaign','dailyRun'];
-const modeButtons=()=>modeIds.map($).filter(q=>q&&!q.hidden);
+const extraIds=['bossRush','sprint','explore','circuit'];
+const modeIds=['start','onslaught','dailyRun','shortFuse','campaign','moreModes',...extraIds];
+const modeButtons=()=>modeIds.filter(id=>!$('extraModes')?.hidden||!extraIds.includes(id)).map($).filter(q=>q&&!q.hidden);
 const litMode=()=>modeButtons().indexOf(document.activeElement);
+function expandModes(open){
+ const extra=$('extraModes'),more=$('moreModes');
+ if(!extra||!more)return;
+ extra.hidden=!open;
+ hudAttr(more,'aria-expanded',String(open));
+}
+if($('moreModes')){
+ expandModes(false);
+ $('moreModes').onclick=()=>{
+  expandModes($('extraModes').hidden);
+  $('moreModes').focus({preventScroll:true});
+ };
+}
 function aimMode(step){const list=modeButtons(),at=litMode();list[at<0?(step>0?0:list.length-1):(at+step+list.length)%list.length].focus();audio?.effect('signLine');}
 for(const q of modeIds.map($))if(q)q.onpointerenter=e=>{if(e.pointerType==='mouse')audio?.effect('signLine');};
 buildLooks();
@@ -926,6 +940,7 @@ function show(newMode){
  hudAttr($('shell'),'data-sprint',String(!!state.sprint));
  hudAttr($('shell'),'data-fuse',String(!!state.fuse));
  if($('battle'))$('battle').hidden=true;
+ if($('nowPlaying'))$('nowPlaying').hidden=true;
  if($('returns'))$('returns').hidden=!state.matchRules?.returns;
  hudAttr($('shell'),'data-bumper',String(!!state.mutators?.bumper));
  if(newMode!=='paused')closeInventory();
@@ -1319,9 +1334,9 @@ window.addEventListener('keydown',e=>{
   if(!e.repeat)archive.key(key);
   return;
  }
- if(archive&&!drivers?.open&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
-  if(key==='b'&&mode==='garage'&&!looksOpen){
-   e.preventDefault();e.stopImmediatePropagation?.();if(!e.repeat)archive.show();return;
+ if(archive&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+  if((key==='b'||key==='d')&&mode==='garage'&&!looksOpen){
+   e.preventDefault();e.stopImmediatePropagation?.();if(!e.repeat)archive.show(key==='d'?2:0);return;
   }
   if(mode==='map'&&key==='c'&&state.night?.sites){
    e.preventDefault();e.stopImmediatePropagation?.();if(!e.repeat)toggleCollapse();return;
@@ -1329,15 +1344,6 @@ window.addEventListener('keydown',e=>{
   if((mode==='map'&&key==='b'||mode==='playing'&&key==='n')&&state.air?.bus){
    e.preventDefault();e.stopImmediatePropagation?.();if(!e.repeat)toggleBus();return;
   }
- }
- if(drivers?.open){
-  e.stopImmediatePropagation?.();
-  if(key==='escape'||key==='arrowleft'||key==='arrowright')e.preventDefault();
-  if(!e.repeat)drivers.key(key);
-  return;
- }
- if(mode==='garage'&&drivers&&!looksOpen&&key==='d'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
-  e.preventDefault();e.stopImmediatePropagation?.();if(!e.repeat)drivers.show();return;
  }
  if(mode!=='replay'||e.ctrlKey||e.metaKey||e.altKey||e.key==='Tab')return;
  // The fight only just ended, so a fire key still being tapped must not skip.
@@ -1758,6 +1764,7 @@ function start(explore=false,onslaught=false,daily=null,rush=false,sprint=false,
  audio?.setArena?.(arenaMeta().id,theme);
  audio?.setBoss?.(rush);
  restoreAudio();audio?.effect?.('signPress');
+ fmRemaining=3;
  tell.textContent='';$('toast').textContent='';protectedUntil=0;toastUntil=0;match=blankMatch();impact={out:null,in:null};incomingSectors.length=0;flashes=[];clearTape();if(state.night)jury=Night.judge();feed=[];shake=0;lastKoTime=-99;streak=0;renderFeed();cx=state.cars[0].x;cy=state.cars[0].y;holdUntil=stillLoading()?last+60000:0;nameLoading();show('playing');clearInput();$('view').focus();if(lesson)openStep(0);else if(!intro&&!sprint&&!fuse)toast(rush?'BOSS RUSH. THE WARDEN':state.daily?'DAILY RUN. NORMAL RIVALS, FULL MAP':state.onslaught?'ONSLAUGHT. SURVIVE THE WAVES':state.explore?'FREE DRIVE. EXPLORE '+state.districts.length+' DISTRICTS':'LAST CAR RUNNING WINS',2.8);
  if(state.night)audio?.warmNight?.(['engine'+choice,'fx-camera','fx-head','fx-side','fx-wall','fx-glass','fx-'+arenaMeta().id,'vo-pa7']);
  if(!holdUntil)greet();
@@ -2031,7 +2038,8 @@ function returnToGarage(){
  const focus=taught&&$('lesson')?'lesson':billLine();
  activeDaily=null;holdUntil=0;bout=-1;runList=null;won=false;round=0;skipIntro();labelArena();refreshCareer();
  audio?.setArena?.(arenaMeta().id);state=newBoard();cx=770;cy=470;
- show('garage');refreshRival();clearInput();$('toast').textContent='';$(focus).focus();
+ show('garage');refreshRival();clearInput();$('toast').textContent='';
+ expandModes(extraIds.includes(focus));$(focus).focus();
  // The bulbs run round the arrow again as the sign comes back.
  audio?.effect?.('signOn');
 }
@@ -2365,6 +2373,7 @@ window.addEventListener('keydown',e=>{
   return;
  }
  if(mode==='garage'&&looksOpen&&e.key==='Escape'){e.preventDefault();toggleLooks(false);return;}
+ if(mode==='garage'&&e.key==='Escape'&&$('extraModes')&&!$('extraModes').hidden){e.preventDefault();$('moreModes').click();return;}
  if(mode==='garage'&&!looksOpen&&(e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();aimMode(e.key==='ArrowUp'?-1:1);return;}
  if(mode==='garage'&&!looksOpen&&kl==='enter'){
   const lit=litMode();
@@ -2532,12 +2541,29 @@ let tunes=!prefs.sound||!!prefs.music;
 function onStart(key){return !!prefs[key]||prefs.sound===null&&prefs.music===null;}
 function soundOn(){return audioRestored?!!audio?.enabled:!!prefs.sound;}
 function musicOn(){return audioRestored?!!audio?.musicEnabled:!!prefs.music;}
+let fmRemaining=0;
+// Share the space below the gauges with the objective. Combat cues win.
+function songCard(dt){
+ const card=$('nowPlaying');
+ if(!card||!fmRemaining||intro||holdUntil)return;
+ fmRemaining=Math.max(0,fmRemaining-dt);
+ const song=audio?.musicEnabled&&fmTracks.find(t=>t.key===audio.trackKey);
+ const hide=!song||!fmRemaining||lesson||finale||!$('battle').hidden||!tell.hidden||!$('driverCall').hidden;
+ if(card.hidden!==!!hide)card.hidden=!!hide;
+ if(!hide)hudText('nowTitle',song.title);
+}
+if($('nowPlaying'))$('nowPlaying').onclick=()=>{
+ if(mode!=='playing'||!audio?.musicEnabled||!fmTracks.length)return;
+ const i=fmTracks.findIndex(t=>t.key===audio.trackKey);
+ audio.setStation(fmTracks[(i+1)%fmTracks.length].key,true);
+ fmRemaining=3;cv.focus({preventScroll:true});
+};
 function labelRadio(){
  const panel=$('fmPanel');
  if(!panel||!fmTracks.length)return;
  const i=fmTracks.findIndex(t=>t.key===audio.trackKey),song=fmTracks[i];
  const classic=prefs.station==='classic',playing=!!audio.musicEnabled;
- const status=classic?'Classic':!song?'Fallback':prefs.station?'Pinned':'Auto';
+ const status=audio.skipping?'Skipped':classic?'Classic':!song?'Fallback':prefs.station?'Pinned':'Auto';
  if(Night&&$('nightSleeve'))$('nightSleeve').hidden=!song?.key.startsWith('night-');
  hudText('fmTitle',song?.title||'Original score');
  hudText('fmDetail',song?song.style+' / '+song.place:'Original arena music');
@@ -2672,9 +2698,7 @@ function input(){const h=held.size?new Set(held.values()):EMPTY_SET,k=(...a)=>a.
  const filesHeld=Math.abs(p?.axes?.[2]||0)>.75,openFiles=filesHeld&&!gpLast.files;
  gpLast.files=filesHeld;
  if(archive?.open){archive.pad(press);syncPad();return idleActions();}
- if(archive&&!drivers?.open&&mode==='garage'&&!looksOpen&&press(5)){archive.show();syncPad();return idleActions();}
- if(drivers?.open){drivers.pad(press);syncPad();return idleActions();}
- if(drivers&&mode==='garage'&&!looksOpen&&openFiles){drivers.show();syncPad();return idleActions();}
+ if(archive&&mode==='garage'&&!looksOpen&&(press(5)||openFiles)){archive.show(openFiles?2:0);syncPad();return idleActions();}
  if(photoOn){
   if(press(1)||press(9))togglePhoto(false);
   else if(press(0))savePhoto();
@@ -2747,6 +2771,7 @@ function input(){const h=held.size?new Set(held.values()):EMPTY_SET,k=(...a)=>a.
   syncPad();return idleActions();
  }else if(mode==='garage'){
   const lit=litMode();
+  if(press(1)&&$('extraModes')&&!$('extraModes').hidden){$('moreModes').click();syncPad();return idleActions();}
   if(press(0)&&lit>=0){modeButtons()[lit].click();lockHeldPad(p);fireLock=true;}
   else if(press(0))toggleLooks(true);
   else if(v(7)>.6&&!gpLast.rt){start(false,true,null,true);gpLast.rt=true;}
@@ -2816,7 +2841,13 @@ function prop(p){const {x,y,w,h}=p;if(p.broken){g.fillStyle=p.kind==='gate'?'#e4
  if(p.collapse){
   block(x,y,w,h,10,'#40242c','#ff743b');
   g.fillStyle='#17141d';g.font='900 25px '+TYPE;g.textAlign='center';
-  g.fillText('!',x+w/2,y+h*.5-1);return;
+  g.fillText('!',x+w/2,y+h*.5-1);
+  const action=mode==='playing'&&window.LCRCollapse?.prompt(state);
+  if(action){
+   g.font='900 21px '+TYPE;g.strokeStyle='#17141d';g.lineWidth=5;g.fillStyle='#ffc947';
+   g.strokeText(action,x+w/2,y-17);g.fillText(action,x+w/2,y-17);
+  }
+  return;
  }
  if(p.feature==='signal'){
   const van=p.model==='van',bus=p.model==='bus',gate=p.model==='roadblock',stop=p.model==='shelter';
@@ -3330,7 +3361,7 @@ function tickStation(){
  if(!a||!career.signal.tuned||finale||intro||state.duel)return;
  const q=a.calls[0];if(!q||state.time<q.at)return;
  const driver=state.cars[q.id];
- if(state.time>q.expires||driver&&(!driver.hp||driver.cloak>0)||airCall(q.key))a.calls.shift();
+ if(state.time>q.expires||q.key==='dial5'&&a.collected||driver&&(!driver.hp||driver.cloak>0)||airCall(q.key))a.calls.shift();
 }
 function seriesPoint(p){
  const a=state.air,d=window.LCRDrivers?.cast[p.type];
@@ -3383,6 +3414,16 @@ function rivalCall(id,kind){
  const line=drivers?.call(state,id,kind);
  if(line)audio?.dialogue?.(line);
 }
+function bearing(p,c){
+ const dx=c.x-p.x,dy=c.y-p.y,a=Math.atan2(dy,dx)-p.a;
+ const arrow=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(a*4/PI)%8+8)%8];
+ return arrow+' '+Math.round(Math.hypot(dx,dy)/10)+'m';
+}
+function armorGuide(p){
+ if(!state.matchRules||!p.hp||p.hp>=p.maxHp*.35)return p.spec.name;
+ const repair=atlas?.nearestPickup?.(state,'repair');
+ return repair?'REPAIR '+bearing(p,repair):'LOW ARMOR';
+}
 let battleLevel='',loadedLevel='';
 function battleHud(){
  const box=$('battle');if(!box)return;
@@ -3392,9 +3433,7 @@ function battleHud(){
  const locate=c=>{
   if(c.backAt)return 'RETURNING';
   if(c.cloak>0)return 'CLOAKED';
-  const dx=c.x-p.x,dy=c.y-p.y,a=Math.atan2(dy,dx)-p.a;
-  const arrow=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(a*4/PI)%8+8)%8];
-  return arrow+' '+Math.round(Math.hypot(dx,dy)/10)+'m';
+  return bearing(p,c);
  };
  if(saved)hudText('returns',p.safeUntil>now?'PROTECTED':p.returns?p.returns+(p.returns===1?' RETURN':' RETURNS'):'LAST LIFE');
  const target=state.cars[state.rematch];
@@ -3682,6 +3721,7 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
   if(state.night)nightTalk();
   tickStation();
   drivers?.tick(state,actions.gas||actions.steer||actions.fire||actions.special||actions.boost,intro,finale);
+  songCard(dt);
  }
  if(mode!=='garage'){const v=state.cars[0],boss=state.boss&&state.cars[1];let a=0;for(let i=0;i<state.cars.length;i++)if(state.cars[i].hp>0||state.cars[i].backAt)a++;const left=Math.ceil(Math.max(0,300-state.time)),spd=Math.round(Math.hypot(v.vx,v.vy)*.28);
  let changed=hud===''||hudPrev.length===0;
@@ -3695,10 +3735,10 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
  set(29,v.spotted>0);set(30,spd);set(31,Math.round(v.roadZ||0));set(32,Math.round(match.score));set(33,boss?Math.ceil(boss.hp):0);
  set(34,state.wave||0);set(35,padHint.hidden);set(36,state.chapter);set(37,visited.size);set(38,mode);
  set(39,Math.floor((v.fareCharge||0)*3));set(40,v.tiltWindow>0);set(41,v.stopPaddle>0);set(42,v.fareRush>0);
+ hudText('carName',armorGuide(v));
  if(changed){
   hud='1';
   hudAttr(headsEl,'data-low',String(v.hp<v.maxHp*.35));
-  hudText('carName',v.spec.name);
   const armor=$('armor'),boost=$('boost'),health=v.hp/v.maxHp*100;
   if(armor.value!==health)armor.value=health;
   if(boost.value!==v.boost)boost.value=v.boost;

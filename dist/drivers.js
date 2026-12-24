@@ -71,7 +71,7 @@ const cast=[
 ];
 function create($,garage,career,pick,save){
  const files=$('driverFiles'),tiles=$('fileTiles'),list=$('rivalGrid'),count=Math.min(cast.length,garage.length);
- let invite,openedFrom,preview=null,at=0,chapter=0,open=false,player=0,until=0,roll=false,lastRadio=-10,bulletin=false;
+ let invite,preview=null,at=0,chapter=0,player=0,until=0,roll=false,lastRadio=-10,bulletin=false;
  const wins=i=>career.driverWins[i]||0;
  const alt=i=>wins(i)>0&&career.driverOutfits[i]===1;
  function portrait(el,i,second=alt(i)){
@@ -86,7 +86,7 @@ function create($,garage,career,pick,save){
   $('meetDriver').hidden=!d;if(!d)return;
   portrait($('driverBadge'),i);
   $('badgeName').textContent=d.name;
-  $('meetDriver').setAttribute('aria-label','Open driver files for '+d.name);
+  $('meetDriver').setAttribute('aria-label','Bad Blood. '+d.name+', rivalries and Bus 13 tapes.');
  }
  function ticket(i){
   invite=i;
@@ -131,7 +131,7 @@ function create($,garage,career,pick,save){
   const texts=[d.bio,d.chapter,d.ending];
   const titles=['Behind the wheel',d.title,'Last stop'];
   portrait($('fileArt'),at);
-  $('fileNumber').textContent='Nº '+String(at+1).padStart(2,'0')+'  /  '+count;
+  $('fileNumber').textContent=(at+1)+'/'+count;
   $('fileDriver').textContent=d.name;
   $('fileRole').textContent=d.role;
   $('fileRide').textContent=garage[at].name+'  •  '+garage[at].special;
@@ -160,36 +160,22 @@ function create($,garage,career,pick,save){
  }
  function browse(i){
   at=(i+count)%count;chapter=0;render();
-  if(open)files.scrollTop=0;
- }
- function close(){
-  stopPreview();open=false;files.close?.();files.hidden=true;
-  openedFrom?.focus({preventScroll:true});
- }
- function show(i=player,from=$('meetDriver')){
-  openedFrom=from;open=true;files.hidden=false;files.showModal?.();browse(i);
-  $('fileClose').focus({preventScroll:true});
+  $('airDesk').scrollTop=0;
  }
  for(let i=0;i<count;i++){
   const tile=document.createElement('button');tile.type='button';tile.className='portrait';
   tile.title=cast[i].name;tile.onclick=()=>browse(i);tiles.append(tile);
  }
  for(let i=0;i<3;i++)$('fileTab'+i).onclick=()=>{if(wins(at)>=i){chapter=i;render();}};
- $('meetDriver').onclick=()=>show();
- $('rematchTicket').onclick=()=>show(invite,$('rematchTicket'));$('fileClose').onclick=close;
- files.oncancel=e=>{e.preventDefault();close();};
- $('fileDrive').onclick=()=>{close();pick(at);};
  $('fileOutfit').onclick=()=>{
-  if(!wins(at))return;
+  if($('fileOutfit').hidden||!wins(at))return;
   career.driverOutfits[at]=alt(at)?0:1;render();badge(player);
   if(!save())$('filePrize').textContent='Outfit changed for this session. Storage is unavailable.';
  };
  function key(k){
-  if(k==='escape')close();
   if(k==='arrowright'||k==='arrowleft')browse(at+(k==='arrowright'?1:-1));
  }
  function pad(press){
-  if(press(1)||press(9))return close();
   if(press(14)||press(15))browse(at+(press(14)?-1:1));
   if(press(12)||press(13)){const pages=Math.min(2,wins(at))+1;chapter=(chapter+(press(12)?-1:1)+pages)%pages;render();}
   if(press(2))voice.click();
@@ -262,10 +248,11 @@ function create($,garage,career,pick,save){
   }
   $('victoryName').textContent=d.name+'   •   “'+d.win+'”';
   $('victoryText').textContent=n===1?d.chapter:d.ending;
-  $('victoryUnlock').textContent=n===1?'New chapter and '+d.outfit+' outfit in Driver Files':n===2?'Ending unlocked in Driver Files':'Win '+n+' with '+garage[i].name;
+  $('victoryUnlock').textContent=n===1?'New chapter and '+d.outfit+' outfit in Bad Blood':n===2?'Ending unlocked in Bad Blood':'Win '+n+' with '+garage[i].name;
   $('victoryCard').hidden=false;
  }
- return {ticket,report,badge,portrait,broadcast,endBulletin,show,close,key,pad,start,call,tick,finish,get open(){return open;}};
+ return {ticket,report,badge,portrait,broadcast,endBulletin,browse,stopPreview,key,pad,start,call,tick,finish,
+  drive:()=>pick(at),get invite(){return invite;},get selected(){return at;},get open(){return !files.hidden;}};
 }
 root.LCRDrivers={cast,create};
 })(typeof window==='object'?window:globalThis);

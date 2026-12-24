@@ -6,7 +6,8 @@ const {setup,source,carSource,W}=require('./game-harness.cjs');
 test('compact maps leave out Sprint and Explore, and say why',()=>{
  const q=setup();q.go();q.id('sizeButton').onclick();
  assert.equal(q.id('modesNote').hidden,false);assert.match(q.id('rulesStrip').textContent,/Compact map$/);
- assert.deepEqual([...q.run('modeButtons().map(b=>b===$("sprint")||b===$("explore"))')],Array(7).fill(false));
+ q.id('moreModes').click();assert.equal(q.id('extraModes').hidden,false);
+ assert.deepEqual([...q.run('modeButtons().filter(b=>b!==$("moreModes")).map(b=>b===$("sprint")||b===$("explore"))')],Array(7).fill(false));
  q.id('sizeButton').onclick();assert.equal(q.id('modesNote').hidden,true);assert.match(q.id('rulesStrip').textContent,/^Normal rivals\. Full map$/);
  q.id('skillButton').onclick();assert.match(q.id('rulesStrip').textContent,/^Hard rivals/);
 });

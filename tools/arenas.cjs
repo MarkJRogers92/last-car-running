@@ -68,7 +68,7 @@ async function check(browser,width,height){
   if(await page.isVisible('#road')){
    assert.ok(selected.geometry>initial.geometry&&selected.textures>initial.textures,'preload on arena selection');
   }
-  await click('#explore');
+  await click('#moreModes');await click('#explore');
   assert.deepEqual(await page.evaluate(()=>[state.full,state.explore,state.cars.length,!!intro]),[true,true,1,false]);
   await validate(['#pause','#openMap']);
   await page.keyboard.down('w');await go(59);await page.keyboard.up('w');
@@ -119,7 +119,7 @@ async function check(browser,width,height){
   await page.evaluate(()=>{window.padOn=false;advance()});
   await click('#mallArena');await click('#start');
   assert.deepEqual(await page.evaluate(()=>[!!state.full,!!state.chapter,state.cars[0].x]),[false,false,170]);
-  await click('#pause');await click('#back');await click('#settingsOpen');await click('#sizeButton');await click('#settingsClose');await click('#circuit');
+  await click('#pause');await click('#back');await click('#settingsOpen');await click('#sizeButton');await click('#settingsClose');await click('#moreModes');await click('#circuit');
   assert.ok(await page.evaluate(()=>state.full&&state.chapter==='last-admission'));
   await press('Enter');
   // Inspect the actual retry flow after a knockout.

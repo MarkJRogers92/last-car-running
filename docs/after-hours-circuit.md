@@ -1,6 +1,6 @@
 # After Hours Circuit · Build 34
 
-Open the [game](https://markjrogers92.github.io/last-car-running/) or unzip the offline copy and open **index.html**. Choose a car and an arena first, then pick a line on the sign: **After Hours Circuit** for four bouts, or **Start match** for a single fight. The game runs locally with no sign-in or network services.
+Open the [game](https://markjrogers92.github.io/last-car-running/) or unzip the offline copy and open **index.html**. Choose a car and an arena first, then choose **More Modes → After Hours Circuit** for four bouts, or **Start match** for a single fight. The game runs locally with no sign-in or network services.
 
 **Set the Rivals level.** The button beside the map-size switch cycles Easy, Normal and Hard. It controls how many rivals may hunt you at once (one, two or three) and how hard their hits land (60%, 80% or full damage). Rivals who aren’t hunting you fight each other. Hit one and it is likely to come after you. On Easy and Normal, a full-map fight opens with 8 or 5 quiet seconds before anybody comes for you, then one rival at a time for a while. Hitting a rival ends the quiet for that car. Onslaught adds another hunter every three waves.
 

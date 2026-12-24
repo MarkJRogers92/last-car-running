@@ -3614,7 +3614,8 @@ function signalStreet(s,calm,cutaway){
   const relay=p.model==='relay',color=relay?'#ffc435':gear[3];
   const top=z+(relay?45:p.model==='buoy'?50:p.model==='fossil'?32:44);
   lit([x,y,top],28,color,.48+.12*Math.sin(t*3));
-  if(d<640)sign(relay?'POWER':gear[1].toUpperCase(),x,y,top+13,color,.92,s.props,590,undefined,w<560?14:21);
+  if(d<640&&root.LCRAtlas?.signalVisible?.(s,relay?p:a.trigger)!==false)
+   sign(relay?'POWER':gear[1].toUpperCase(),x,y,top+13,color,.92,s.props,590,undefined,w<560?14:21);
   // Black chevrons on the bright square match the lightning bolt
   // on the map and distinguish the live trigger from a regular pickup.
   if(!relay&&d<655){
@@ -3638,7 +3639,8 @@ function signalStreet(s,calm,cutaway){
   box(x-17,y-5,34,10,lift,21,'#f5552d');box(x-12,y-5.5,24,11,lift+6,9,'#fff1ab');
  }
  const color=a.repeat?'#66ffe2':'#ffce39';
- sign(a.repeat?'13  •  REPAIR':'BUS 13  •  TAPE',x,y,lift+37,color,1.27,s.props,1050,undefined,w<560?16:25);
+ if(root.LCRAtlas?.signalVisible?.(s,b)!==false)
+  sign(a.repeat?'13  •  REPAIR':'BUS 13  •  TAPE',x,y,lift+37,color,1.27,s.props,1050,undefined,w<560?16:25);
  lit([x,y,lift+9],48,color,.28);
  const sides=d<740?24:12;
  for(let j=0;j<sides;j++){

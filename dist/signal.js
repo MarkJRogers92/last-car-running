@@ -174,7 +174,16 @@ function begin(s,book,round=0){
  const called=lead.type===book.invite&&lead.id===s.invited;
  const air=s.air={index,lead,tied,called,recap,rivals,points:[],stolen:[],settled:false,dim:0,cut:0,
    calls:[{key:recap,at:3.2,expires:9},{key:challenge,at:8.7,expires:15,id:lead.id}]};
- if(s.full&&index>=0)install(s,air,book,round);
+ if(s.full&&index>=0){
+  install(s,air,book,round);
+  // One calmer opening per career, across all arenas. An explicit call-out
+  // or a returning rival keeps its introduction. A shot can still trip the relay.
+  if(!book.plays.some(Boolean)&&!lead.rank&&book.last==null){
+   air.first=true;
+   air.calls=[air.calls[0],{key:'dial5',at:16,expires:22}];
+   air.darkAt+=26;
+  }
+ }
 }
 // Use the same live target on the map, overhead label and chase HUD.
 // A scored first life retires the series marker until the next match.

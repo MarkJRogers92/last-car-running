@@ -4,6 +4,16 @@ Take on five rivals across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 78 · First Impressions
+
+Pick **Start Match** for a brawl, **Onslaught** for waves, **Short Fuse** for bomb tag or **Night Shift Campaign** for the story. **Daily** beside Onslaught starts today’s challenge. Open **More Modes** on the same sign for Boss Rush, Night Sprint, Explore or After Hours Circuit. Escape or the controller’s B button folds it back up.
+
+- **Bad Blood** brings drivers, rivalries and Bus 13 tapes together. Press **D** for drivers or **B** for tapes. Use the controller bumpers to switch tabs.
+- **Your first full match** gives you time to drive before the Bus 13 tip and scheduled blackout. You can still collect the tape or shoot the relay right away. A call-out keeps its usual introduction.
+- **In a fight**, look for yellow prompts on collapse targets. Below 35% armor in a regular match, the car name changes to the direction and distance to the nearest available repair. Your pinned route stays put.
+- **87.3 FM** briefly shows the opening track when music is on. Tap the song to skip once. Your saved station stays the same.
+- **Offline play** still includes every car and arena after installation. The installer saves four files at a time, starting with the game and core sound effects. The garage loads models for the current grid. Full songs still save as you play them.
+
 ## Build 77 · Wreck of the Night
 
 Choose **Start match**. Every knockout, including a rival wrecking another rival, can win the gold wheel. Watch the winning hit from the results screen and use **Save video** to keep it. Try **Detention** in a three-car pileup for *Back to School*.
@@ -19,13 +29,13 @@ Choose **Start match**. Every knockout, including a rival wrecking another rival
 
 Start a regular match on a full map. Press **N** to follow the gold line to the yellow bus, or open **Map → Bus 13**. Drive through the cassette for a repair and a full boost tank. Finish the match, win or lose, to keep the recording. Each arena has its own tape and three possible stops. Find all six to hear June’s final broadcast and unlock the **Homebound** livery.
 
-- **Pick a fight.** Open **Bus 13 → Rivalries** in the garage, choose a driver and press **Call out**. The first direct wreck between you and each opponent scores one point per match, even with respawns. First to two takes the series. Earn a trophy, a victory portrait and a livery for each driver you beat. Select a score in the wreck report to see the record or line up the next fight.
+- **Pick a fight.** Open **Bad Blood → Rivalries** in the garage, choose a driver and press **Call out**. The first direct wreck between you and each opponent scores one point per match, even with respawns. First to two takes the series. Earn a trophy, a victory portrait and a livery for each driver you beat. Select a score in the wreck report to see the record or line up the next fight.
 - **Watch their next move.** A driver remembers whether you won by ramming, shooting or laying a trap. If another driver steals the deciding hit, look for **Unfinished business** on the next grid. Lifetime head-to-head records still count every credited wreck.
 - **Cut the lights.** Break the relay by the broadcast van to bring on the ten-second blackout early. Watch for red beacons and listen for traffic on a second frequency. The striped switch opens a shortcut and springs a trap. The effect depends on the arena.
 - **Keep the highlights.** After a fight, watch up to two earlier knockouts and the finish. Playback leaves scores and rewards alone. Reduced motion keeps the existing replay opt-out.
 - **Tune in.** In Auto, *Cut the Line* plays for a call-out, *Rubber Match* for a tied series and *Last Stop* when you bring home the final tape. Pin any of them in **Settings**. **FM reports** in the tape deck controls June and the new rival calls independently of music.
 
-Press **B** or **RB** in the garage for the archive. On the map, **B** or **RB** pins the bus. While driving, **B** keeps its rear-fire action. On touchscreens, use the Bus 13 buttons in the garage, map and pause menu.
+Press **B** or **RB** in the garage for the archive. On the map, **B** or **RB** pins the bus. While driving, **B** keeps its rear-fire action. On touchscreens, open **Bad Blood → Bus 13 tapes** in the garage or use the Bus 13 buttons on the map and pause screen.
 
 [Series rules, trap effects and controller guide](docs/bad-blood.md)
 

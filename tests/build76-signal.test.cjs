@@ -235,7 +235,9 @@ test('the series marker respects cover and first-life scoring, with crown, payba
 
 test('Bus 13 shortcuts respect Driver Files, map focus and a collected tape',()=>{
  const q=setup({focus:true});q.key('d');q.key('b');assert.equal(q.run('drivers.open'),true);
- assert.equal(q.run('archive.open'),false);q.key('Escape');q.key('b');
+ assert.equal(q.run('archive.open'),true);assert.equal(q.id('tapePanel').hidden,true);
+ assert.equal(q.id('airDrivers').attrs['aria-pressed'],'true');q.key('Escape');q.key('b');
+ assert.equal(q.id('tapePanel').hidden,false);assert.equal(q.run('drivers.open'),false);
  assert.equal(q.run('archive.open'),true);q.key('Escape');assert.equal(q.run('archive.open'),false);
  q.run('start();skipIntro()');q.key('n');assert.ok(q.run('atlas.view(state).target===state.air.bus'));
  q.key('m');assert.equal(q.run('mode'),'map');q.key('b');assert.equal(q.run('atlas.view(state).target'),null);

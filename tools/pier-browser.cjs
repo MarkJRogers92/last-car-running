@@ -29,7 +29,7 @@ const {chromium,webkit}=require('playwright-core'),assert=require('node:assert/s
   await page.waitForFunction(()=>state.show?.kind==='wheel'&&state.show.d>340);
   await shot('wheel');
   await page.click('#pause');await page.click('#back');
-  await page.click('#garage [data-car="7"]');await page.click('#explore');
+  await page.click('#garage [data-car="7"]');await page.click('#moreModes');await page.click('#explore');
   await page.waitForFunction(()=>state.explore&&state.cars[0].type===7&&state.arena==='pier');
   await page.keyboard.down('e');await page.waitForFunction(()=>state.fires.length>0);await page.keyboard.up('e');
   await shot('crossfire');
