@@ -4,6 +4,25 @@ Take on five rivals across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 75 · 87.3 FM
+
+Open **Settings** in the garage or at a pit stop. Press **Play** to listen. The arrows pin a song across matches. **Auto** follows the arena and action, and **Classic** restores the previous score. Your selection and mute settings carry over.
+
+| Song | Where it plays | Sound |
+| --- | --- | --- |
+| Closing Time | Mall After Midnight | Synthwave |
+| Cold Forged | Ironworks Scrapyard | Industrial rock |
+| Saltwater Static | Blackwater Pier | Drum and bass |
+| Channel 87 | Dead Air Drive-In | Surf guitar and breakbeats |
+| Porch Lights | Hillcrest Suburbs | Darksynth |
+| Extinction Event | Fossil Falls | Speed metal |
+| Split Second | Night Sprint | Synth rock |
+| Dead Weight | Boss Rush and boss waves | Industrial metal |
+
+June Static’s station also carries both Build 74 themes. In Auto, **Meter Running** opens a rematch or vendetta, then the arena takes over. **Last Two Standing** plays for the final duel. The score is instrumental throughout. Driver lines remain on the separate sound channel.
+
+The original eight specials, six arena events and ten weapons, pickups and driving actions have new recordings. Sound effects install with the game. The eight new songs are saved as you play them, so the game can start offline without downloading the full album. The original score covers any song that hasn’t been saved yet.
+
 ## Build 74 · Settle the Score
 
 - **Run it back.** The driver who takes your last life returns for your next regular match in that arena. Open their rematch ticket in the garage to see your record or hear their new taunt.

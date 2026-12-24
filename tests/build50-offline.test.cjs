@@ -4,9 +4,9 @@ const {source}=require('./game-harness.cjs');
 
 const scope='https://example.test/last-car-running/';
 function worker({fail=false,prewarmAudio=false,prewarmAssets=[]}={}){
- const hooks={},keys=['lcr-v73','lcr-v74','lcr-v75','lcr-v75-else','lcr-assets-v58','lcr-assets-v59','lcr-assets-v60','lcr-audio-v33','lcr-audio-v34','another-app-v10'],deleted=[];
- const buckets=new Map([['lcr-v74',[]],['lcr-assets-v59',[]],['lcr-audio-v34',[]]]);
- const addedByBucket=new Map([['lcr-v74',[]],['lcr-assets-v59',[]],['lcr-audio-v34',[]]]);
+ const hooks={},keys=['lcr-v74','lcr-v75','lcr-v76','lcr-v76-else','lcr-assets-v58','lcr-assets-v59','lcr-assets-v60','lcr-audio-v33','lcr-audio-v34','another-app-v10'],deleted=[];
+ const buckets=new Map([['lcr-v75',[]],['lcr-assets-v59',[]],['lcr-audio-v34',[]]]);
+ const addedByBucket=new Map([['lcr-v75',[]],['lcr-assets-v59',[]],['lcr-audio-v34',[]]]);
  if(prewarmAudio){
   const audio=fs.readdirSync(path.resolve(__dirname,'../dist/audio')).filter(f=>f.endsWith('.mp3')).map(f=>'audio/'+f+'?v=34');
   buckets.get('lcr-audio-v34').push(...audio);
@@ -18,7 +18,7 @@ function worker({fail=false,prewarmAudio=false,prewarmAssets=[]}={}){
   async addAll(list){
    if(fail)throw Error('short download');
    const store=buckets.get(name),added=addedByBucket.get(name);
-   if(name==='lcr-v74'){
+   if(name==='lcr-v75'){
     assert.equal(list[0].url,scope);assert.equal(list[0].cache,'reload');
     store.push('./',...list.slice(1));added.push('./',...list.slice(1));
    }else{
@@ -59,9 +59,9 @@ test('first install splits shell, heavy assets, and audio across three caches be
  for(const heavy of ['materials','effects','prop-models','yard-models','combat-models','landmark-meshes','car-0','car-7','car-8','car-9','car-10']){
   assert.ok(w.buckets.get('lcr-assets-v59').some(u=>u.startsWith(heavy+'.js?v=')),heavy);
  }
- assert.ok(!w.buckets.get('lcr-v74').some(u=>u.endsWith('.mp3?v=34')),'shell cache excludes mp3s');
+ assert.ok(!w.buckets.get('lcr-v75').some(u=>u.endsWith('.mp3?v=34')),'shell cache excludes mp3s');
  await w.emit('activate');
- assert.deepEqual(w.deleted.sort(),['lcr-assets-v58','lcr-audio-v33','lcr-v73']);
+ assert.deepEqual(w.deleted.sort(),['lcr-assets-v58','lcr-audio-v33','lcr-v74']);
  assert.equal(w.claimed(),true);
  for(const route of ['','?via=home','index.html','index.html?test']){
   const res=await w.emit('fetch',{url:scope+route,mode:'navigate',method:'GET'});
@@ -77,8 +77,10 @@ test('upgrade reuses prewarmed audio cache without re-downloading MP3s',async()=
  assert.equal(previous.length,55);
  const radio=fs.readdirSync(path.resolve(__dirname,'../dist/radio')).filter(f=>f.endsWith('.mp3')).map(f=>'radio/'+f+'?v=74');
  assert.equal(radio.length,20);
- assert.deepEqual(added.sort(),[...previous,...radio].sort());
- assert.ok(w.addedByBucket.get('lcr-v74').length>0);
+ const fx=fs.readdirSync(path.resolve(__dirname,'../dist/fm')).filter(f=>f.startsWith('sfx-')).map(f=>'fm/'+f+'?v=75');
+ assert.equal(fx.length,24);
+ assert.deepEqual(added.sort(),[...previous,...radio,...fx].sort());
+ assert.ok(w.addedByBucket.get('lcr-v75').length>0);
  assert.ok(w.addedByBucket.get('lcr-assets-v59').length>0);
 });
 test('an update downloads only the big files that changed, and drops the ones they replace',async()=>{
