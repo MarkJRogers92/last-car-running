@@ -1,15 +1,15 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0e14"><title>Last Car Running • After Hours</title>
-<link rel="icon" type="image/png" sizes="32x32" href="icon.png?v=77">
-<link rel="manifest" href="manifest.webmanifest?v=77">
-<link rel="preload" href="bungee.woff2?v=77" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="barlow-condensed-800.woff2?v=77" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=77">
-<link rel="stylesheet" href="drivers.css?v=77"><link rel="stylesheet" href="signal.css?v=77"><link rel="stylesheet" href="night.css?v=77"></head>
+<link rel="icon" type="image/png" sizes="32x32" href="icon.png?v=78">
+<link rel="manifest" href="manifest.webmanifest?v=78">
+<link rel="preload" href="bungee.woff2?v=78" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="barlow-condensed-800.woff2?v=78" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css?v=78">
+<link rel="stylesheet" href="drivers.css?v=78"><link rel="stylesheet" href="signal.css?v=78"><link rel="stylesheet" href="night.css?v=78"></head>
 <body>
 <main id="shell" data-mode="garage">
-<header class="top"><div><h1>Last Car Running</h1><span class="tag">BUILD 77</span></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="soundAll" type="button" aria-label="Sound and music" aria-pressed="false" title="Sound and music"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="cone" d="M1.5 6h3L8.5 2.8v10.4L4.5 10h-3z"/><path class="waves" d="M10.7 5.6a3.4 3.4 0 0 1 0 4.8M12.7 3.6a6.2 6.2 0 0 1 0 8.8"/><path class="cross" d="M11 6l4 4m0-4l-4 4"/></svg><span id="soundWord">Sound off</span></button><button id="controls" type="button">Controls</button><button id="settingsOpen" type="button" aria-controls="settings" aria-expanded="false">Settings</button></div></header>
+<header class="top"><div><h1>Last Car Running</h1><span class="tag">BUILD 78</span></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="soundAll" type="button" aria-label="Sound and music" aria-pressed="false" title="Sound and music"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="cone" d="M1.5 6h3L8.5 2.8v10.4L4.5 10h-3z"/><path class="waves" d="M10.7 5.6a3.4 3.4 0 0 1 0 4.8M12.7 3.6a6.2 6.2 0 0 1 0 8.8"/><path class="cross" d="M11 6l4 4m0-4l-4 4"/></svg><span id="soundWord">Sound off</span></button><button id="controls" type="button">Controls</button><button id="settingsOpen" type="button" aria-controls="settings" aria-expanded="false">Settings</button></div></header>
 <section id="stage" aria-label="Mall After Midnight arena">
 <canvas id="road" aria-hidden="true" hidden></canvas>
 <canvas id="view" tabindex="-1" aria-label="Car combat arena"></canvas>
@@ -33,6 +33,10 @@
  <div class="battleTrack"><i id="battleBar"></i></div>
  <span id="battleLine"></span>
 </section>
+<button id="nowPlaying" type="button" hidden title="Skip this song without changing your station" aria-label="87.3 FM. Skip to the next song">
+ <span>87.3 FM<strong id="nowTitle"></strong></span>
+ <svg viewBox="0 0 20 20" width="19" height="19" aria-hidden="true"><path fill="currentColor" d="M3 3v14l11-7zM14 3h3v14h-3z"/></svg>
+</button>
 </div>
 <div id="killfeed" aria-live="polite" hidden><span id="kf0" hidden></span><span id="kf1" hidden></span><span id="kf2" hidden></span></div>
 <div id="tactics" role="group" aria-label="Energy attacks" hidden>
@@ -107,14 +111,17 @@
       <button type="button" id="matchLives" aria-label="Switch between one life and two respawns">1 life</button>
      </div>
      <button type="button" id="onslaught" class="featured"><strong>Onslaught</strong><span id="waveBest"></span><small>Endless waves. Pick an upgrade after each one.</small></button>
-     <button type="button" id="bossRush"><strong>Boss Rush</strong><span id="rushBest">3 duels</span><small>Beat the Warden, the Surveyor and Kiln in one life.</small></button>
+     <button type="button" id="dailyRun" aria-label="Daily Challenge. Today’s Onslaught"><strong>Daily</strong><span id="dailyTag">Today</span><small id="dailyStrip">Today’s Onslaught</small></button>
      <button type="button" id="shortFuse" class="featured"><strong>Short Fuse</strong><span id="fuseBest">Tag</span><small>Pass the charge by contact. Get clear before zero.</small></button>
-     <button type="button" id="sprint" hidden><strong>Night Sprint</strong><span id="sprintBest"></span><small>Race through six gates against the clock. No rivals.</small></button>
-     <button type="button" id="explore"><strong>Explore</strong><small>Drive the whole map alone. No damage, no clock.</small></button>
-     <button type="button" id="circuit"><strong>After Hours Circuit</strong><span>4 bouts</span><small>Classic ladder. Win four bouts from Fossil Falls to Ironworks.</small></button>
-     <button type="button" id="campaign"><strong>Night Shift Campaign</strong><span>Story</span><small>Five chapters, with a boss at the end.</small></button>
-     <button type="button" id="dailyRun" class="featured"><strong>Daily Run</strong><span id="dailyTag">Today</span><small id="dailyStrip">Today’s Onslaught</small></button>
-     <p id="modesNote" hidden>Sprint and Explore need the full map</p>
+     <button type="button" id="campaign" class="featured"><strong>Night Shift Campaign</strong><span>Story</span><small>Five chapters, with a boss at the end.</small></button>
+     <button type="button" id="moreModes" aria-expanded="false" aria-controls="extraModes"><strong>More modes</strong><span aria-hidden="true"></span><small>Boss Rush, Night Sprint, Explore and After Hours Circuit.</small></button>
+     <div id="extraModes" hidden>
+      <button type="button" id="bossRush"><strong>Boss Rush</strong><span id="rushBest">3 duels</span><small>Beat the Warden, the Surveyor and Kiln in one life.</small></button>
+      <button type="button" id="sprint" hidden><strong>Night Sprint</strong><span id="sprintBest"></span><small>Race through six gates against the clock. No rivals.</small></button>
+      <button type="button" id="explore"><strong>Explore</strong><small>Drive the whole map alone. No damage, no clock.</small></button>
+      <button type="button" id="circuit"><strong>After Hours Circuit</strong><span>4 bouts</span><small>Classic ladder. Win four bouts from Fossil Falls to Ironworks.</small></button>
+      <p id="modesNote" hidden>Sprint and Explore need the full map</p>
+     </div>
     </div>
     <section id="looks" aria-labelledby="looksTitle" hidden>
      <div class="rideHead"><h2 id="looksTitle">Customize</h2><button type="button" id="looksClose">Done</button></div>
@@ -152,13 +159,14 @@
     <button type="button" id="lesson" title="Learn to drive, shoot and shield in about a minute">Driving lesson</button>
     <div class="keyQuick"><kbd>WASD</kbd> or arrows drive. <kbd>Space</kbd> fires. Starter shots fire straight ahead with light aim assist.</div>
     <div class="touchQuick">Turn Cruise on and steer. Hold Fire to shoot. Starter shots fire straight ahead with light aim assist.</div>
-    <div id="padHint" hidden>Left stick picks a mode, A plays it. D-pad changes car and arena. Right stick sideways opens Driver Files. RB opens Bus 13. B rivals, X map size, LT lesson.</div>
+    <div id="padHint" hidden>Left stick picks a mode, A plays it. D-pad changes car and arena. Right stick sideways opens Bad Blood. RB opens Bus 13. B rivals, X map size, LT lesson.</div>
    </aside>
   </div>
  </section>
  <div id="garageFiles">
-  <button type="button" id="openTapes" hidden aria-haspopup="dialog" title="Bus 13 tapes and rivalry trophies (B)"><i></i><strong>Bus 13</strong><small id="tapeCount">0 / 6 tapes</small></button>
-  <button type="button" id="meetDriver" hidden aria-haspopup="dialog" title="Driver Files (D)"><i class="portrait" id="driverBadge"></i><strong id="badgeName"></strong><small>Driver Files ›</small></button>
+  <button type="button" id="meetDriver" hidden aria-haspopup="dialog" aria-controls="airDesk" title="Bad Blood. Drivers (D), rivalries and Bus 13 tapes (B)">
+   <i class="portrait" id="driverBadge"></i><strong>Bad Blood</strong><small><span id="badgeName"></span> <span id="tapeCount"></span></small>
+  </button>
  </div>
  <button type="button" id="rematchTicket" hidden aria-haspopup="dialog"><i id="ticketArt" class="portrait"></i><b>Rematch <em>+400</em></b><span id="ticketName"></span></button>
  <section class="ride" aria-label="Choose your car">
@@ -168,8 +176,26 @@
  </section>
 </div>
 <dialog id="airDesk" aria-labelledby="airTitle" hidden>
- <header class="airBar"><strong id="airTitle">87.3 FM</strong><span>After midnight</span><div class="airMeter" aria-hidden="true"></div><button id="airClose" type="button" aria-label="Close archive">×</button></header>
- <nav class="airTabs" aria-label="Archive"><button id="airTapes" type="button" aria-pressed="true">The Bus 13 tapes <small id="airCount"></small></button><button id="airRivals" type="button" aria-pressed="false">Rivalries <small id="airWins"></small></button></nav>
+ <header class="airBar"><strong id="airTitle">Bad Blood</strong><span>87.3 FM</span><div class="airMeter" aria-hidden="true"></div><button id="airClose" type="button" aria-label="Close Bad Blood">×</button></header>
+ <nav class="airTabs" aria-label="Bad Blood">
+  <button id="airDrivers" type="button" aria-controls="driverFiles" aria-pressed="false">Drivers <small id="fileNumber"></small></button>
+  <button id="airRivals" type="button" aria-controls="rivalPanel" aria-pressed="false">Rivalries <small id="airWins"></small></button>
+  <button id="airTapes" type="button" aria-controls="tapePanel" aria-pressed="true">Bus 13 tapes <small id="airCount"></small></button>
+ </nav>
+ <section id="driverFiles" hidden aria-labelledby="fileDriver">
+ <div class="fileLayout">
+  <figure><i class="portrait" id="fileArt"></i><figcaption><span id="fileRole"></span><b id="fileWins"></b></figcaption></figure>
+  <section class="fileStory">
+   <h2 id="fileDriver"></h2><strong id="fileRide"></strong>
+   <div id="fileTabs" role="group" aria-label="Story"><button type="button" id="fileTab0">Profile</button><button type="button" id="fileTab1">Chapter</button><button type="button" id="fileTab2">Ending</button><button type="button" id="fileVoice">▶ Voice</button></div>
+   <h3 id="fileChapter"></h3><p id="fileText"></p><p id="fileMotive"></p>
+   <small id="filePrize"></small>
+   <div id="fileRecord"><span>Head to head<small>Career wrecks</small></span><b>You <strong id="recordYou"></strong></b><b>Rival <strong id="recordThem"></strong></b><small id="recordStatus"></small></div>
+  </section>
+ </div>
+ <div id="fileTiles" role="group" aria-label="Browse drivers"></div>
+ <div class="fileActions"><button type="button" id="fileOutfit"></button><button type="button" id="fileDrive"></button></div>
+ </section>
  <section id="tapePanel">
   <div class="sleeve"><div class="sleevePrint"><b>Route 13</b><span>87.3 FM</span></div>
    <div class="sleeveBase"><strong>Lost broadcasts</strong><small id="sleeveNo"></small></div>
@@ -198,21 +224,6 @@
   <div id="airCast" role="group" aria-label="Choose a rival"></div>
  </section>
  <div role="group" aria-label="Playback options" class="airFooter"><i aria-hidden="true"></i><button type="button" id="airTuned" aria-pressed="true">FM reports on</button><span id="airSave" role="status"></span><button type="button" id="airDone">Done</button></div>
-</dialog>
-<dialog id="driverFiles" hidden aria-labelledby="fileDriver">
- <header><strong>Bad Blood</strong><span>Driver Files</span><b id="fileNumber"></b><button type="button" id="fileClose" aria-label="Close driver files">×</button></header>
- <div class="fileLayout">
-  <figure><i class="portrait" id="fileArt"></i><figcaption><span id="fileRole"></span><b id="fileWins"></b></figcaption></figure>
-  <section class="fileStory">
-   <h2 id="fileDriver"></h2><strong id="fileRide"></strong>
-   <div id="fileTabs" role="group" aria-label="Story"><button type="button" id="fileTab0">Profile</button><button type="button" id="fileTab1">Chapter</button><button type="button" id="fileTab2">Ending</button><button type="button" id="fileVoice">▶ Voice</button></div>
-   <h3 id="fileChapter"></h3><p id="fileText"></p><p id="fileMotive"></p>
-   <small id="filePrize"></small>
-   <div id="fileRecord"><span>Head to head<small>Career wrecks</small></span><b>You <strong id="recordYou"></strong></b><b>Rival <strong id="recordThem"></strong></b><small id="recordStatus"></small></div>
-  </section>
- </div>
- <div id="fileTiles" role="group" aria-label="Browse drivers"></div>
- <div class="fileActions"><button type="button" id="fileOutfit"></button><button type="button" id="fileDrive"></button></div>
 </dialog>
 <section id="coach" aria-label="Driving lesson" hidden><small id="coachStep"></small><strong id="coachTitle"></strong><p id="coachText" role="status"></p><i id="coachBar"></i><button type="button" id="coachSkip">Skip step</button></section>
 <div id="perks" class="scrim" hidden><section class="perkCard" aria-labelledby="perkTitle"><p class="tag" id="perkTag"></p><h2 id="perkTitle">Choose an upgrade</h2>
@@ -319,7 +330,7 @@
    <tr><th scope="row">Full map</th><td><kbd>M</kbd></td><td>View / Share</td><td>Tap radar</td></tr>
    <tr><th scope="row">Special route</th><td><kbd>V</kbd></td><td>Press left stick</td><td>Map → ✦</td></tr>
    <tr><th scope="row">Hunt rival</th><td><kbd>H</kbd></td><td>Press right stick</td><td>Map → Hunt rival</td></tr>
-   <tr><th scope="row">Bus 13 archive</th><td><kbd>B</kbd> in garage</td><td>RB in garage</td><td>Garage → Bus 13</td></tr>
+   <tr><th scope="row">Bus 13 archive</th><td><kbd>B</kbd> in garage</td><td>RB in garage</td><td>Bad Blood → Bus 13 tapes</td></tr>
    <tr><th scope="row">Pin Bus 13</th><td><kbd>N</kbd> or <kbd>B</kbd> on map</td><td>RB on map</td><td>Map → Bus 13</td></tr>
    <tr><th scope="row">Camera</th><td><kbd>C</kbd></td><td colspan="2">Settings → Camera</td></tr>
    <tr><th scope="row">Horn</th><td><kbd>K</kbd></td><td colspan="2">Keyboard only</td></tr>
@@ -328,15 +339,17 @@
   <p class="guideTip"><strong>Using touch?</strong> Choose All 5 under Settings → Energy bar to add Mine, Hop and Rear. Keyboard and controller shortcuts always work.</p>
   <p><strong>Find the fight.</strong> After a few quiet seconds, follow the arrow to a supply drop, a boss or the closest visible rival. Standard and Ricochet shots get a little help when you’re lined up.</p>
   <p><strong>Start match</strong> puts you up against five other drivers on full maps. The two switches below Start match let you choose a four-car field or give everyone two respawns. Compact maps use four cars. After a wreck, you return with fresh armor and two seconds of protection. Attacking ends protection early. Only the last driver with a life left wins.</p>
+  <p><strong>Need repairs?</strong> Below 35% armor in a regular match, the car name changes to a direction and distance to the nearest available repair. For a route, select Armor on the map.</p>
+  <p><strong>87.3 FM.</strong> Tap the song name at the start to skip once. Use Settings to pin a favorite across matches.</p>
   <p><strong>Crown bounties.</strong> In a regular match, a gold crown marks a driver dealing heavy damage. Wreck them or keep the crown for 15 seconds to refill boost, ready your special and score 300 points. The hunt ends at the final two. With respawns, taking out the driver who wrecked you earns 200 points for payback.</p>
   <p><strong>Wreck of the Night.</strong> Every knockout in a regular match can win, even a rival’s. Pile three hits together for Pinball Wizard, take a car out in midair for Air Mail or set off a Chain Reaction. At the results, watch the winning wreck and save a video on supported browsers. Chase camera and motion enabled are required for replays.</p>
-  <p><strong>Bring it down.</strong> In a full match, open the map and select Collapse. Follow the line to the orange exclamation point. Shoot or ram the target, then leave the striped area before it falls. At East Pier, dodge both boats.</p>
+  <p><strong>Bring it down.</strong> In a full match, open the map and select Collapse. Follow the line to the orange exclamation point. Look for the yellow action prompt as you approach. Shoot or ram the target, then leave the striped area before it falls. At East Pier, dodge both boats.</p>
   <p><strong>Rival pacts.</strong> When one driver pulls ahead, two rivals can team up. Listen for their deal on 87.3 FM. A stray hit can break the truce and turn a partner into a payback target. The final pair gets a live head-to-head introduction.</p>
-  <p><strong>Rivalries.</strong> The first time you and a rival wreck one another in a match, the driver who dealt the finishing blow gets one point. Reach two points across matches to win their trophy and paint. If someone else gets there first, the score stays open. Visit Bus 13 in the garage to call out any other driver.</p>
+  <p><strong>Rivalries.</strong> The first time you and a rival wreck one another in a match, the driver who dealt the finishing blow gets one point. Reach two points across matches to win their trophy and paint. If someone else gets there first, the score stays open. Open Bad Blood → Rivalries in the garage to call out a driver.</p>
   <p><strong>Bus 13.</strong> In a full Start Match game, follow the gold 13 on your map. Drive through the cassette ring for armor and boost. Finish the match to save the tape, even if you lose. There’s one recording per arena. Listen to all six in the garage, then stay on the line.</p>
   <p><strong>Power cuts.</strong> Smash the yellow transformer by the radio van to bring on a blackout and catch a stray transmission. The striped switch at the lightning bolt opens a shortcut and trips a local trap. Cover or a shield keeps you safe.</p>
   <p><strong>Short Fuse</strong> is a four-car game of tag on compact streets. You start with the charge. Hit another car to pass it. The charge gives you unlimited boost, and you have a moment to escape after a pass. The car holding it at zero is out. The next charge goes to the closest survivor. Each round is four seconds shorter.</p>
-  <p><strong>Night Sprint</strong> needs the full map. Choose it on the garage sign, press T, or flick the right stick up. Accelerate to start. Hit the six gold gates in order. Each one refills boost. Press <strong>R</strong> for instant restart. Choose Forward or Reverse in Settings. Race your fastest ghost or your best with this car. Each direction has its own times. Finish all six courses for Afterimage underglow.</p>
+  <p><strong>Night Sprint</strong> needs the full map. Select More Modes → Night Sprint, press T, or flick the right stick up. Accelerate to start. Hit the six gold gates in order. Each one refills boost. Press <strong>R</strong> for instant restart. Choose Forward or Reverse in Settings. Race your fastest ghost or your best with this car. Each direction has its own times. Finish all six courses for Afterimage underglow.</p>
   <p class="touchQuick guideTip"><strong>Two thumbs:</strong> Tap Cruise for automatic gas, then steer left-handed and hold Fire with your right. Brake cancels cruise.</p>
   </div>
   <div id="helpKit" hidden>
@@ -355,11 +368,11 @@
   </div>
   <div id="helpModes" hidden>
   <p class="guideTip"><strong>Rivals</strong> sets the difficulty in the garage. On Easy one rival hunts you at a time and hits do less damage. On Normal the field splits its attention. Both start full-map fights with a few quiet seconds, unless you hit somebody first. On Hard everyone can come for you at once. Onslaught adds hunters as the waves climb.</p>
-  <p class="guideTip"><strong>The garage sign</strong> lists every way to play. Click a line, or move with the up and down arrows and press Enter. On a controller, move with the left stick, press A to play and B to step away. You can also go straight in: LB Circuit, L3 Campaign, R3 Onslaught, RT Boss Rush, right stick up for Sprint, Y Explore.</p>
+  <p class="guideTip"><strong>The garage sign</strong> opens with four modes. Daily plays today’s Onslaught. Open More Modes for Boss Rush, Night Sprint, Explore and After Hours Circuit. Click a line or use the arrow keys and Enter. On a controller, move with the left stick, press A to play and B to step away. You can also go straight in: LB Circuit, L3 Campaign, R3 Onslaught, RT Boss Rush, right stick up for Sprint, Y Explore.</p>
   <p class="guideTip"><strong>Boss Rush</strong> pits you against the Warden, the Surveyor and Kiln in your chosen arena. Each victory repairs 35 armor and grants an upgrade. Defeat all three in one life. Press RT in the garage to begin.</p>
-  <p class="guideTip"><strong>Driver Files</strong> opens from the portrait, <kbd>D</kbd> or a sideways flick of the right stick in the garage. Use left and right to browse. On a controller, use up and down for chapters, X for a voice sample, Y to change outfits and A to choose the car.</p>
+  <p class="guideTip"><strong>Bad Blood</strong> puts Drivers, Rivalries and Bus 13 tapes together. Open Drivers from the portrait, <kbd>D</kbd> or a sideways flick of the right stick in the garage. Use left and right to browse. Switch tabs with the controller bumpers. On Drivers, use up and down for chapters, X for a voice sample, Y to change outfits and A to choose the car.</p>
   <p class="guideTip"><strong>Bad Blood</strong> keeps track of who wrecked whom in six-car matches. Pause to see rivalries. Win a regular match with a driver to unlock a chapter and outfit. Win again to see their ending.</p>
-  <p class="guideTip"><strong>Rematch</strong> returns the driver who took your last life to your next regular match here. Look for the cyan diamond. Wreck them once for 400 points. Get even with three different drivers to earn the EVEN plate. Driver Files keeps your head-to-head wreck records, including respawns.</p>
+  <p class="guideTip"><strong>Rematch</strong> returns the driver who took your last life to your next regular match here. Look for the cyan diamond. Wreck them once for 400 points. Get even with three different drivers to earn the EVEN plate. Bad Blood keeps your head-to-head wreck records, including respawns.</p>
   <p class="guideTip"><strong>Mastery</strong> tracks your selected car’s challenge when a fight ends. Choose its prize paint in Customize. Beat the same driver twice and watch for red underglow on their next grudge match. Dodge the charge or break sight behind cover.</p>
   <p class="guideTip"><strong>Onslaught upgrades</strong> appear after every wave. Pick one of three with <kbd>1–3</kbd>, a tap, or the D-pad and A. They last until the run ends.</p>
   <p class="guideTip"><strong>Onslaught bosses</strong> arrive every third wave and get angrier at half armor. Attacks are painted on the road first. <strong>The Warden</strong> charges a lockdown pulse: back away. <strong>The Surveyor</strong> drops strikes on painted crosses: drive off them. <strong>Kiln</strong> vents a furnace: leave the ring. <strong>Tidebreaker</strong> sends out a wave and drops shock mines. Clear the teal ring. Freeze or EMP cancels a boss attack during its warning. Beat a boss to choose a rare upgrade.</p>
@@ -378,5 +391,5 @@
  <div class="steering"><button data-input="left" id="steerLeft" aria-label="Steer left">◀</button><button data-input="right" id="steerRight" aria-label="Steer right">▶</button><div id="steerPad" hidden role="slider" aria-label="Analog steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><i></i></div><button data-input="drift">Drift</button><button id="cruise" type="button" aria-label="Cruise throttle" aria-pressed="false">Cruise</button></div>
  <div class="actions"><button data-input="gas">Gas</button><button data-input="fire">Fire</button><button data-input="boost">Boost</button><button data-input="reverse" aria-label="Brake and reverse">Brake</button><button data-input="special" aria-label="Use special move">Special</button></div>
 </section>
-</main><script defer src="arenas.js?v=77"></script><script defer src="shows.js?v=77"></script><script defer src="signal.js?v=77"></script><script defer src="night.js?v=77"></script><script defer src="collapse.js?v=77"></script><script defer src="world.js?v=77"></script><script defer src="sky.js?v=77"></script><script async onerror="window.LCRMaterials=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="materials.js?v=59"></script>
-<script async onerror="window.LCREffects=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="effects.js?v=59"></script><script defer src="roadgl.js?v=77"></script><script async onerror="window.LCRPropModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="prop-models.js?v=61"></script><script async onerror="window.LCRYardModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="yard-models.js?v=61"></script><script async onerror="window.LCRCombatModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="combat-models.js?v=71.1"></script><script async fetchpriority="low" onerror="window.LCRSignalModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="signal-models.js?v=76"></script><script defer src="landmarks.js?v=77"></script><script defer src="landmark-meshes.js?v=59"></script><script defer src="props.js?v=77"></script><script defer src="streets.js?v=77"></script><script defer src="dressing.js?v=77"></script><script defer src="show-fx.js?v=77"></script><script defer src="stunts.js?v=77"></script><script defer src="collapse-fx.js?v=77"></script><script defer src="scene3d.js?v=77"></script><script defer src="sound.js?v=77.1"></script><script defer src="atlas.js?v=77"></script><script defer src="sprint.js?v=77"></script><script defer src="drivers.js?v=77"></script><script defer src="tapes.js?v=77"></script><script defer src="highlight.js?v=77"></script><script defer src="game.js?v=77"></script></body></html>
+</main><script defer src="arenas.js?v=78"></script><script defer src="shows.js?v=78"></script><script defer src="signal.js?v=78"></script><script defer src="night.js?v=78"></script><script defer src="collapse.js?v=78"></script><script defer src="world.js?v=78"></script><script defer src="sky.js?v=78"></script><script async onerror="window.LCRMaterials=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="materials.js?v=59"></script>
+<script async onerror="window.LCREffects=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="effects.js?v=59"></script><script defer src="roadgl.js?v=78"></script><script async onerror="window.LCRPropModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="prop-models.js?v=61"></script><script async onerror="window.LCRYardModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="yard-models.js?v=61"></script><script async onerror="window.LCRCombatModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="combat-models.js?v=71.1"></script><script async fetchpriority="low" onerror="window.LCRSignalModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="signal-models.js?v=76"></script><script defer src="landmarks.js?v=78"></script><script defer src="landmark-meshes.js?v=59"></script><script defer src="props.js?v=78"></script><script defer src="streets.js?v=78"></script><script defer src="dressing.js?v=78"></script><script defer src="show-fx.js?v=78"></script><script defer src="stunts.js?v=78"></script><script defer src="collapse-fx.js?v=78"></script><script defer src="scene3d.js?v=78"></script><script defer src="sound.js?v=78"></script><script defer src="atlas.js?v=78"></script><script defer src="sprint.js?v=78"></script><script defer src="drivers.js?v=78"></script><script defer src="tapes.js?v=78"></script><script defer src="highlight.js?v=78"></script><script defer src="game.js?v=78"></script></body></html>

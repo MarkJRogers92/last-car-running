@@ -488,7 +488,7 @@ function create(Context){
  }
  let buffers=Object.create(null),requested=new Map(),samplesRequested=false,lastVoice=-10,queuedVoice=null,voiceTimer=null;
  let bgm=null,mediaKey=null,mediaPlaying=false,mediaTicket=0,musicOn=false,bgmTrack='bgm',home='bgm',battle=null,bossOn=false,hiddenNow=false,musicContextFailed=false;
- let tuning='classic',sprinting=false,unavailable=null,previewing=false;
+ let tuning='classic',skip=null,sprinting=false,unavailable=null,previewing=false;
  // Driver dialogue is decoded only on demand. A buffer already playing
  // remains owned by its source, so dropping an older take is safe.
  const takes=new Map(),nightSamples=new Set();
@@ -562,8 +562,9 @@ function create(Context){
    if(job)job.then(play);else play();
   }
  }
- function setStation(key){
-  tuning=key==='classic'||station.some(t=>t.key===key)?key:'auto';
+ function setStation(key,temporary=false){
+  skip=temporary&&station.some(t=>t.key===key)?key:null;
+  if(!skip)tuning=key==='classic'||station.some(t=>t.key===key)?key:'auto';
   unavailable=null;track();
  }
  let wiredPlayer=null;
@@ -983,7 +984,8 @@ function create(Context){
    // A rejection from a track we already stopped must not cancel the new one.
    if(id!==mediaTicket||bgm!==el)return;
    mediaPlaying=false;
-   if(key.startsWith('fm-')||key.startsWith('signal-')||key.startsWith('night-')||tuning===key){unavailable=key;track();}
+   if(skip===key){skip=null;unavailable=key;track();}
+   else if(key.startsWith('fm-')||key.startsWith('signal-')||key.startsWith('night-')||tuning===key){unavailable=key;track();}
    else if(key===battle){battle=null;track();}
    else musicOn=false;
   };
@@ -993,7 +995,7 @@ function create(Context){
   const controller=offline?.controller;
   const song=offline?.ready&&/^(fm|signal|night)-/.test(key)?el.src:null;
   // Once the rematch intro finishes, give the arena its turn on the air.
-  el.loop=!(tuning==='auto'&&key==='bgm-grudge');
+  el.loop=!(tuning==='auto'&&!skip&&key==='bgm-grudge');
   el.onended=()=>{
    if(id!==mediaTicket||bgm!==el||el.loop)return;
    battle=null;track();
@@ -1040,12 +1042,13 @@ function create(Context){
    cancelDialogue();flush();stopSynthBgm();pauseMedia();suspendContext();
   }else prepareMusic();
  }
- function setDuel(tied=false){battle=tied?'night-overtime':'bgm-duel';track();}
+ function setDuel(tied=false){skip=null;battle=tied?'night-overtime':'bgm-duel';track();}
  function highlight(){
   if(tuning!=='auto'||battle==='signal-laststop')return;
-  battle='night-press';track();
+  skip=null;battle='night-press';track();
  }
  function setArena(id,theme){
+  skip=null;
   sprinting=theme==='sprint';
   battle=theme==='grudge'?'bgm-grudge':['deciding','callout','laststop'].includes(theme)?'signal-'+theme:null;
   unavailable=null;
@@ -1055,6 +1058,7 @@ function create(Context){
  }
  // Boss waves have their own music, then the arena's track returns.
  function setBoss(v){
+  if(bossOn!==!!v)skip=null;
   bossOn=!!v;
   loadArenaSamples();track();
  }
@@ -1069,10 +1073,10 @@ function create(Context){
  function track(){
   const classic=bossOn?'bgm-boss':battle==='night-overtime'?'bgm-duel':battle?.startsWith('signal-')||battle==='night-press'?home:battle||home;
   const automatic=bossOn?'fm-boss':battle||(sprinting?'fm-sprint':'fm-'+arenaSpace);
-  const wanted=tuning==='classic'?classic:tuning==='auto'?automatic:tuning;
+  const wanted=skip||(tuning==='classic'?classic:tuning==='auto'?automatic:tuning);
   const next=wanted===unavailable?(bossOn?'bgm-boss':home):wanted;
   if(next===bgmTrack){
-   if(bgm)bgm.loop=!(tuning==='auto'&&next==='bgm-grudge');
+   if(bgm)bgm.loop=!(tuning==='auto'&&!skip&&next==='bgm-grudge');
    return;
   }
   bgmTrack=next;musicContextFailed=false;
@@ -1086,7 +1090,7 @@ function create(Context){
   else{stopSynthBgm();pauseMedia();}
   return musicOn;
  }
- return {toggle,toggleMusic,setStation,preview,signalFx,nightFx,warmNight,highlight,recordBus,get trackKey(){return bgmTrack;},set onTrack(fn){onTrack=fn;},setArena,setDuel,setBoss,setHidden,voice,dialogue,cancelDialogue,engine,effect,fire,get enabled(){return on;},get musicEnabled(){return musicOn;}};
+ return {toggle,toggleMusic,setStation,preview,signalFx,nightFx,warmNight,highlight,recordBus,get skipping(){return !!skip;},get trackKey(){return bgmTrack;},set onTrack(fn){onTrack=fn;},setArena,setDuel,setBoss,setHidden,voice,dialogue,cancelDialogue,engine,effect,fire,get enabled(){return on;},get musicEnabled(){return musicOn;}};
 }
 if(typeof DedicatedWorkerGlobalScope!=='undefined'&&root instanceof DedicatedWorkerGlobalScope){
  root.onmessage=({data})=>{

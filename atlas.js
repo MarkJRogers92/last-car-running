@@ -74,9 +74,23 @@ function signals(s){
  if(!s.props[a.switch]?.broken)list.push(a.trigger);
  return list;
 }
+// Only defer optional labels. An explicit pin always takes precedence.
+function signalVisible(s,target){
+ const a=s.air;
+ return !a?.first||target.collapse||s.time>=(target===a.bus?16:24)||view(s).target===target;
+}
+function nearestPickup(s,kind){
+ const p=s.cars[0];
+ let best,range=Infinity;
+ for(const q of s.pickups){
+  if(q.kind!==kind||!(q.ready<=s.time))continue;
+  const d=(p.x-q.x)**2+(p.y-q.y)**2;
+  if(d<range){range=d;best=q;}
+ }
+ return best;
+}
 function choose(s,kind){
- const p=s.cars[0],v=view(s);
- const q=s.pickups.filter(q=>q.kind===kind&&q.ready<=s.time).sort((a,b)=>distance(p,a)-distance(p,b))[0];
+ const v=view(s),q=nearestPickup(s,kind);
  if(!q)return false;
  v.target=q;v.updated=-1;
  if(v.zoom)v.center={x:q.x,y:q.y};
@@ -455,6 +469,7 @@ function map(g,s,v,ox,oy,k,width,height,big){
  if(v.target||!big)guidance(g,s,v,k,ox,oy,big?2.3:1.6);
  for(const q of signals(s)){
   const x=X(q.x),y=Y(q.y),tape=q===s.air?.bus,r=big?10:6;
+  if(!big&&!signalVisible(s,q))continue;
   if(x<0||y<0||x>width||y>height)continue;
   g.fillStyle='#15131a';g.fillRect(x-r-2,y-r-2,r*2+4,r*2+4);
   g.fillStyle=q.collapse?'#ff7540':tape?'#ffcf39':'#5df9ec';g.fillRect(x-r,y-r,r*2,r*2);
@@ -594,5 +609,5 @@ function chart(s){
   btn.setAttribute('aria-pressed',String(v.target?.kind===kind));
  }
 }
-root.LCRAtlas={radar,tactical,danger,chart,mark,choose,clear,view,navigate,hunt,attraction,bus,collapse};
+root.LCRAtlas={radar,tactical,danger,chart,mark,choose,nearestPickup,signalVisible,clear,view,navigate,hunt,attraction,bus,collapse};
 })(globalThis);

@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='lcr-v77',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
+const CACHE='lcr-v78',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
 const version=CACHE.slice('lcr-v'.length),assetsVersion=ASSETS_CACHE.slice('lcr-assets-v'.length),audioVersion=AUDIO_CACHE.slice('lcr-audio-v'.length);
 const shellAssets=[
  'drivers.css','drivers.js','signal.css','signal.js','tapes.js','night.css','night.js','collapse.js','collapse-fx.js','stunts.js','highlight.js','night/wheel.webp','night/sleeve.webp',
@@ -18,7 +18,7 @@ const audio=[
  ...'drop emp explode freeze furnace mark rail ram rare rewind smash stoke'.split(' ').map(name=>'sfx-'+name),
  ...'airtime double frozen grudge0 grudge1 grudge2 grudge3 grudge4 grudge5 grudge6 grudge7 hillcrest kiln kiln2 overdrive start surveyor surveyor2 warden warden2 win wreck'.split(' ').map(name=>'vo-'+name)
 ];
-const shellFiles=[new Request(self.registration.scope,{cache:'reload'}),'icon.png',...shellAssets.map(path=>path+'?v='+(path==='sound.js'?'77.1':version)),
+const shellFiles=[new Request(self.registration.scope,{cache:'reload'}),'icon.png',...shellAssets.map(path=>path+'?v='+(path.startsWith('night/')?'77':version)),
  ...'frankie calder june surveyor marrow kiln rosie johnny mona kit knox'.split(' ').map(id=>'drivers/'+id+'.webp?v=73'),
  ...'frankie calder june surveyor marrow kiln rosie johnny mona kit knox bus cassette laurel boombox cover'.split(' ').map(id=>'signal/'+id+'.webp?v=76')];
 const assetFiles=Object.entries(heavyAssets).map(([name,v])=>name+'.js?v='+v);
@@ -38,13 +38,27 @@ const audioFiles=[
  ...['grudge','crown','returning','duel','win'].flatMap(kind=>Array.from({length:11},(_,i)=>'drivers/vo-'+kind+i+'.mp3?v=73'))
 ];
 
-async function fillMissing(name,list){
+// Save the offline copy in small batches. The live page still loads its
+// current grid immediately and never waits for these background requests.
+async function fill(name,list){
  const cache=await caches.open(name);
- const missing=[];
- // Overlap independent cache lookups, retaining manifest order.
- const hits=await Promise.all(list.map(item=>cache.match(item)));
- list.forEach((item,i)=>{if(!hits[i])missing.push(item);});
- if(missing.length)await cache.addAll(missing);
+ for(let i=0;i<list.length;i+=4){
+  const batch=list.slice(i,i+4);
+  if(name===CACHE){await cache.addAll(batch);continue;}
+  const hits=await Promise.all(batch.map(item=>cache.match(item)));
+  const missing=batch.filter((_,j)=>!hits[j]);
+  if(missing.length)await cache.addAll(missing);
+ }
+}
+async function installGame(){
+ const core=path=>path.startsWith('audio/sfx-')||path.startsWith('audio/vo-start.');
+ const art=path=>typeof path==='string'&&/^(drivers|signal)\//.test(path);
+ await fill(CACHE,shellFiles.filter(path=>!art(path)));
+ await fill(AUDIO_CACHE,audioFiles.filter(core));
+ await fill(ASSETS_CACHE,assetFiles);
+ await fill(CACHE,shellFiles.filter(art));
+ await fill(AUDIO_CACHE,audioFiles.filter(path=>!core(path)));
+ await self.skipWaiting();
 }
 function oldCache(k){
  for(const [prefix,v] of [['lcr-v',version],['lcr-assets-v',assetsVersion],['lcr-audio-v',audioVersion]]){
@@ -61,11 +75,7 @@ async function dropReplaced(){
 
 // Install a complete playable version before retiring previous caches, reusing unchanged asset/audio entries.
 self.addEventListener('install',e=>{
- e.waitUntil(Promise.all([
-  caches.open(CACHE).then(cache=>cache.addAll(shellFiles)),
-  fillMissing(ASSETS_CACHE,assetFiles),
-  fillMissing(AUDIO_CACHE,audioFiles)
- ]).then(()=>self.skipWaiting()));
+ e.waitUntil(installGame());
 });
 self.addEventListener('activate',e=>{
  e.waitUntil(caches.keys()
