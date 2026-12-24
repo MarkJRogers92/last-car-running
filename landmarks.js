@@ -115,7 +115,7 @@ function draw({s,cam,face,box,ground,sign,visible,halo,time,quiet,hideScreen}){
  // A train runs the whole coaster circuit: slowly up the lift hill, then as
  // fast as the drop makes it. Its place depends only on the clock.
  function pierCoaster(){
-  const item=s.structures.find(q=>q.mesh==='coaster'),path=root.LCRMeshes?.coaster?.path;
+  const item=s.structures?.find(q=>q.mesh==='coaster'),path=root.LCRMeshes?.coaster?.path;
   if(!item||!path||!visible(item.x,item.y,1150))return;
   const k=item.size*.001,n=path.length;
   if(!circuit){
@@ -148,7 +148,7 @@ function draw({s,cam,face,box,ground,sign,visible,halo,time,quiet,hideScreen}){
  }
  // The ring climbs, waits at the top and drops.
  function pierDrop(){
-  const item=s.structures.find(q=>q.mesh==='droptower');
+  const item=s.structures?.find(q=>q.mesh==='droptower');
   if(!item||!visible(item.x,item.y,140))return;
   const t=time%15,rise=t<8?t/8:t<9.6?1:t<10.7?1-((t-9.6)/1.1)**2:0;
   const z=item.z+item.size*(.06+.8*rise*rise*(3-2*rise)),n=12;
