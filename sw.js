@@ -18,7 +18,7 @@ const audio=[
  ...'drop emp explode freeze furnace mark rail ram rare rewind smash stoke'.split(' ').map(name=>'sfx-'+name),
  ...'airtime double frozen grudge0 grudge1 grudge2 grudge3 grudge4 grudge5 grudge6 grudge7 hillcrest kiln kiln2 overdrive start surveyor surveyor2 warden warden2 win wreck'.split(' ').map(name=>'vo-'+name)
 ];
-const shellFiles=[new Request(self.registration.scope,{cache:'reload'}),'icon.png',...shellAssets.map(path=>path+'?v='+version),
+const shellFiles=[new Request(self.registration.scope,{cache:'reload'}),'icon.png',...shellAssets.map(path=>path+'?v='+(path==='sound.js'?'77.1':version)),
  ...'frankie calder june surveyor marrow kiln rosie johnny mona kit knox'.split(' ').map(id=>'drivers/'+id+'.webp?v=73'),
  ...'frankie calder june surveyor marrow kiln rosie johnny mona kit knox bus cassette laurel boombox cover'.split(' ').map(id=>'signal/'+id+'.webp?v=76')];
 const assetFiles=Object.entries(heavyAssets).map(([name,v])=>name+'.js?v='+v);
