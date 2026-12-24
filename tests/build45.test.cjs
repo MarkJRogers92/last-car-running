@@ -1,5 +1,5 @@
 'use strict';
-// The five cars after the Tape Deck: no holes, loose scraps or parts that miss the body.
+// Check the packed models for holes, loose scraps and parts that miss the body.
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
 const {source,W,carSource}=require('./game-harness.cjs');
 const cars=(()=>{const ctx={window:{}};vm.runInNewContext(carSource(),ctx);return ctx.window.LCRCars;})();
@@ -55,6 +55,29 @@ test('Switchback has clearance around both tyres and the shoulders sit under the
   }
   const lip=Math.max(...[1,1.5,2].map(d=>edge(Math.PI/2,radius+d)));
   assert.ok(lip>track+width/2,'tyre sticks past the flare at '+[x,side]);
+ }
+});
+for(const name of ['Free Sample','Flatliner','Undertow','Last Fare','Tilt'])test(name+' has room for both wheels beneath the fenders',()=>{
+ const type=W.GARAGE.findIndex(c=>c.name===name),body=triangles(type),{axles:[rear,front,track],radius,width}=cars[type];
+ for(const x of [rear,front])for(const side of [-1,1]){
+  const edge=(dx,z)=>Math.max(...hits(body,1,x+dx,z).map(y=>side*y));
+  const where=name+' '+[x,side];
+  assert.ok(edge(0,radius)<track,'fixed hub over the spokes on '+where);
+  for(let i=2;i<=10;i++){
+   const a=i*Math.PI/12;
+   assert.ok(edge(Math.cos(a)*radius,(1+Math.sin(a))*radius)<track,'arch cuts through the tyre on '+where+' at '+i*15+' degrees');
+  }
+  const lip=Math.max(...[.25,.5,.75,1,1.25,1.5,1.75].map(d=>edge(0,2*radius+d)));
+  assert.ok(lip>track+width/2,'tyre extends past its fender or gap above wheel is too large on '+where);
+ }
+});
+test('Tilt’s plate clears the bumper across the full face of the lettering',()=>{
+ const tilt=W.GARAGE.findIndex(c=>c.name==='Tilt'),body=triangles(tilt),{plate:[low,high,centre]}=cars[tilt];
+ // Match the tilted panel in scene3d.js, sampled just inside its border.
+ for(const t of [.05,.5,.95])for(const y of [-3.9,-2,0,2,3.9]){
+  const z=centre+(t-.5)*2.96,x=low+(high-low)*t-.5;
+  const surface=Math.min(...hits(body,0,y,z));
+  assert.ok(x<surface&&surface-x<2,'plate hidden or floating at '+[y,z]);
  }
 });
 test('Detention keeps solid panels under the rear trim and anchors the glow to the lenses',()=>{

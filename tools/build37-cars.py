@@ -42,16 +42,16 @@ PAINT = 'ff00ff'  # marks a patch that takes the car's own colour
 CARS = {
     'tapedeck': dict(turn=-90, keep=1, scale=(66, 68, 73), shift=1, wheel=(-.300, .329, .087, .0885, .140, .262), radius=6.5, style='twin', paint='e01818', flank='dd060a', plate=.192, tail=(.13, .19), head=(.15, .178)),
     'repotruck': dict(turn=90, keep=1, scale=(78, 84, 70), shift=0, wheel=(-.247, .283, .101, .106, .130, .240), radius=7.8, style='steel', paint='ee7a1a', plate=.222, tail=(.14, .22), head=(.14, .26)),
-    'freesample': dict(turn=90, keep=-1, scale=(70, 70, 64), shift=0, wheel=(-.276, .297, .109, .111, .160, .266), radius=7.5, style='cap', paint='1f7fd6', mend=[((-.5, -.41), (.2405, .30), (.262, .334))], level=[(((.286, .341), (0, .113), (.39, .43)), (.2, 0, .975))], plate=.285, tail=(.218, .28), head=(.155, .30)),
+    'freesample': dict(turn=90, keep=-1, scale=(70, 70, 64), shift=0, wheel=(-.276, .300, .109, .1085, .155, .251), radius=7.35, style='cap', paint='1f7fd6', mend=[((-.5, -.41), (.2405, .30), (.262, .334))], level=[(((.286, .341), (0, .113), (.39, .43)), (.2, 0, .975))], plate=.285, tail=(.218, .28), head=(.155, .30)),
     'switchback': dict(turn=90, keep=-1, scale=(58, 72, 70), shift=0, wheel=(-.293, .319, .080, .084, .135, .232), radius=6.0, style='mesh', paint='1d9a26', mend=[((-.224, -.046), (0, .150), (.3475, .3615))], chin=.40, floor=2.25, plate=.150, tail=(.10, .198), head=(.12, .195)),
-    'flatliner': dict(turn=90, keep=-1, scale=(96, 130, 118), shift=0, bend=((-.5, -.24, .31, .5), (-40, -15, 21.8, 40)), wheel=(-.317, .390, .054, .062, .068, .130), radius=6.3, style='wire', paint='8030b8', plate=.102, tail=(.10, .14), head=(.085, .11)),
+    'flatliner': dict(turn=90, keep=-1, scale=(96, 130, 118), shift=0, bend=((-.5, -.24, .31, .5), (-40, -15, 21.8, 40)), floor=2.55, wheel=(-.317, .382, .054, .062, .062, .110), radius=6.3, style='wire', paint='8030b8', plate=.102, tail=(.10, .14), head=(.085, .11)),
     'ironclad': dict(turn=90, keep=-1, scale=(88, 122, 170), shift=0, bend=((-.5, -.24, .24, .385, .5), (-40, -17, 13, 33, 47)), floor=1.3, wheel=(-.304, .312, .058, .058, .131, .187), radius=9.4, style='heavy', paint='dc4a1c', span=(.024, .010), plate=.073, tail=(.09, .072), head=(.075, .085)),
-    'undertow': dict(turn=90, keep=1, scale=(76, 82, 65), shift=0, wheel=(-.250, .305, .093, .0905, .135, .232), radius=6.6, style='slot', paint='189880', plate=.132, tail=(.195, .25), head=(.165, .207)),
+    'undertow': dict(turn=90, keep=1, scale=(76, 82, 65), shift=0, wheel=(-.231, .310, .093, .0905, .137, .222), radius=6.6, style='slot', paint='189880', plate=.132, tail=(.195, .25), head=(.165, .207)),
     'hotwire': dict(turn=90, keep=1, scale=(76, 78, 66), shift=0, wheel=(-.2945, .375, .097, .093, .150, .232), radius=6.7, style='moon', paint='f03000', mend=[((-.145, -.025), (.15, .2035), (.106, .170))], belly=.19, faces=6900, plate=.165, tail=(.19, .195), head=(.108, .235)),
     # Studio imports include the complete textured body and asymmetric trim.  Keep both
     # sides, orient -Y to +X and lift the source tire contact to the road first.
-    'lastfare': dict(studio=True, turn=90, keep=1, lift=.198486, scale=(67, 92, 70), shift=0, wheel=(-.255, .326, .099, .099, .120, .202), radius=7.0, style='steel', paint='e0a52d', span=(.105, .034), belt=.20, plate=.162, tail=(.128, .160), head=(.142, .173)),
-    'tilt': dict(studio=True, turn=90, keep=1, lift=.150146, scale=(72, 80, 68), shift=0, wheel=(-.329, .240, .075, .075, .144, .224), radius=6.5, style='mesh', paint='e43e9a', span=(.115, .038), belt=.17, plate=.112, tail=(.148, .108), head=(.150, .180)),
+    'lastfare': dict(studio=True, turn=90, keep=1, lift=.198486, scale=(67, 92, 70), shift=0, wheel=(-.255, .326, .079, .079, .124, .188), radius=6.08, style='steel', paint='e0a52d', span=(.105, .034), belt=.20, plate=.162, tail=(.100, .168), head=(.142, .173)),
+    'tilt': dict(studio=True, turn=90, keep=1, lift=.150146, scale=(72, 80, 68), shift=0, wheel=(-.329, .240, .092, .092, .136, .212), radius=6.08, style='mesh', paint='e43e9a', span=(.115, .038), belt=.17, plate=.129, tail=(.118, .186), head=(.130, .180)),
     # The source tyres top out at .19. Cutting for the old oversized wheels
     # also deleted the painted fenders around the lamps.
     'detention': dict(studio=True, turn=90, keep=1, lift=.261475, scale=(78, 81, 63), shift=0, wheel=(-.267, .339, .095, .096, .145, .23), radius=6.35, style='heavy', paint='e3a631', span=(.115, .038), belt=.30, plate=.185, tail=(.1665, .260), head=(.165, .202)),
@@ -150,6 +150,39 @@ def drop(mesh, test):
     bm = bmesh.new()
     bm.from_mesh(mesh)
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if test(f.calc_center_median())], context='FACES')
+    bm.to_mesh(mesh)
+    bm.free()
+
+
+def remove_tyres(mesh, wheel, hubs=False):
+    """Remove separate wheels and hubs without cutting into the arches."""
+    rear, front, hub, radius, inner, _ = wheel
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    # GLB seams split adjacent faces. Join them before following each tyre
+    # from its contact patch up to the top of the tread.
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=.0002)
+
+    def on_wheel(v):
+        x, y, z = v.co
+        dx = min(abs(x - rear), abs(x - front))
+        # Tilt's fixed hubs and axle shafts are separate from the rubber.
+        return abs(y) > inner and ((z < .02 and dx < radius * .6) or (hubs and math.hypot(dx, z - hub) < radius * .6))
+
+    queue = [v for v in bm.verts if on_wheel(v)]
+    tyres = set(queue)
+    while queue:
+        v = queue.pop()
+        for edge in v.link_edges:
+            n = edge.other_vert(v)
+            if n not in tyres:
+                tyres.add(n)
+                queue.append(n)
+    contacts = {(v.co.x > 0, v.co.y > 0) for v in tyres if v.co.z < .02}
+    if len(contacts) != 4 or any(v.co.z > .20 for v in tyres):
+        bm.free()
+        raise ValueError('Expected four wheels separate from the body')
+    bmesh.ops.delete(bm, geom=list(tyres), context='VERTS')
     bm.to_mesh(mesh)
     bm.free()
 
@@ -779,15 +812,22 @@ def build(name):
         m.merge_threshold = .0015
         bpy.ops.object.modifier_apply(modifier='mirror')
     rear, front, hub, r, inner, outer = q['wheel']
+    separate = name in ('tilt', 'lastfare', 'undertow')
+    if separate:
+        remove_tyres(high.data, q['wheel'], hubs=name == 'tilt')
     sheets = mend(name, high.data, q['wheel'])
     if name == 'repotruck':
         drop(high.data, lambda c: c.z > .288 and c.x < .036)
-    drop(high.data, lambda c: min(math.hypot(c.x - x, c.z - hub) for x in (rear, front)) < r * 1.05 and abs(c.y) > inner - .012)
+    if not separate:
+        drop(high.data, lambda c: min(math.hypot(c.x - x, c.z - hub) for x in (rear, front)) < r * 1.05 and abs(c.y) > inner - .012)
     fine = plain = None
     if 'flank' in q:
         fine, plain = flank(high, q['wheel'], q['flank'])
     p = Parts(high.data)
     lamps = [] if q.get('studio') else details(name, p)
+    if name == 'tilt':
+        # Anchor the plate to the raised pad between the bumper blocks.
+        p.plate = (-.509, -.509), (.1106, .1476)
     for s in sheets:
         p.sheet(*s)
     def twin(o):
@@ -810,9 +850,9 @@ def build(name):
     thin.ratio = min(1, 34000 / len(low.data.polygons))
     bpy.ops.object.modifier_apply(modifier='thin')
     bpy.ops.object.modifier_apply(modifier='tri')
-    # The bus has long panels behind its trim. Their centres are hidden
-    # even when the ends are exposed at the wheel arches and rear door.
-    if name != 'detention':
+    # Studio models have long panels behind trim. Their centres are
+    # hidden even when the ends are exposed at the arches and doors.
+    if not q.get('studio'):
         shell(low, chin=q.get('chin', 1))
     thin = low.modifiers.new('thin', 'DECIMATE')
     thin.ratio = min(1, q.get('faces', 8000) / len(low.data.polygons))
@@ -897,14 +937,18 @@ def build(name):
     if name in ('repotruck', 'freesample', 'switchback', 'flatliner', 'ironclad'):
         lamp[(x > .38) & (top > .62) & (sat < .26) & (y > .07) & (y < .2) & (z > (.235 if name == 'freesample' else hub)) & (z < hub * 3.4) & (name != 'freesample' or y > .118)] = 1
     if name == 'lastfare':
-        # Chrome bumper and three roof beacons are excluded. Preserve the original
-        # checker graphics and taxi number as texture, not as repaintable body colour.
-        lamp[((x < -.44) & (z > .13) & (z < .205) & (sat > .45) & (top > .42)) |
+        # Only the red rear and side lenses glow. The taxi's yellow
+        # quarter panels and trunk also pass a brightness-only test.
+        red = (rgb[..., 0] > 1.7 * np.maximum(rgb[..., 1], rgb[..., 2])) & (top > .42)
+        tail = (x < -.485) & (y > .048) & (y < .149) & (z > .145) & (z < .192)
+        marker = (x < -.425) & (y > .178) & (z > .15) & (z < .175)
+        lamp[((tail | marker) & red) |
              ((x > .42) & (z > .15) & (z < .21) & (sat < .35) & (top > .45))] = 1
     if name == 'tilt':
-        # Eight amber rear light sections and the two flush pop-up headlamps.
-        lamp[((x < -.42) & (z > .18) & (z < .23) & (top > .5)) |
-             ((x > .43) & (z > .19) & (z < .25) & (sat < .4) & (top > .47))] = 1
+        # The eight red lenses share a bar below the painted deck.
+        tail = (x < -.49) & (y > .058) & (y < .175) & (z > .166) & (z < .206)
+        head = (abs(x - .391) < .007) & (y > .096) & (y < .166) & (z > .16) & (z < .20)
+        lamp[((tail & (rgb[..., 0] > 1.7 * rgb[..., 2])) | (head & (sat < .4))) & (top > .4)] = 1
     if name == 'detention':
         # Lens faces only. The original yellow metal also passes a brightness test.
         head = (x > .46) & (np.hypot(y - q['head'][0], z - q['head'][1]) < .028) & (sat < .5)
@@ -942,6 +986,11 @@ def build(name):
         lamp[(x < -.4395) & (np.hypot(y - .190, z - .195) < .0185) & (top > .5) & (sat > .5)] = 1
         top, bottom = rgb.max(axis=2), rgb.min(axis=2)
         sat = (top - bottom) / np.maximum(top, 1e-4)
+    if name == 'freesample':
+        # The inside of the van's front arch shares the body colour on
+        # the source mesh. Give the recessed well a dark lining.
+        well = (np.hypot(x - front, z - hub) < .130) & (y < .230) & (z > hub)
+        rgb[well], paint[well] = .055, 0
     paint[lamp > 0] = 0
     belt = q.get('belt', dict(tapedeck=.235, repotruck=.36, freesample=.40, switchback=.235, flatliner=.142, undertow=.29, hotwire=.33).get(name, .2))
     glass = ((z > belt) & (top < .44) & (sat < .5) & (paint < .2)).astype(np.float32)
@@ -998,11 +1047,38 @@ def build(name):
     quads = [((0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)), ((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)), ((0, 1, 0), (1, 1, 0), (1, 1, 1), (0, 1, 1)),
              ((0, 0, 0), (0, 1, 0), (0, 1, 1), (0, 0, 1)), ((1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1)), ((0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0))]
     under = np.array([a + (b - a) * np.array(g[i]) for g in quads for i in (0, 1, 2, 0, 2, 3)], dtype=np.float32)
+    if name == 'flatliner':
+        # Close the backs of the headlamp buckets above the steered wheels.
+        liner = np.array([[.455, y, z] for y, z in ((-.106, .045), (-.106, .135), (.106, .135), (.106, .045))], dtype=np.float32)
+        under = np.concatenate([under, liner[[0, 1, 2, 0, 2, 3]]])
     co = np.concatenate([co, under])
     uv = np.concatenate([uv, np.full((len(under), 2), .003, dtype=np.float32)])
     along = (lambda v: np.interp(v, *q['bend'])) if 'bend' in q else (lambda v: np.asarray(v) * sx + q['shift'])
     body = co * S
     body[:, 0] = along(co[:, 0])
+    # Match the lips to the rolling wheels after scaling. Ease the adjustment
+    # into the surrounding panels, keeping the chassis and the texture intact.
+    def fit_arch(centre, stretch, height, extent):
+        x, y, z = body[:-len(under)].T
+        dx, dz = x - along(centre), z - q['radius']
+        weight = np.clip((abs(y) - 8) / 3, 0, 1) * np.clip((extent - np.hypot(dx, dz)) / 2.3, 0, 1)
+        if name == 'lastfare':
+            weight *= np.clip((13.65 - z) / 1.1, 0, 1)  # below the checker stripe
+        x += stretch * dx * weight
+        z += height * dz * weight
+
+    if name == 'lastfare':
+        for centre in (rear, front):
+            fit_arch(centre, .11, .12, 8.35)
+    if name == 'tilt':
+        fit_arch(front, 0, .08, 8.5)
+    if name == 'flatliner':
+        fit_arch(front, .080, -.12, 10)
+    if name == 'freesample':
+        fit_arch(front, .055, .025, 9.8)
+    if name == 'undertow':
+        fit_arch(rear, .03, .15, 9.3)
+        fit_arch(front, .03, .12, 9.3)
     if name == 'switchback':
         # Keep the source wheel cut independent of the new running gear. The rear
         # flare sits high and both arches were squeezed by the shorter chassis.

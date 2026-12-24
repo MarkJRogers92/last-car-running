@@ -4,6 +4,10 @@ Take on five rivals across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 80 · Paint and wheel fit
+
+Custom paint now covers the rear panels on **Tilt** and **Last Fare**, and Tilt’s plate sits clear of the bumper. Both cars have smoother wheel arches. **Flatliner**’s wheels tuck under the fenders, **Undertow**’s rear wheels sit closer to the center of the arches, and **Free Sample** has a smoother front wheel opening. Handling stays the same.
+
 ## Build 79 · Garage touch-ups
 
 Custom paint now covers **Detention** around the headlights and rear door. The bus has its fenders back, and **Switchback**’s wheels sit evenly under the arches. Both vehicles handle as before.
