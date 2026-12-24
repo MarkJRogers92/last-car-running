@@ -958,6 +958,12 @@ function create(Context){
    return true;
   }catch(_){return false;}
  }
+ // A worker installed during play can miss the first songs, including a
+ // newly added track that the previous build did not know how to cache.
+ const offline=root.navigator?.serviceWorker,playedSongs=new Set();
+ if(offline?.controller)offline.addEventListener?.('controllerchange',()=>{
+  for(const url of playedSongs)offline.controller?.postMessage({type:'save-song',url});
+ });
  function playMedia(key){
   if(typeof root.Audio!=='function'){musicOn=false;return;}
   if(!bgm||mediaKey!==key){
@@ -982,19 +988,25 @@ function create(Context){
    else musicOn=false;
   };
   el.onerror=failed;
-  const worker=root.navigator?.serviceWorker;
-  if((key.startsWith('fm-')||key.startsWith('signal-')||key.startsWith('night-'))&&worker?.ready&&!worker.controller){
-   worker.ready.then(reg=>{
-    if(el===bgm&&key===mediaKey)reg.active?.postMessage({type:'save-song',url:el.src});
-   }).catch(()=>{});
-  }
+  // The same media element may have a different source by the time play()
+  // resolves. Save its URL now and remember it only on successful playback.
+  const controller=offline?.controller;
+  const song=offline?.ready&&/^(fm|signal|night)-/.test(key)?el.src:null;
   // Once the rematch intro finishes, give the arena its turn on the air.
   el.loop=!(tuning==='auto'&&key==='bgm-grudge');
   el.onended=()=>{
    if(id!==mediaTicket||bgm!==el||el.loop)return;
    battle=null;track();
   };
-  try{const p=el.play();if(p?.catch)p.catch(failed);}catch(_){failed();}
+  try{
+   const p=el.play();if(p?.catch)p.catch(failed);
+   if(song)Promise.resolve(p).then(()=>{
+    if(playedSongs.has(song))return;
+    playedSongs.add(song);
+    if(!controller||controller!==offline.controller)
+     return offline.ready.then(reg=>reg.active?.postMessage({type:'save-song',url:song}));
+   }).catch(()=>{});
+  }catch(_){failed();}
  }
  function syncMusic(){
   if(!musicOn||hiddenNow||previewing){stopSynthBgm();pauseMedia();return;}

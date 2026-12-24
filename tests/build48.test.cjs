@@ -64,7 +64,8 @@ test('non-blocking script loading and per-car WebGL readiness',()=>{
   assert.match(html,new RegExp(`<script[^>]*async[^>]*onload="window\\.LCRRoad&&window\\.LCRRoad\\.syncAssets&&window\\.LCRRoad\\.syncAssets\\(\\)"[^>]*src="${f}\\.js\\?v=\\d+"`));
  }
  for(const f of ['arenas','world','roadgl','scene3d','sound','atlas','sprint','game']){
-  assert.match(html,new RegExp(`<script[^>]*defer[^>]*src="${f}\\.js\\?v=77"`));
+  const version=f==='sound'?'77\\.1':'77';
+  assert.match(html,new RegExp(`<script[^>]*defer[^>]*src="${f}\\.js\\?v=${version}"`));
  }
  const road=source('roadgl.js');
  assert.match(road,/syncAssets\(\)\{renderer\?\.syncAssets\?\.\(\);\}/);

@@ -75,3 +75,42 @@ test('the local bank can play every night cue when a recording is unavailable',(
   assert.ok(bank.voices[key]||bank.loud[key],key+' has a local effect');
  }
 });
+test('first visit saves each song that started, even if the player was retuned before install',async()=>{
+ let activate;
+ const messages=[],ready=new Promise(resolve=>{activate=resolve;});
+ const box={navigator:{serviceWorker:{ready,controller:null}},Audio:class{
+  constructor(src){this.src=src;}
+  play(){return Promise.resolve();}
+  pause(){this.src='';}
+ }};
+ vm.runInNewContext(source('sound.js'),box);
+ const a=box.LCRAudio.create();
+ a.setStation('signal-deciding');a.toggleMusic();
+ a.setStation('night-overtime');a.highlight();a.setStation('night-press');
+ a.setStation('signal-deciding');a.toggleMusic();
+ await new Promise(setImmediate);
+ assert.equal(messages.length,0);
+ activate({active:{postMessage(m){messages.push([m.type,m.url]);}}});
+ await new Promise(setImmediate);
+ assert.deepEqual(messages,[
+  ['save-song','signal/deciding.mp3?v=76'],
+  ['save-song','night/overtime.mp3?v=77'],
+  ['save-song','night/press.mp3?v=77']
+ ]);
+});
+test('an upgrade hands tracks to the new worker and skips a song that failed to start',async()=>{
+ const posted=[],old={postMessage(){throw Error('already controlled');}};
+ let changed;
+ const sw={controller:old,ready:Promise.resolve({active:old}),addEventListener(k,f){if(k==='controllerchange')changed=f;}};
+ const box={navigator:{serviceWorker:sw},Audio:class{
+  constructor(src){this.src=src;}
+  play(){return this.src.includes('overtime')?Promise.reject(Error('unavailable')):Promise.resolve();}
+  pause(){this.src='';}
+ }};
+ vm.runInNewContext(source('sound.js'),box);
+ const a=box.LCRAudio.create();
+ a.setStation('night-overtime');a.toggleMusic();a.setStation('night-press');
+ await new Promise(setImmediate);
+ sw.controller={postMessage(m){posted.push(m.url);}};
+ changed();assert.deepEqual(posted,['night/press.mp3?v=77']);
+});
