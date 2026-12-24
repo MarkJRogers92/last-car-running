@@ -340,10 +340,12 @@ const PREFS_KEY='lcr-prefs-v31',skillNames=['easy','normal','hard'];
 const mutKeys=['mayhem','glass','heavy','blackout','bumper','lowgrav','vampire'];
 const mutButtons=[['mutMayhem','mayhem','Mayhem'],['mutGlass','glass','Glass'],['mutHeavy','heavy','Heavy'],['mutBlackout','blackout','Blackout'],['mutBumper','bumper','Bumper'],['mutLowgrav','lowgrav','Gravity'],['mutVampire','vampire','Vampire']];
 let prefs={grid:6,returns:0,bounties:true,skill:'normal',sound:null,music:null,energyHud:'essential',camera:'chase',mirror:false,shake:true,fx:'full',steer:'buttons',sprintDir:'forward',sprintGhost:'best',sprintHazards:false,mutators:{mayhem:false,glass:false,heavy:false,blackout:false,bumper:false,lowgrav:false,vampire:false}},audioRestored=false,settingsReturn='garage',overlayAt=0;
+const fmTracks=window.LCRAudio?.station||[];
 const padLock=new Set();
 try{
  const d=JSON.parse(window.localStorage?.getItem(PREFS_KEY)||'null');
  if(d&&typeof d==='object'){
+  if(d.station==='classic'||fmTracks.some(t=>t.key===d.station))prefs.station=d.station;
   if(d.grid===4)prefs.grid=4;
   if(d.returns===2)prefs.returns=2;
   if(d.bounties===false)prefs.bounties=false;
@@ -362,6 +364,8 @@ try{
   if(d.mutators&&typeof d.mutators==='object')for(const k of mutKeys)prefs.mutators[k]=!!d.mutators[k];
  }
 }catch(_){}
+audio?.setStation?.(prefs.station||'auto');
+if(audio?.setStation)audio.onTrack=labelRadio;
 function syncSteerMode(){
  const padMode=prefs.steer==='pad';
  if($('steerLeft'))$('steerLeft').hidden=padMode;
@@ -457,7 +461,7 @@ function refreshRulesStrip(){
  hudAttr(el,'data-mut',String(muts.length>0));
 }
 if($('rulesStrip'))$('rulesStrip').onclick=()=>{if(mode==='garage')toggleSettings(true);};
-const settingsIds=['camera','music','mute','skillButton','sizeButton','mirrorToggle','shakeToggle','fxToggle','steerToggle','energyToggle','sprintDirToggle','sprintGhostToggle','sprintHazToggle','gridToggle','returnToggle','bountyToggle',...mutButtons.map(([id])=>id),'settingsControls','settingsClose'];
+const settingsIds=['camera','music','mute','skillButton','sizeButton','mirrorToggle','shakeToggle','fxToggle','steerToggle','energyToggle','sprintDirToggle','sprintGhostToggle','sprintHazToggle','gridToggle','returnToggle','bountyToggle',...mutButtons.map(([id])=>id),'fmPrev','fmPlay','fmNext','fmAuto','fmClassic','settingsControls','settingsClose'];
 const endIds=['again','nextSprint','watchReplay','copySummary','restartSprint','photoMode','pauseLoadout','pauseSettings','pauseControls','back'];
 function overlayButtons(){
  if(mode==='settings')return settingsIds.map($).filter(q=>q&&!q.hidden&&!q.disabled);
@@ -491,6 +495,7 @@ function toggleSettings(open){
   if(mode==='settings')return;
   settingsReturn=mode==='help'?helpReturn:mode;
   clearInput();show('settings');refreshSettings();aimOverlay(0);
+  if($('fmPanel')?.parentElement)$('fmPanel').parentElement.scrollTop=0;
  }else if(mode==='settings'){
   clearOverlayFocus();
   const dest=settingsReturn;
@@ -1099,6 +1104,13 @@ window.addEventListener('keydown',e=>{
 function playEvent(e){
  if(!audio?.enabled)return;
  if(e.type==='airdrop'){audio.effect('airdrop');return;}
+ if(e.type==='special'){
+  const car=state.cars[e.car];
+  // The other specials already emit their own event alongside the generic one.
+  if(car?.type>=4&&car.type!==9)return;
+  const name=window.LCRAudio.specials?.[car?.type];
+  if(name&&!(car.type===1&&car.alt<=1))e={...e,type:name};
+ }
  if(e.type==='fareCharge'){
   if(e.car===0&&state.cars[0].fareCharge>=1)audio.effect('charged');
   return;
@@ -1110,12 +1122,13 @@ function playEvent(e){
  if(e.car===0&&e.type==='fire'&&state.shots.some(q=>q.owner===0&&q.power&&q.life>1.35)){audio.effect('bank');return;}
  if(e.car===0){audio.effect(e.type==='transfer'||e.type==='beam'?'launch':e.type==='spray'?'boost':e.type);return;}
  const p=state.cars[0],dx=e.x-p.x,dy=e.y-p.y,d=Math.max(1,Math.hypot(dx,dy));
- if(e.car!==undefined&&!['fareRush','tiltRebound','crossingGuard','fire','bowled','beamed','twisted','wreck','blast','ram','seekerFire','scatterFire','napalmFire','mortarFire','railFire','emp','afterburn','riptide','crossfire','freezeFire','freezeHit','shield','breaker','land','slag','lightning','bossMark','bossStoke','bossRage','bossBroken','furnace','tide','shatter'].includes(e.type))return;
+ if(e.car!==undefined&&!window.LCRAudio.specials?.includes(e.type)&&!['fareRush','tiltRebound','crossingGuard','fire','bowled','beamed','twisted','wreck','blast','ram','seekerFire','scatterFire','napalmFire','mortarFire','railFire','emp','afterburn','riptide','crossfire','freezeFire','freezeHit','shield','breaker','land','slag','lightning','bossMark','bossStoke','bossRage','bossBroken','furnace','tide','shatter'].includes(e.type))return;
  const pan=(dy*Math.cos(p.a)-dx*Math.sin(p.a))/d;
  // Explosions carry much further than gunfire, but arrive quiet and dull.
  const far=d/(window.LCRAudio.reach?.[e.type]||790),near=Math.max(0,1-far);
  const volume=(e.type==='wreck'?.95:e.type==='fire'?.5:.7)*(window.LCRAudio.reach?.[e.type]?near*near:near);
- if(volume>.035)audio.effect(e.type,pan*.83,volume,Math.min(1,far));
+ const cue=e.type==='showStart'&&state.show?.kind?state.show.kind:e.type;
+ if(volume>.035)audio.effect(cue,pan*.83,volume,Math.min(1,far));
 }
 // How much fire is burning around the player, and on which side.
 function fireSound(){
@@ -1482,7 +1495,7 @@ function start(explore=false,onslaught=false,daily=null,rush=false,sprint=false,
  }
  drivers?.start(state);
  audio?.cancelDialogue?.();
- audio?.setArena?.(arenaMeta().id,state.rematch||state.vendetta?'grudge':null);
+ audio?.setArena?.(arenaMeta().id,sprint?'sprint':state.rematch||state.vendetta?'grudge':null);
  audio?.setBoss?.(rush);
  restoreAudio();audio?.effect?.('signPress');
  tell.textContent='';$('toast').textContent='';protectedUntil=0;toastUntil=0;match=blankMatch();impact={out:null,in:null};incomingSectors.length=0;flashes=[];clearTape();feed=[];shake=0;lastKoTime=-99;streak=0;renderFeed();cx=state.cars[0].x;cy=state.cars[0].y;holdUntil=stillLoading()?last+60000:0;nameLoading();show('playing');clearInput();$('view').focus();if(lesson)openStep(0);else if(!intro&&!sprint&&!fuse)toast(rush?'BOSS RUSH. THE WARDEN':state.daily?'DAILY RUN. NORMAL RIVALS, FULL MAP':state.onslaught?'ONSLAUGHT. SURVIVE THE WAVES':state.explore?'FREE DRIVE. EXPLORE '+state.districts.length+' DISTRICTS':'LAST CAR RUNNING WINS',2.8);
@@ -2229,7 +2242,7 @@ document.addEventListener?.('visibilitychange',()=>{
  audio?.setHidden?.(hid);
 });
 if(typeof location==='object'&&/^https?:$/.test(location.protocol)&&navigator.serviceWorker?.register){
- // It saves the whole game, music too, so it waits until this visit's own files are in.
+ // Install the base game first. The radio caches individual songs on demand.
  const save=()=>navigator.serviceWorker.register('sw.js').catch(()=>{});
  if(document.readyState==='complete')save();else window.addEventListener('load',save,{once:true});
 }
@@ -2244,7 +2257,40 @@ let tunes=!prefs.sound||!!prefs.music;
 function onStart(key){return !!prefs[key]||prefs.sound===null&&prefs.music===null;}
 function soundOn(){return audioRestored?!!audio?.enabled:!!prefs.sound;}
 function musicOn(){return audioRestored?!!audio?.musicEnabled:!!prefs.music;}
+function labelRadio(){
+ const panel=$('fmPanel');
+ if(!panel||!fmTracks.length)return;
+ const i=fmTracks.findIndex(t=>t.key===audio.trackKey),song=fmTracks[i];
+ const classic=prefs.station==='classic',playing=!!audio.musicEnabled;
+ const status=classic?'Classic':!song?'Fallback':prefs.station?'Pinned':'Auto';
+ hudText('fmTitle',song?.title||'Original score');
+ hudText('fmDetail',song?song.style+' / '+song.place:'Original arena music');
+ hudText('fmStatus',status+(song?'  ·  '+String(i+1).padStart(2,'0')+' / '+fmTracks.length:''));
+ hudText('fmPlay',playing?'Pause':'Play');
+ hudAttr($('fmPlay'),'aria-label',playing?'Pause music':'Play music now');
+ hudAttr($('fmAuto'),'aria-pressed',String(!prefs.station));
+ hudAttr($('fmClassic'),'aria-pressed',String(classic));
+ hudAttr(panel,'data-playing',String(playing));
+ panel.style.setProperty('--dial',Math.max(0,i)*100/(fmTracks.length-1)+'%');
+}
+function tuneRadio(key){
+ if(key==='auto')delete prefs.station;else prefs.station=key;
+ audio?.setStation?.(key);savePrefs();labelRadio();
+}
+function stepRadio(dir){
+ if(!fmTracks.length)return;
+ const i=fmTracks.findIndex(t=>t.key===audio.trackKey);
+ tuneRadio(fmTracks[i<0?(dir>0?0:fmTracks.length-1):(i+dir+fmTracks.length)%fmTracks.length].key);
+}
+if($('fmPlay')){
+ $('fmPlay').onclick=()=>{tunes=!audio?.musicEnabled;return setAudio(audioRestored?soundOn():onStart('sound'),tunes);};
+ $('fmPrev').onclick=()=>stepRadio(-1);
+ $('fmNext').onclick=()=>stepRadio(1);
+ $('fmAuto').onclick=()=>tuneRadio('auto');
+ $('fmClassic').onclick=()=>tuneRadio('classic');
+}
 function labelSound(){
+ labelRadio();
  const sound=soundOn(),music=musicOn(),on=sound||music;
  hudText('soundWord',on?'Sound on':'Sound off');hudAttr($('soundAll'),'aria-pressed',String(on));
  for(const [id,key,enabled] of [['mute','sound',sound],['music','music',music]]){

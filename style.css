@@ -1,9 +1,9 @@
-@font-face{font-family:Bungee;font-display:block;src:url(bungee.woff2?v=74) format("woff2")}
-@font-face{font-family:"Barlow Condensed";font-weight:600;font-display:block;src:url(barlow-condensed-600.woff2?v=74) format("woff2")}
-@font-face{font-family:"Barlow Condensed";font-weight:800;font-display:block;src:url(barlow-condensed-800.woff2?v=74) format("woff2")}
+@font-face{font-family:Bungee;font-display:block;src:url(bungee.woff2?v=75) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:600;font-display:block;src:url(barlow-condensed-600.woff2?v=75) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:800;font-display:block;src:url(barlow-condensed-800.woff2?v=75) format("woff2")}
 /* The same letters drawn larger, for the small readouts that were sized for a wider font. */
-@font-face{font-family:"Barlow Small";font-weight:600;font-display:block;size-adjust:118%;src:url(barlow-condensed-600.woff2?v=74) format("woff2")}
-@font-face{font-family:"Barlow Small";font-weight:800;font-display:block;size-adjust:118%;src:url(barlow-condensed-800.woff2?v=74) format("woff2")}
+@font-face{font-family:"Barlow Small";font-weight:600;font-display:block;size-adjust:118%;src:url(barlow-condensed-600.woff2?v=75) format("woff2")}
+@font-face{font-family:"Barlow Small";font-weight:800;font-display:block;size-adjust:118%;src:url(barlow-condensed-800.woff2?v=75) format("woff2")}
 :root{color-scheme:dark;--bg:#080a0f;--surface:#111520;--surface-2:#191e2c;--border:#3e4554;--border-strong:#596378;--ink:#f5edda;--pale:#c8cbd3;--muted:#9aa3b2;--panel:#12151c;--coral:#ff657f;--aqua:#77f2cf;--mint:#77f2cf;--amber:#ffc46b;--danger:#ff5568;--line:#3c414b;--sign:"Barlow Condensed","Arial Narrow",Arial,sans-serif;--display:Bungee,"Arial Black",Impact,sans-serif;--steel:#f2b21b;--black:#17140f;--mono:"Barlow Small","Arial Narrow",Arial,sans-serif}
 *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif}body{overscroll-behavior:none}button{border:1px solid var(--border);color:var(--ink);background:var(--surface-2);cursor:pointer;font:inherit;border-radius:5px}button:focus-visible{outline:3px solid #fff;outline-offset:2px}button:hover{border-color:var(--border-strong)}button:disabled{opacity:.52;cursor:default}[hidden]{display:none!important}
 #shell{height:100dvh;min-height:360px;display:flex;flex-direction:column;padding:clamp(7px,1.65vw,24px);gap:9px;max-width:2000px;margin:auto}.top{display:flex;align-items:end;justify-content:space-between;gap:9px}.tag{font:700 clamp(.64rem,1.15vw,.79rem)/1.2 var(--mono);letter-spacing:.13em;color:#9facb9}.top h1{font:900 clamp(1.35rem,3.1vw,3.2rem)/.97 var(--display);margin:.17em 0 .06em;letter-spacing:-.065em}.top h1 em{font-style:normal;color:var(--coral)}.right{display:flex;align-items:center;gap:11px;font:700 .72rem var(--mono);color:#aab5bd}.right button,#pause{padding:.46em .65em;font:700 .75rem var(--mono)}
@@ -655,7 +655,7 @@ body{background:#14120f}
 #garage{order:3;grid-column:1/-1;display:grid;grid-template-columns:repeat(11,minmax(0,1fr));margin-top:calc(14*var(--u))}
 #menu .vehicle{position:relative;padding-bottom:calc(9*var(--u));text-align:center;font-size:calc(17.5*var(--u));line-height:1;border-bottom:calc(4*var(--u)) solid #fff0;opacity:.8}
 .vehicle strong{font-weight:600}.vehicle small{display:none}
-.vehicle::before,#driverBoard i,#statsList i{content:"";display:block;aspect-ratio:2.6;margin-bottom:calc(5*var(--u));background:url(garage-lineup.webp?v=74) 50% calc(var(--row,0)*100%/10)/154% 1100% no-repeat}
+.vehicle::before,#driverBoard i,#statsList i{content:"";display:block;aspect-ratio:2.6;margin-bottom:calc(5*var(--u));background:url(garage-lineup.webp?v=75) 50% calc(var(--row,0)*100%/10)/154% 1100% no-repeat}
 .vehicle[data-car="1"]{--row:1}.vehicle[data-car="2"]{--row:2}.vehicle[data-car="3"]{--row:3}.vehicle[data-car="4"]{--row:4}.vehicle[data-car="5"]{--row:5}.vehicle[data-car="6"]{--row:6}.vehicle[data-car="7"]{--row:7}.vehicle[data-car="8"]{--row:8}.vehicle[data-car="9"]{--row:9}.vehicle[data-car="10"]{--row:10}
 #menu .vehicle:hover{opacity:1}
 #menu .vehicle[aria-pressed=true]{opacity:1;border-color:var(--steel)}
@@ -953,4 +953,41 @@ kbd{font-family:inherit}
 @media(max-width:450px),(max-height:500px){
  #nextUnlock{font-size:.93rem;padding:8px 10px}
  #battle[data-kind=find]{font-size:.8rem}
+}
+
+/* June Static's dashboard radio */
+#fmPanel{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:16px;align-items:center;background:#1a1916;color:#fff8e7;padding:12px 14px;margin:0 0 14px;border-radius:4px;border:2px solid #080704;box-shadow:inset 0 2px #46433c,inset 0 -3px #0d0c09;font:800 1rem/1 var(--sign);text-transform:uppercase}
+.fmBrand{color:var(--steel);font:1.33rem/1 Bungee,sans-serif}
+.fmBrand small{font-size:.8em}
+#fmStatus{display:block;text-align:center;font:800 .87rem/1 var(--sign);letter-spacing:.09em}
+.fmDial{position:relative;height:9px;margin:3px 2px 6px;background:repeating-linear-gradient(90deg,#a69c86 0 1px,transparent 1px 5px);border-bottom:1px solid #a69c86}
+.fmDial::after{content:"";position:absolute;left:var(--dial,0);top:-1px;width:3px;height:12px;background:#ff634a;box-shadow:0 0 5px #ff4228}
+.fmSong{display:grid;gap:5px}
+#fmTitle{font:800 clamp(1.4rem,3vw,1.77rem)/.96 var(--sign);letter-spacing:.015em}
+#fmTitle::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#827e70;margin:0 8px .17em 0}
+#fmPanel[data-playing=true] #fmTitle::before{background:#80fac9;box-shadow:0 0 7px #65ffad99}
+#fmDetail{color:#d1c8b5;font:600 1rem/1.1 var(--sign);letter-spacing:.035em}
+.fmControls{display:flex;gap:4px}
+#fmPanel button{display:grid;place-items:center;min-width:40px;min-height:42px;padding:6px 10px;background:#393730;color:#fff9ec;box-shadow:inset 0 -3px #23211c;border:1px solid #696456;font:800 1.11rem/1 var(--sign);text-transform:uppercase;border-radius:3px;scroll-margin-top:82px}
+#fmPanel button[aria-pressed=true]{background:var(--steel);color:var(--black);border-color:var(--steel);box-shadow:inset 0 -3px #af7611}
+#fmPanel button:hover,#fmPanel button[data-on=true],#fmPanel button:focus-visible{outline:2px solid #7cf4d6;outline-offset:1px}
+#fmPanel #fmPlay{min-width:65px}
+#fmPanel #fmAuto{margin-left:8px}
+.fmControls svg{width:16px;fill:currentColor}
+@media(max-width:750px){
+ #fmPanel{grid-template-columns:auto minmax(0,1fr);gap:11px 14px;padding:10px}
+ .fmControls{display:grid;grid-column:1/-1;grid-template-columns:1fr 1.35fr 1fr 1.4fr 1.65fr}
+ #fmPanel button{min-height:44px;padding-inline:2px;min-width:0;font-size:1rem}
+ #fmPanel #fmPlay{min-width:0}
+ #fmPanel #fmAuto{margin-left:3px}
+ .fmBrand{font-size:1.1rem}
+ #fmDetail{font-size:.91rem}
+}
+
+@media(max-width:379px){
+ #shell[data-mode=settings] .top h1{font-size:3.6vw}
+ #shell[data-mode=settings] .right{gap:6px}
+ #fmPanel{gap:10px}
+ #fmPanel button{font-size:.92rem}
+ .fmControls{gap:2px}
 }

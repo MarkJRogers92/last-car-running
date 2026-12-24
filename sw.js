@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='lcr-v74',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
+const CACHE='lcr-v75',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
 const version=CACHE.slice('lcr-v'.length),assetsVersion=ASSETS_CACHE.slice('lcr-assets-v'.length),audioVersion=AUDIO_CACHE.slice('lcr-audio-v'.length);
 const shellAssets=[
  'drivers.css','drivers.js',
@@ -22,6 +22,7 @@ const shellFiles=[new Request(self.registration.scope,{cache:'reload'}),'icon.pn
  ...'frankie calder june surveyor marrow kiln rosie johnny mona kit knox'.split(' ').map(id=>'drivers/'+id+'.webp?v=73')];
 const assetFiles=Object.entries(heavyAssets).map(([name,v])=>name+'.js?v='+v);
 const audioFiles=[
+ ...'sidecut tow confetti hairpin pulse afterburn riptide crossfire eruption crane saucer bowl twister wheel repair breaker shield scatterFire seekerFire mortarFire remotePlant mineDrop cloak blowoff'.split(' ').map(name=>'fm/sfx-'+name+'.mp3?v=75'),
  ...'bgm-grudge bgm-duel sfx-fare sfx-kickback sfx-crossing sfx-reentry sfx-crown sfx-payback sfx-showdown'.split(' ').map(name=>'radio/'+name+'.mp3?v=74'),
  ...Array.from({length:11},(_,i)=>'radio/vo-rematch'+i+'.mp3?v=74'),
  ...audio.map(name=>'audio/'+name+'.mp3?v='+audioVersion),
@@ -77,7 +78,32 @@ async function audioRange(response,header){
   'Content-Length':String(end-start+1),'Content-Range':'bytes '+start+'-'+end+'/'+n
  }});
 }
+// Full-length songs are optional. Store just the ones played, with one full
+// download shared by the browser's overlapping byte-range requests.
+const songs=new Set('mall ironworks pier drivein suburbs fossil sprint boss'.split(' ').map(id=>self.registration.scope+'fm/'+id+'.mp3?v=75'));
+const loading=new Map();
+async function songResponse(url){
+ const cache=await caches.open(AUDIO_CACHE);
+ const saved=await cache.match(url);
+ if(saved)return saved;
+ if(!loading.has(url)){
+  const job=fetch(url).then(async response=>{
+   if(response.status===200)await cache.put(url,response.clone()).catch(()=>{});
+   return response;
+  }).finally(()=>loading.delete(url));
+  loading.set(url,job);
+ }
+ return (await loading.get(url)).clone();
+}
+// The first song can start before this worker takes control.
+self.addEventListener('message',e=>{
+ if(e.data?.type==='save-song'&&songs.has(e.data.url))e.waitUntil(songResponse(e.data.url).catch(()=>{}));
+});
 async function serve(req,page){
+ if(songs.has(req.url)){
+  const song=await songResponse(req.url),range=req.headers.get('range');
+  return range&&song.status===200?audioRange(song,range):song;
+ }
  if(page){
   const cache=await caches.open(CACHE);
   // Check for a newer release online, retaining the last complete page for offline launches.
