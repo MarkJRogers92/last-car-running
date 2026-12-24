@@ -2211,7 +2211,7 @@ let renderer,lost=false;
 const redraw=()=>root.dispatchEvent(new Event('lcr-redraw'));
 // Each car is a file of its own, so a match waits only for the cars it shows.
 // The number is the build that last changed the file. sw.js lists the same ones.
-const carFiles=[60,60,60,60,60,60,60,60,73,73,73].map((v,i)=>'car-'+i+'.js?v='+v),asked=[];
+const carFiles=[60,60,60,79,60,60,60,60,73,73,79].map((v,i)=>'car-'+i+'.js?v='+v),asked=[];
 // The model, or undefined while it may still come, or 0 once its file is lost.
 function fetchCar(type){
  const cars=root.LCRCars||=[];
