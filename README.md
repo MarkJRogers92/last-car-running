@@ -4,6 +4,16 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 63 · Clear the Bench
+
+A calmer garage. Nothing about play changes, and no mode has gone.
+
+- **Pick a car, pick an arena, press Start.** The first screen went from 25 buttons to 19, with one Start button instead of eight.
+- **More ways to play** opens a list with the other seven: Onslaught, Boss Rush, Night Sprint, Explore, After Hours Circuit, Night Shift Campaign and Daily Run. Each says what it is in a line, and the top of the list names the arena you picked. Back or Escape closes it.
+- **Controllers:** flick the right stick down to open the list, choose with the D-pad and press A. Daily Run can now be reached this way. The old shortcuts still work.
+- **The rules button** beside the arenas spells itself out: "Normal rivals · Full map". It also updates as soon as you change either.
+- **Blackwater Pier on compact maps** draws properly. Every frame used to stop partway with an error.
+
 ## Build 62 · Room to Breathe
 
 A calmer start to a match, and a tidier garage and controls on phones.

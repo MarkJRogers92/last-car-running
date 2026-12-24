@@ -45,13 +45,13 @@ async function desktop(browser,origin){
   const selected=await p.evaluate(()=>dailyPlan().arena===0?'fossil':'mall');
   await p.click('#'+selected+'Arena');
   await p.click('#settingsOpen');await p.click('#skillButton');await p.click('#sizeButton');await p.click('#mutGlass');await p.click('#settingsClose');
-  await p.click('#dailyRun');
+  await p.click('#modesOpen');await p.click('#dailyRun');
   assert.deepEqual(await p.evaluate(()=>[state.full,state.skill,!!state.mutators,!!state.shows]),[true,'normal',false,true]);
   await p.click('#pause');await p.click('#back');
   assert.deepEqual(await p.evaluate(()=>[arenaMeta().id,$('arenaName').textContent===arenaMeta().name,full,prefs.skill]),[selected,true,false,'hard']);
   await p.click('#start');assert.equal(await p.evaluate(()=>state.arena||'mall'),selected);
   await p.click('#pause');await p.click('#back');
-  await p.click('#onslaught');await p.evaluate(()=>{state.cars[0].hp=0;});
+  await p.click('#modesOpen');await p.click('#onslaught');await p.evaluate(()=>{state.cars[0].hp=0;});
   await p.click('#copySummary');await p.waitForSelector('#copyStatus:visible');
   assert.match(await p.evaluate(()=>window.copied),/Onslaught .* Hard .* Compact/);
   await p.click('#again');
