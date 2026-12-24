@@ -1,0 +1,153 @@
+/* The bent wheel is a screen-printed speedway souvenir. */
+#menu #bill #start[data-night=true]::after{
+ content:"";height:93%;flex:0 1 calc(72*var(--u));margin-left:calc(8*var(--u));
+ background:center/contain no-repeat url("night/wheel.webp?v=77");
+ filter:drop-shadow(0 2px 0 #27101065);transform:rotate(-10deg)
+}
+#nightSleeve{grid-column:1;grid-row:1/3;align-self:center;transform:rotate(-4deg);margin:0 .5em 0 .13em}
+.fmSong:has(#nightSleeve:not([hidden])){grid-template-columns:auto minmax(0,1fr);align-items:center}
+@media(max-width:420px){#nightSleeve{width:40px;height:40px;margin:0 3px 0 0}}
+@media(max-width:364px){
+ #nightSleeve{width:31px;height:31px;grid-row:1}
+ .fmSong:has(#nightSleeve:not([hidden])) #fmTitle{font-size:1.09rem}
+ .fmSong:has(#nightSleeve:not([hidden])) #fmDetail{grid-column:1/-1;font-size:.87rem}
+}
+#nightCard{
+ position:relative;display:grid;grid-template-columns:23% minmax(0,1fr);column-gap:.5em;
+ background:radial-gradient(#f3bb3310 .8px,transparent .9px) 0 0/5px 5px,#181612;
+ color:#fff3d2;border:2px solid var(--black);padding:.5em .65em;margin:.55em 0 .35em;align-items:center;
+ font:600 1.06rem/1.08 var(--sign);isolation:isolate
+}
+#nightCard::after{
+ content:"";position:absolute;inset:0 0 auto auto;width:22%;height:8px;
+ background:repeating-linear-gradient(115deg,#ef4130 0 5px,transparent 5px 9px);z-index:-1
+}
+#nightCard img{display:block;width:100%;height:auto;transform:rotate(-8deg)}
+.nightPrint>*{display:block}
+.nightPrint small{font-weight:800;text-transform:uppercase;letter-spacing:.12em;color:#fff3d2;font-size:.81em}
+.nightPrint strong{font:400 clamp(1rem,1.64vw,1.28rem)/1.15 var(--display);margin:.12em 0;color:#ffca37;text-transform:uppercase}
+#wreckNames{font-weight:800}#wreckDetail{font-size:.94em;color:#e5d9b8;margin-top:.17em}
+.nightKeys{display:flex;grid-column:1/-1;gap:6px;margin-top:.52em}
+.nightKeys:not(:has(button:not([hidden]))){display:none}
+#nightCard button{background:#ffca37;min-height:40px;box-shadow:none;flex:1 1 0;padding:.36em .25em;color:#181612;font:800 1em/1 var(--sign);border:1px solid #ffca37}
+#nightCard #watchWreck::before{content:"▶";font-size:.75em;margin-right:.55em}
+#nightCard #saveWreck,#nightCard #shareWreck{background:transparent;color:#fff3d2;border-color:#fff3d2}
+#nightCard button:enabled:hover,#nightCard #saveWreck:enabled:hover,#nightCard #shareWreck:enabled:hover{background:#ffefbc;color:#181612}
+#clipStatus{grid-column:1/-1;padding-top:.48em;font-size:.86em;text-align:center}
+#nightSlate{position:absolute;bottom:5.3%;left:3%;right:3%;display:flex;align-items:center;gap:.85em;color:#ffeec9;z-index:2;text-shadow:0 2px 8px #050409}
+#nightSlate i{width:clamp(65px,10vw,132px);aspect-ratio:1/1;background:center/contain no-repeat url("night/wheel.webp?v=77");transform:rotate(-8deg);flex:none;filter:drop-shadow(0 5px 6px #0009)}
+#nightSlate b{font:800 clamp(14px,1.45vw,23px)/1.1 var(--sign);text-transform:uppercase;letter-spacing:.16em}
+#nightSlate strong{display:block;font:400 clamp(24px,3.55vw,62px)/1.16 var(--display);text-transform:uppercase;color:#ffca37}
+#replay[data-night=true]::before{height:8%;background:#100f0d;border-bottom:3px solid #dd2b17}
+#replay[data-night=true]::after{height:34%;background:linear-gradient(transparent,#0e0b0ad4 63%,#100f0d 80%)}
+#replay[data-night=true] #replayTag{top:4%;transform:translateY(-50%);left:3%;color:#ffecc5;font:800 clamp(14px,1.55vw,26px)/1 var(--sign);letter-spacing:.075em}
+#replay[data-night=true] #replayWho{left:calc(3% + clamp(65px,10vw,132px) + .75em);bottom:3%;font:800 clamp(15px,1.66vw,25px)/1 var(--sign);color:#fff3d2}
+#replay[data-night=true] #replaySkip{bottom:4.15%;right:3%;z-index:3;border:1px solid #ffca37;background:#13110f;color:#ffca37}
+#clipLine{position:absolute;z-index:2;bottom:0;left:0;height:4px;background:#ffca37;width:var(--progress,0%)}
+/* Let the two columns size themselves independently. On a phone, put
+   the award before the controls and keep the full standings below them. */
+#matchReports{display:contents}
+@media (min-width:831px){
+ #shell[data-mode=ended] .end:has(#nightCard:not([hidden])){max-width:1030px;padding:clamp(12px,1.6vw,24px)}
+ #shell[data-mode=ended] .end:has(#nightCard:not([hidden])) #matchReports{display:block;min-width:0;grid-column:2;grid-row:1/16}
+ #shell[data-mode=ended] .end:has(#airResult:not([hidden])) #matchReports{grid-column:3}
+ #matchReports #nightCard{margin-bottom:0}
+}
+@media(max-height:840px) and (min-width:831px){
+ #shell[data-mode=ended] .end:has(#nightCard:not([hidden])){padding:11px 15px}
+ .end:has(#nightCard:not([hidden])) #recap{margin:6px 0}
+ #matchReports:has(#nightCard:not([hidden])) #standings tbody td{padding-block:2px}
+ #matchReports #statsList i{max-width:68px}
+ #matchReports #airResult{padding-block:4px;margin-top:6px}
+ #matchReports #airResult i{flex-basis:2.5em}
+ #matchReports #crownProgress{margin-top:6px;padding:7px}
+ #matchReports #payout:empty{margin:0}
+ #nightCard{font-size:1rem;grid-template-columns:17% 1fr;padding:.38em .55em;margin:.3em 0}
+ #nightCard button{min-height:36px}
+ .nightKeys{margin-top:.33em}
+}
+@media(pointer:coarse){#nightCard button{min-height:44px}}
+@media(max-width:760px),(max-height:510px){
+ #replay[data-night=true] #replaySkip{bottom:auto;top:max(4px,1%);right:2%;min-height:36px;padding:.28em .6em}
+ #replay[data-night=true]::before{height:max(46px,8%)}
+ #replay[data-night=true] #replayTag{top:max(23px,4%);font-size:14px;max-width:65%}
+ #replay[data-night=true] #replayWho{left:4%;right:3%;bottom:3.2%;line-height:1.1}
+ #nightSlate{left:4%;bottom:9.8%;gap:.48em}
+ #nightSlate i{width:min(14vw,64px)}
+ #nightSlate b{font-size:13px}
+ #nightSlate strong{font-size:clamp(20px,5.1vw,29px)}
+}
+@media(max-height:430px){#nightSlate i{width:50px}#nightSlate strong{font-size:22px}#nightSlate{bottom:10.7%}}
+@media(prefers-reduced-motion:no-preference){
+ #nightSlate:not([hidden]){animation:nightArrive .28s ease-out both}
+ @keyframes nightArrive{from{transform:translateX(-16px);opacity:0}to{transform:none;opacity:1}}
+}
+
+
+/* One score strip replaces the caller card during a showdown. */
+#faceoff{
+ position:absolute;z-index:3;top:13.7%;left:50%;transform:translateX(-50%);
+ display:flex;align-items:center;gap:.63em;padding:.32em;pointer-events:none;max-width:53%;
+ background:#171411f5;border:2px solid #ffca37;color:#fff3d1;box-shadow:0 5px 11px #0009;
+ text-align:center;text-transform:uppercase;font:800 clamp(14px,1.39vw,21px)/1.11 var(--sign)
+}
+#faceoff>div{min-width:0;flex:1 1 auto}
+#faceoff b{display:block;letter-spacing:.12em;color:#ffca37;font-size:.86em}
+#faceoff .portrait{width:3.78em;flex:none}
+#faceoff strong{display:flex;align-items:center;justify-content:center;gap:.62em;margin:.18em .27em;font-size:1.12em}
+#faceoff span{white-space:nowrap}
+#faceoff em{font:400 .66em/1 var(--display);color:#ffb32c;font-style:normal}
+#faceoff small{display:block;min-height:1.11em;color:#ffdc8a;text-transform:none;font-size:.92em;font-weight:600}
+#faceoff[data-tied=true]{border-color:#ff682c;background:linear-gradient(102deg,#28131c,#551916 51%,#23141b)}
+#faceoff[data-small=true] .portrait{width:3em}
+#faceoff[data-small=true]{font-size:clamp(13px,1.12vw,17px)}
+#faceoff[data-side=you] #faceLeft,#faceoff[data-side=them] #faceRight{color:#ffca37}
+#faceoff[data-side=you] #faceYou,#faceoff[data-side=them] #faceThem{outline:2px solid #ffca37}
+#faceoff:not([hidden])~#driverCall,#faceStatus{display:none}
+#stage:has(#tell:not([hidden])) #faceoff{top:max(122px,15%)}
+#stage:has(#rearView:not([hidden])) #faceoff{top:max(115px,15%)}
+#stage:has(#rearView:not([hidden])):has(#tell:not([hidden])) #faceoff{top:max(158px,17%)}
+@media(max-width:830px),(max-height:560px){
+ #faceoff,#faceoff[data-small=true]{font-size:clamp(12px,1.6vw,15px);top:22%;gap:.35em}
+ #faceoff strong{margin:.13em .1em;gap:.4em;font-size:1em}
+ #faceoff .portrait,#faceoff[data-small=true] .portrait{width:2.95em}
+ #faceoff b{letter-spacing:.06em}
+}
+@media(max-width:960px),(max-aspect-ratio:1/1){
+ /* Keep armor, distance and remaining returns in the call itself while
+    the two drivers are talking. Free up both corners for the controls. */
+ #stage:has(#faceoff:not([hidden])) :is(#battle[data-kind=duel],#killfeed){visibility:hidden}
+ #faceStatus{display:block;margin-top:.22em;font-size:.91em;font-variant-numeric:tabular-nums;color:#fff3d1}
+ #faceoff{width:max-content;max-width:82%}
+}
+@media(max-aspect-ratio:1/1),(max-width:660px) and (min-height:516px){
+ #stage #faceoff,#stage:has(#tell:not([hidden])) #faceoff{
+  top:clamp(115px,20%,154px);max-width:96%;font-size:clamp(12px,3.25vw,17px)
+ }
+ #stage:has(#faceoff:not([hidden])) #tell{
+  top:55px;left:auto;right:8px;max-width:42%;transform:none;white-space:normal;text-align:center;
+  padding:.32em .5em;font-size:clamp(10px,2.96vw,14px)
+ }
+ #stage:has(#faceoff:not([hidden])) #rearView{left:74%;top:101px;width:83px}
+ #stage:has(#rearView:not([hidden])) #faceoff,
+ #stage:has(#rearView:not([hidden])):has(#tell:not([hidden])) #faceoff{top:151px}
+}
+@media(max-height:515px) and (min-aspect-ratio:1/1){
+ #stage #faceoff,#stage:has(#tell:not([hidden])) #faceoff{top:63px;max-width:55%}
+ #stage:has(#rearView:not([hidden])) #faceoff{top:63px}
+ #stage:has(#rearView:not([hidden])):has(#tell:not([hidden])) #faceoff{top:92px}
+ #stage:has(#faceoff:not([hidden])) #tell{max-width:41%;white-space:normal;text-align:center}
+}
+@media(max-height:490px) and (min-aspect-ratio:1/1){
+ #faceoff,#faceoff[data-small=true]{top:23%;max-width:56%;padding:.2em}
+ #faceoff[data-small=true] strong{display:none}
+ #faceoff .portrait,#faceoff[data-small=true] .portrait{width:2.25em}
+}
+
+#mapPanel #mapCollapse{background:#fe7949;border-color:#fe7949;color:#19130e}
+#mapPanel #mapCollapse[aria-pressed=true]{background:#a91f13;color:#fff5db}
+@media(max-width:740px){
+ #mapPanel .mapHead:has(#mapCollapse:not([hidden])){grid-template-columns:repeat(5,minmax(0,1fr))}
+ #mapPanel .mapHead:has(#mapCollapse:not([hidden])):has(#mapBus:not([hidden])){grid-template-columns:1.15fr .94fr 1fr 1fr .76fr .88fr}
+ #mapPanel .mapHead:has(#mapCollapse:not([hidden])) button{white-space:normal;padding-inline:1px;font-size:clamp(.67rem,3.4vw,.87rem)}
+}

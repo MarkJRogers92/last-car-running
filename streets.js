@@ -398,7 +398,7 @@ function pavement({s,face,visible,group}){
  }
 }
 const pieces=new WeakMap();
-function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,skin=()=>{},quiet=false,obstructs=()=>false,item,shade,calm=false}){
+function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,skin=()=>{},quiet=false,obstructs=()=>false,item,shade,calm=false,fallenMesh}){
  const fixed=!!group;
  const park=s.arena==='fossil',lot=s.arena==='drivein',iron=s.arena==='ironworks',sub=s.arena==='suburbs',pier=s.arena==='pier',mall=!park&&!lot&&!iron&&!sub&&!pier;
  const rand=(n)=>((Math.imul(n,1664525)+1013904223)>>>0)/4294967296;
@@ -1667,7 +1667,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    if(model)group(p.x+p.w/2,p.y+p.h/2,Math.hypot(p.w,p.h)/2+145,()=>grounds(p,root.LCRProps.kindOf(s,p)),null,model,true);
   }
   for(const b of s.bridges)bridge(b);
-  for(const item of s.structures)group(item.x,item.y,item.size+20,()=>statue(item));
+  for(const item of s.structures)group(item.x,item.y,item.size+20,()=>statue(item),null,null,false,item.mesh);
   for(const t of lamps(s))group(t.x,t.y,125,()=>fixture(t),t.owner);
   if(mall)for(const h of s.hazards)if(h.kind==='tram')tramRails(h);
   if(iron)group(-1180,460,330,trestle);
@@ -1712,8 +1712,8 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   }
  }
  chaseLights();
- for(const q of s.structures)tower(q);
+ for(const q of s.structures)if(q.mesh!==fallenMesh)tower(q);
  for(const p of s.portals)shortcut(p);
 }
-root.LCRStreets={prepare,pavement,draw,signs,surface,plan,bays,markings,storeys};
+root.LCRStreets={prepare,pavement,placed,draw,signs,surface,plan,bays,markings,storeys};
 })(globalThis);

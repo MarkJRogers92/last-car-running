@@ -1,8 +1,8 @@
 'use strict';
-const CACHE='lcr-v76',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
+const CACHE='lcr-v77',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
 const version=CACHE.slice('lcr-v'.length),assetsVersion=ASSETS_CACHE.slice('lcr-assets-v'.length),audioVersion=AUDIO_CACHE.slice('lcr-audio-v'.length);
 const shellAssets=[
- 'drivers.css','drivers.js','signal.css','signal.js','tapes.js',
+ 'drivers.css','drivers.js','signal.css','signal.js','tapes.js','night.css','night.js','collapse.js','collapse-fx.js','stunts.js','highlight.js','night/wheel.webp','night/sleeve.webp',
  'style.css','garage-lineup.webp','manifest.webmanifest','icon.png','bungee.woff2','barlow-condensed-600.woff2','barlow-condensed-800.woff2',
  ...'arenas shows world sky roadgl landmarks props streets dressing show-fx scene3d sound atlas sprint game'.split(' ').map(name=>name+'.js')
 ];
@@ -23,6 +23,9 @@ const shellFiles=[new Request(self.registration.scope,{cache:'reload'}),'icon.pn
  ...'frankie calder june surveyor marrow kiln rosie johnny mona kit knox bus cassette laurel boombox cover'.split(' ').map(id=>'signal/'+id+'.webp?v=76')];
 const assetFiles=Object.entries(heavyAssets).map(([name,v])=>name+'.js?v='+v);
 const audioFiles=[
+ ...Array.from({length:11},(_,i)=>'night/engine'+i+'.mp3?v=77'),
+ ...'head side shear air wall roof glass drag roll mall fossil drivein ironworks suburbs pier strain camera arena chain'.split(' ').map(name=>'night/fx-'+name+'.mp3?v=77'),
+ ...'challenge answer offer join turn name versus feud pa'.split(' ').flatMap(prefix=>Array.from({length:prefix==='pa'?8:11},(_,i)=>'night/vo-'+prefix+i+'.mp3?v=77')),
  ...['call','ahead','behind','down','up','news'].flatMap(kind=>Array.from({length:11},(_,i)=>'signal/vo-'+kind+i+'.mp3?v=76')),
  ...Array.from({length:6},(_,i)=>'signal/vo-leak'+i+'.mp3?v=76'),
  ...Array.from({length:12},(_,i)=>'signal/vo-dial'+i+'.mp3?v=76'),
@@ -88,6 +91,7 @@ async function audioRange(response,header){
 // download shared by the browser's overlapping byte-range requests.
 const songs=new Set('mall ironworks pier drivein suburbs fossil sprint boss'.split(' ').map(id=>self.registration.scope+'fm/'+id+'.mp3?v=75'));
 for(const id of ['deciding','callout','laststop'])songs.add(self.registration.scope+'signal/'+id+'.mp3?v=76');
+for(const id of ['overtime','press'])songs.add(self.registration.scope+'night/'+id+'.mp3?v=77');
 const loading=new Map();
 async function songResponse(url){
  const cache=await caches.open(AUDIO_CACHE);

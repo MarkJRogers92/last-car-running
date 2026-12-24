@@ -227,12 +227,12 @@ function create($,garage,career,pick,save){
   $('callerLine').textContent='“'+d[kind]+'”';
   return kind+c.type;
  }
- function broadcast(s,key,urgent=false){
-  const line=root.LCRSignal?.lines[key];
+ function broadcast(s,key,urgent=false,take){
+  const line=take||root.LCRSignal?.lines[key];
   if(!line||!s.air||!career.signal?.tuned||(!urgent&&(s.time<until+.42||s.cars[0].backAt||s.duel)))return false;
-  const d=cast[line.who],leak=key.startsWith('leak'),host=key.startsWith('news')||key.startsWith('dial');
+  const d=cast[line.who],leak=key.startsWith('leak'),host=/^(news|dial|feud|pa)/.test(key);
   roll=false;bulletin=true;lastRadio=s.time;
-  until=s.time+Math.max(2.25,Math.min(5.1,line.text.length/15+.55));
+  until=s.time+(take?Math.max(1.35,take.seconds+.25):Math.max(2.25,Math.min(5.1,line.text.length/15+.55)));
   const box=$('driverCall');
   box.setAttribute('data-air',leak?'leak':host?'host':'rival');box.setAttribute('data-duel','false');
   portrait($('callerArt'),line.who,false);$('versusArt').hidden=true;
@@ -240,6 +240,9 @@ function create($,garage,career,pick,save){
   $('callerLine').textContent='“'+line.text+'”';
   box.hidden=false;
   return true;
+ }
+ function endBulletin(){
+  if(bulletin){until=0;bulletin=false;$('driverCall').hidden=true;}
  }
  function tick(s,driving,intro,finale){
   if(!s.matchRules)return;
@@ -262,7 +265,7 @@ function create($,garage,career,pick,save){
   $('victoryUnlock').textContent=n===1?'New chapter and '+d.outfit+' outfit in Driver Files':n===2?'Ending unlocked in Driver Files':'Win '+n+' with '+garage[i].name;
   $('victoryCard').hidden=false;
  }
- return {ticket,report,badge,portrait,broadcast,show,close,key,pad,start,call,tick,finish,get open(){return open;}};
+ return {ticket,report,badge,portrait,broadcast,endBulletin,show,close,key,pad,start,call,tick,finish,get open(){return open;}};
 }
 root.LCRDrivers={cast,create};
 })(typeof window==='object'?window:globalThis);

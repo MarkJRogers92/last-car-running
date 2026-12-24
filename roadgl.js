@@ -17,6 +17,7 @@ uniform int venue;  // mall, park, drive-in, ironworks, suburbs
 uniform vec3 haze;
 uniform int carCount;
 uniform vec4 car[6],lamps[6]; // position, direction / half-length, height, alive, boost
+uniform vec4 optics[6]; // lamp spacing, mounting height, track width, failed side
 uniform vec4 flashPos[8],flashCol[8]; // xyz, radius; rgb, intensity
 uniform float storm,time,dim;
 uniform vec3 boostCol;
@@ -44,14 +45,27 @@ vec2 vehicleSpace(vec2 p,int i){
  vec2 d=p-car[i].xy;
  return vec2(dot(car[i].zw,d),dot(vec2(-car[i].w,car[i].z),d));
 }
-float headlights(vec2 p,float z,int i){
- vec2 q=vehicleSpace(p,i);
+float castBeam(vec2 q,float z,int i){
  float x=q.x-lamps[i].x;
+ vec4 kit=optics[i];
+ if(kit.x>0.){
+  // Cut off at the bonnet, then fan to a pair of broad overlapping pools.
+  // Reject most fragments before evaluating the luminous hot spot.
+  if(lamps[i].z==0.||x< -4.||x>339.||abs(q.y)>37.+.36*x)return 0.;
+  float reach=smoothstep(-4.,24.,x)*(1.-smoothstep(82.,339.,x));
+  float height=z-lamps[i].y-kit.y+x*.058;
+  float cutoff=1.-smoothstep(3.,17.+x*.058,height);
+  float u=(abs(q.y)-kit.x-.034*x)/(6.3+.222*x);
+  float cone=.87*exp(-u*u*1.78)+.32*exp(-u*u*.52);
+  float bulb=kit.w*q.y>0.?.26:1.;
+  return min(1.14,cone)*reach*cutoff*bulb*(1.-smoothstep(22.,68.,-height))*lamps[i].z;
+ }
  float width=11.+max(0.,x)*.23;
  float across=(abs(q.y)-9.)/width;
  float beam=exp(-across*across*2.1)*smoothstep(-6.,34.,x)*(1.-smoothstep(10.,285.,x));
  return beam*lamps[i].z*(1.-smoothstep(6.,68.,abs(z-lamps[i].y)));
 }
+float headlights(vec2 p,float z,int i){return castBeam(vehicleSpace(p,i),z,i);}
 vec3 lightPool(vec2 p,vec2 xy,vec3 tint,float size){
  vec2 d=(p-xy)/size;
  float t=max(0.,1.-dot(d,d));
@@ -91,8 +105,12 @@ vec3 groundGlow=cl/(1.+cl*.75)+localLight(p)*.52*(1.-dim);
  glow=vec4(groundGlow,1.);beam=vec4(0.);
  for(int i=0;i<carCount;i++){
   vec2 q=vehicleSpace(p,i);
-  float L=lamps[i].x,lamp=headlights(p,0.,i);
+  float L=lamps[i].x;
+  if(abs(q.x)>364.||abs(q.y)>177.)continue;
+  float lamp=castBeam(q,0.,i);
   beam+=vec4(lamp,lamp*car[i].zw,0.);
+  if(q.x>L+25.||q.x< -L-128.||abs(q.y)>76.)continue;
+  float track=optics[i].z;
   vec2 back=vec2((q.x+L+8.)/26.,(abs(q.y)-10.)/9.);
   vec3 customBoost=i==0&&dot(boostCol,vec3(1.))>.01?boostCol:vec3(.08,.74,1.);
   vec3 tail=mix(vec3(.93,.033,.076),customBoost,lamps[i].w);
@@ -101,6 +119,13 @@ vec3 groundGlow=cl/(1.+cl*.75)+localLight(p)*.52*(1.-dim);
   vec2 offset=max(abs(q)-vec2(L*.77,12.),0.);
   float contact=1.-smoothstep(0.,14.+lamps[i].y*.3,length(offset));
   glow.a*=1.-(.19+.56*strength)*contact;
+  if(track>0.&&strength>0.){
+   // Wheel contact stays dense inside the softer shadow of the chassis.
+   vec2 tyre=(abs(q)-vec2(L*.63,track))/vec2(10.,5.2);
+   glow.a*=1.-.49*strength*max(0.,1.-dot(tyre,tyre)*.52);
+   vec2 trail=vec2((q.x+L+23.)/45.,(abs(q.y)-track*.82)/4.5);
+   glow.rgb+=tail*max(0.,1.-dot(trail,trail))*.20*strength*lamps[i].z;
+  }
  }
 }
 `;
@@ -221,6 +246,7 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  float wet=sea?.91:(venue==0?.62:venue==1?.56:venue==3?.48:venue==4?.56:.36)*mix(.42,1.,lane);
  // Three looks along the ripple blur a thin neon line instead of folding it.
  vec2 bend=warp*vec2(.008,.041)*(1.24-.80*water);
+ if(optics[0].x>0.&&!sea)bend*=mix(1.08,.60,water)*vec2(1.,1.-.23*fine);
  vec4 reflection=vec4(0.);
  for(int i=0;i<3;i++){vec4 m=texture(mirror,uv+bend*(.45+.55*float(i)));reflection+=vec4(m.rgb*m.a,m.a)*(i==1?.4:.3);}
  vec3 up=normalize(vec3(ray.xy+warp*.22,incidence+.02));
@@ -229,6 +255,7 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  vec3 reflected=above*(1.-reflection.a)+reflection.rgb;
  float fresnel=pow(max(0.,1.-incidence),4.);
  float gloss=clamp(wet*(.12+water*.52+.52*fresnel),0.,.92);
+ if(optics[0].x>0.&&!sea)gloss=min(.89,gloss+.085*reflection.a*fresnel*water);
  vec3 color=mix(base*(1.-dim*.58),reflected,gloss);
  vec3 key=keyWay();
  vec3 bump=normalize(vec3(slope*1.3,1.));
@@ -453,7 +480,7 @@ void main(){
     for(int i=0;i<carCount;i++){
      vec2 q=vehicleSpace(world.xy,i);
      float h=1.-smoothstep(8.,33.,abs(lamps[i].y-world.z));
-     vec2 ds=max(abs(q)-vec2(lamps[i].x*.72,10.),0.);
+     vec2 ds=max(abs(q)-vec2(lamps[i].x*.72,max(10.,optics[i].z*.83)),0.);
      col*=1.-.74*h*(1.-smoothstep(0.,17.,length(ds)));
      vec2 back=vec2((q.x+lamps[i].x+9.)/21.,(abs(q.y)-10.)/10.);
      col+=vec3(.37,.035,.02)*h*exp(-dot(back,back))*lamps[i].z;
@@ -574,12 +601,13 @@ layout(location=2) in vec3 nrm;
 layout(location=3) in vec3 tint;
 uniform float flip;
 uniform vec3 at[4];   // origin, then the car's x, y and z directions in the world
-uniform vec4 axle;    // wheel x, y, radius and width; no radius draws the body
+uniform vec4 axle;    // positive radius for wheels, zero for body, negative for hinged skin
 layout(location=4) in float hinged;
 uniform vec2 paddle;  // opening angle, downward bend on impact
 uniform vec2 roll;    // spin, steer
 uniform vec4 dent;    // crushed corner: start x, reach (signed), side, depth across
 uniform vec3 push;
+uniform vec4 damage; // hood fold, craze, end of hood, half-width
 uniform vec4 wreck;   // collapse 0-1, ember heat 0-1, seed
 out vec3 world,local,normal,color;
 out vec2 st;
@@ -598,6 +626,18 @@ void main(){
   crush=clamp((p.x-dent.x)/dent.y,0.,1.)*clamp(p.y*dent.z/dent.w,0.,1.)*clamp((p.z-5.)/5.,0.,1.);
   p+=push*crush;
  }
+ if(!wheel&&damage.x>0.){
+  // A broad ridge near the nose. The front edge shortens, the centre
+  // buckles high and the two fenders keep their original silhouette.
+  float u=smoothstep(damage.z*.38,damage.z,p.x);
+  float width=1.-smoothstep(damage.w*.45,damage.w,abs(p.y));
+  float k=u*damage.x*smoothstep(6.,13.,p.z)*(1.-smoothstep(20.,29.,p.z));
+  float ridge=1.-abs(2.*u-1.);
+  p.x-=k*(3.6+width);
+  p.z+=k*(1.+width*(4.+ridge*9.));
+  n=normalize(n+vec3((u-.60)*2.,p.y*.039,0.)*width*k);
+  crush=max(crush,k*.64);
+ }
  if(!wheel&&hinged>.5){
   // The bus sign is a separate textured part of the original body.
   float reach=6.15-p.x,thickness=-p.y-17.94;
@@ -615,6 +655,9 @@ void main(){
   crush=max(crush,k*(.42+.4*abs(fold)));
  }
  local=p;normal=n;color=tint;st=uv;
+ // Project the original textured sheet onto the loose panel. Keep local
+ // coordinates intact for its paint mask, wrap, scratches and exact cut.
+ if(axle.z<0.)p.y=axle.x*(.11+.035*clamp(abs(p.y)-12.,0.,5.));
  world=at[0]+at[1]*p.x+at[2]*p.y+at[3]*p.z;
  vec3 d=vec3(world.xy,world.z*flip)-eye;
  float a=dot(d.xy,forward),side=dot(d.xy,vec2(-forward.y,forward.x));
@@ -624,6 +667,7 @@ void main(){
 const carFS=common+skyline+`
 uniform float flip,hdr;
 uniform vec3 at[4];
+uniform vec4 damage;
 uniform vec4 axle,state; // damage stage, brakes, alive, torn door side
 uniform vec4 door;       // torn door: rear x, front x, sill z, belt z
 uniform vec3 coat;
@@ -653,6 +697,8 @@ void main(){
  float range=wide?length(world.xy-eye.xy):d;
  if(wide&&range>=2820.)discard;
  bool body=axle.z<=0.;
+ bool panel=state.w!=0.&&local.y*state.w>8.&&local.x>door.x&&local.x<door.y&&local.z>door.z&&local.z<door.w;
+ if(axle.z<0.&&!panel)discard;
  vec3 view=normalize(eye-world);
  vec3 n,col,mask=vec3(0.);
  if(body){
@@ -709,7 +755,7 @@ void main(){
   col=mix(col,vec3(.44,.41,.41)*(.7+.6*grit),scrape*.8);
   col=mix(col,vec3(.045,.038,.045),scorch*(stage>2.5?.86:.62));
   gloss*=1.-max(scorch,scrape*.6);
-  if(state.w!=0.&&local.y*state.w>8.&&local.x>door.x&&local.x<door.y&&local.z>door.z&&local.z<door.w){
+  if(axle.z==0.&&panel){
    // The torn door leaves a dark cabin edged with bare metal.
    vec2 e=min(local.xz-door.xz,door.yw-local.xz);
    float lip=1.-smoothstep(.45,.95,min(e.x,e.y)+grit*.4);
@@ -732,6 +778,7 @@ void main(){
  float beam=0.;
  for(int i=0;i<carCount;i++)beam+=headlights(world.xy,world.z,i);
  vec3 fire=combatLight(world.xy,world.z);
+ if(optics[0].x>0.)fire/=1.+fire*.44;
  vec3 key=normalize(vec3(-.37,.69,.62));
  vec3 warm=venue==2?vec3(1.,.74,.60):venue==3?vec3(1.,.76,.58):vec3(.86,.94,1.);
  float up=n.z*.5+.5;
@@ -751,14 +798,15 @@ void main(){
   lit=mix(lit,col*light*.55+col*seen*1.25+warm*glint*.5,metal*.75);
   if(mask.b>.5){
    vec3 tinted=vec3(.030,.044,.070)*light+seen*(.30+.70*fresnel)+warm*glint*.9;
-   if(stage>.5){
+   if(stage>.5||damage.y>.12){
+    float wear=damage.y>0.?damage.y:1.;
     // Cracks spread from one point low on each pane.
     vec2 q=way.x>way.y?local.yz:local.xz;
     q=q-vec2(3.,floor(q.y/14.)*14.+8.);
     float a=atan(q.y,q.x),l=length(q);
     float ray=abs(fract(a*1.75+noiseAt(vec2(l*.5,3.))*.35)-.5)*l;
     float ring=abs(fract(l*.23+noiseAt(vec2(a*4.,9.))*.5)-.5);
-    float crack=max(1.-smoothstep(.10,.30,ray),(1.-smoothstep(.03,.08,ring))*.6)*(1.-smoothstep(7.,16.,l));
+    float crack=max(1.-smoothstep(.085,.20+wear*.10,ray),(1.-smoothstep(.03,.08,ring))*.6*smoothstep(.22,.78,wear))*(1.-smoothstep(1.+6.*wear,3.+13.*wear,l));
     tinted=mix(tinted,vec3(.72,.82,.88)*(.5+.5*light),crack*.8);
     if(stage>1.5&&l<4.+3.*noiseAt(vec2(a*3.,5.)))tinted=vec3(.018,.018,.026);
    }
@@ -1030,7 +1078,7 @@ function pipeline(gl){
   gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
   const u={p};
-  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','carCount','flashPos','flashCol','storm','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','paddle','state','door','coat','wrap','shade','skin','bump','parts','glowMap','beamMap','films','wreck','unit','plan','smoothed'])u[name]=gl.getUniformLocation(p,name);
+  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','optics','carCount','flashPos','flashCol','storm','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','damage','paddle','state','door','coat','wrap','shade','skin','bump','parts','glowMap','beamMap','films','wreck','unit','plan','smoothed'])u[name]=gl.getUniformLocation(p,name);
   gl.useProgram(p);gl.uniform1i(u.grain,0);gl.uniform1i(u.mirror,1);gl.uniform1i(u.signs,2);gl.uniform1i(u.street,3);gl.uniform1i(u.plan,15);gl.uniform1i(u.dome,9);gl.uniform1i(u.detail,10);gl.uniform1i(u.glowMap,11);gl.uniform1i(u.beamMap,12);gl.uniform1i(u.films,13);gl.uniform1f(u.presence,1);
   return u;
  }
@@ -1300,7 +1348,7 @@ function pipeline(gl){
   gl.bindVertexArray(null);
   return {vao,buffer,n:0,verts:new Float32Array(stride*12288)};
  }
- const solids=batch(),glass=batch(),adds=batch(),cars=new Float32Array(24),lamps=new Float32Array(24),flashPos=new Float32Array(32),flashCol=new Float32Array(32);
+ const solids=batch(),glass=batch(),adds=batch(),cars=new Float32Array(24),lamps=new Float32Array(24),optics=new Float32Array(24),flashPos=new Float32Array(32),flashCol=new Float32Array(32);
  // One resident arena. Each range is a whole block or landmark. Keep the
  // original order in both passes and reuse GPU storage on a change of map.
  const blocks=batch(),glows=batch();
@@ -1406,11 +1454,11 @@ function pipeline(gl){
   for(const b of [blocks,glows]){b.n=0;b.verts??=new Float32Array(stride*12288);}
   // `standin` names the model that takes this block's place once it has loaded.
   // `only` marks what is there just for the models, such as the lawn under them.
-  const group=(x,y,r,emit,footprint,standin,only)=>{
+  const group=(x,y,r,emit,footprint,standin,only,mesh)=>{
    const a=blocks.n/stride,b=glows.n/stride;
    emit();
    const count=blocks.n/stride-a,lights=glows.n/stride-b;
-   if(count||lights)ranges.push({x,y,r,a,b,count,lights,footprint,standin,only,box:bounds(a,b)});
+   if(count||lights)ranges.push({x,y,r,a,b,count,lights,footprint,standin,only,mesh,box:bounds(a,b)});
   };
   standing=[...(root.LCRProps?.fixed(s)||[]),...(root.LCRProps?.cover?.(s)||[])];stock?.fill(standing);
   sheets=new Map();try{build(group);}finally{recording=false;sheets=null;}
@@ -1424,10 +1472,11 @@ function pipeline(gl){
  // A block that comes between the lens and the driver fades out over a few
  // frames instead of vanishing at once, and fades back in once the line of
  // sight is clear. Off-screen blocks take their new state immediately.
- function scenery(visible,obstructs,dt=1){
+ function scenery(visible,obstructs,dt=1,fallenMesh){
   active=true;
   for(const q of ranges){
-   q.show=visible(q.x,q.y,q.r)&&inFrame(q.box)&&(!q.standin||!!q.only===!!stock?.has(q.standin));
+   // Hide the one landmark whose moving pieces are now in the dynamic pass.
+   q.show=(!fallenMesh||q.mesh!==fallenMesh)&&visible(q.x,q.y,q.r)&&inFrame(q.box)&&(!q.standin||!!q.only===!!stock?.has(q.standin));
    if(!q.show){q.fade=undefined;continue;}
    const clear=!(q.footprint&&obstructs(q.footprint));
    q.fade=view.reset||q.fade===undefined?+clear:clear?Math.min(1,q.fade+dt/.3):Math.max(0,q.fade-dt/.15);
@@ -1727,6 +1776,12 @@ function pipeline(gl){
    cars[j+2]=Math.cos(c?.a||0);cars[j+3]=Math.sin(c?.a||0);
    lamps[j]=[29,37,33,25,35,38,37.7,37.6,34.2,37,39][c?.type]||29;
    lamps[j+1]=c?.z||0;lamps[j+2]=c?.hp>0?1:0;lamps[j+3]=i===0&&boosting?1:0;
+   const body=s.night&&root.LCRCars?.[c?.type];
+   if(body?.head){
+    lamps[j]=body.head[0];optics[j]=body.head[1];optics[j+1]=body.head[2];
+    optics[j+2]=body.axles[2];optics[j+3]=c.metal?.hood>.58?c.metal.lampSide||0:0;
+    if(c.cloak>0||c.metal?.rollUntil>s.time)lamps[j+2]=0;
+   }else optics.fill(0,j,j+4);
   }
   for(const u of looks){
    gl.useProgram(u.p);gl.uniform3f(u.eye,cam.x,cam.y,cam.z);
@@ -1734,7 +1789,7 @@ function pipeline(gl){
    gl.uniform4f(u.lens,2*cx/w-1,1-2*cy/h,2*f/w,2*f/h);
    if(s.full)gl.uniform4f(u.limits,s.bounds.left,s.bounds.top,s.bounds.width,s.bounds.height);
    gl.uniform1i(u.venue,venue);gl.uniform1i(u.wide,s.full?1:0);gl.uniform3fv(u.haze,fog[venue]);
-   gl.uniform1i(u.carCount,carCount);gl.uniform4fv(u.car,cars);gl.uniform4fv(u.lamps,lamps);
+   gl.uniform1i(u.carCount,carCount);gl.uniform4fv(u.car,cars);gl.uniform4fv(u.lamps,lamps);gl.uniform4fv(u.optics,optics);
    gl.uniform4fv(u.flashPos,flashPos);gl.uniform4fv(u.flashCol,flashCol);gl.uniform1f(u.storm,storm||0);
    gl.uniform1f(u.time,time||0);gl.uniform1f(u.dim,dim||0);gl.uniform3fv(u.boostCol,boostRgb);
    gl.uniform1f(u.fine,fine);gl.uniform1fv(u.span,spans);
@@ -1777,14 +1832,32 @@ function pipeline(gl){
   const look=program(carVS,carFS),queue=[],loose=[];
   gl.uniform1i(look.skin,6);gl.uniform1i(look.bump,7);gl.uniform1i(look.parts,8);gl.uniform1f(look.hdr,post?1:0);
   const bytes=s=>{const raw=atob(s),out=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);return out;};
-  function mesh([data,order,count],size,layout){
+  function mesh([data,order,count],size,layout,body=false){
    const vao=gl.createVertexArray();
    gl.bindVertexArray(vao);
-   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,bytes(data),gl.STATIC_DRAW);
-   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,bytes(order),gl.STATIC_DRAW);
+   const vertices=bytes(data),indices=bytes(order);
+   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);
+   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());
+   let panels=null;
+   if(body){
+    // Side ranges share the original VAO and textures. Index only triangles
+    // near a possible door, once, while the model is loading.
+    const v=new Int16Array(vertices.buffer),idx=new Uint16Array(indices.buffer),left=[],right=[];
+    for(let i=0;i<count;i+=3){
+     const a=idx[i]*6,b=idx[i+1]*6,c=idx[i+2]*6;
+     if(v[a+3]||v[b+3]||v[c+3]||Math.max(v[a],v[b],v[c])< -14*400||Math.min(v[a],v[b],v[c])>25*400||
+      Math.max(v[a+2],v[b+2],v[c+2])<6*400||Math.min(v[a+2],v[b+2],v[c+2])>30*400)continue;
+     if(Math.min(v[a+1],v[b+1],v[c+1])< -8*400)left.push(idx[i],idx[i+1],idx[i+2]);
+     if(Math.max(v[a+1],v[b+1],v[c+1])>8*400)right.push(idx[i],idx[i+1],idx[i+2]);
+    }
+    const all=new Uint16Array(count+left.length+right.length);
+    all.set(idx);all.set(left,count);all.set(right,count+left.length);
+    panels=[[left.length,count*2],[right.length,(count+left.length)*2]];
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,all,gl.STATIC_DRAW);
+   }else gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
    for(const [slot,n,type,normal,offset] of layout){gl.enableVertexAttribArray(slot);gl.vertexAttribPointer(slot,n,type,normal,size,offset);}
    gl.bindVertexArray(null);
-   return {vao,count};
+   return {vao,count,panels};
   }
   let warmScheduled=false;
   const models=carFiles.map(()=>({car:null,left:3,maps:[],failed:false,started:false,body:null,wheel:null}));
@@ -1808,7 +1881,7 @@ function pipeline(gl){
    if(!car){model.failed=true;return model;}
    model.started=true;model.car=car;
    try{
-    model.body=mesh(car.body,12,[[0,3,gl.SHORT,false,0],[4,1,gl.SHORT,false,6],[1,2,gl.UNSIGNED_SHORT,true,8]]);
+    model.body=mesh(car.body,12,[[0,3,gl.SHORT,false,0],[4,1,gl.SHORT,false,6],[1,2,gl.UNSIGNED_SHORT,true,8]],true);
     model.wheel=mesh(car.wheel,12,[[0,3,gl.SHORT,false,0],[2,3,gl.BYTE,true,6],[3,3,gl.UNSIGNED_BYTE,true,9]]);
    }catch(_){model.failed=true;return model;}
    ['color','normal','mask'].forEach((kind,i)=>{
@@ -1856,6 +1929,7 @@ function pipeline(gl){
     model.maps.forEach((map,i)=>{gl.activeTexture(gl.TEXTURE6+i);gl.bindTexture(gl.TEXTURE_2D,map);});
     gl.uniform2f(look.paddle,o.paddle||0,o.stage>=2?.27:0);
     gl.uniform4f(look.state,o.stage,o.brakes?1:0,o.alive?1:0,o.torn);
+    gl.uniform4f(look.damage,o.hood||0,o.glass||0,car.hi[0],car.hi[1]);
     gl.uniform4f(look.wreck,o.wreck||0,o.ember||0,o.seed||0,o.hit||0);gl.uniform4fv(look.door,o.door);gl.uniform3fv(look.coat,o.coat);
     const badge=o.wrap;
     if(badge!=null&&root.LCRSignal){
@@ -1867,6 +1941,11 @@ function pipeline(gl){
     gl.uniform4f(look.axle,0,0,0,0);gl.uniform4fv(look.dent,o.dent);gl.uniform3fv(look.push,o.push);
     gl.uniform3fv(look.at,o.body);
     gl.bindVertexArray(model.body.vao);gl.drawElements(gl.TRIANGLES,model.body.count,gl.UNSIGNED_SHORT,0);
+    if(o.panel){
+     const [count,offset]=model.body.panels[o.torn<0?0:1];
+     gl.uniform3fv(look.at,o.panel);gl.uniform4f(look.axle,o.torn,0,-1,0);
+     gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,offset);
+    }
     gl.uniform3fv(look.at,o.road);gl.bindVertexArray(model.wheel.vao);
     const [rear,front,out]=car.axles;
     for(let i=0;i<4;i++){

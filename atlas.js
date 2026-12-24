@@ -60,9 +60,17 @@ function bus(s){
  if(v.zoom)v.center={x:a.bus.x,y:a.bus.y};
  return a.bus;
 }
+function collapse(s){
+ const q=s.night?.sites?.[0];if(!q||q.warnedAt!==null)return;
+ const v=view(s);if(v.target===q.pin){clear(s);return;}
+ v.target=q.pin;v.updated=-1;
+ if(v.zoom)v.center={x:q.pin.x,y:q.pin.y};
+ return q.pin;
+}
 function signals(s){
- const a=s.air;if(!a?.bus)return [];
- const list=a.collected?[]:[a.bus];
+ const a=s.air,q=s.night?.sites?.[0],list=q&&q.warnedAt===null?[q.pin]:[];
+ if(!a?.bus)return list;
+ if(!a.collected)list.push(a.bus);
  if(!s.props[a.switch]?.broken)list.push(a.trigger);
  return list;
 }
@@ -101,7 +109,8 @@ function navigate(s){
  if(s.air?.bus&&(s.air.collected&&t===s.air.bus||t===s.air.trigger&&s.props[s.air.switch]?.broken))clear(s);
  // Flying over the cassette is not a collection. Keep its route until
  // the vehicle actually reaches the ring at street level.
- if(t&&t!==s.air?.bus&&!t.checkpoint&&(t.spec?!trackable(s,t):t.cargo?t!==s.drop:t.gate?.broken||t.ready>s.time||!t.moving&&distance(p,t)<41&&(!(t.deck>=0)||t.deck===p.deck)))clear(s);
+ if(t?.collapse&&s.night?.sites?.[0]?.warnedAt!==null)clear(s);
+ if(t&&t!==s.air?.bus&&!t.collapse&&!t.checkpoint&&(t.spec?!trackable(s,t):t.cargo?t!==s.drop:t.gate?.broken||t.ready>s.time||!t.moving&&distance(p,t)<41&&(!(t.deck>=0)||t.deck===p.deck)))clear(s);
  if(s.time<v.updated)return v;
  const near=v.target?null:nearest(s);
  const target=v.target||(near&&distance(near,p)>656?near:null);
@@ -189,6 +198,33 @@ function streetColor(style){
 }
 // The overhead driving view uses the authored geometry directly, without
 // allocating a texture as large as the entire arena.
+function danger(g,s,X,Y,k,tactical=false){
+ const q=s.night?.sites?.[0];
+ if(!q||q.warnedAt===null||q.done)return;
+ const active=q.fellAt>s.time;
+ g.save();
+ if(active){
+  const x=X(q.x-q.w),y=Y(q.y-q.h),w=q.w*k*2,h=q.h*k*2;
+  g.fillStyle='#ff532766';g.fillRect(x,y,w,h);
+  g.strokeStyle='#ffcf43';g.lineWidth=tactical?6:2;
+  g.setLineDash(tactical?[18,12]:[4,3]);g.strokeRect(x,y,w,h);
+  if(tactical){
+   g.font='900 26px '+TYPE;g.textAlign='center';g.fillStyle='#fff3ca';
+   g.fillText('CLEAR  '+(q.fellAt-s.time).toFixed(1),X(q.x),Y(q.y));
+  }
+ }
+ if(q.arena==='pier'&&root.LCRCollapse)for(let i=0;i<2;i++){
+  const b=root.LCRCollapse.boat(q,i,s.time);if(b.t>1)continue;
+  const x=X(b.x),y=Y(b.y);
+  track(g,[x,y,X(3245),Y(2060+i*105+(i?119:-119))],'#ffcc3fdd',tactical?6:2);
+  if(b.t>=0){
+   g.save();g.translate(x,y);g.rotate(b.a);g.fillStyle=i?'#38b9c5':'#ef4728';
+   g.fillRect(-46*k,-19*k,92*k,38*k);
+   g.fillStyle='#fff2b8';g.fillRect(-9*k,-15*k,19*k,30*k);g.restore();
+  }
+ }
+ g.restore();
+}
 function tactical(g,s){
  const {left,top,width,height}=s.bounds;
  g.save();
@@ -379,6 +415,7 @@ function map(g,s,v,ox,oy,k,width,height,big){
   else if(h.kind==='wheel'){dot(g,X(h.x),Y(h.y),Math.max(6,(h.r||58)*k),'#ff6a22cc');dot(g,X(h.x),Y(h.y),Math.max(3,(h.r||58)*k*.45),'#ffe066');}
   else if(h.kind==='tram'&&h.cx!==undefined){track(g,[X(h.x1),Y(h.y),X(h.x2),Y(h.y)],'#ffbd5680',2);g.fillStyle='#ffb84d';g.fillRect(X(h.cx-58),Y(h.y-24),Math.max(6,116*k),Math.max(3,48*k));}
  }
+ danger(g,s,X,Y,k);
  root.LCRShows?.mark(s,(x,y,r,c)=>dot(g,X(x),Y(y),Math.max(r>40?5:1.4,r*k),c));
  for(const p of s.props)if(p.feature==='setpiece'&&!p.broken){
   const x=X(p.x+p.w/2),y=Y(p.y+p.h/2),r=big?6.5:4.5;
@@ -417,11 +454,11 @@ function map(g,s,v,ox,oy,k,width,height,big){
  }
  if(v.target||!big)guidance(g,s,v,k,ox,oy,big?2.3:1.6);
  for(const q of signals(s)){
-  const x=X(q.x),y=Y(q.y),tape=q===s.air.bus,r=big?10:6;
+  const x=X(q.x),y=Y(q.y),tape=q===s.air?.bus,r=big?10:6;
   if(x<0||y<0||x>width||y>height)continue;
   g.fillStyle='#15131a';g.fillRect(x-r-2,y-r-2,r*2+4,r*2+4);
-  g.fillStyle=tape?'#ffcf39':'#5df9ec';g.fillRect(x-r,y-r,r*2,r*2);
-  g.fillStyle='#17140f';g.font='900 '+(big?15:10)+'px '+TYPE;g.textAlign='center';g.textBaseline='middle';g.fillText(tape?'13':'ϟ',x,y+.5);
+  g.fillStyle=q.collapse?'#ff7540':tape?'#ffcf39':'#5df9ec';g.fillRect(x-r,y-r,r*2,r*2);
+  g.fillStyle='#17140f';g.font='900 '+(big?15:10)+'px '+TYPE;g.textAlign='center';g.textBaseline='middle';g.fillText(q.collapse?'!':tape?'13':'ϟ',x,y+.5);
  }
  if(s.sprint){
   g.font='900 '+(big?12:10)+'px '+TYPE;g.textAlign='center';g.textBaseline='middle';
@@ -503,7 +540,11 @@ function radar(g,s,w,h,device,tactical){
  }
 }
 function chart(s){
- const btn=$('mapRoute'),station=$('mapBus');
+ const btn=$('mapRoute'),station=$('mapBus'),trap=$('mapCollapse'),site=s.night?.sites?.[0];
+ if(trap){
+  trap.hidden=!site||site.warnedAt!==null;
+  trap.setAttribute('aria-pressed',String(!!site&&view(s).target===site.pin));
+ }
  if(station){
   station.hidden=!s.air?.bus||!!s.air.collected;
   station.setAttribute('aria-pressed',String(!!s.air?.bus&&view(s).target===s.air.bus));
@@ -553,5 +594,5 @@ function chart(s){
   btn.setAttribute('aria-pressed',String(v.target?.kind===kind));
  }
 }
-root.LCRAtlas={radar,tactical,chart,mark,choose,clear,view,navigate,hunt,attraction,bus};
+root.LCRAtlas={radar,tactical,danger,chart,mark,choose,clear,view,navigate,hunt,attraction,bus,collapse};
 })(globalThis);

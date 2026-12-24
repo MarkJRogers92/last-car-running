@@ -19,7 +19,7 @@ function floorLight(x,y,p){
 }
 const neon=['#ffa552','#7d9eeb','#e460b1','#6ec8b9'];
 const paintwork=['#c72c47','#dc8735','#437dbe','#72a45a','#7f4bd6','#c85a2b','#21b9ae','#f55938','#edc647','#f24698','#d91c34'];
-// Top, face and trim of each car's torn rear bumper. An empty one takes the car's paint.
+// Top, face and trim of each car's torn bumper. An empty one takes the car's paint.
 const looseBar=[['','','#1b1a22'],['#33323c','#45444f','#5b5a66'],['#8e919b','#a8abb4','#cdcfd6'],['','','#1b1a22'],['#25242d','#34333e','#b9bac6'],['','#1d1c23','#e3ad22'],['#3a3436','#4c4446','#6a6062'],['#8e919b','#a8abb4','#cdcfd6'],['#c6c9ce','#d7d6d2','#e9d28b'],['#55434d','#6c5963','#45e2d2'],['#39363a','#554c4a','#cd202a']];
 function tint(c,k,d){const n=Math.round(limit((d-235)/770,0,.84)*16), shade=Math.round(k*20),key=c+'|'+shade+'|'+n;if(colors.has(key))return colors.get(key);let hex=c.slice(1);if(hex.length===3)hex=hex.split('').map(x=>x+x).join('');const x=parseInt(hex,16),s=shade/20,t=n/16;const out='rgb('+Math.round(ease((x>>16)*s,21,t))+','+Math.round(ease(((x>>8)&255)*s,24,t))+','+Math.round(ease((x&255)*s,39,t))+')';colors.set(key,out);return out;}
 function view(v){const x=v[0]-cam.x,y=v[1]-cam.y,z=v[2]-cam.z,a=x*F[0]+y*F[1];return [x*R[0]+y*R[1],a*sp+z*cp,a*cp-z*sp];}
@@ -417,17 +417,27 @@ function fossilShopWall(p){
  panel(1,b-2,58,65,'#a37752');
  sign(y<420?'GIFT SHOP':'EXIT 96',edge,y+b*.5,70,'#e8b387',.88);
 }
-// Dead Air. The bottom of the screen is a separate collider. Even torn,
-// the movie and the metal legs stay put above the new firing lane.
-function movieScreen(door,time){
+// The legs stay on their actual collision footprints. In the single
+// match the projected picture folds west off them, opening the middle.
+function movieScreen(door,time,drop=0){
  const front=cam.x<944,X=front?918:970;
- const flat=(pts,col,layer=0,light=1)=>face(pts.map(([y,z])=>[X,y,z]),col,light,false,1,-layer,true);
+ const a=drop*drop*Math.PI*.5,c=Math.cos(a),d=Math.sin(a);
+ let picture=false;
+ const flat=(pts,col,layer=0,light=1)=>{
+  if(picture&&drop>0){
+   if(cam.chase&&Math.abs(cam.driverY-465)<320&&cam.x>710&&cam.x<980&&drop>.64)return;
+   const z0=76-75*drop*drop;
+   face(pts.map(([y,z])=>[944+(X-944)*c-(z-76)*d,y,z0+(z-76)*c]),col,light*(1-.69*drop),false,1,-layer,drop<.46);
+  }else face(pts.map(([y,z])=>[X,y,z]),col,light,false,1,-layer,true);
+ };
  const panel=(u,v,z,t,col,layer=0,light=1)=>flat([[u,z],[v,z],[v,t],[u,t]],col,layer,light);
  for(const y of [157,552]){
   box(920,y,48,221,0,84,'#5d3e47');
   for(let j=0;j<5;j++)panel(y+j*44,y+j*44+5,1,84,'#d39469',8);
   panel(y,y+221,5,10,'#fbb472',10);
  }
+ picture=true;
+ if(drop<1){
  panel(150,780,76,262,'#231c30',4);
  panel(161,769,85,253,'#b94e54',24,1.4);
  panel(161,769,85,185,'#ff9760',30,1.32);
@@ -445,6 +455,8 @@ function movieScreen(door,time){
  for(const y of [153,765])for(let j=0;j<9;j++)panel(y,y+9,88+j*19,97+j*19,'#ffc165',85,1.5);
  panel(150,780,76,80,'#ffce91',91,1.6);
  for(let y=168;y<771;y+=46)panel(y,y+15,257,261,'#fcb277',70,1.55);
+ }
+ picture=false;
  if(door.broken){
   for(const y of [378,552]){
    const d=y===378?1:-1;
@@ -478,7 +490,7 @@ function tower(p){
  for(let i=0;i<4;i++)box(x-1,y+12+i*25,2,7,4,61,'#b67b63');
  sign('87.3 FM',x-8,y+54,52,'#ffc77a',1.25,[]);
  // Tapered projector beam high above the road.
- face([[x+a+8,y+36,97],[x+a+8,y+65,104],[916,705,225],[916,231,120]],'#ffe1ac',1,false,.13);
+ if(!(scene?.night?.sites?.[0]?.warnedAt!=null&&scene.time>=scene.night.sites[0].warnedAt))face([[x+a+8,y+36,97],[x+a+8,y+65,104],[916,705,225],[916,231,120]],'#ffe1ac',1,false,.13);
 }
 function lotGround(expanded){
  // Fan out the parking bays toward the screen. The centre lane is clear.
@@ -645,6 +657,8 @@ function recordScorch(s,flashes){
  for(const c of s.cars){
   if(c.hp>0){store.down[c.id]=null;continue;}
   if(store.down[c.id])continue;
+  const wreck=s.night?.wrecks?.findLast(w=>w.id===c.id&&w.t<=s.time);
+  if(wreck){store.down[c.id]=wreckFlight(s,wreck);continue;}
   const hit=store.list.findLast(q=>q.wreck&&s.time-q.t<1.2&&Math.hypot(q.x-c.x,q.y-c.y)<90);
   store.down[c.id]={t:hit?hit.t:s.time-30,x:c.x,y:c.y,z:c.z||0,floor:c.roadZ||0,a:c.a,vx:c.vx||0,vy:c.vy||0,
    parts:Array.from({length:8},(_,i)=>{const a=c.a+(i?i*2.399+c.id:.9),far=i?34+chance(i+c.id*9)*58:74;return {a,far:reach(c.x,c.y,a,far,s.props)};})};
@@ -725,33 +739,115 @@ function blaze(at,n,size,heat,o={}){
  }
 }
 // Torn sheet metal: a jagged piece bent along a crease, burnt on one side.
-function scrap(x,y,z,size,turn,tip,col,alpha=1,seed=0){
+// Resting parts are immutable. Cache the solved corners, including the
+// height of bridges or hills. Earlier replay times still use the launch.
+const landed=new WeakMap();
+function restPart(key){
+ const piece=landed.get(key);
+ if(!piece)return false;
+ if(piece.wheel)looseTire(piece.type,piece.wheel,piece.spin);
+ else if(visible(piece.x,piece.y,10))drawShard(piece);
+ return true;
+}
+function looseTire(type,at,spin){
+ const car=root.LCRCars?.[type];
+ if(gpu&&car){gpu.wheel?.(type,at,spin);return;}
+ const r=car?.radius||8,side=(car?.width||6.5)*.5;
+ const ring=(outer,scale)=>wheelRings[10].map(([x,z])=>[
+  at[0]+at[3]*x*scale+at[6]*outer+at[9]*(r+z*scale),
+  at[1]+at[4]*x*scale+at[7]*outer+at[10]*(r+z*scale),
+  at[2]+at[5]*x*scale+at[8]*outer+at[11]*(r+z*scale)]);
+ const a=ring(-side,r),b=ring(side,r);
+ for(let i=0;i<10;i++){
+  const j=(i+1)%10;
+  face([a[i],a[j],b[j],b[i]],'#25242d',.8+.2*Math.sin(i*.63+spin));
+ }
+ face(a,'#191921');face(b,'#191921');
+ for(const sign of [-1,1]){
+  face(ring(sign*(side+.1),r*.63),'#968d83',1,false,1,-1);
+  face(ring(sign*(side+.25),r*.33),'#353338',1,false,1,-2);
+ }
+}
+function drawShard(p){
+ face(p.a,p.col,.5,false,p.alpha,-2);
+ face(p.b,p.col,.36,false,p.alpha,-2);
+ face(p.c,'#2a2428',.9,false,p.alpha,-2);
+ face(p.d,'#3b3236',.9,false,p.alpha,-2);
+}
+function scrap(x,y,z,size,turn,tip,col,alpha=1,seed=0,rest=null){
  const u=[Math.cos(turn),Math.sin(turn)],v=[-u[1]*Math.cos(tip),u[0]*Math.cos(tip)],lift=Math.sin(tip),n=k=>chance(seed*7+k)*.5-.25;
  const at=(a,b,h)=>[x+(u[0]*a+v[0]*b)*size,y+(u[1]*a+v[1]*b)*size,z+(b*lift+h)*size+.5];
  const A=at(-1.1,.05+n(1),.5),B=at(-.1,n(2),.62),C=at(1.15,-.1+n(3),.4);
- face([at(-1.3+n(4),-.6,.05),at(-.3,-1+n(5),.02),B,A],col,.5,false,alpha,-2);
- face([at(-.3,-1+n(5),.02),at(.9+n(6),-.72,.10),C,B],col,.36,false,alpha,-2);
- face([A,B,at(.15+n(7),.95,.05),at(-.9,.6+n(8),.02)],'#2a2428',.9,false,alpha,-2);
- face([B,C,at(.75,.5+n(9),.03),at(.15+n(7),.95,.05)],'#3b3236',.9,false,alpha,-2);
+ const low=at(-.3,-1+n(5),.02),high=at(.15+n(7),.95,.05);
+ const piece={x,y,col,alpha,a:[at(-1.3+n(4),-.6,.05),low,B,A],
+  b:[low,at(.9+n(6),-.72,.10),C,B],c:[A,B,high,at(-.9,.6+n(8),.02)],d:[B,C,at(.75,.5+n(9),.03),high]};
+ if(rest)landed.set(rest,piece);
+ drawShard(piece);
 }
 // Everything a wreck threw off. It stays on the road where it came to rest.
-function wreckParts(c,q,time,quiet){
- const age=quiet?30:time-q.t,car=root.LCRCars?.[c.type];
+// The simulation owns only the original contact. Cache the eight possible
+// flight paths on the renderer side. A return to play leaves the old wheel
+// and metal at the crash site. Rewinds reveal parts only after the hit.
+const wreckPath=new WeakMap();
+function wreckFlight(s,w){
+ let p=wreckPath.get(w);
+ if(!p){
+  const launch=w.lost==null?.9:(w.lost%2?-1:1)*(w.lost>=2?.83:Math.PI-.83);
+  p={...w,parts:Array.from({length:8},(_,i)=>{
+   const a=w.a+(i?i*2.399+w.id:launch),far=i?34+chance(i+w.id*9)*58:74;
+   return {a,far:reach(w.x,w.y,a,far,s.props)};
+  })};
+  wreckPath.set(w,p);
+ }
+ return p;
+}
+function fragmentFloor(s,p,x,y){
+ const bridge=s.bridges?.[p.deck],A=root.LCRArenas;
+ if(bridge&&A?.elevation)return A.elevation(bridge,bridge.vertical?y-bridge.y:x-bridge.x);
+ return s.hills?.length&&A?.terrainAt?A.terrainAt(s,x,y).z:p.floor;
+}
+function nightScrap(s,time,quiet){
+ const reach=1100-220*fxLevel;
+ if(s.night.wrecks)for(const w of s.night.wrecks){
+  if(w.t>time||!visible(w.x,w.y,163))continue;
+  const d2=(w.x-cam.x)**2+(w.y-cam.y)**2;
+  if(time-w.t<3||d2<(reach+360)**2)wreckParts(w,wreckFlight(s,w),time,quiet,s,d2>reach*reach);
+ }
+ if(!s.metalDebris)return;
+ gpu?.body?.(true);
+ for(const p of s.metalDebris){
+  if(p.t>time||!visible(p.x,p.y,90))continue;
+  const age=quiet?3:Math.min(3,time-p.t);
+  if(age>=3&&((p.x-cam.x)**2+(p.y-cam.y)**2>reach*reach||restPart(p)))continue;
+  const u=age>=3?.357:(1-Math.exp(-age*2.8))/2.8;
+  const x=p.x+u*p.vx,y=p.y+u*p.vy,air=age>2?0:toss(age,p.vz,p.z-p.floor);
+  const z=fragmentFloor(s,p,x,y)+.42+air;
+  scrap(x,y,z,p.size,p.a+19*u,air>.2?22*u:.08,p.paint||paintwork[s.cars[p.car].type],1,p.car,age>=3?p:null);
+ }
+ gpu?.body?.(false);
+}
+function wreckParts(c,q,time,quiet,s,distant=false){
+ const elapsed=quiet?30:time-q.t,rest=s&&elapsed>=3;
+ const age=rest?3:elapsed,car=root.LCRCars?.[c.type]||(s?{radius:8,width:6.5}:null);
  const slide=limit(age,0,1.6),run=(1-Math.exp(-2.6*slide))/.985;
  gpu?.body?.(true);
  q.parts.forEach((o,i)=>{
+  if(rest&&(i&&distant||restPart(o)))return;
   const d=o.far*run,x=q.x+Math.cos(o.a)*(12+d)+q.vx*.12*run,y=q.y+Math.sin(o.a)*(12+d)+q.vy*.12*run;
+  const floor=s?fragmentFloor(s,q,x,y):q.floor;
   if(!i){
    // One wheel rolls clear, wobbles and falls flat.
    if(!car||BOSS_KITS[c.bossKind])return;
-   const fall=limit((age-.85)/.75,0,1),tip=fall*fall*(3-2*fall)*1.54,h=o.a+.5*fall,z=q.floor+toss(age,96,12);
+   const fall=limit((age-.85)/.75,0,1),tip=fall*fall*(3-2*fall)*1.54,h=o.a+.5*fall,z=floor+toss(age,96,12+(s?Math.max(0,q.z-q.floor):0));
    const X=[Math.cos(h),Math.sin(h),0],Y=[-X[1]*Math.cos(tip),X[0]*Math.cos(tip),Math.sin(tip)],Z=[X[1]*Math.sin(tip),-X[0]*Math.sin(tip),Math.cos(tip)];
    const up=car.radius*Math.cos(tip)+car.width*.5*Math.sin(tip),r=car.radius;
-   gpu?.wheel?.(c.type,[x-Z[0]*r,y-Z[1]*r,z+up-Z[2]*r,...X,...Y,...Z],-(d/r));
+   const wheel=[x-Z[0]*r,y-Z[1]*r,z+up-Z[2]*r,...X,...Y,...Z],spin=-d/r;
+   if(rest)landed.set(o,{wheel,type:c.type,spin});
+   if(s)looseTire(c.type,wheel,spin);else gpu?.wheel?.(c.type,wheel,spin);
    return;
   }
-  const spin=(1-Math.exp(-1.7*age))*(6+i*1.7),z=q.floor+toss(age,70+chance(i+c.id)*95,14);
-  scrap(x,y,z,2.4+chance(i*3+c.id)*3.6,o.a+spin,z>q.floor+1?spin*1.6:.12,i%3===0?c.paint||paintwork[c.type]:i%3===1?'#3a3337':'#5e5350',1,i);
+  const spin=(1-Math.exp(-1.7*age))*(6+i*1.7),z=floor+toss(age,70+chance(i+c.id)*95,14+(s?Math.max(0,q.z-q.floor):0));
+  scrap(x,y,z,2.4+chance(i*3+c.id)*3.6,o.a+spin,z>floor+1?spin*1.6:.12,i%3===0?c.paint||paintwork[c.type]:i%3===1?'#3a3337':'#5e5350',1,i,rest?o:null);
  });
  gpu?.body?.(false);
 }
@@ -797,7 +893,8 @@ function fireball(d,time,calm){
 }
 function drawScorch(s,flashes,time){
  const store=scorchMap.get(s),list=store?.list||recordScorch(s,flashes);
- for(const c of s.cars)if(c.hp<=0&&store?.down[c.id]&&visible(c.x,c.y,140))wreckParts(c,store.down[c.id],time,flashes===null);
+ if(s.night)nightScrap(s,time,flashes===null);
+ else for(const c of s.cars)if(c.hp<=0&&store?.down[c.id]&&visible(c.x,c.y,140))wreckParts(c,store.down[c.id],time,flashes===null);
  for(const d of list){
   if(!visible(d.x,d.y,d.r+12))continue;
   const fade=limit(1-(time-d.t)/18,0,1);
@@ -822,6 +919,11 @@ function hexRgb(c){
  const h=c.slice(1),x=parseInt(h.length===3?h.split('').map(v=>v+v).join(''):h,16);
  return [(x>>16)/255,((x>>8)&255)/255,(x&255)/255];
 }
+function faceLights(s,calm){
+ if(!s.night||!s.duel||s.time<s.duel.at)return 0;
+ const u=limit((s.time-s.duel.at)/1.55,0,1);
+ return (calm?.42:1)*u*u*(3-2*u)*(s.duel.tied?1:.68);
+}
 function gatherLights(s,flashes,time,quiet,calm){
  const out=[],fx=calm?.62:1;
  const push=(x,y,z,r,hex,intensity,prio)=>{
@@ -829,6 +931,12 @@ function gatherLights(s,flashes,time,quiet,calm){
   if(dist>2200)return;
   out.push({x,y,z,r,rgb:hexRgb(hex),intensity,score:prio-dist*.001});
  };
+ const face=faceLights(s,calm);
+ if(face)for(const id of [0,s.duel.id]){
+  const c=s.cars[id];if(!c?.hp||c.cloak>0)continue;
+  const a=c.a+(id?1.27:-1.27);
+  push(c.x+42*Math.cos(a),c.y+42*Math.sin(a),(c.z||0)+55,223,id?'#ff6134':'#76d7ff',face*.83,7.9);
+ }
  if(s.air?.bus){
   const a=s.air,b=a.bus,cut=s.mutators?.blackout?1:a.dim;
   if(!a.collected)push(b.x,b.y,b.z+26,98,'#ffae27',.36+cut*.26,6);
@@ -1237,7 +1345,7 @@ function ironFixtures(p,props,time,quiet){
  return false;
 }
 function drawProp(p,props,admission,time,quiet){
- if(p.feature?.startsWith('screen-'))return;
+ if(p.feature?.startsWith('screen-')||p.feature==='nightCollapse')return;
  if(p.feature==='projector')return tower(p);
  if(p.feature==='speakers')return speakers(p);
  if(admission&&p.feature?.startsWith('shop-'))return parkFront(p);
@@ -1380,7 +1488,63 @@ const DENTS=[[11,16,-1,10,-6,3,8],[16,18,1,13,-7,-3,-6],[-13,-14,1,13,4,-5,-7],[
 // Where a torn door leaves a gap: rear x, front x, sill, top.
 const DOORS=[[-9,9,8,17.5],[5,19,10,24],[0,15,11,26],[-7,9,8,17],[-4,8,7,16.5],[16,24,13,20],[4.5,18.5,8,19.2],[-6.5,9,9,21],[-8.5,9.2,9.3,17.4],[-13,17,9,18],[-13,13,10,29]];
 const paddleAngle=c=>c.type===10&&c.hp>0&&c.stopPaddle>0?1.48*Math.min(1,c.stopPaddle*6):0;
-function pose(c,m,stage,tr,axle){
+// The pivot tracks the four corners of a rolling chassis. A hard shove
+// carries the car onto its roof, settles there, then rocks it back over.
+function rollPose(c,now,width,height,quiet){
+ const m=c.metal;
+ if(quiet||!m||!(m.rollUntil>now)||m.rollStarted>now)return null;
+ const t=now-m.rollStarted,off=m.rollRoofAt+m.rollRoofDuration;
+ const u=t<m.rollRoofAt?t/m.rollRoofAt:t<off?1:1+Math.min(1,(t-off)/(m.rollDuration-off));
+ const angle=u*m.rollAngle*.5,mid=height*.5;
+ const ground=Math.abs(Math.cos(angle))*mid+Math.abs(Math.sin(angle))*width;
+ const hop=u<1?Math.sin(u*Math.PI)*5:Math.sin((u-1)*Math.PI)*1.5;
+ return {angle,mid,up:ground+hop};
+}
+function hangingSide(c,stage){
+ return c.hp>0&&stage<2&&c.metal?.door>.21?c.metal.doorSide||0:0;
+}
+// A dented door swings wider under braking and sags at the trailing edge.
+// Make it double-sided so it reads just as well from inside the hinge.
+function hinge(c,tr,W,time,calm,roll){
+ const side=c.metal.doorSide,[back,front,sill,belt]=DOORS[c.type],k=c.metal.door,len=front-back;
+ const speed=Math.min(1,Math.hypot(c.vx,c.vy)/350);
+ const angle=limit(.17+k*.86-speed*.14+(calm?0:Math.sin(time*6+c.id)*(.04+speed*.15)),.15,1.12);
+ // The lower side folds against the body while it takes the car's weight.
+ const swing=angle*(roll?1-limit(-side*Math.sin(roll.angle)*1.62,0,1):1);
+ const sn=Math.sin(swing),cs=Math.cos(swing);
+ return (x,y,z)=>tr(front+(x-front)*cs+y*sn*side,side*(W-1.5+(front-x)*sn)+y*cs,z-(front-x)*(1+3*k)/len);
+}
+function looseDoor(c,hinged,paint,ride){
+ const side=c.metal.doorSide,[back,front,sill,belt]=DOORS[c.type],len=front-back;
+ const height=Math.min(10,Math.max(4,(root.LCRCars?.[c.type]?.hi[2]||belt+10)-belt-2));
+ function at(u,z,d=0){
+  const taper=limit((z-belt)/height,0,1);
+  return hinged(front-u*len-taper*(1-u)*3,side*(d-2*taper),z);
+ }
+ const panel=(u,v,a,b,d,col,l=1)=>face([at(u,a,d),at(v,a,d),at(v,b,d),at(u,b,d)],col,l);
+ const mid=sill+(belt-sill)*.56;
+ panel(0,1,sill,belt,-1,'#27252d');
+ panel(.09,.93,sill+.8,belt-.8,-1.09,'#3e363c',.85);
+ panel(.12,.9,sill+1.1,mid-.7,-1.16,'#211d26');
+ panel(.26,.83,mid-.48,mid+.34,-1.44,'#55464c');
+ panel(.26,.83,mid+.29,mid+.53,-1.48,'#9b8681');
+ panel(.16,.32,mid+.71,mid+1.56,-1.17,'#17171f');
+ panel(.17,.30,mid+.97,mid+1.33,-1.28,'#b6ada3');
+ // The GPU draws the original painted skin over this steel backing.
+ panel(0,1,sill,belt,0,paint,ride?.49:.76);
+ panel(0,1,sill,sill+.56,.33,'#52474c');
+ panel(.04,.97,sill+.52,sill+.78,.37,'#b69772');
+ panel(.02,.98,belt-.42,belt,.38,'#c5b6a7');
+ panel(.69,.9,belt-2.68,belt-1.91,.39,'#231f29');
+ panel(.71,.88,belt-2.42,belt-1.96,.45,'#c7bcaa');
+ for(const u of [0,1])face([at(u,sill),at(u,belt),at(u,belt,-1),at(u,sill,-1)],'#897766');
+ face([at(0,belt),at(1,belt),at(1,belt,-1),at(0,belt,-1)],'#171419');
+ panel(0,.065,belt,belt+height,0,paint);
+ panel(.92,1,belt,belt+height,0,paint);
+ panel(.05,.94,belt+height-.8,belt+height,0,paint);
+ for(let j=0;j<5;j++)face([at(.07+j*.165,belt),at(.206+j*.165,belt),at(.12+j*.165,belt+height*(.08+chance(2+j)*.32))],'#91b6bc',.95,false,.76);
+}
+function pose(c,m,stage,tr,axle,hinged){
  const basis=at=>{
   const o=at(0,0,0);
   return [[1,0,0],[0,1,0],[0,0,1]].reduce((out,v)=>{const p=at(...v);return out.concat(p[0]-o[0],p[1]-o[1],p[2]-o[2]);},o.slice(0,3));
@@ -1390,14 +1554,16 @@ function pose(c,m,stage,tr,axle){
  const q=alive?null:scorchMap.get(scene)?.down[c.id],body=basis(tr),burn={};
  if(q){
   // The shell drops onto the corner that lost its wheel.
-  const age=scene.time-q.t,fall=limit(age/.4,0,1),front=dent[0]>0?1:-1,side=dent[2];
+  const age=scene.time-q.t,fall=limit(age/.4,0,1);
+  const front=q.lost==null?(dent[0]>0?1:-1):(q.lost>=2?1:-1),side=q.lost==null?dent[2]:(q.lost%2?-1:1);
   body[2]-=1.1*fall;body[5]-=front*.052*fall;body[8]-=side*.085*fall;
   Object.assign(burn,{wreck:limit(age/.3,.15,1),ember:.16+.84*Math.exp(-age/4.5),seed:c.id*3.1+c.type,lost:(front>0?2:0)+(side>0?0:1)});
  }
  const paddle=paddleAngle(c);
- return {...burn,body,paddle,road:basis(axle),spin:m.spin,steer:m.steer||0,stage,brakes:m.brakes,alive,
+ return {...burn,body,paddle,panel:hinged?basis(hinged):null,road:basis(axle),spin:m.spin,steer:m.steer||0,stage,brakes:m.brakes,alive,
   hit:alive&&c.hit>0?limit(c.hit/.15,0,1):0,
-  wrap:alive?c.wrap:undefined,torn:stage>=2?(c.doorSide||-1):0,door:DOORS[c.type],coat:[(int>>16)*dim,((int>>8)&255)*dim,(int&255)*dim],
+  hood:c.metal?.hood||0,glass:scene?.night?Math.min(1,Math.max(c.metal?.glass||0,(1-c.hp/c.maxHp)*1.16)):0,
+  wrap:alive?c.wrap:undefined,torn:stage>=2?(c.doorSide||-1):hangingSide(c,stage),door:DOORS[c.type],coat:[(int>>16)*dim,((int>>8)&255)*dim,(int&255)*dim],
   dent:[dent[0],dent[1],k?dent[2]:0,dent[3]],push:[dent[4]*k,dent[5]*k,dent[6]*k]};
 }
 // Render-only suspension and contact patches. Keep samples in simulation time
@@ -2004,15 +2170,18 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
  const info=root.LCRCars?.[c.type],L=info?Math.max(Math.abs(info.lo[0]),Math.abs(info.hi[0])):[29,37,33,25,35,38,37.7,37.6,34,36,39][c.type]||29,W=info?Math.max(Math.abs(info.lo[1]),Math.abs(info.hi[1])):[15,18,17,15.8,16.5,19.5,18.1,18,19,18.5,21][c.type]||15,ca=Math.cos(c.a),sa=Math.sin(c.a),hp=c.hp/c.maxHp,paint=hp<=0?'#41343c':hp<.32?(rig?'#6b3522':hearse?'#3a2558':c.type===1?'#8f623e':c.type===2?'#514357':hatch?'#454937':fare?'#524d39':tilt?'#59384e':bus?'#542d32':'#5f2e35'):c.paint||paintwork[c.type];
  const stage=damageStage(hp),m=chassis.get(c),lift=c.z||0;
  const road=(x,y,z)=>[c.x+x*ca-y*sa,c.y+x*sa+y*ca,z];
- const cosine=Math.cos(m.lean),sine=Math.sin(m.lean),grade=m.pitch+Math.atan(c.grade||0),nose=Math.cos(grade),rise=Math.sin(grade);
+ const roll=rollPose(c,scene?.time??time,W,info?.hi[2]||29,quiet||calm),pivot=roll?.mid??10;
+ const cosine=Math.cos(roll?.angle??m.lean),sine=Math.sin(roll?.angle??m.lean),grade=(roll?0:m.pitch)+Math.atan(c.grade||0),nose=Math.cos(grade),rise=Math.sin(grade);
  function tr(x,y,z){
-  const dz=z-10,up=dz*cosine+y*sine;
-  return road(x*nose-up*rise,y*cosine-dz*sine,10+up*nose+x*rise+lift+m.bob+(m.heave||0));
+  const dz=z-pivot,up=dz*cosine+y*sine;
+  return road(x*nose-up*rise,y*cosine-dz*sine,(roll?.up??(10+m.bob+(m.heave||0)))+up*nose+x*rise+lift);
  }
- const axle=(x,y,z)=>lift?tr(x,y,z):road(x,y,z);
+ const axle=(x,y,z)=>lift||roll?tr(x,y,z):road(x,y,z);
  // The detailed model, once its pictures are ready. Everything below that
  // builds a body from flat panels is the fallback for Canvas and older cards.
- const ride=BOSS_KITS[c.bossKind]?null:gpu?.car?.(c.type,pose(c,m,stage,tr,axle));
+ const hanging=hangingSide(c,stage);
+ const hinged=hanging?hinge(c,tr,W,time,calm||quiet,roll):null;
+ const ride=BOSS_KITS[c.bossKind]?null:gpu?.car?.(c.type,pose(c,m,stage,tr,axle,hinged));
  // Local camera coordinates let us skip the hidden sides of solid fittings.
  const along=(cam.x-c.x)*ca+(cam.y-c.y)*sa;
  const eyeX=along*nose+(cam.z-lift-10-m.bob)*rise;
@@ -2026,7 +2195,10 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
   if(eyeY>v-2)face([tr(u,v,z),tr(x,v,z),tr(x,v,t),tr(u,v,t)],col,.8);
   face([tr(x,y,t),tr(u,y,t),tr(u,v,t),tr(x,v,t)],col,.98);
  }
- const skin=(x,y,z)=>tr(...bendPanel(c.type,stage,x,y,z));
+ const skin=(x,y,z)=>{
+  const k=c.metal?.hood&&x>L*.4&&z>8?c.metal.hood*limit((x/L-.4)*1.8,0,1):0;
+  return tr(...bendPanel(c.type,stage,x-4*k,y,z+k*(5+2*Math.cos(y*.24))));
+ };
  function strip(x,y,z,x1,y1,z1,x2,y2,z2,x3,y3,z3,col,l=1,alpha=1){
   face([skin(x,y,z),skin(x1,y1,z1),skin(x2,y2,z2),skin(x3,y3,z3)],col,l,false,alpha,-2);
  }
@@ -2053,6 +2225,7 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
  const lateral=lift?eyeY:(cam.y-c.y)*ca-(cam.x-c.x)*sa;
  const near=!!gpu&&fullMap||Math.hypot(c.x-cam.x,c.y-cam.y)<440;
  function wheel(x,y){
+  if(c.hp<=0&&c.lostWheel===((x>0?2:0)+(y<0?1:0)))return;
   const side=Math.sign(y),outer=y+side*2.25,exposed=side*lateral>W+1;
   const n=!c.id?20:near?16:10;
   const point=(a,r,off)=>axle(x+Math.cos(a)*r,outer+side*off,8+Math.sin(a)*r);
@@ -2122,7 +2295,12 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
     face([road(x,y-d,.25),road(x-.76,y-d,.25),road(x-.9,y+d,.25),road(x,y+d,.25)],col,1,true,.27-i*.04);
    }
    gpu?.halo(clear(ride?tr(ride.tail[0]-1,side*ride.tail[1],ride.tail[2]):tr(-L-3,y,14),-1),m.brakes?15:9,'#ff2045',m.brakes?.94:.55);
-   gpu?.halo(clear(ride?tr(ride.head[0]+1,side*ride.head[1],ride.head[2]):tr(L+1.2,y,13),1),13,'#ffe2a6',.64);
+   const bulb=clear(ride?tr(ride.head[0]+1,side*ride.head[1],ride.head[2]):tr(L+1.2,y,13),1);
+   const weak=c.metal?.hood>.58&&c.metal.lampSide===side;
+   if(!scene?.night||!(c.cloak>0)){
+    gpu?.halo(bulb,13,'#ffe2a6',weak?.16:.64);
+    if(scene?.night&&!weak&&!roll&&eyeX>L+26&&Math.abs(eyeY)<eyeX*.58)gpu?.halo(bulb,25,'#fff5df',.22);
+   }
    if(boosting)boostPlume(tr,c,ride,L,W,side,col,time,quiet||calm);
   }
  }else if(near)patch(0,0,L+15,W+11,.23,'#140f12',.49);
@@ -2207,9 +2385,10 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
  gpu?.body(true);
  const coupe=c.type===0,tow=c.type===1,van=c.type===2;
  const belt=coupe?18:van?19:bus?19:fare?19:tilt?15:17;
- const torn=stage>=2?(c.doorSide||-1):0;
- const dragging=hp>0&&hp<.20;
- const grounded=!(c.flight>0)&&lift-(c.roadZ||0)<1;
+ const torn=stage>=2?(c.doorSide||-1):hanging;
+ const barEnd=c.metal?.end===1?1:-1;
+ const dragging=hp>0&&(hp<.20||barEnd<0&&c.metal?.bumper>.86);
+ const grounded=!roll&&!(c.flight>0)&&lift-(c.roadZ||0)<1;
  const rims=coupe?[[5,L-2,L-3,W-3,5,4],[12,L+1,L,W+1.8,8,5],[16.6,L,L-1,W+.45,8,5],[18,L-2,L-1,W-1,9,6]]:
   [[5,L-1,L-1,W-2.5,5,4],[11,L,L,W,4,3],[belt-1.4,L,L,W,4,3],[belt,L-.9,L-1,W-1.3,4,3]];
  if(!ride){
@@ -2521,9 +2700,11 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
   for(const v of [.28,.78])pane(sill,.85,v,1,v+.11,'#d2bca0',-7);
  }
  // Cracks follow the sloping glass surface in local vehicle coordinates.
- // The exposed door edge and loose rear bumper make heavy damage readable
+ // The exposed door edge and loose bumper make heavy damage readable
  // from the chase camera as well as from the side.
- if(near&&stage>0&&stage<3){
+ if(near&&hinged)looseDoor(c,hinged,paint,ride);
+ const drop=stage===2?1:limit(((c.metal?.bumper||0)-.34)*2.3,0,1);
+ if(near&&stage<3&&(stage>0||drop||c.metal?.glass>.12)){
   const glass=(u,v)=>hearse?tr(-L+v*.75,u*(W-4),16+v*11):van?tr(-L+.5,u*10,23+v*8):endPane(-1,u,v,.24);
   const crack=(u,v,U,V,width)=>{
    face([glass(u,v),glass(U,V),glass(U+width,V-.012)],'#b6c8cf',1.08,false,.83,-3);
@@ -2540,10 +2721,13 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
     face([glass(-.24,.46),glass(...a),glass(...b)],'#0b101d',1,false,1,-6);
     if(i%2===0)face([glass(...a),glass(...b),glass(a[0]*.92,a[1]+.045)],'#a0dce5',1,false,1,-7);
    }
+  }
+  if(drop){
    // One end stays on the body while the other scrapes the pavement.
    const wobble=calm?0:Math.sin(time*17+c.id)*.7;
-   const tip=2.0+Math.max(0,wobble);
-   const loose=(u,d,z)=>tr((ride?ride.lo[0]+1:-L-8)+u*(ride?3:6)-d,-W+2+u*(2*W-4),tip+7*u+z);
+   const tip=8-drop*(6-Math.max(0,wobble));
+   const edge=ride?(barEnd>0?ride.hi[0]-1:ride.lo[0]+1):barEnd*(L+8);
+   const loose=(u,d,z)=>tr(edge+barEnd*(d-u*(ride?3:6)),-W+2+u*(2*W-4),tip+(1+6*drop)*u+z);
    const [rim,bar,trim]=ride?looseBar[c.type].map(v=>v||c.paint||paintwork[c.type]):['#51434a','#827378','#d4b797'];
    face([loose(0,0,2),loose(1,0,2),loose(1,3,2),loose(0,3,2)],rim,.92,false,1,-3);
    face([loose(0,3,2),loose(1,3,2),loose(1,3,-1.8),loose(0,3,-1.8)],bar,1,false,1,-4);
@@ -2551,11 +2735,12 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
    if(ride&&c.type===5)for(let i=0;i<9;i++)face([loose((i+.1)/9,3.1,1.5),loose((i+.6)/9,3.1,1.5),loose((i+.4)/9,3.1,-1.3),loose((i-.1)/9+.012,3.1,-1.3)],trim,1,false,1,-5);
    else face([loose(0,3.1,1),loose(1,3.1,1),loose(1,3.1,.3),loose(0,3.1,.3)],trim,1,false,1,-5);
    const speed=Math.hypot(c.vx,c.vy);
-   if(!calm&&grounded&&speed>42){
+   if(!calm&&grounded&&speed>42&&drop>.84){
     // Small grounded sparks, fixed phase per car and simulation time.
     for(let i=0;i<4;i++){
-     const t=(time*2.8+i/4+c.id*.13)%1,y=-W+3+i*1.22;
-     additiveFace([tr(-L-9-t*16,y,tip+2+t*4),tr(-L-9-t*16,y+.65,tip+2+t*4),tr(-L-12-t*22,y-1,tip+3+t*6)],'#ffc466',.83*(1-t));
+     const t=(time*2.8+i/4+c.id*.13)%1,y=-W+3+i*1.22,x=edge+barEnd*2;
+     const trail=(c.vx*ca+c.vy*sa<0?1:-1)*t;
+     additiveFace([tr(x+trail*16,y,tip+2+t*4),tr(x+trail*16,y+.65,tip+2+t*4),tr(x+trail*25,y-1,tip+3+t*6)],'#ffc466',.83*(1-t));
     }
    }
   }
@@ -3488,15 +3673,23 @@ function draw(g,s,o){
  const fossil=s.arena==='fossil',admission=s.chapter==='last-admission'||s.full&&fossil,lot=s.arena==='drivein',iron=s.arena==='ironworks',suburbs=s.arena==='suburbs',pier=s.arena==='pier';
  const p=s.cars[0],isGarage=o.mode==='garage', carAngle=p.a,aspect=w/Math.max(h,1);
  const a=isGarage?carAngle-.76+(o.orbit||0):carAngle;
- const viewAngle=o.photo?carAngle-.76+(o.orbit||0):a;
+ // At speed ease the chase a little toward the actual travel vector.
+ // The car stays centred through a slide. Reversing and tight pivots
+ // return to the nose, with no secondary camera kick on boost or impact.
+ const follow=!!(s.night&&!isGarage&&!o.photo&&!o.lens&&!o.reduce&&!o.calm);
+ const travel=follow?p.vx*Math.cos(a)+p.vy*Math.sin(a):0;
+ const speedLead=limit((travel-185)/220,0,1);
+ const slip=speedLead?Math.atan2(p.vy,p.vx)-a:0;
+ const lead=speedLead*limit(Math.atan2(Math.sin(slip),Math.cos(slip))*.26,-.114,.114);
+ const viewAngle=o.photo?carAngle-.76+(o.orbit||0):a+lead;
  const wide=s.full&&!isGarage;
  const rush=!isGarage&&!o.reduce?limit((p.vx*Math.cos(carAngle)+p.vy*Math.sin(carAngle)-55)/285,0,1):0;
  const narrow=aspect<.85;
  if(wide)f*=narrow?.79:.89;
  if(o.mode==='playing'&&!o.reduce&&o.boosting)f*=.928;
  const clearance=isGarage?0:[0,14,24,5,9,18,12,9,7,5,19][p.type]||0;
- const z=isGarage?38:o.photo?48+(o.photoTilt||0):(narrow?67:58)+clearance+ rush*(narrow?4:6)+(wide?9:0);
- const back=isGarage||o.photo?(p.type===1||p.type===2||p.type===4||p.type===5||p.type===10?124:108):(narrow?120:116)+clearance*1.25+rush*(narrow?13:22)+(wide?15:0);
+ const z=isGarage?38:o.photo?48+(o.photoTilt||0):(narrow?67:58)+clearance+rush*(narrow?4:6)+(wide?9:0)+speedLead*(narrow?4:7);
+ const back=isGarage||o.photo?(p.type===1||p.type===2||p.type===4||p.type===5||p.type===10?124:108):(narrow?120:116)+clearance*1.25+rush*(narrow?13:22)+(wide?15:0)+speedLead*9;
  if(isGarage){
   cx=w*.738;
   if(o.preview>88){
@@ -3508,7 +3701,7 @@ function draw(g,s,o){
  // push the player underneath the lens when reversing into a perimeter wall.
  if(!cam||prev!==s||isGarage||o.photo){cam={a:viewAngle,z,back};}
  else {
-  const k=1-Math.exp(-o.dt*10);
+  const k=1-Math.exp(-o.dt*(10+speedLead*3));
   cam.a=viewAngle-limit(ang(viewAngle,cam.a)*(o.reduce?0:1-k),-.26,.26);
   cam.back=ease(cam.back,back,k);cam.z=ease(cam.z-(cam.lift||0),z,k);
  }
@@ -3571,7 +3764,7 @@ function draw(g,s,o){
  if(!isGarage){recordScorch(s,o.flashes);recordSkids(s,o.reduce,calm);}
  fxLevel=effectLevel(s,o);
  const lights=o.mode==='garage'?[]:gatherLights(s,o.flashes,s.time,o.reduce,calm);
- const dim=s.mutators?.blackout?.75:(s.air?.dim||0)*(calm?.38:.86);
+ const dim=s.mutators?.blackout?.75:Math.max((s.air?.dim||0)*(calm?.38:.86),faceLights(s,calm)*.39);
  gpu=root.LCRRoad?.begin({ctx,w,h,cx,cy,f,F,sp,cp,cam,s,boosting:o.boosting,lights,storm,calm:calm||o.reduce,dt:o.dt,time:o.reduce?0:s.time||0,dim,mode:o.mode},bake);
  soft=!!gpu?.films?.()&&!isGarage;scene=s;
  // WebGL blends completely into the horizon at 2,820 units. Keep the
@@ -3701,14 +3894,16 @@ function draw(g,s,o){
  for(const c of s.cars)if(!c.id||!isGarage&&(!s.full||visible(c.x,c.y,105)))model(c,s.time,s.props,admission,s.chapter||s.full,!c.id&&o.boosting,o.reduce,calm);
  gpu?.body(false);
  // Keep the normal lens near plane for side walls, signs and guardrails.
+ const site=s.night?.sites?.[0],fall=site&&root.LCRCollapseFX?root.LCRCollapse.phase(site,s.time,o.reduce):0;
+ const fallenMesh=fall?site.mesh:null;
  const hideScreen=core&&lot&&s.props.some(q=>q.feature?.startsWith('screen-')&&obstructs(q));
  if(core&&!hideScreen){
-  if(lot)movieScreen(s.props.find(q=>q.feature==='screen-door'),o.reduce?0:s.time);
+  if(lot)movieScreen(s.props.find(q=>q.feature==='screen-door'),o.reduce?0:s.time,fall);
   else if(fossil)fossilFixtures(admission,s.full);else if(!iron&&!pier)fixtures(s.full);
  }
  if(s.air?.active&&!isGarage)signalStreet(s,calm,obstructs);
  for(const p of s.props)if(!p.style&&p.feature!=='signal'&&p.feature!=='shutter'&&p.feature!=='breakable'&&p.feature!=='pump'&&!obstructs(p)&&(!s.full||visible(p.x+p.w/2,p.y+p.h/2,Math.max(p.w,p.h)+58)))drawProp(p,s.props,admission,s.time,o.reduce);
- const env={s,cam,face,deckFace,box,ground,sign,visible,halo,obstructs,hideScreen,time:o.reduce?0:s.time,quiet:o.reduce};
+ const env={s,cam,face,deckFace,box,ground,sign,visible,halo,obstructs,fallenMesh,hideScreen:hideScreen||!!(lot&&fall),time:o.reduce?0:s.time,quiet:o.reduce};
  if(s.full){
   const streets={...env,item:gpu?.item,shade:gpu?.shade,calm,skin:kind=>gpu?.body(kind>0,kind),panel:(pts,name)=>gpu.panel(pts,name,NEAR),hardware:!!gpu};
   if(gpu){
@@ -3722,6 +3917,7 @@ function draw(g,s,o){
    }
   }
   root.LCRStreets.draw(streets);
+  if(site&&visible(site.x,site.y,660))root.LCRCollapseFX?.draw(site,fall,{...showKit(s,o.reduce,calm),obstructs,sign,shade:gpu?.shade,hardware:!!gpu,hideScreen});
  }
  root.LCRPlaces?.draw(env);
  for(const z of s.zones){box(z.x-19,z.y-12,38,25,0,9,'#755b56');box(z.x-8,z.y-10,21,15,8,6,'#635363');}
@@ -3779,7 +3975,7 @@ function draw(g,s,o){
  if(!fossil&&!lot&&!iron&&!suburbs&&!pier)sign(s.full?'CLOCK COURT':'FOOD COURT',765,375,67,'#a8cde7',1.05,s.props);
  // Gather the instanced models only after the street obstacles and traps
  // have submitted this frame's poses. Compact maps collect them in finish().
- if(gpu&&s.full)gpu.scenery(visible,obstructs,o.dt);
+ if(gpu&&s.full)gpu.scenery(visible,obstructs,o.dt,fallenMesh);
  if(gpu)gpu.finish();
  else faces.sort((a,b)=>b.d-a.d).forEach(paint);
  if(isGarage){
