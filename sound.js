@@ -7,7 +7,7 @@ const cuts={
  fareRush:['sfx-fare','boost',.58],tiltRebound:['sfx-kickback','bank',.82],crossingGuard:['sfx-crossing','scrape',.67],
  respawn:['sfx-reentry','revive',.56],payback:['sfx-payback','collect',.85],crownWon:['sfx-crown','charged',.9],showdown:['sfx-showdown','ko',.72]
 };
-// One preset per venue, plus the four special match themes.
+// One preset per venue, plus the special match themes and the closing song.
 const station=[
  ['fm-mall','Closing Time','Synthwave','Mall After Midnight'],
  ['fm-ironworks','Cold Forged','Industrial rock','Ironworks'],
@@ -18,7 +18,10 @@ const station=[
  ['fm-sprint','Split Second','Synth rock','Night Sprint'],
  ['fm-boss','Dead Weight','Industrial metal','Boss Rush'],
  ['bgm-grudge','Meter Running','Electro rock','Bad Blood'],
- ['bgm-duel','Last Two Standing','Breakbeat','Final two']
+ ['bgm-duel','Last Two Standing','Breakbeat','Final two'],
+ ['signal-deciding','Rubber Match','Industrial metal','Tied series'],
+ ['signal-callout','Cut the Line','Hard rock','Call-out'],
+ ['signal-laststop','Last Stop','Darksynth','Bus 13']
 ].map(([key,title,style,place])=>({key,title,style,place}));
 const showSounds={mall:'bowl',ironworks:'crane',pier:'wheel',drivein:'saucer',suburbs:'twister',fossil:'eruption'};
 const specials=['sidecut','tow','confetti','hairpin'];
@@ -28,7 +31,7 @@ const levels={
 };
 const fmSample=name=>'fm-sfx-'+(name==='emp'?'pulse':name);
 const radio=new Set(['bgm-duel','bgm-grudge',...Object.values(cuts).map(c=>c[0])]);
-const trackUrl=key=>root.LCRTracks?.[key]||(key.startsWith('fm-')?'fm/'+key.slice(3)+'.mp3?v=75':radio.has(key)||/^vo-rematch\d+$/.test(key)?'radio/'+key+'.mp3?v=74':legacyUrl(key));
+const trackUrl=key=>root.LCRTracks?.[key]||(key.startsWith('signal-')?'signal/'+key.slice(7)+'.mp3?v=76':key.startsWith('vo-air-')?'signal/vo-'+key.slice(7)+'.mp3?v=76':key.startsWith('fm-')?'fm/'+key.slice(3)+'.mp3?v=75':radio.has(key)||/^vo-rematch\d+$/.test(key)?'radio/'+key+'.mp3?v=74':legacyUrl(key));
 const legacyUrl=key=>(driverLine(key)?'drivers/'+key+'.mp3?v=73':'audio/'+key+'.mp3?v=34');
 // Start Hz, end Hz, length, waveform, level. Mechanical transients use
 // the same short filtered noise buffer, created only after Sound is pressed.
@@ -95,7 +98,7 @@ const TRIM=.6;
 const sheets=[['boom',1],['wreck',5],['crunch',9],['boom2',3],['crunch2',14],['blaze',21],['shot',41],['shot2',43],...'surge tick thwack grab mend spool drop rocket spread flamer tube zap pierce bank frost crack guard clink arm plant pulse jet ramp jetburn power veil armor crate splinter shutter chime ping tap fall fanfare clear horn sizzle gush thunder grind shear whistle flap buzz letter switch'.split(' ').map((k,i)=>[k,45+2*i]),['siren',31],['quake',33],['hum',35],['pins',37],['blowoff',161],['whoosh',163],['lowwarn',165],['medal',167],['sgo',169],['shatter',171],['tidal',173],['hornAir',175],['hornKlaxon',177],['hornMuscle',179],['hornOrgan',181],['hornSurf',183]];
 const sheetPriority=['buzz','flap','switch','letter','shot','shot2','boom','boom2','crunch','crunch2','tick','thwack','surge','spool','guard','grab','mend','tap','wreck','blaze'];
 const coreSamples=['sfx-explode','sfx-ram','sfx-rail','sfx-emp','sfx-freeze','sfx-smash','sfx-drop','vo-start','vo-wreck','vo-double','vo-win'];
-const voicePriority=name=>/^(warden|surveyor|kiln|win|duel|double)/.test(name)?3:/^(grudge|crown|returning|wreck)/.test(name)?2:1;
+const voicePriority=name=>/^(air-down|air-up|warden|surveyor|kiln|win|duel|double)/.test(name)?3:/^(grudge|crown|returning|wreck)/.test(name)?2:1;
 const loud={blast:'boom',remoteDet:'boom',furnace:'boom',wreck:'wreck',setpiece:'wreck',ram:'crunch',slam:'crunch',showWarn:'siren',quake:'quake',showStart:'quake',hum:'hum',beamed:'hum',container:'wreck',bowled:'pins',twisted:'crunch'};
 // Everything shorter: [sound, speed, volume]. The volumes come from measured
 // loudness, against a close explosion: the gun you fire all match sits 11 dB
@@ -471,17 +474,43 @@ function create(Context){
  }
  let buffers=Object.create(null),requested=new Map(),samplesRequested=false,lastVoice=-10,queuedVoice=null,voiceTimer=null;
  let bgm=null,mediaKey=null,mediaPlaying=false,mediaTicket=0,musicOn=false,bgmTrack='bgm',home='bgm',battle=null,bossOn=false,hiddenNow=false,musicContextFailed=false;
- let tuning='classic',sprinting=false,unavailable=null;
+ let tuning='classic',sprinting=false,unavailable=null,previewing=false;
+ // Driver dialogue is decoded only on demand. A buffer already playing
+ // remains owned by its source, so dropping an older take is safe.
+ const takes=new Map();
+ function rememberSample(key,decoded){
+  buffers[key]=decoded;
+  if(!key.startsWith('vo-')||coreSamples.includes(key))return;
+  takes.set(key,true);
+  while(takes.size>12){
+   const oldest=takes.keys().next().value;
+   takes.delete(oldest);delete buffers[oldest];
+  }
+ }
+ function preview(active){
+  if(active===previewing)return;
+  previewing=active;
+  if(active)cancelDialogue();
+  syncMusic();
+ }
+ function signalFx(name,level=.58){
+  if(!on||ac?.state!=='running'||hiddenNow)return;
+  const key='signal-fx-'+name,at=ac.currentTime;
+  if(buffers[key])playBuffer(key,mix,level);
+  else ensureSample(key)?.then(()=>{
+   if(on&&!hiddenNow&&ac.currentTime-at<.36)playBuffer(key,mix,level);
+  });
+ }
  function setStation(key){
   tuning=key==='classic'||station.some(t=>t.key===key)?key:'auto';
   unavailable=null;track();
  }
- const wiredBgm=typeof WeakSet==='function'?new WeakSet():new Set();
+ let wiredPlayer=null;
  function ensureSample(key){
   if(buffers[key])return;
   if(requested.has(key))return requested.get(key);
   if(!ac||typeof fetch!=='function'||typeof ac.decodeAudioData!=='function')return;
-  const job=fetch(trackUrl(key)).then(r=>r.ok?r.arrayBuffer():null).then(buf=>buf&&ac.decodeAudioData(buf)).then(decoded=>{if(decoded)buffers[key]=decoded;}).catch(()=>{}).finally(()=>requested.delete(key));
+  const job=fetch(trackUrl(key)).then(r=>r.ok?r.arrayBuffer():null).then(buf=>buf&&ac.decodeAudioData(buf)).then(decoded=>{if(decoded)rememberSample(key,decoded);}).catch(()=>{}).finally(()=>requested.delete(key));
   requested.set(key,job);
   return job;
  }
@@ -501,11 +530,11 @@ function create(Context){
   loadArenaSamples();
  }
  function wireBgm(el){
-  if(!el||ac?.state!=='running'||!bgmGain||typeof ac.createMediaElementSource!=='function'||wiredBgm.has(el))return;
+  if(!el||ac?.state!=='running'||!bgmGain||typeof ac.createMediaElementSource!=='function'||wiredPlayer===el)return;
   try{
    const node=ac.createMediaElementSource(el);
    node.connect(bgmGain);
-   wiredBgm.add(el);
+   wiredPlayer=el;
    el.volume=1;
   }catch(_){el.volume=.28;}
  }
@@ -754,13 +783,13 @@ function create(Context){
   flameSide?.pan.setTargetAtTime(Math.max(-1,Math.min(1,pan)),t,.12);
  }
  function duckMusic(t,duration){
-  if(bgmGain&&ac&&(synthNode||bgm&&wiredBgm.has(bgm))){
+  if(bgmGain&&ac&&(synthNode||bgm&&bgm===wiredPlayer)){
    bgmGain.gain.cancelScheduledValues(t);
    bgmGain.gain.setTargetAtTime(MUSIC_DUCK,t,.04);
    bgmGain.gain.setTargetAtTime(MUSIC_LEVEL,t+Math.max(1.35,duration-.15),.18);
   }else if(bgm&&musicOn){
    const el=bgm;el.volume=.10;
-   if(typeof setTimeout==='function')setTimeout(()=>{if(bgm===el&&musicOn&&!wiredBgm.has(el))el.volume=.28;},Math.max(1400,duration*1000));
+   if(typeof setTimeout==='function')setTimeout(()=>{if(bgm===el&&musicOn&&el!==wiredPlayer)el.volume=.28;},Math.max(1400,duration*1000));
   }
  }
  // Dialogue is streamed on demand. Discard a late download if the scene changes.
@@ -811,7 +840,16 @@ function create(Context){
   mediaPlaying=false;
  }
  function dropMedia(){
-  pauseMedia();bgm=null;mediaKey=null;
+  pauseMedia();
+  // Browsers can retain every media element attached to an AudioContext,
+  // even after disconnect(). Keep just one wired player and unload its
+  // old resource. A preview, pause or mute only pauses the current song.
+  const retired=bgm;
+  bgm=null;mediaKey=null;
+  if(retired){
+   if(retired===wiredPlayer)retired.onended=retired.onerror=null;
+   retired.removeAttribute?.('src');retired.load?.();
+  }
  }
  function startSynthBgm(key){
   if(!ac||!ac.createBuffer||!ac.createBufferSource||!musicOn||hiddenNow||ac.state!=='running')return false;
@@ -831,7 +869,11 @@ function create(Context){
   if(typeof root.Audio!=='function'){musicOn=false;return;}
   if(!bgm||mediaKey!==key){
    dropMedia();
-   try{bgm=new root.Audio(trackUrl(key));bgm.loop=true;bgm.volume=.28;mediaKey=key;}
+   try{
+    if(wiredPlayer){bgm=wiredPlayer;bgm.src=trackUrl(key);}
+    else{bgm=new root.Audio(trackUrl(key));bgm.volume=.28;}
+    bgm.loop=true;mediaKey=key;
+   }
    catch(_){musicOn=false;return;}
   }
   wireBgm(bgm);
@@ -842,15 +884,15 @@ function create(Context){
    // A rejection from a track we already stopped must not cancel the new one.
    if(id!==mediaTicket||bgm!==el)return;
    mediaPlaying=false;
-   if(key.startsWith('fm-')||tuning===key){unavailable=key;track();}
+   if(key.startsWith('fm-')||key.startsWith('signal-')||tuning===key){unavailable=key;track();}
    else if(key===battle){battle=null;track();}
    else musicOn=false;
   };
   el.onerror=failed;
   const worker=root.navigator?.serviceWorker;
-  if(key.startsWith('fm-')&&worker?.ready&&!worker.controller){
+  if((key.startsWith('fm-')||key.startsWith('signal-'))&&worker?.ready&&!worker.controller){
    worker.ready.then(reg=>{
-    if(el===bgm)reg.active?.postMessage({type:'save-song',url:el.src});
+    if(el===bgm&&key===mediaKey)reg.active?.postMessage({type:'save-song',url:el.src});
    }).catch(()=>{});
   }
   // Once the rematch intro finishes, give the arena its turn on the air.
@@ -862,7 +904,7 @@ function create(Context){
   try{const p=el.play();if(p?.catch)p.catch(failed);}catch(_){failed();}
  }
  function syncMusic(){
-  if(!musicOn||hiddenNow){stopSynthBgm();pauseMedia();return;}
+  if(!musicOn||hiddenNow||previewing){stopSynthBgm();pauseMedia();return;}
   if(synthTracks.has(bgmTrack)){
    if(ac?.state==='running'){
     // Stop the temporary media fallback before starting the synthesized loop.
@@ -896,7 +938,7 @@ function create(Context){
  function setDuel(){battle='bgm-duel';track();}
  function setArena(id,theme){
   sprinting=theme==='sprint';
-  battle=theme==='grudge'?'bgm-grudge':null;
+  battle=theme==='grudge'?'bgm-grudge':['deciding','callout','laststop'].includes(theme)?'signal-'+theme:null;
   unavailable=null;
   arenaSpace=SPACE[id]?id:'mall';tuneSpace();
   loadArenaSamples();
@@ -916,7 +958,7 @@ function create(Context){
   }
  }
  function track(){
-  const classic=bossOn?'bgm-boss':battle||home;
+  const classic=bossOn?'bgm-boss':battle?.startsWith('signal-')?home:battle||home;
   const automatic=bossOn?'fm-boss':battle||(sprinting?'fm-sprint':'fm-'+arenaSpace);
   const wanted=tuning==='classic'?classic:tuning==='auto'?automatic:tuning;
   const next=wanted===unavailable?(bossOn?'bgm-boss':home):wanted;
@@ -935,7 +977,7 @@ function create(Context){
   else{stopSynthBgm();pauseMedia();}
   return musicOn;
  }
- return {toggle,toggleMusic,setStation,get trackKey(){return bgmTrack;},set onTrack(fn){onTrack=fn;},setArena,setDuel,setBoss,setHidden,voice,dialogue,cancelDialogue,engine,effect,fire,get enabled(){return on;},get musicEnabled(){return musicOn;}};
+ return {toggle,toggleMusic,setStation,preview,signalFx,get trackKey(){return bgmTrack;},set onTrack(fn){onTrack=fn;},setArena,setDuel,setBoss,setHidden,voice,dialogue,cancelDialogue,engine,effect,fire,get enabled(){return on;},get musicEnabled(){return musicOn;}};
 }
 if(typeof DedicatedWorkerGlobalScope!=='undefined'&&root instanceof DedicatedWorkerGlobalScope){
  root.onmessage=({data})=>{

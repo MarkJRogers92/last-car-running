@@ -1,4 +1,4 @@
-(function(root, factory){const node=typeof module==='object',api=factory(node?require('./arenas.js'):root.LCRArenas,node?require('./shows.js'):root.LCRShows);if(typeof module==='object')module.exports=api;else root.Wreck=api;})(typeof globalThis==='undefined'?this:globalThis, function(Arenas,Shows){
+(function(root, factory){const node=typeof module==='object',api=factory(node?require('./arenas.js'):root.LCRArenas,node?require('./shows.js'):root.LCRShows,node?require('./signal.js'):root.LCRSignal);if(typeof module==='object')module.exports=api;else root.Wreck=api;})(typeof globalThis==='undefined'?this:globalThis, function(Arenas,Shows,Signal){
 'use strict';
 const WIDTH=1540,HEIGHT=930,TAU=2*Math.PI,HAIRPIN=1.92,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),gap=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b)),dir=a=>[Math.cos(a),Math.sin(a)];
 const block={left:0,top:0,right:WIDTH,bottom:HEIGHT,width:WIDTH,height:HEIGHT};
@@ -704,6 +704,41 @@ function hitProp(s,p,n,vx,vy,onDetonate){if(p.broken||p.kind==='wall'||p.kind===
  if(p.feature==='barrel'||p.feature==='pump'){burst(s,x,y,'#ff6d30',24,p.baseZ,'fuel');event(s,'blast',x,y,undefined,p.baseZ);if(onDetonate)onDetonate(x,y,p);return;}
  const drop=p.drop&&!s.fuse&&(!s.sprint||p.drop==='overdrive'||p.drop==='boost')&&(!s.mutators?.bumper||!supplies[p.drop]?.field);
  if(drop)s.pickups.push({x,y,kind:p.drop,permanent:false,ready:0,...(p.baseZ?{z:p.baseZ}:{})});
+ if(p.feature==='signal'&&s.air){
+  const a=s.air,by=onDetonate?.by,z=p.baseZ||0;
+  if(p.model==='roadblock'){
+   burst(s,x,y,'#ffb132',22,z,'barrier');
+   s.events.push({type:'laneOpen',car:by,x,y,z});
+  }else if(p.model==='relay'){
+   burst(s,x,y,'#ffca53',16,z,'sign');
+   if(!s.mutators?.blackout&&!a.cut){a.intercept=true;a.darkAt=Math.min(a.darkAt,s.time+3.5);}
+   s.events.push({type:'switchOff',car:by,x,y,z});
+  }else{
+   // Let hitProp award a shutter's ordinary supply and mark its true
+   // collision footprint as broken. A blast and a ram cannot pay twice.
+   const door=s.props[a.shutter],gate=s.props[a.barrier];
+   const opened=door&&!door.broken,unlatched=gate&&!gate.broken;
+   if(unlatched)hitProp(s,gate,gate.hp,vx,vy,onDetonate);
+   if(opened)hitProp(s,door,door.hp,vx,vy,onDetonate);
+   burst(s,x,y,Signal.hardware[a.index][3],22,z,'sign');
+   const hit=[];
+   for(const c of s.cars){
+    if(!c.hp||c.id===by||c.shield>0||c.juggernaut>0||c.safeUntil>s.time||Math.abs((c.z||0)-z)>34)continue;
+    const dx=c.x-x,dy=c.y-y,d=Math.hypot(dx,dy);
+    if(d>315||lineBlocked(s,x,y,c.x,c.y))continue;
+    const force=(1-d/420)/c.spec.mass,impulse=(p.model==='magnet'?-246:p.model==='hydrant'?228:145)*force/Math.max(1,d);
+    c.vx+=dx*impulse;c.vy+=dy*impulse;
+    if(p.model==='arcade')c.empStall=Math.max(c.empStall||0,1.35);
+    if(p.model==='fossil')c.boost=Math.max(0,c.boost-38);
+    if(p.model==='cinema'){c.cloak=0;c.spotted=3.5;c.cool=Math.max(c.cool,1.8);}
+    if(p.model==='buoy'){c.vx*=.34;c.vy*=.34;c.stopBrake=.56;}
+    if(p.model==='hydrant')c.burning=0;
+    hit.push(c.id);
+   }
+   s.events.push({type:'signalTrap',car:by,x,y,z,hit,opened:opened?door.name:''});
+  }
+  return;
+ }
  if(p.feature==='setpiece'){
   burst(s,x,y,'#ffaa38',34);
   if(!s.sprint)s.pickups.push({x:x+38,y,kind:'repair',permanent:false,ready:0,...(p.baseZ?{z:p.baseZ}:{})});
@@ -804,7 +839,7 @@ function rivalStyle(spec){
  return 'Survivor';
 }
 function fillGrid(s,spots,history){
- const fixed=c=>!c.id||c.rivalName||c.vendetta||c.id===s.rematch;
+ const fixed=c=>!c.id||c.rivalName||c.vendetta||c.id===s.rematch||c.id===s.invited;
  const pinned=s.cars.filter(fixed),reserved=new Set(pinned.map(c=>c.type));
  // Start at the arena's rotating guest. Stable sorting keeps its order for
  // unseen cars, including any new arrivals since the last save.
@@ -830,7 +865,7 @@ function fillGrid(s,spots,history){
   const spot=gridSpot(s,spots);if(!spot)break;
   const type=guests.shift(),[x,y,a]=spot,spec=GARAGE[type],z=floorAt(s,x,y);
   const c={...s.cars[0],id:s.cars.length,type,spec,x,y,a,z,roadZ:z,hp:spec.hp,maxHp:spec.hp};
-  for(const key of ['paint','plate','glow','flame','horn'])delete c[key];
+  for(const key of ['paint','plate','glow','flame','horn','wrap'])delete c[key];
   s.cars.push(c);
  }
  const seen=s.cars.slice(1).map(c=>c.type);
@@ -838,7 +873,7 @@ function fillGrid(s,spots,history){
  // This is a pending result. Abandoning the fight must leave the save alone.
  return {order:order.filter(type=>!seen.includes(type)).concat(seen),feuds:{...history?.feuds}};
 }
-function setupMatch(s,count,returns,bounties=true,history,rematch){
+function setupMatch(s,count,returns,bounties=true,history,rematch,guest){
  // Hold a seat for the driver who ended the player's last run here. They
  // keep their normal tactics. Only a grudge takes up a hunter slot.
  if(Number.isInteger(rematch)&&GARAGE[rematch]){
@@ -850,8 +885,29 @@ function setupMatch(s,count,returns,bounties=true,history,rematch){
   }
   if(rival)s.rematch=rival.id;
  }
+ if(Number.isInteger(guest)&&GARAGE[guest]&&guest!==s.cars[0].type){
+  let seat=s.cars.find(c=>c.id&&c.type===guest);
+  if(!seat){
+   seat=s.cars.slice().reverse().find(c=>c.id&&!c.vendetta&&!c.rivalName&&c.id!==s.rematch);
+   const spec=GARAGE[guest];
+   if(seat)Object.assign(seat,{type:guest,spec,hp:spec.hp,maxHp:spec.hp});
+  }
+  if(seat)s.invited=seat.id;
+ }
  const spots=s.starts?.flat()||s.cars.map(c=>[c.x,c.y,c.a]);
  const rivals=s.full&&count===6?fillGrid(s,spots,history):null;
+ if(rivals&&Number.isInteger(guest)&&GARAGE[guest]&&!s.invited&&guest!==s.cars[0].type){
+  const seat=s.cars.find(c=>c.id&&c.type===guest)||s.cars[5];
+  if(seat){
+   const spec=GARAGE[guest];
+   if(seat.type!==guest){
+    const seen=s.cars.slice(1,-1).map(c=>c.type).concat(guest);
+    rivals.order=(history?.order||[]).filter(t=>!seen.includes(t)).concat(seen);
+    Object.assign(seat,{type:guest,spec,hp:spec.hp,maxHp:spec.hp,tactic:rivalStyle(spec)});
+   }
+   s.invited=seat.id;
+  }
+ }
  // Statistics belong to drivers. A wreck replaces the car, never the driver.
  const drivers=s.cars.map(()=>({dealt:0,kos:0,crowns:0,paybacks:0,heat:0,foe:null}));
  s.matchRules={count:s.cars.length,returns,spots,drivers,bounties,nextCrown:7};
@@ -1345,6 +1401,21 @@ function ai(s,c){
    goal=point;ambush=true;
   }
  }
+ // Remember the last player finisher. These are steering choices, never
+ // bonus armor, aim or extra hunters. Don't dodge into a wall or off a deck.
+ const counter=!nearest.id&&!diversion&&!c.exit&&c.deck<0&&nearest.deck<0&&s.air?c.counter:'';
+ if(counter&&d>87&&d<325){
+  const closing=(nearest.vx*dx+nearest.vy*dy)/d;
+  const tail=Math.abs(gap(face,nearest.a))<.6;
+  const dodge=counter==='ram'&&closing<-95&&Math.abs(dx*nearest.vy-dy*nearest.vx)<d*100;
+  if(dodge||counter==='trap'&&tail&&d<250){
+   const side=(c.id%2?1:-1)*(dodge?112:88)/d;
+   const point={x:nearest.x-dy*side,y:nearest.y+dx*side};
+   if(!s.full?!lineBlocked(s,c.x,c.y,point.x,point.y):Arenas.passable(s,c,point,27)){
+    goal=point;ambush=false;
+   }
+  }
+ }
  // An arena event matters more than the chase, but a rival who is right on
  // somebody's bumper looks up late, so the player can lead them into it.
  const danger=s.show?Shows?.flee(s,c,({easy:.7,normal:.85}[s.skill]||1)*(d<270?.5:1)):null;
@@ -1381,7 +1452,7 @@ function ai(s,c){
  const armed=gun==='remote'&&c.armedRemote&&s.remotes?.some(b=>b.owner===c.id);
  let trigger=armed?s.remotes.some(b=>b.owner===c.id&&s.cars.some(q=>q.id!==c.id&&q.hp>0&&Math.abs((q.z||0)-(b.z||0))<=28&&Math.hypot(q.x-b.x,q.y-b.y)<105)):!!laneProp||(d<range&&(ambush?Math.abs(aim)<.15:Math.abs(aimFace)<(gun==='seeker'?.50:.31)));
  const canEnergy=s.full&&c.hp>0&&!(c.frozen>0)&&!(c.empStall>0)&&!(c.energyCool>0);
- let wantShield=canEnergy&&c.boost>=45&&!(c.shield>0)&&(s.shots.some(b=>b.lock===c.id)||(c.hit>0&&c.hp<c.maxHp*.55));
+ let wantShield=canEnergy&&c.boost>=45&&!(c.shield>0)&&(s.shots.some(b=>b.lock===c.id)||(c.hit>0&&c.hp<c.maxHp*(counter==='fire'?.86:.55)));
  let wantFreeze=canEnergy&&!wantShield&&c.boost>=60&&d>110&&d<390&&Math.abs(aimFace)<.22&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y)&&!(nearest.frozen>0)&&Math.sin(s.time*2.3+c.id*4)>.92;
  let wantMine=canEnergy&&!wantShield&&!wantFreeze&&c.boost>=45&&!(c.rivalName&&c.type===2&&!c.alt)&&d<175&&Math.abs(gap(face,c.a))>2.65&&Math.sin(s.time*1.9+c.id*3)>.9;
  if(skill&&skill.think>0&&!c.bossKind){
@@ -1399,7 +1470,7 @@ function ai(s,c){
   c.type===7?d<220&&Math.abs(dx*Math.cos(c.a)+dy*Math.sin(c.a))<60&&sameStreet(c,nearest)&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y):
   c.type===4&&!c.bossKind?!c.alt&&d<205&&sameStreet(c,nearest)&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y):
   !c.rivalName&&d<170&&Math.abs(aim)<.58&&Math.sin(s.time*3+c.id*5)>.94;
- const ram=c.tactic==='Bruiser'&&!escape&&!danger&&!diversion&&!ambush&&!c.exit&&
+ const ram=counter!=='ram'&&c.tactic==='Bruiser'&&!escape&&!danger&&!diversion&&!ambush&&!c.exit&&
   d>65&&d<245&&Math.abs(aim)<.18&&Math.abs(gap(face,c.a))<.18&&c.boost>30&&
   sameStreet(c,nearest)&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y);
  return {gas,steer:(backing?-1:1)*clamp(aim*1.8,-1,1),fire:trigger,boost:(ram||d>150&&d<345&&Math.abs(aim)<.19&&c.boost>55||s.full&&(d>425||diversion)&&Math.abs(aim)<.13&&c.boost>(diversion?28:39)&&Math.hypot(goal.x-c.x,goal.y-c.y)>325),drift:Math.abs(aim)>1&&d>175,special:useSpecial,shield:wantShield,freeze:wantFreeze,mine:wantMine};
@@ -1653,6 +1724,7 @@ function step(s,inputs,dt,onImpact){
   }
  };
  dt=clamp(dt,0,.04);s.time+=dt;
+ if(s.air)Signal?.tick(s);
  if(s.full&&!s.explore){deliveries(s);assignChase(s);}
  if(s.skill&&!s.explore&&!s.fuse)assignHunters(s);
  for(const c of s.cars){
@@ -2089,7 +2161,11 @@ function step(s,inputs,dt,onImpact){
   const da=Math.max(0,a.vx*nx+a.vy*ny),db=Math.max(0,-b.vx*nx-b.vy*ny);
   const share=da/(da+db);
   const mA=a.spec.mass*(a.juggernaut>0?1.6:1),mB=b.spec.mass*(b.juggernaut>0?1.6:1);
-  a.vx-=nx*v*.58/mA;a.vy-=ny*v*.58/mA;b.vx+=nx*v*.58/mB;b.vy+=ny*v*.58/mB;
+  // A shared impulse accounts for both masses. A truck carries more
+  // speed through a light coupe. Cap the initial kick at extreme speeds.
+  const contactImpulse=Math.min(v*1.16,280)/(1/mA+1/mB);
+  a.vx-=nx*contactImpulse/mA;a.vy-=ny*contactImpulse/mA;
+  b.vx+=nx*contactImpulse/mB;b.vy+=ny*contactImpulse/mB;
   if(v>105&&!a.ram&&!b.ram){const ambA=advanced(s)&&a.cloak>0,ambB=advanced(s)&&b.cloak>0;
    if(ambA){a.cloak=0;event(s,'ambush',a.x,a.y,a.id);}
    if(ambB){b.cloak=0;event(s,'ambush',b.x,b.y,b.id);}

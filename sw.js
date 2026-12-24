@@ -1,8 +1,8 @@
 'use strict';
-const CACHE='lcr-v75',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
+const CACHE='lcr-v76',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
 const version=CACHE.slice('lcr-v'.length),assetsVersion=ASSETS_CACHE.slice('lcr-assets-v'.length),audioVersion=AUDIO_CACHE.slice('lcr-audio-v'.length);
 const shellAssets=[
- 'drivers.css','drivers.js',
+ 'drivers.css','drivers.js','signal.css','signal.js','tapes.js',
  'style.css','garage-lineup.webp','manifest.webmanifest','icon.png','bungee.woff2','barlow-condensed-600.woff2','barlow-condensed-800.woff2',
  ...'arenas shows world sky roadgl landmarks props streets dressing show-fx scene3d sound atlas sprint game'.split(' ').map(name=>name+'.js')
 ];
@@ -10,7 +10,7 @@ const shellAssets=[
 // number here and where it is loaded, so nobody downloads it twice. The cache
 // keeps its name for the same reason.
 const heavyAssets={
- materials:59,effects:59,'prop-models':61,'yard-models':61,'combat-models':71.1,'landmark-meshes':59,
+ materials:59,effects:59,'prop-models':61,'yard-models':61,'combat-models':71.1,'signal-models':76,'landmark-meshes':59,
  'car-0':60,'car-1':60,'car-2':60,'car-3':60,'car-4':60,'car-5':60,'car-6':60,'car-7':60,'car-8':73,'car-9':73,'car-10':73
 };
 const audio=[
@@ -19,9 +19,15 @@ const audio=[
  ...'airtime double frozen grudge0 grudge1 grudge2 grudge3 grudge4 grudge5 grudge6 grudge7 hillcrest kiln kiln2 overdrive start surveyor surveyor2 warden warden2 win wreck'.split(' ').map(name=>'vo-'+name)
 ];
 const shellFiles=[new Request(self.registration.scope,{cache:'reload'}),'icon.png',...shellAssets.map(path=>path+'?v='+version),
- ...'frankie calder june surveyor marrow kiln rosie johnny mona kit knox'.split(' ').map(id=>'drivers/'+id+'.webp?v=73')];
+ ...'frankie calder june surveyor marrow kiln rosie johnny mona kit knox'.split(' ').map(id=>'drivers/'+id+'.webp?v=73'),
+ ...'frankie calder june surveyor marrow kiln rosie johnny mona kit knox bus cassette laurel boombox cover'.split(' ').map(id=>'signal/'+id+'.webp?v=76')];
 const assetFiles=Object.entries(heavyAssets).map(([name,v])=>name+'.js?v='+v);
 const audioFiles=[
+ ...['call','ahead','behind','down','up','news'].flatMap(kind=>Array.from({length:11},(_,i)=>'signal/vo-'+kind+i+'.mp3?v=76')),
+ ...Array.from({length:6},(_,i)=>'signal/vo-leak'+i+'.mp3?v=76'),
+ ...Array.from({length:12},(_,i)=>'signal/vo-dial'+i+'.mp3?v=76'),
+ ...Array.from({length:7},(_,i)=>'signal/vo-tape'+i+'.mp3?v=76'),'signal/vo-after.mp3?v=76',
+ ...'tuner rewind gridDown gridUp gate arc magnet water steam bell metal award dialIn'.split(' ').map(name=>'signal/fx-'+name+'.mp3?v=76'),
  ...'sidecut tow confetti hairpin pulse afterburn riptide crossfire eruption crane saucer bowl twister wheel repair breaker shield scatterFire seekerFire mortarFire remotePlant mineDrop cloak blowoff'.split(' ').map(name=>'fm/sfx-'+name+'.mp3?v=75'),
  ...'bgm-grudge bgm-duel sfx-fare sfx-kickback sfx-crossing sfx-reentry sfx-crown sfx-payback sfx-showdown'.split(' ').map(name=>'radio/'+name+'.mp3?v=74'),
  ...Array.from({length:11},(_,i)=>'radio/vo-rematch'+i+'.mp3?v=74'),
@@ -81,6 +87,7 @@ async function audioRange(response,header){
 // Full-length songs are optional. Store just the ones played, with one full
 // download shared by the browser's overlapping byte-range requests.
 const songs=new Set('mall ironworks pier drivein suburbs fossil sprint boss'.split(' ').map(id=>self.registration.scope+'fm/'+id+'.mp3?v=75'));
+for(const id of ['deciding','callout','laststop'])songs.add(self.registration.scope+'signal/'+id+'.mp3?v=76');
 const loading=new Map();
 async function songResponse(url){
  const cache=await caches.open(AUDIO_CACHE);

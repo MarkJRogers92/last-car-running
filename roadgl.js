@@ -465,6 +465,8 @@ void main(){
   // Neon reads above paper white, so the glow pass can pick it out.
   float hot=max(col.r,max(col.g,col.b));
   col*=1.12+hdr*(attr.y==4.?.5:1.0)*smoothstep(.45,1.05,hot);
+  // Cut power to high shop neon. Road markings and brake lights stay clear.
+  col*=1.-dim*.80*smoothstep(40.,78.,world.z);
  }
  // Use radial distance so a turn cannot brighten the edges of a block.
  // The last band converges on the exact sky behind it before culling.
@@ -625,6 +627,7 @@ uniform vec3 at[4];
 uniform vec4 axle,state; // damage stage, brakes, alive, torn door side
 uniform vec4 door;       // torn door: rear x, front x, sill z, belt z
 uniform vec3 coat;
+uniform vec4 wrap; // accent RGB, signed-off design number (zero for regular paint)
 uniform float shade;
 uniform vec4 wreck;
 uniform sampler2D skin,bump,parts,street;
@@ -678,7 +681,26 @@ void main(){
  float stage=state.x;
  float gloss=0.,metal=0.;
  if(body){
-  col=mix(col,coat*clamp(bright/shade,0.,1.12),mask.r);
+  vec3 pigment=coat;
+  if(wrap.w>0.){
+   // Project from model space so the paint follows the panel through a dent,
+   // with the glass, lamps and tires excluded by the original paint mask.
+   float id=wrap.w-1.,side=abs(local.y),x=local.x;
+   float width=1.2+mod(id,3.)*.44;
+   float stripe=abs(side-3.35);
+   float dash=abs(mod(x+.58*side+id,10.)-5.);
+   float thin=clamp(fwidth(stripe)*.65,.07,1.4);
+   float band=1.-smoothstep(width-thin,width+thin,stripe);
+   float pin=1.-smoothstep(.08,.4+thin,abs(stripe-width-1.08));
+   float zig=1.-smoothstep(1.15,1.15+thin,dash);
+   float check=mod(floor((x+34.)*.33)+floor((local.z+side)*.33),2.);
+   float graphic=mod(id,4.)<1.?band:mod(id,4.)<2.?band*(.22+.78*zig):mod(id,4.)<3.?max(band*.8,check*step(side,6.)):band*(.45+.55*check);
+   float door=1.-smoothstep(1.6,1.9+thin,abs(local.z-12.));
+   graphic=max(graphic,max(pin,step(7.,side)*door*(.35+.65*(mod(id,2.)<1.?zig:check))));
+   if(id==11.)graphic=max(1.-smoothstep(2.6,2.7+thin,side),max(pin,step(7.,side)*door));
+   pigment=mix(coat,wrap.rgb,graphic*.98);
+  }
+  col=mix(col,pigment*clamp(bright/shade,0.,1.12),mask.r);
   gloss=mask.r*(stage<1.?1.:stage<2.?.82:.5);
   // Every hit adds scorched and scraped patches, worst around the dent.
   float wear=stage*.062+crush*.34+.05*step(local.z,12.);
@@ -969,11 +991,12 @@ void main(){
  }
  float light=0.;
  for(int i=0;i<carCount;i++)light+=headlights(world.xy,world.z,i);
- vec3 pools=localLight(world.xy),bounce=vec3(.65,.56,.41)*light+pools+combatLight(world.xy,world.z);
+ vec3 pools=localLight(world.xy)*(1.-dim*.75),bounce=vec3(.65,.56,.41)*light+pools+combatLight(world.xy,world.z);
  vec3 key=keyWay(),tone=keyTint();
  vec3 fill=(venue==0||venue==4?vec3(1.02,1.02,1.16):vec3(.92,.92,.98))*(.84+.26*n.z);
  fill+=tone*(.95*max(0.,dot(n,key))-.10);
  if(wide)fill+=lampLight(street,(world.xy-limits.xy)/limits.zw)*1.35*(1.-smoothstep(70.,250.,world.z))*(.75+.5*max(0.,n.z));
+ fill*=1.-dim*.62;
  vec3 col=base*(max(fill,.12)+bounce*(.72+.5*max(0.,dot(n,viewDir))))+bounce*.05;
  // Rain leaves a sheen, strongest at a glancing angle.
  vec3 r=reflect(-viewDir,n);
@@ -983,7 +1006,7 @@ void main(){
  col+=vec3(.14,.18,.28)*storm*(.4+.6*max(0.,n.z));
  // Lamplight through a window is never pure yellow.
  vec3 shine=vec3(c.rg,max(c.b,.50*min(c.r,c.g)));
- col=mix(col,shine*(1.05+hdr*.50),lamp);
+ col=mix(col,shine*(1.05+hdr*.50)*(1.-dim*.60),lamp);
  // Collectibles keep their identifying paint in deep shade. A narrow rim
  // catches light as they turn, without washing out the printed symbols.
  if(finishKind==1.){
@@ -1007,7 +1030,7 @@ function pipeline(gl){
   gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
   const u={p};
-  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','carCount','flashPos','flashCol','storm','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','paddle','state','door','coat','shade','skin','bump','parts','glowMap','beamMap','films','wreck','unit','plan','smoothed'])u[name]=gl.getUniformLocation(p,name);
+  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','carCount','flashPos','flashCol','storm','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','paddle','state','door','coat','wrap','shade','skin','bump','parts','glowMap','beamMap','films','wreck','unit','plan','smoothed'])u[name]=gl.getUniformLocation(p,name);
   gl.useProgram(p);gl.uniform1i(u.grain,0);gl.uniform1i(u.mirror,1);gl.uniform1i(u.signs,2);gl.uniform1i(u.street,3);gl.uniform1i(u.plan,15);gl.uniform1i(u.dome,9);gl.uniform1i(u.detail,10);gl.uniform1i(u.glowMap,11);gl.uniform1i(u.beamMap,12);gl.uniform1i(u.films,13);gl.uniform1f(u.presence,1);
   return u;
  }
@@ -1147,7 +1170,48 @@ function pipeline(gl){
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
  gl.activeTexture(gl.TEXTURE1);
+ // Only one rivalry poster lives on the GPU. Its slot is a small strip
+ // in the existing sign atlas and shares lighting, fog, depth and reflections.
+ let posterTicket=0,posterKey='',posterY=0,atlasHeight=0,posterLead;
+ function printPoster(s){
+  const lead=s.air?.lead;if(!lead||lead===posterLead)return;
+  const d=root.LCRDrivers?.cast[lead.type];
+  if(!d||!s.air.sign||!posterY||typeof Image!=='function')return;
+  posterLead=lead;
+  const key=[d.id,lead.you,lead.them].join('-');
+  if(posterKey===key)return;
+  posterKey=key;
+  const sheet=document.createElement('canvas'),image=new Image(),ticket=++posterTicket;
+  sheet.width=640;sheet.height=224;
+  const g=sheet.getContext('2d');
+  const put=portrait=>{
+   if(ticket!==posterTicket||gl.isContextLost())return;
+   g.fillStyle='#131524';g.fillRect(0,0,640,224);
+   g.fillStyle='#fdbe30';g.fillRect(4,4,632,216);
+   g.fillStyle='#15131c';g.fillRect(10,10,620,204);
+   if(portrait)g.drawImage(image,0,0,image.width/2,image.height,13,13,198,198);
+   else{
+    g.fillStyle='#c7271e';g.fillRect(13,13,198,198);
+    g.fillStyle='#fff4cf';g.font='900 68px Arial';g.fillText('87.3',40,136,145);
+   }
+   g.fillStyle='#ffbd22';g.font='800 32px "Barlow Condensed",sans-serif';
+   g.fillText(lead.you&&lead.them?'MATCH POINT':'87.3 FM   /   ON AIR',232,54,376);
+   g.fillStyle='#fff4d2';g.font='800 62px "Barlow Condensed",sans-serif';g.fillText(d.name.toUpperCase(),229,121,380);
+   g.fillStyle='#ae2116';g.fillRect(231,140,377,58);
+   g.fillStyle='#fff4d2';g.font='800 39px "Barlow Condensed",sans-serif';
+   g.fillText('YOU   '+lead.you+'   –   '+lead.them+'   RIVAL',258,182,331);
+   g.fillStyle='#11112630';for(let i=0;i<224;i+=5)g.fillRect(0,i,640,1);
+   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,signs);
+   gl.texSubImage2D(gl.TEXTURE_2D,0,0,posterY,gl.RGBA,gl.UNSIGNED_BYTE,sheet);
+   gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE1);
+   panels.set('air:rival',[[4,4],[636,4],[636,220],[4,220]].map(([x,y])=>[x/1536,(posterY+y)/atlasHeight]));
+   redraw();
+  };
+  image.onload=()=>put(true);image.onerror=()=>put(false);
+  if(root.location?.protocol==='file:')put(false);else image.src='drivers/'+d.id+'.webp?v=73';
+ }
  function printSigns(s){
+  ++posterTicket;posterKey='';posterLead=null;
   panels.clear();
   const sheet=document.createElement('canvas'),list=root.LCRStreets.signs(s);
   // Reuse the sign atlas and its mipmaps for the vehicle plates.
@@ -1159,7 +1223,8 @@ function pipeline(gl){
   // Plates the player can earn. The names match LOOKS in game.js.
   for(const plate of ['ROOKIE','HUNTER','S-RANK','NIGHT','ENDLESS','LEGEND','APEX-1','GOLD-6','CHAMP','MAYHEM','CROWN','EVEN'])list.push([plate,'#181b2b',plate==='LEGEND'||plate==='GOLD-6'||plate==='CHAMP'||plate==='CROWN'?'#ffcf4a':plate==='EVEN'?'#6efff4':'#efdfb9']);
   const cols=4,rows=Math.max(1,Math.ceil(list.length/cols));
-  sheet.width=cols*384;sheet.height=rows*96;
+  posterY=rows*96;atlasHeight=posterY+(root.LCRSignal?224:0);
+  sheet.width=cols*384;sheet.height=atlasHeight;
   const g=sheet.getContext('2d');
   g.textBaseline='middle';g.textAlign='center';
   list.forEach(([name,color,bg],i)=>{
@@ -1175,6 +1240,20 @@ function pipeline(gl){
    g.shadowBlur=0;
    panels.set(plate?i-firstPlate<11?i-firstPlate:'plate:'+name:decal?'car:'+name:name,[[x+3,y+4],[x+381,y+4],[x+381,y+92],[x+3,y+92]].map(([u,v])=>[u/sheet.width,v/sheet.height]));
   });
+  if(root.LCRSignal){
+   // The broadcast van and bus shelter use true, two-sided enamel signs.
+   // Keep them clear of the portrait region when a new rival takes the lead.
+   const plate=(key,x,width,label,fill,ink,size)=>{
+    const y=posterY+16;
+    g.fillStyle=fill;g.fillRect(x,y,width,168);
+    g.strokeStyle=ink;g.lineWidth=5;g.strokeRect(x+9,y+9,width-18,150);
+    g.fillStyle=ink;g.font='900 '+size+'px "Barlow Condensed",sans-serif';
+    g.fillText(label,x+width/2,y+86,width-42);
+    panels.set('air:'+key,[[x+2,y+2],[x+width-2,y+2],[x+width-2,y+166],[x+2,y+166]].map(([u,v])=>[u/sheet.width,v/sheet.height]));
+   };
+   plate('fm',660,555,'87.3  FM','#311a54','#ffe09a',132);
+   plate('route',1240,190,'13','#ffbf31','#242035',142);
+  }
   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,signs);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sheet);
   gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE1);
@@ -1261,14 +1340,28 @@ function pipeline(gl){
  function stepped(p,bias,r,g,b){
   if(count>=MANY-1)return bias;
   const n=p.length,a=p[0];let x=0,y=0,z=0;
-  for(let i=0;i<n;i++){const u=p[i],v=p[i+1<n?i+1:0];x+=(u[1]-v[1])*(u[2]+v[2]);y+=(u[2]-v[2])*(u[0]+v[0]);z+=(u[0]-v[0])*(u[1]+v[1]);}
-  let l=Math.sqrt(x*x+y*y+z*z);
-  if(l<2)return bias;
-  if((Math.abs(z)>1e-3*l?z:Math.abs(x)>1e-3*l?x:y)<0)l=-l;
-  x/=l;y/=l;z/=l;
+  if(n===3||n===4){
+   // Newell's sum for triangles and quads is the cross product of
+   // their diagonals. The short form covers most moving bodywork.
+   const b=p[1],c=p[2],d=n===4?p[3]:a;
+   const ux=c[0]-a[0],uy=c[1]-a[1],uz=c[2]-a[2],vx=d[0]-b[0],vy=d[1]-b[1],vz=d[2]-b[2];
+   x=uy*vz-uz*vy;y=uz*vx-ux*vz;z=ux*vy-uy*vx;
+  }else for(let i=0;i<n;i++){const u=p[i],v=p[i+1<n?i+1:0];x+=(u[1]-v[1])*(u[2]+v[2]);y+=(u[2]-v[2])*(u[0]+v[0]);z+=(u[0]-v[0])*(u[1]+v[1]);}
+
+  if(x===0&&y===0){
+   if(Math.abs(z)<2)return bias;
+   z=1;
+  }else{
+   let l=Math.sqrt(x*x+y*y+z*z);
+   if(l<2)return bias;
+   if((Math.abs(z)>1e-3*l?z:Math.abs(x)>1e-3*l?x:y)<0)l=-l;
+   x/=l;y/=l;z/=l;
+  }
   const d=x*a[0]+y*a[1]+z*a[2],q=Math.abs(z)>.7?0:Math.abs(x)>.7?1:2,U=q===1?1:0,V=q===0?1:2;
   let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;
   for(let i=0;i<n;i++){const u=p[i][U],v=p[i][V];if(u<u0)u0=u;if(u>u1)u1=u;if(v<v0)v0=v;if(v>v1)v1=v;}
+  // A sliver narrower than the overlap test can never hide a painted face.
+  if(u1-u0<.399||v1-v0<.399)return bias;
   const tone=r*7+g*31+b*101,first=bias,near=Math.round(d*2),way=Math.round(x*16)*73+Math.round(y*16)*179;
   // A plane can only overlap within .12 units. Look across a half-unit
   // bucket boundary only when it is close enough, allowing for float storage.
@@ -1306,8 +1399,9 @@ function pipeline(gl){
   return f.bias;
  }
  function prepare(s,build){
-  if(resident===s.mapName)return;
-  printSigns(s);
+  stock?.warmSignal(s);
+  if(resident===s.mapName){printPoster(s);return;}
+  printSigns(s);printPoster(s);
   ranges.length=0;material=0;recording=true;
   for(const b of [blocks,glows]){b.n=0;b.verts??=new Float32Array(stride*12288);}
   // `standin` names the model that takes this block's place once it has loaded.
@@ -1605,6 +1699,7 @@ function pipeline(gl){
   view.left=cx/f;view.right=(w-cx)/f;view.cp=cp;
   view.pitch=Math.abs(sp);view.eyeDepth=cam.z*sp;
   view.reset=lastBoard!==s;lastBoard=s;
+  if(view.reset&&s.air?.sign){stock?.warmSignal(s);printPoster(s);}
   flashPos.fill(0);flashCol.fill(0);
   if(lights?.length)for(let i=0,j=0;i<lights.length&&j<32;i++){
    const L=lights[i];if(!(L.r>0))continue;
@@ -1761,7 +1856,13 @@ function pipeline(gl){
     model.maps.forEach((map,i)=>{gl.activeTexture(gl.TEXTURE6+i);gl.bindTexture(gl.TEXTURE_2D,map);});
     gl.uniform2f(look.paddle,o.paddle||0,o.stage>=2?.27:0);
     gl.uniform4f(look.state,o.stage,o.brakes?1:0,o.alive?1:0,o.torn);
-    gl.uniform4f(look.wreck,o.wreck||0,o.ember||0,o.seed||0,o.hit||0);gl.uniform4fv(look.door,o.door);gl.uniform3fv(look.coat,o.coat);gl.uniform1f(look.shade,car.ref);
+    gl.uniform4f(look.wreck,o.wreck||0,o.ember||0,o.seed||0,o.hit||0);gl.uniform4fv(look.door,o.door);gl.uniform3fv(look.coat,o.coat);
+    const badge=o.wrap;
+    if(badge!=null&&root.LCRSignal){
+     const v=parseInt((root.LCRSignal.wraps[badge]||root.LCRSignal.home)[2].slice(1),16);
+     gl.uniform4f(look.wrap,(v>>16)/255,((v>>8)&255)/255,(v&255)/255,badge+1);
+    }else gl.uniform4f(look.wrap,0,0,0,0);
+    gl.uniform1f(look.shade,car.ref);
     // Positions are stored as whole numbers, 400 to a game unit.
     gl.uniform4f(look.axle,0,0,0,0);gl.uniform4fv(look.dent,o.dent);gl.uniform3fv(look.push,o.push);
     gl.uniform3fv(look.at,o.body);
@@ -1784,7 +1885,7 @@ function pipeline(gl){
  function propModels(){
   // The two scenery kits arrive independently. Combat names have their own prefix
   // and item() only requests them when their separate file has arrived.
-  const packs=()=>[root.LCRPropModels,root.LCRYardModels,root.LCRCombatModels].filter(Boolean),kit=root.LCRPropModels;
+  const packs=()=>[root.LCRPropModels,root.LCRYardModels,root.LCRCombatModels,root.LCRSignalModels].filter(Boolean),kit=root.LCRPropModels;
   if(!kit||typeof Image!=='function'||typeof atob!=='function')return null;
   const look=program(propVS,propFS),SIZE=12,MOST=4096;
   gl.uniform1i(look.skin,14);gl.uniform1f(look.hdr,post?1:0);
@@ -1818,9 +1919,16 @@ function pipeline(gl){
    let m=models.get(name);
    if(m!==undefined)return m;
    const pack=packs().find(k=>k.models[name]),q=pack?.models[name];
-   if(!q){if(root.LCRYardModels!==undefined)models.set(name,null);return null;}
+   if(!q){
+    // Optional collections can finish after the yard, or fail separately.
+    // Do not save a negative lookup while the matching file is in flight.
+    if(name.startsWith('signal-')&&root.LCRSignalModels===undefined)return null;
+    if(name.startsWith('combat-')&&root.LCRCombatModels===undefined)return null;
+    if(root.LCRYardModels!==undefined)models.set(name,null);
+    return null;
+   }
    const skin=picture(q.skin?name:pack===kit?'kit':'yard',q.skin||pack.kit,!q.skin),far=q.far?picture(name+' far',q.far):skin;
-   m={name,unit:q.unit,finish:name==='combat-cargo'?2:q.prize?1:0,skins:[skin,far],lod:q.lod.map(([rows,order,count],i)=>{
+   m={name,unit:q.unit,finish:name==='combat-cargo'?2:q.prize||name==='signal-cassette'?1:0,skins:[skin,far],lod:q.lod.map(([rows,order,count],i)=>{
     const vao=gl.createVertexArray();gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,bytes(rows),gl.STATIC_DRAW);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,bytes(order),gl.STATIC_DRAW);
@@ -1842,9 +1950,10 @@ function pipeline(gl){
    if(Math.abs(o.x-view.x)>skip||Math.abs(o.y-view.y)>skip){o.fade=undefined;return;}
    const m=get(o.m);
    if(!ready(m))return;
-   const k=o.k||1,r=m.r*k,dx=o.x-view.x,dy=o.y-view.y,d=Math.hypot(dx,dy),reach=o.reach||Math.min(2821,900+r*40);
+   const k=o.k||1,r=m.r*k,dx=o.x-view.x,dy=o.y-view.y,d2=dx*dx+dy*dy;
    const a=dx*view.fx+dy*view.fy,side=dy*view.fx-dx*view.fy,depth=a*view.cp+view.eyeDepth+r+view.pitch*(Math.abs(o.z)+m.z*k);
-   if(d-r>2821||depth<=0||side>depth*view.right+r*1.6||-side>depth*view.left+r*1.6){o.fade=undefined;return;}
+   if(d2>(2821+r)*(2821+r)||depth<=0||side>depth*view.right+r*1.6||-side>depth*view.left+r*1.6){o.fade=undefined;return;}
+   const d=Math.sqrt(d2),reach=o.reach||Math.min(2821,900+r*40);
    const fresh=view.reset||o.fade===undefined,near=d-r<reach*(fresh||!o.fade?1:1.05),clear=near&&!(o.own&&obstructs(o.own));
    o.fade=fresh?+clear:clear?Math.min(1,o.fade+dt/.4):Math.max(0,o.fade-dt/(near?.15:.4));
    const presence=o.fade*(o.show??1);
@@ -1870,20 +1979,23 @@ function pipeline(gl){
    else{data[j+4]=data[j+5]=0;data[j+6]=Math.sin((o.a||0)/2);data[j+7]=Math.cos((o.a||0)/2);}
    data[j+8]=c?c[0]:1;data[j+9]=c?c[1]:1;data[j+10]=c?c[2]:1;data[j+11]=presence;
   }
-  let extra=[];
+  let extra=[],warmed;
   const combat=[];
   // These objects have already passed the scene's visibility check. Draw
   // exactly the current frame, including the instant a crate breaks.
   function item(name,x,y,z,a,k=1,q,paint){
-   if(!root.LCRCombatModels)return false;
-   const m=get('combat-'+name);
+   const route=name.startsWith('signal-');
+   if(route?!root.LCRSignalModels:!root.LCRCombatModels)return false;
+   const m=get(route?name:'combat-'+name);
    if(!ready(m))return false;
    let dye;
    if(paint){
     const rgb=parseInt(paint.slice(1),16);
     dye=[(rgb>>16)/255,((rgb>>8)&255)/255,(rgb&255)/255];
    }
-   combat.push({level:m.lod[0],x,y,z,a,k,q,dye});
+   const d=route?Math.hypot(x-view.x,y-view.y):0;
+   const step=route&&d>m.r*7+165?d>m.r*14+440?2:1:0;
+   combat.push({level:m.lod[step],x,y,z,a,k,q,dye});
    return true;
   }
   // Unpack every shape in small steps while the garage is up, so that the
@@ -1893,12 +2005,22 @@ function pipeline(gl){
   // Lists what each file brings, once. True when there was something new.
   function unpack(){
    const fresh=packs().filter(k=>!listed.has(k)),idle=!waiting.length;
-   for(const k of fresh){listed.add(k);waiting.push(...Object.keys(k.models));}
+   for(const k of fresh){
+    listed.add(k);
+    // Signal pieces are requested by the current arena only.
+    if(k!==root.LCRSignalModels)waiting.push(...Object.keys(k.models));
+   }
    if(fresh.length&&idle&&typeof setTimeout==='function')setTimeout(step,60);
    return !!fresh.length;
   }
   unpack();
   return {look,has,unpack,item,
+   warmSignal(s){
+    if(!root.LCRSignalModels||!s.air?.active||warmed===s.air.active)return;
+    warmed=s.air.active;
+    for(const i of s.air.active)if(s.props[i]?.model)get('signal-'+s.props[i].model);
+    get('signal-cassette');get('signal-beacon');
+   },
    waiting:list=>list.some(o=>{const m=get(o.m);return !!m&&!ready(m)&&!m.skins.some(q=>q.failed);}),
    fill(list){fixed=list;for(const o of list){o.fade=o.lod=undefined;get(o.m);}},
    loose(list){extra=list;},

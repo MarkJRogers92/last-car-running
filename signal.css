@@ -1,0 +1,312 @@
+/* The cassette rack uses the garage's cream stock, chrome yellow and ink. */
+#garageFiles{position:absolute;z-index:3;top:max(50px,calc(79*var(--u)));right:calc(44*var(--u));display:flex;gap:calc(19*var(--u));align-items:center}
+#menu[data-view=looks] #garageFiles{display:none}
+#menu #garageFiles #meetDriver{position:relative;top:auto;right:auto;text-align:left}
+#menu #openTapes{
+ position:relative;display:grid;grid-template-columns:auto 1fr;column-gap:.48em;text-align:left;text-transform:uppercase;
+ padding:.24em .8em .24em .12em;border:2px solid #17140f;box-shadow:0 0 0 3px #ebc65b,0 7px 13px #000b;
+ font:800 clamp(15px,calc(23*var(--u)),31px)/1 var(--sign);transform:rotate(-2deg);background:#fff1c4;color:#19150f
+}
+#openTapes i,.airStrip i,.airFooter i,.trophyPlate i{display:block;background:center/contain no-repeat url("signal/cassette.webp?v=76")}
+#openTapes i{grid-row:1/3;width:3.6em;height:3em;background-size:112%}
+#openTapes strong{align-self:end;font:400 .96em/1.1 var(--display)}
+#openTapes small{font-size:.8em;letter-spacing:.045em;margin-top:.22em;color:#a1190c;white-space:nowrap}
+#menu #openTapes:hover{transform:none;background:white}
+#menu #openTapes[data-found=true]{background:#fec834}
+#airDesk{
+ --ivory:#fff2cf;--straw:#f9c337;--oxide:#b61b13;--ink:#171410;--teal:#76f7e5;
+ padding:0;max-width:none;max-height:94dvh;width:min(960px,94vw);overflow:auto;overscroll-behavior:contain;
+ border:4px solid var(--ink);border-radius:1px;box-shadow:0 0 0 3px var(--straw),0 24px 90px #000c;
+ background:var(--ivory);color:var(--ink);font:600 clamp(16px,min(2.05vw,2.5dvh),21px)/1.16 var(--sign)
+}
+#airDesk::backdrop{background:rgba(7,6,11,.84);backdrop-filter:blur(4px)}
+#airDesk button{
+ background:var(--ink);border:2px solid var(--ink);border-radius:0;font:800 1em/1.1 var(--sign);
+ text-transform:uppercase;padding:.48em .72em;color:var(--ivory);letter-spacing:.02em;box-shadow:none
+}
+#airDesk button:enabled:hover{background-color:var(--oxide);color:white}
+#airDesk button:disabled{opacity:.56;cursor:default}
+#airDesk button:focus-visible{outline:3px solid #ff6e31;outline-offset:2px}
+.airBar,.airTabs,.airFooter,.airActions,.airHeader,.sleeveBase,.sleevePrint,.trophyPlate,#swatchLine,.tieBoard{display:flex;align-items:center}
+.airBar{padding:.48em .68em .48em 1.05em;background:var(--ink);color:var(--ivory);gap:.75em;text-transform:uppercase}
+.airBar strong{font:400 1.34em/1 var(--display);color:var(--straw);white-space:nowrap}
+.airBar span{letter-spacing:.095em;font-weight:800;white-space:nowrap}
+.airMeter{flex:1;height:.65em;background:repeating-linear-gradient(115deg,var(--straw) 0 5px,transparent 5px 9px);opacity:.86;margin-inline:.4em}
+#airDesk #airClose{font-size:1.55em;width:1.31em;height:1.31em;padding:0;line-height:.8;background:var(--ivory);color:var(--ink)}
+#airDesk #airClose:hover{background:var(--oxide);color:white}
+.airTabs{border-bottom:3px solid var(--ink);display:grid;grid-template-columns:1fr 1fr}
+#airDesk .airTabs button{display:flex;justify-content:space-between;align-items:center;border:0;background:#e9d9b3;color:#56442e;padding:.57em .95em;font-size:1.14em;letter-spacing:.04em}
+#airDesk .airTabs button:first-child{border-right:3px solid var(--ink)}
+#airDesk .airTabs [aria-pressed=true]{background:var(--straw);color:var(--ink)}
+#airDesk .airTabs button:hover{color:var(--ink);background:#ffda6d}
+.airTabs small{font:400 .78em/1 var(--display);letter-spacing:0}
+#tapePanel,.rivalLayout{
+ display:grid;grid-template-columns:minmax(0,.93fr) minmax(0,1.14fr);align-items:center;gap:1.5em;padding:1.28em 1.45em;
+ background:radial-gradient(#41240016 .7px,transparent 1px) 0 0/4px 4px,linear-gradient(110deg,#f7d88960,#fffff440 60%)
+}
+.sleeve,#rivalPoster{background:var(--ink);border:3px solid var(--ink);box-shadow:.25em .28em 0 #3b240c40;position:relative}
+.sleeve{transform:rotate(-1.7deg);background:var(--ink) url("signal/cover.webp?v=76") center/cover no-repeat;aspect-ratio:.96;display:flex;flex-direction:column;justify-content:space-between}
+.sleevePrint,.sleeveBase{justify-content:space-between;line-height:1;font-weight:800;text-transform:uppercase}
+.sleevePrint b,.sleevePrint span{display:block;margin:.75em;font-size:.85em;color:var(--ink);padding:.27em .4em;background:var(--straw);letter-spacing:.06em}
+.sleevePrint span{background:var(--ink);color:var(--ivory)}
+.sleeveBase{background:var(--ink);padding:.65em .58em .5em;color:var(--ivory);gap:.55em}
+.sleeveBase strong{font:400 .85em/1 var(--display);color:var(--straw)}
+.sleeveBase small{font-size:.76em;white-space:nowrap}
+.airDetail{min-width:0}
+.airHeader{gap:.65em}
+#airFace{width:3.5em;flex:none;border:2px solid var(--ink)}
+#airDesk h2{margin:.09em 0 0;font:400 1.73em/1.04 var(--display);text-transform:uppercase;color:var(--oxide);letter-spacing:-.025em}
+#airPlace,#rivalRide,.transcript b{font-size:.94em;text-transform:uppercase;font-weight:800;letter-spacing:.07em}
+#airRows{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:1em 0 .86em}
+#airDesk #airRows button{padding:.55em .1em .5em;display:grid;align-items:center;background:#d9cfb060;border:2px dashed #534c38aa;color:#4b4437;gap:.31em;position:relative;letter-spacing:0}
+#airRows b{font:400 1em/1 var(--display)}
+#airRows small{font-size:.71em;white-space:nowrap}
+#airDesk #airRows [data-have=true]{background:var(--ink);border:2px solid var(--ink);color:var(--straw)}
+#airDesk #airRows button[aria-pressed=true]{background:var(--oxide);color:white;border:2px solid var(--ink);box-shadow:0 3px var(--ink)}
+#airDesk #airRows button:hover{background:var(--straw);color:var(--ink)}
+.transcript{border-top:2px solid var(--ink);border-bottom:1px dashed #7b694e;padding:.75em 0 .85em;min-height:7em}
+.transcript b{color:#8f1a10;display:flex;align-items:center;gap:.42em}
+.transcript b::before{content:"";display:inline-block;background:currentColor;width:.56em;height:.56em;border-radius:50%}
+#airDesk[data-playing=true] .transcript b::before{background:#fc3715;box-shadow:0 0 0 3px #aa060320}
+.transcript p,#seriesState,#counterNote,.airRules{margin:.26em 0 0;line-height:1.24}
+.airActions{gap:.48em;margin-top:.8em;flex-wrap:wrap}
+#airDesk .airActions button:first-child{background:var(--oxide);border-color:var(--oxide);color:white}
+#airDesk .airActions button:first-child:hover{background:var(--ink);border-color:var(--ink)}
+#airHint{margin-left:auto;color:#684724;font-weight:800;text-transform:uppercase;font-size:.78em;white-space:nowrap}
+.airFooter{background:var(--ink);padding:.32em .7em;gap:.45em}
+.airFooter i{width:3.2em;height:2.45em;background-image:url("signal/boombox.webp?v=76");background-size:116%}
+#airDesk #airTuned{font-size:.9em;color:var(--teal);padding-inline:.35em}
+#airDesk #airTuned[aria-pressed=false]{color:var(--ivory)}
+#airDesk #airDone{background:var(--straw);color:var(--ink);padding-inline:1.35em}
+#airDesk #airDone:hover{background:white}
+#airSave{margin-inline:auto;color:var(--ivory);font-size:.87em}
+#rivalPoster{transform:rotate(-1.4deg);align-self:center}
+#rivalFace{width:100%;border:0}
+#rivalPoster[data-won=true] #rivalFace,#victoryArt{background-size:100% 100%}
+.trophyPlate{justify-content:center;text-transform:uppercase;letter-spacing:.04em;font-weight:800;color:var(--straw);gap:.32em}
+.trophyPlate i,.airStrip[data-art=cup] i{background-image:url("signal/laurel.webp?v=76")}
+.trophyPlate i{height:2.35em;width:2.35em}
+#rivalPoster[data-won=false] .trophyPlate{filter:grayscale(1);color:#ddd2b6}
+.tieBoard{background:var(--ink);color:var(--ivory);padding:.44em .7em;justify-content:space-between;font-weight:800;gap:.48em;text-transform:uppercase;margin:.66em 0}
+.tieBoard b{font:400 1.75em/1 var(--display);color:var(--straw)}
+.tieBoard em{font-style:normal;border:1px solid #867e67;font-size:.78em;letter-spacing:.06em;padding:.22em .34em}
+#seriesState{font-weight:800}
+#counterNote{font-size:.95em}
+#swatchLine{gap:.66em;padding:.68em 0;margin-top:.78em;border-block:1px dashed #635339}
+#swatchLine i{display:block;background:repeating-linear-gradient(122deg,var(--one) 0 14px,var(--two) 14px 20px,var(--one) 20px 24px,var(--two) 24px 26px);border:2px solid var(--ink);width:4.25em;height:2.25em}
+#swatchLine strong{display:block;text-transform:uppercase;font-weight:800}
+.airRules{font-size:.84em;margin-top:.85em;color:#664931}
+#airCast{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));padding:.69em .92em .83em;gap:.39em;background:#3b3328}
+#airDesk #airCast .portrait{border:2px solid #181410;padding:0;width:100%;position:relative;background:var(--ink) var(--face) left center/200% 100% no-repeat}
+#airDesk #airCast button[aria-pressed=true],#airDesk #airCast button:hover{outline:3px solid var(--straw)}
+#airCast [data-gold=true]::after{content:"★";color:var(--straw);background:var(--ink);font-size:.8em;position:absolute;right:0;top:0;padding:1px 3px}
+#result .airStrip{width:100%;display:flex;gap:.52em;align-items:center;text-align:left;background:#191722;border:2px solid var(--black);color:#fff4d6;padding:.28em .42em;margin:.48em 0;line-height:1.08}
+#result .airStrip:hover{background:#382840}
+.airStrip i{flex:0 0 3.1em;aspect-ratio:1.05}
+.airStrip[data-art=rival] i{background-image:url("signal/boombox.webp?v=76")}
+.airStrip b{display:block;color:#ffce3a;text-transform:uppercase;font-weight:800}
+.airStrip small{display:block;margin-top:.32em;color:#fff3d7;font-weight:600;font-size:.91em}
+.airStrip em{margin-left:auto;font:400 1.28em/1 var(--display);color:#7ae7de}
+#driverCall[data-air=host]{border-color:#76ffed;background:#11121df5}
+#driverCall[data-air=host] b{color:#76ffed}
+#driverCall[data-air=rival]{border-color:#ffba36}
+#driverCall[data-air=leak]{border-color:#ff8639;background:repeating-linear-gradient(#161519 0 3px,#261f29 3px 4px)}
+#driverCall[data-air=leak] b{color:#ffb35c}
+#driverCall[data-air=leak] .portrait{filter:grayscale(.86) sepia(.5)}
+#driverCall:is([data-air=host],[data-air=rival],[data-air=leak]){max-width:min(39vw,520px);line-height:1.12}
+#replayWho{right:176px}
+#mapPanel #mapBus{color:#181411;background:#ffcb39;border-color:#ffcb39;white-space:nowrap}
+#mapPanel #mapBus[aria-pressed=true]{background:#a71b13;color:white}
+@media(max-width:860px){
+ #airDesk{width:95vw;font-size:17px}
+ #tapePanel,.rivalLayout{padding:1em;gap:1.05em;grid-template-columns:39% minmax(0,1fr)}
+ #airRows small{font-size:.69em}
+ #airCast{gap:.28em}
+ #airDesk .airActions button{font-size:.95em}
+ #airHint{display:none}
+}
+@media(max-width:820px) and (orientation:portrait){
+ #garageFiles{top:54px;left:4vw;right:4vw;justify-content:space-between;gap:8px}
+ #menu #garageFiles :is(#openTapes,#meetDriver){font-size:clamp(12px,3.4vw,15px)}
+ #menu #rematchTicket{top:calc(59px + clamp(12px,3.4vw,15px)*4.12);left:4vw;right:auto}
+ #driverCall:is([data-air=host],[data-air=rival],[data-air=leak]){max-width:85%}
+}
+@media(max-height:530px) and (orientation:landscape){
+ #garageFiles{top:43px;gap:10px}
+ #menu #garageFiles :is(#openTapes,#meetDriver){font-size:clamp(11px,1.75vw,14px)}
+ #menu #rematchTicket{top:calc(47px + clamp(11px,1.75vw,14px)*4.3);right:calc(44*var(--u));font-size:12px}
+ #airDesk{font-size:15px}
+ .airBar{padding-block:.26em}
+ #airDesk .airTabs button{padding-block:.37em}
+ #tapePanel,.rivalLayout{grid-template-columns:minmax(0,.64fr) minmax(0,1.35fr);padding:.7em 1em;gap:1.2em}
+ .transcript{min-height:0;padding:.41em 0}
+ #airRows{margin:.55em 0}
+ .sleeveBase{display:block}
+ .sleeveBase small{display:block;padding-top:.32em}
+ #airDesk h2{font-size:1.45em}
+}
+@media(max-width:660px) and (orientation:portrait){
+ #airDesk{width:94vw;font-size:clamp(15px,4.2vw,18px);max-height:94dvh}
+ .airBar{padding:.34em .56em}
+ .airBar strong{font-size:1.15em}
+ .airBar span{font-size:.84em}
+ #airDesk .airTabs button{font-size:.93em;padding:.86em .5em;letter-spacing:0}
+ #tapePanel,.rivalLayout{display:block;padding:.9em}
+ .sleeve,#rivalPoster{margin:0 auto .85em;width:min(58%,23dvh)}
+ .sleevePrint{font-size:.75em}
+ .sleeveBase{padding:.35em;justify-content:center}
+ .sleeveBase strong{font-size:.7em}
+ .sleeveBase small{display:none}
+ #airDesk h2{font-size:1.44em}
+ #airFace{width:3em}
+ #airRows{margin:.65em 0;gap:3px}
+ #airDesk #airRows button{font-size:.86em;padding:.6em 0}
+ .transcript{min-height:0}
+ .airActions{gap:.4em}
+ #airDesk .airActions button{min-height:42px}
+ #airCast{grid-template-columns:repeat(6,1fr);gap:.45em}
+ .airFooter{gap:.28em;padding:.4em .5em;flex-wrap:wrap}
+ #airSave:not(:empty){order:3;flex-basis:100%;text-align:center}
+ #airDesk #airDone{margin-left:auto;padding-inline:1em}
+ .trophyPlate{font-size:.82em}
+ #counterNote{min-height:1.3em}
+}
+@media(max-width:530px){
+ #mapPanel .mapHead:has(#mapBus:not([hidden])){grid-template-columns:repeat(5,minmax(0,1fr))}
+ #mapPanel .mapHead:has(#mapBus:not([hidden])) button{padding-inline:2px;font-size:.78rem;white-space:normal}
+ #replayWho{right:96px}
+}
+@media(prefers-reduced-motion:reduce){
+ #menu #openTapes,#rivalPoster,.sleeve{transform:none}
+}
+
+/* Keep the desk controls and results in reach on shorter screens. */
+@media(min-width:861px) and (max-height:850px){
+ #airDesk{font-size:clamp(16px,2.28dvh,19px);width:min(94vw,114dvh)}
+ .rivalLayout,#tapePanel{padding-block:.9em;grid-template-columns:minmax(0,.83fr) minmax(0,1.17fr)}
+ #airCast{padding-block:.55em}
+}
+@media(max-height:530px) and (orientation:landscape){
+ #airDesk{font-size:clamp(13px,3.6dvh,15px);width:min(94vw,850px)}
+ #tapePanel,.rivalLayout{grid-template-columns:25% minmax(0,1fr);gap:1em;padding:.6em .9em}
+ #airDesk .airTabs button{padding-block:.35em}
+ #airDesk .airActions button{padding-block:.48em}
+ .sleeveBase{padding:.33em}
+ .sleeveBase small,.airRules{display:none}
+ #airRows{margin:.4em 0}
+ #airDesk #airRows button{padding-block:.32em}
+ .airActions{margin-top:.5em}
+ .airFooter{padding-block:.15em}
+ .airFooter i{height:2.2em}
+ #airDesk .airBar{padding-block:.18em}
+ .tieBoard{margin:.34em 0;padding:.25em .55em}
+ #swatchLine{margin-top:.38em;padding:.36em 0}
+ #rivalPoster{width:min(100%,36dvh);justify-self:center}
+ .trophyPlate i{width:1.6em;height:1.6em}
+ .trophyPlate{font-size:.85em}
+ #airCast{padding:.35em 1.2em;gap:.65em;justify-content:space-evenly;grid-template-columns:repeat(11,minmax(0,min(6.5vw,12dvh)))}
+}
+@media(max-width:660px) and (orientation:portrait){
+ #airDesk .airBar{padding-block:.23em}
+ #airDesk .airTabs button{padding-block:.65em}
+ .rivalLayout{display:grid;grid-template-columns:31% minmax(0,1fr);gap:.7em;padding:.78em}
+ #rivalPoster{width:auto;margin:0;align-self:center;grid-column:1;grid-row:1/4;transform:rotate(-1deg)}
+ #rivalPoster .trophyPlate{display:block;text-align:center;font-size:.73em;line-height:1.25;letter-spacing:0;padding:.32em}
+ #rivalPoster .trophyPlate i{display:none}
+ .rivalLayout article{display:contents}
+ .rivalLayout article>*{grid-column:1/-1}
+ .rivalLayout article>:is(small,h2,.tieBoard){grid-column:2}
+ .rivalLayout article small{font-size:.85em}
+ .rivalLayout article .tieBoard{margin:0;padding:.42em .45em;gap:.25em;font-size:.88em}
+ .rivalLayout .tieBoard em{font-size:.8em;letter-spacing:0}
+ #airDesk .rivalLayout h2,.rivalLayout .airActions,.rivalLayout p,#seriesState,#counterNote,#swatchLine{margin:0}
+ #swatchLine{padding:.45em 0}
+ .rivalLayout .airActions button{flex:1;min-width:0}
+ .airRules{font-size:.89em}
+ #airCast{padding:.65em .87em}
+ #airDesk #airRows small{font-size:clamp(8px,2.51vw,11px)}
+ .airFooter i{height:2.2em}
+}
+@media(min-width:831px){
+ #shell[data-mode=ended] .end:has(#airResult:not([hidden])){
+  grid-template-columns:1fr 1fr 48%;column-gap:12px;max-width:964px;
+  padding:clamp(10px,1.8dvh,20px);border-width:8px
+ }
+ #shell[data-mode=ended] .end:has(#airResult:not([hidden]))>*{grid-column:1/3}
+ #shell[data-mode=ended] .end:has(#airResult:not([hidden])) #standings{grid-column:3;grid-row:1/15}
+ #shell[data-mode=ended] .end:has(#airResult:not([hidden])) #runAgain{display:block}
+ #shell[data-mode=ended] .end:has(#airResult:not([hidden])) #copySummary{grid-column:1}
+ #shell[data-mode=ended] .end:has(#airResult:not([hidden])) #back{grid-column:2;min-height:40px;margin-top:7px}
+ #shell[data-mode=ended] .end:has(#airResult:not([hidden])) #copyStatus{grid-row:14}
+ #shell[data-mode=ended] .end:has(#airResult:not([hidden])) #again{padding:.36em}
+ #shell[data-mode=ended] .end:has(#airResult:not([hidden])) #endTitle{margin:.1em 0}
+ #result:has(#airResult:not([hidden])) #recap{margin:6px 0}
+}
+@media(min-width:831px) and (max-height:820px){
+ #result:has(#airResult:not([hidden])) #victoryCard{font-size:.96rem;line-height:1.05}
+ #result:has(#airResult:not([hidden])) #victoryArt{width:82px}
+ #result:has(#airResult:not([hidden])) #nextUnlock{padding:6px 9px;margin-block:6px}
+ #result:has(#airResult:not([hidden])) #recap{padding-block:.22em}
+ #result:has(#airPause:not([hidden])){padding-block:8px}
+ #result:has(#airPause:not([hidden])) .end{padding-block:10px}
+ #result:has(#airPause:not([hidden])) #driverBoard{margin-block:6px}
+ #result:has(#airPause:not([hidden])) h2{font-size:2.45rem;margin:.12em 0}
+}
+/* Keep the whole field together with the controls in the pause panel. */
+#result[data-rivals=true]:has(#airPause:not([hidden])){justify-content:center}
+@media(min-width:720px) and (min-height:501px){
+ #result[data-rivals=true]:has(#airPause:not([hidden])){padding:clamp(10px,2.2vw,32px)}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])){
+  display:grid;grid-template-columns:minmax(245px,42fr) minmax(330px,58fr);
+  align-items:center;column-gap:1em;width:min(100%,892px);max-width:none;padding:clamp(14px,1.7vw,24px)
+ }
+ #result[data-rivals=true] .end:has(#airPause:not([hidden]))>*{grid-column:1}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])) #driverBoard{grid-column:2;grid-row:1/12;margin:0;align-self:stretch}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])) #driverBoard li{align-content:center}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])) #runAgain{display:block}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])) #endTitle{margin:.1em 0;font-size:clamp(2.65rem,5vw,3.65rem)}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])) :is(.tag,.lead){margin:0}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])) .pauseTools button{flex:1 1 0;padding-inline:3px;font-size:1.05rem}
+}
+@media(min-width:620px) and (max-height:500px){
+ #result[data-rivals=true]:has(#airPause:not([hidden])){padding:5px 10px}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])){border-width:5px;padding:6px 9px}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])) #endTitle{margin:0;font-size:1.95rem}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])) #driverBoard{grid-row:1/10;grid-template-columns:repeat(3,minmax(0,1fr));margin-block:0}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])) :is(.tag,.lead){font-size:1rem;margin:0}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])) .airStrip{margin:0;font-size:1rem}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])) #again{min-height:42px;font-size:1.34rem;padding:.25em}
+ #airDesk #airCast{gap:.35em;grid-template-columns:repeat(11,minmax(0,10dvh))}
+ #airDesk .airBar{padding-block:.1em}
+ #airDesk .airTabs button{padding-block:.24em}
+ #airDesk .airFooter{padding-block:.1em}
+ #airDesk .rivalLayout{padding-block:.35em}
+}
+@media(max-width:719px) and (max-height:740px){
+ #result[data-rivals=true]:has(#airPause:not([hidden])){padding:7px}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])){border-width:6px;padding:9px}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])) :is(.tag,.lead){margin:0}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])) #endTitle{font-size:1.95rem;margin:0}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])) #driverBoard{margin-block:6px}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])) #driverBoard i{max-width:46px}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])) #driverBoard li{padding:4px}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])) .airStrip{font-size:1rem}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])) .pauseTools button{font-size:1rem;flex:1 1 0;padding-inline:3px}
+ .sleeve{width:min(58%,19dvh)}
+}
+#battle[data-kind=series]{--accent:#f4abff}
+#standings .seriesLink{
+ min-width:52px;min-height:32px;padding:3px 6px;color:#17140f;font:800 1rem/1 var(--sign);
+ border:1px solid #17140f40;background:#fff8dd85;font-variant-numeric:tabular-nums;white-space:nowrap
+}
+#standings .seriesLink:disabled{background:none;color:#ffce33;border:0;opacity:1}
+#standings .seriesLink[data-score=won]{background:#ffc324}
+#standings .seriesLink[data-score=up]{background:#bcf2d8}
+#standings .seriesLink:is([data-score=lost],[data-score=down]){background:#ffccc1}
+#standings .seriesLink:enabled:hover{background:#17140f;color:#ffce33}
+#standings:has(#reportSeries:not([hidden])) tbody td{padding-block:4px}
+@media(max-width:500px){
+ #standings:has(#reportSeries:not([hidden])) th,#standings:has(#reportSeries:not([hidden])) td{padding-inline:2px}
+ #standings:has(#reportSeries:not([hidden])) #statsList i{width:10vw}
+ #standings .seriesLink{min-width:44px;min-height:38px;font-size:.93rem;padding-inline:4px}
+}

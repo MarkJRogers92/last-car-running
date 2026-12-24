@@ -71,7 +71,7 @@ const cast=[
 ];
 function create($,garage,career,pick,save){
  const files=$('driverFiles'),tiles=$('fileTiles'),list=$('rivalGrid'),count=Math.min(cast.length,garage.length);
- let invite,openedFrom,preview=null,at=0,chapter=0,open=false,player=0,until=0,roll=false,lastRadio=-10;
+ let invite,openedFrom,preview=null,at=0,chapter=0,open=false,player=0,until=0,roll=false,lastRadio=-10,bulletin=false;
  const wins=i=>career.driverWins[i]||0;
  const alt=i=>wins(i)>0&&career.driverOutfits[i]===1;
  function portrait(el,i,second=alt(i)){
@@ -197,7 +197,7 @@ function create($,garage,career,pick,save){
   if(press(0))$('fileDrive').click();
  }
  function start(s){
-  until=0;lastRadio=-10;roll=!!s.matchRules;
+  until=0;lastRadio=-10;roll=!!s.matchRules;bulletin=false;
   $('driverCall').hidden=true;$('victoryCard').hidden=true;
   portrait($('radioArt'),s.rematch?s.cars[s.rematch]?.type:s.vendetta?s.cars[s.vendetta]?.type:
      s.chapter&&s.chapter!=='boss'?s.cars[1]?.type:undefined,false);
@@ -211,7 +211,7 @@ function create($,garage,career,pick,save){
    const c=s.cars[i+1],row=list.children[i];row.hidden=!c;if(!c)continue;
    const [pic,name,car]=row.children;portrait(pic,c.type,false);
    name.textContent=cast[c.type]?.name||c.spec.name;
-   car.textContent=c.id===s.rematch?'REMATCH +400':c.spec.name;
+   car.textContent=c.id===s.rematch?'REMATCH +400':s.air?.lead.id===c.id&&s.air.tied?'TIED 1–1':c.id===s.invited?(s.air?.called?'CALLED OUT':'UNFINISHED'):c.spec.name;
    row.setAttribute('data-rematch',String(c.id===s.rematch));
    row.setAttribute('data-grudge',String(!!c.vendetta));
   }
@@ -219,30 +219,50 @@ function create($,garage,career,pick,save){
  function call(s,id,kind){
   const c=s.cars[id],d=cast[c?.type],duel=kind==='duel';
   if(!s.matchRules||!id||!d||(!duel&&(s.time-lastRadio<6||c.cloak>0||!c.hp)))return;
-  lastRadio=s.time;roll=false;until=s.time+(duel?3:2.5);
+  lastRadio=s.time;roll=false;until=s.time+(duel?3:2.5);bulletin=false;
+  $('driverCall').setAttribute('data-air','false');
   $('driverCall').setAttribute('data-duel',String(duel));
   portrait($('callerArt'),c.type,false);portrait($('versusArt'),duel?s.cars[0].type:undefined);
   $('callerName').textContent=duel?'Final two   •   '+d.name:d.name;
   $('callerLine').textContent='“'+d[kind]+'”';
   return kind+c.type;
  }
+ function broadcast(s,key,urgent=false){
+  const line=root.LCRSignal?.lines[key];
+  if(!line||!s.air||!career.signal?.tuned||(!urgent&&(s.time<until+.42||s.cars[0].backAt||s.duel)))return false;
+  const d=cast[line.who],leak=key.startsWith('leak'),host=key.startsWith('news')||key.startsWith('dial');
+  roll=false;bulletin=true;lastRadio=s.time;
+  until=s.time+Math.max(2.25,Math.min(5.1,line.text.length/15+.55));
+  const box=$('driverCall');
+  box.setAttribute('data-air',leak?'leak':host?'host':'rival');box.setAttribute('data-duel','false');
+  portrait($('callerArt'),line.who,false);$('versusArt').hidden=true;
+  $('callerName').textContent=(leak?'13   /   ':host?'87.3 FM   /   ':'')+d.name;
+  $('callerLine').textContent='“'+line.text+'”';
+  box.hidden=false;
+  return true;
+ }
  function tick(s,driving,intro,finale){
   if(!s.matchRules)return;
   if(driving||s.time>=3||finale)roll=false;
   if(!roll&&!list.hidden)list.hidden=true;
-  const hide=!!(intro||finale||s.time>=until||s.cars[0].backAt);
+  const hide=!!(intro||s.time>=until||!bulletin&&(finale||s.cars[0].backAt)||bulletin&&!career.signal?.tuned);
   if($('driverCall').hidden!==hide)$('driverCall').hidden=hide;
  }
  function finish(i){
   const d=cast[i];if(!d)return;
   const n=career.driverWins[i]=Math.min(999999,wins(i)+1);
   badge(i);portrait($('victoryArt'),i,true);
+  if(root.LCRSignal){
+   const art=$('victoryArt');
+   art.style.setProperty('--face','url("signal/'+d.id+'.webp?v=76")');
+   art.setAttribute('aria-label',d.name+' celebrating');
+  }
   $('victoryName').textContent=d.name+'   •   “'+d.win+'”';
   $('victoryText').textContent=n===1?d.chapter:d.ending;
   $('victoryUnlock').textContent=n===1?'New chapter and '+d.outfit+' outfit in Driver Files':n===2?'Ending unlocked in Driver Files':'Win '+n+' with '+garage[i].name;
   $('victoryCard').hidden=false;
  }
- return {ticket,report,badge,portrait,show,close,key,pad,start,call,tick,finish,get open(){return open;}};
+ return {ticket,report,badge,portrait,broadcast,show,close,key,pad,start,call,tick,finish,get open(){return open;}};
 }
 root.LCRDrivers={cast,create};
 })(typeof window==='object'?window:globalThis);
