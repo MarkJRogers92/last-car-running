@@ -64,16 +64,19 @@ test('the original four specials and six arena events route to their own cues wi
 test('each new recording has a single asset and the optional songs stay out of the install manifest',()=>{
  const scope='https://example.test/game/',box={self:{registration:{scope},addEventListener(){}},Request};
  vm.runInNewContext(source('sw.js')+';this.fm=audioFiles.filter(f=>f.startsWith("fm/"));this.urls=[...songs];',box);
- assert.equal(box.fm.length,24);assert.equal(box.urls.length,8);
+ assert.equal(box.fm.length,24);assert.equal(box.urls.length,11);
  const files=[...box.fm,...box.urls.map(url=>url.slice(scope.length))];
+ const venue=files.filter(f=>f.startsWith('fm/'));
+ assert.equal(venue.length,32);
+ assert.deepEqual(files.filter(f=>f.startsWith('signal/')).sort(),['signal/callout.mp3?v=76','signal/deciding.mp3?v=76','signal/laststop.mp3?v=76']);
  const dir=path.join(__dirname,'../dist/fm');
- assert.deepEqual(files.map(f=>f.slice(3).split('?')[0]).sort(),fs.readdirSync(dir).filter(f=>f.endsWith('.mp3')).sort());
+ assert.deepEqual(venue.map(f=>f.slice(3).split('?')[0]).sort(),fs.readdirSync(dir).filter(f=>f.endsWith('.mp3')).sort());
  const content=new Set();
  for(const file of files){
   const mp3=fs.readFileSync(path.join(__dirname,'../dist',file.split('?')[0]));
   assert.ok(mp3.length>(file.startsWith('fm/sfx-')?4000:1000000));content.add(mp3.toString('base64'));
  }
- assert.equal(content.size,32);
+ assert.equal(content.size,35);
 });
 test('overlapping media ranges share one complete download and replay offline',async()=>{
  const hooks={},scope='https://example.test/game/',url=scope+'fm/pier.mp3?v=75';
@@ -90,4 +93,16 @@ test('overlapping media ranges share one complete download and replay offline',a
  assert.equal(saved.status,200);assert.equal(count,1);
  box.fetch=async()=>{throw Error('offline')};
  assert.equal(await read('bytes=-4'),'mnop');
+});
+
+test('rivalry themes follow the match in Auto, yield to a tape and respect pinned stations',()=>{
+ const {a,song,active}=radio();
+ a.setStation('auto');a.toggleMusic();
+ for(const name of ['callout','deciding','laststop']){
+  a.setArena('pier',name);song('signal/'+name);
+  a.preview(true);assert.equal(active().length,0);a.preview(false);song('signal/'+name);
+ }
+ a.setDuel();song('radio/bgm-duel');
+ a.setStation('signal-callout');a.setArena('mall','laststop');a.setDuel();song('signal/callout');
+ a.setStation('auto');a.setArena('pier');song('fm/pier');
 });

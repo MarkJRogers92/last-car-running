@@ -4,6 +4,20 @@ Take on five rivals across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 76 · The Bus 13 Tapes
+
+Start a regular match on a full map. Press **N** to follow the gold line to the yellow bus, or open **Map → Bus 13**. Drive through the cassette for a repair and a full boost tank. Finish the match, win or lose, to keep the recording. Each arena has its own tape and three possible stops. Find all six to hear June’s final broadcast and unlock the **Homebound** livery.
+
+- **Pick a fight.** Open **Bus 13 → Rivalries** in the garage, choose a driver and press **Call out**. The first direct wreck between you and each opponent scores one point per match, even with respawns. First to two takes the series. Earn a trophy, a victory portrait and a livery for each driver you beat. Select a score in the wreck report to see the record or line up the next fight.
+- **Watch their next move.** A driver remembers whether you won by ramming, shooting or laying a trap. If another driver steals the deciding hit, look for **Unfinished business** on the next grid. Lifetime head-to-head records still count every credited wreck.
+- **Cut the lights.** Break the relay by the broadcast van to bring on the ten-second blackout early. Watch for red beacons and listen for traffic on a second frequency. The striped switch opens a shortcut and springs a trap. The effect depends on the arena.
+- **Keep the highlights.** After a fight, watch up to two earlier knockouts and the finish. Playback leaves scores and rewards alone. Reduced motion keeps the existing replay opt-out.
+- **Tune in.** In Auto, *Cut the Line* plays for a call-out, *Rubber Match* for a tied series and *Last Stop* when you bring home the final tape. Pin any of them in **Settings**. **FM reports** in the tape deck controls June and the new rival calls independently of music.
+
+Press **B** or **RB** in the garage for the archive. On the map, **B** or **RB** pins the bus. While driving, **B** keeps its rear-fire action. On touchscreens, use the Bus 13 buttons in the garage, map and pause menu.
+
+[Series rules, trap effects and controller guide](docs/bad-blood.md)
+
 ## Build 75 · 87.3 FM
 
 Open **Settings** in the garage or at a pit stop. Press **Play** to listen. The arrows pin a song across matches. **Auto** follows the arena and action, and **Classic** restores the previous score. Your selection and mute settings carry over.

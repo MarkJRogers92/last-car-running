@@ -7,6 +7,7 @@ const {source}=require('./game-harness.cjs');
 // give it the new build's number in dist/sw.js and where it is loaded, then
 // record it here. Without a new number, returning players keep the old file.
 const RECORD={
+ 'signal-models.js?v=76':'6d97d22dd30a4cff',
  'materials.js?v=59':'12dc8fb00ba5b8df',
  'effects.js?v=59':'bc42c2d2ef01a8c3',
  'combat-models.js?v=71.1':'7394da4d9f086732',

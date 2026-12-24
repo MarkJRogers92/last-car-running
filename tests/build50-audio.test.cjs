@@ -34,6 +34,9 @@ function audioRig({delayResume=false,delayPlay=false,noContext=false,failResume=
    return Promise.resolve();
   }
   pause(){this.paused=true;}
+  set src(value){this.url=value;}
+  removeAttribute(k){if(k==='src')this.url=null;}
+  load(){this.loads=(this.loads||0)+1;}
  }
  const root={Audio};
  vm.runInNewContext(code,root);
@@ -133,4 +136,24 @@ test('re-enabling music alone restarts a previously wired MP3 after returning mu
  assert.equal(r.contexts[0].state,'running');
  assert.equal(s.enabled,false);
  assert.equal(r.media.length,1);assert.equal(r.media[0].paused,false);
+});
+
+
+test('FM keeps one wired player across track changes and restores its position after a tape preview',async()=>{
+ const r=audioRig(),s=r.sound;
+ s.setStation('auto');s.setArena('pier','deciding');s.toggleMusic();await s.toggle();await settle();
+ const current=r.media[0],source=current.source,lateError=current.onerror;
+ assert.equal(source.connections.length,1);current.currentTime=14;
+ s.preview(true);assert.ok(current.paused);assert.equal(source.connections.length,1);
+ s.preview(false);assert.equal(r.media.length,1);assert.ok(!current.paused);
+ assert.equal(current.currentTime,14);assert.equal(current.loads,undefined);
+ for(let i=0;i<12;i++){
+  s.setArena('mall',i%2?'deciding':'callout');await settle();
+  assert.equal(current.source,source);assert.equal(source.connections.length,1);
+  assert.equal(current.loads,i+1);assert.match(current.url,i%2?/deciding/:/callout/);
+  assert.equal(r.media.length,1);assert.equal(current.paused,false);
+ }
+ lateError();assert.equal(s.trackKey,'signal-deciding');
+ s.setHidden(true);s.setHidden(false);await settle();assert.equal(current.source,source);
+ s.setDuel();await settle();assert.match(current.url,/bgm-duel/);assert.equal(r.media.length,1);
 });

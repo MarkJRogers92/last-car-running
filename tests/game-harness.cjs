@@ -29,7 +29,9 @@ function setup({saved={},focus=false,pad=null,reduce=false,coarse=false,render=f
  const ctx=vm.createContext(win);
  vm.runInContext(source('atlas.js'),ctx);
  if(sprint)vm.runInContext(source('sprint.js'),ctx);
+ vm.runInContext(source('signal.js'),ctx);
  vm.runInContext(source('drivers.js'),ctx);
+ vm.runInContext(source('tapes.js'),ctx);
  vm.runInContext(source('game.js'),ctx);
  const run=s=>vm.runInContext(s,ctx);
  const key=(k,type='keydown')=>{let stop=false;const e={key:k,repeat:false,preventDefault(){},stopImmediatePropagation(){stop=true;}};for(const f of listeners[type]||[]){if(stop)break;f(e);}};

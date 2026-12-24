@@ -1698,6 +1698,19 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   else{building(p);frontage(p);}
  }
  for(const p of s.props)if(p.feature==='breakable'||p.feature==='pump')breakable(p);
+ // Emergency lanterns are restricted to nearby poles. Their low, slow
+ // pulse leaves the horizon and road markings legible during an outage.
+ const outage=s.air?.dim||0;
+ if(outage>0){
+  for(const l of lamps(s)){
+   const {x,y,base}=l;
+   if(Math.abs(x-cam.x)>760||Math.abs(y-cam.y)>760||!visible(x,y,40))continue;
+   const k=calm?1:.86+.14*Math.cos(time*3+x);
+   if(!item?.('signal-beacon',x,y,base+25,0,.94))box(x-3,y-3,6,6,base+25,8,'#ff5430');
+   halo([x,y,base+33],39,'#ff4221',outage*k*.89);
+   shade?.(x,y,base,0,25,25,.25);
+  }
+ }
  chaseLights();
  for(const q of s.structures)tower(q);
  for(const p of s.portals)shortcut(p);

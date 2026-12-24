@@ -95,6 +95,12 @@ for name in NAMES:
     m['far'] = picture(q['far'], quality=82, alpha_quality=80)
     rows.append(row(name, m))
     print(name, 'faces', [l[2] // 3 for l in m['lod']], 'KB', [sum(map(len, l[:2])) // 1024 for l in m['lod']], 'pictures', len(m['skin']) // 1024, len(m['far']) // 1024)
+if ROOT == 'LCRSignalModels':
+    text = "'use strict';\n// Bus 13 scenery from tools/build76-signal.py and tools/build54-pack.py.\nwindow.LCRSignalModels={models:{\n"
+    text += ',\n'.join(rows) + '\n}};\n'
+    out.write_text(text)
+    print('pieces', len(rows), 'KB', len(text) // 1024)
+    sys.exit(0)
 sheet = np.load(work / 'kit.npz')
 flat = sheet['color'].astype(float)
 strip = .30 + .70 * ((np.arange(flat.shape[1]) % 16 + .5) / 16 - .14).clip(0, .72) / .72

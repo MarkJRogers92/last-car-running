@@ -20,7 +20,10 @@ test('the sign highlights four choices without changing its keyboard or controll
  assert.deepEqual(rows.map(m=>m[1]),modes);
  assert.deepEqual(rows.filter(m=>m[0].includes('featured')||m[1]==='start').map(m=>m[1]),['start','onslaught','shortFuse','dailyRun']);
  const tables=html.slice(html.indexOf('id="helpControls"'),html.indexOf('id="helpKit"')).match(/<tbody>[^]*?<\/tbody>/g);
- assert.deepEqual(tables.map(t=>t.match(/scope="row"/g).length),[5,14]);
+ assert.deepEqual(tables.map(t=>t.match(/scope="row"/g).length),[5,16]);
+ assert.match(tables[1],/Bus 13 archive<\/th><td><kbd>B<\/kbd> in garage<\/td><td>RB in garage/);
+ assert.match(tables[1],/Pin Bus 13<\/th><td><kbd>N<\/kbd> or <kbd>B<\/kbd> on map<\/td><td>RB on map/);
+ assert.match(tables[1],/Rear-fire<\/th><td><kbd>B<\/kbd>/);
  const q=setup();assert.deepEqual(Array.from(q.run('modeIds')),modes);
 });
 
