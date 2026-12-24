@@ -226,7 +226,8 @@ if($('looksClose'))$('looksClose').onclick=()=>toggleLooks(false);
 const modeIds=['start','onslaught','bossRush','sprint','explore','circuit','campaign','dailyRun'];
 const modeButtons=()=>modeIds.map($).filter(q=>q&&!q.hidden);
 const litMode=()=>modeButtons().indexOf(document.activeElement);
-function aimMode(step){const list=modeButtons(),at=litMode();list[at<0?(step>0?0:list.length-1):(at+step+list.length)%list.length].focus();}
+function aimMode(step){const list=modeButtons(),at=litMode();list[at<0?(step>0?0:list.length-1):(at+step+list.length)%list.length].focus();audio?.effect('signLine');}
+for(const q of modeIds.map($))if(q)q.onpointerenter=e=>{if(e.pointerType==='mouse')audio?.effect('signLine');};
 buildLooks();
 // Choices worth keeping between visits. Sound still waits for a match to start,
 // so nothing plays and no audio is created until the player acts.
@@ -570,7 +571,7 @@ function tally(cars){
  if(was===now&&counted===state)return;
  hudText('alive',now);
  // A new match simply starts with its own number.
- if(counted===state){tile.setAttribute('data-was',was);$('flap').setAttribute('data-now',now);tile.setAttribute('data-flip',++flips%2?'a':'b');}
+ if(counted===state){tile.setAttribute('data-was',was);$('flap').setAttribute('data-now',now);tile.setAttribute('data-flip',++flips%2?'a':'b');audio?.effect('countFlip');}
  counted=state;
 }
 function updateWeapon(c){
@@ -1085,7 +1086,10 @@ let nextQuake=0;
 let holdUntil=0;
 // The line on the garage sign that started this match.
 const billLine=()=>bout>=0?(runList===campaign?'campaign':'circuit'):state.rush?'bossRush':state.daily?'dailyRun':state.onslaught?'onslaught':state.sprint?'sprint':state.explore?'explore':'start';
+let bulbs=0;
 function loadingSign(done,total){
+ // Each batch of bulbs buzzes as it comes on. A new sign starts at none.
+ if(done>bulbs)audio?.effect?.('signOn');bulbs=done;
  hudText('loadCount',done+' of '+total+' ready');
  // 73 bulbs, 17.09 apart along the arrow. Stop between two of them.
  $('loading').style.setProperty('--lit',String(Math.round(73*(done+1)/(total+1))*17.09-18));
@@ -1103,7 +1107,7 @@ function greet(){if(!state.vendetta)audio?.voice?.(state.rush?'warden':arenaMeta
 function release(){holdUntil=0;setCruise(false);tapFire=tapSpecial=tapFreeze=tapShield=tapMine=tapHop=tapRear=false;show(mode);greet();}
 if($('loadingSkip'))$('loadingSkip').onclick=()=>{if(holdUntil){release();$('view').focus();}};
 function start(explore=false,onslaught=false,daily=null,rush=false,sprint=false){
- restoreAudio();if(looksOpen)toggleLooks(false);lesson=nextLesson;nextLesson=null;perkDue=0;won=false;finale=null;lastBlow=null;garageOrbit=0;orbitVel=0;
+ restoreAudio();audio?.effect?.('signPress');if(looksOpen)toggleLooks(false);lesson=nextLesson;nextLesson=null;perkDue=0;won=false;finale=null;lastBlow=null;garageOrbit=0;orbitVel=0;
  const plan=daily?dailyPlan(daily):null;
  activeDaily=plan;
  if(plan){onslaught=true;explore=false;bout=-1;runList=null;}
@@ -1337,6 +1341,8 @@ function returnToGarage(){
  activeDaily=null;holdUntil=0;bout=-1;runList=null;won=false;round=0;skipIntro();labelArena();refreshCareer();
  audio?.setArena?.(arenaMeta().id);state=newBoard();cx=770;cy=470;
  show('garage');clearInput();$('toast').textContent='';$(focus).focus();
+ // The bulbs run round the arrow again as the sign comes back.
+ audio?.effect?.('signOn');
 }
 function continueRun(){
  if(mode==='paused')return pause();

@@ -36,7 +36,8 @@ const cues={
  showWarn:[330,520,.8,'triangle',.16],showStart:[70,30,.9,'triangle',.2],quake:[52,34,.9,'triangle',.12],hum:[150,190,.8,'sine',.1],
  napalm:[250,470,.18,'triangle',.11],mortar:[205,400,.2,'triangle',.11],bank:[620,1150,.12,'triangle',.11],surge:[90,240,.2,'triangle',.08],collect:[660,1320,.24,'sine',.12],revive:[330,880,.4,'sine',.14],draft:[130,545,.2,'triangle',.1],
  container:[110,30,.6,'triangle',.25],bowled:[190,48,.4,'triangle',.24],beamed:[240,900,.5,'sine',.14],twisted:[420,90,.5,'triangle',.18],
- gateAhead:[580,1040,.22,'sine',.12],gateBehind:[360,210,.22,'triangle',.11]
+ gateAhead:[580,1040,.22,'sine',.12],gateBehind:[360,210,.22,'triangle',.11],
+ countFlip:[1150,780,.04,'triangle',.05],signOn:[120,120,.16,'sawtooth',.02],signLine:[1500,1200,.02,'triangle',.025],signPress:[210,95,.07,'triangle',.08]
 };
 const texture={
  tear:[5700,340,.52,.29],scrape:[4800,1600,.26,.18],
@@ -60,8 +61,8 @@ const voList=['start','wreck','double','overdrive','frozen','win','hillcrest','a
 const RATE=32000;
 // Browsers turn a limited signal back up; this undoes it for ordinary sounds.
 const TRIM=.6;
-const sheets=[['boom',1],['wreck',5],['crunch',9],['boom2',3],['crunch2',14],['blaze',21],['shot',41],['shot2',43],...'surge tick thwack grab mend spool drop rocket spread flamer tube zap pierce bank frost crack guard clink arm plant pulse jet ramp jetburn power veil armor crate splinter shutter chime ping tap fall fanfare clear horn sizzle gush thunder grind shear whistle'.split(' ').map((k,i)=>[k,45+2*i]),['siren',31],['quake',33],['hum',35],['pins',37]];
-const sheetPriority=['shot','shot2','boom','boom2','crunch','crunch2','tick','thwack','surge','spool','guard','grab','mend','tap','wreck','blaze'];
+const sheets=[['boom',1],['wreck',5],['crunch',9],['boom2',3],['crunch2',14],['blaze',21],['shot',41],['shot2',43],...'surge tick thwack grab mend spool drop rocket spread flamer tube zap pierce bank frost crack guard clink arm plant pulse jet ramp jetburn power veil armor crate splinter shutter chime ping tap fall fanfare clear horn sizzle gush thunder grind shear whistle flap buzz letter switch'.split(' ').map((k,i)=>[k,45+2*i]),['siren',31],['quake',33],['hum',35],['pins',37]];
+const sheetPriority=['buzz','flap','switch','letter','shot','shot2','boom','boom2','crunch','crunch2','tick','thwack','surge','spool','guard','grab','mend','tap','wreck','blaze'];
 const coreSamples=['sfx-explode','sfx-ram','sfx-rail','sfx-emp','sfx-freeze','sfx-smash','sfx-drop','vo-start','vo-wreck','vo-double','vo-win'];
 const voicePriority=name=>/^(warden|surveyor|kiln|win|double)/.test(name)?3:/^(grudge|wreck)/.test(name)?2:1;
 const loud={blast:'boom',remoteDet:'boom',furnace:'boom',wreck:'wreck',setpiece:'wreck',ram:'crunch',slam:'crunch',showWarn:'siren',quake:'quake',showStart:'quake',hum:'hum',beamed:'hum',container:'wreck',bowled:'pins',twisted:'crunch'};
@@ -82,10 +83,11 @@ const voices={
  hit:['tick',1,.65],incoming:['thwack',1,.66],finish:['fall',1.26,.36],ko:['fall',1,.52],doubleKill:['fanfare',1,.52],
  waveClear:['clear',1,.54],waveStart:['horn',1,.48],boss:['horn',.75,.55],bossRage:['horn',.89,.55],ambush:['horn',1.5,.36],
  bossMark:['ping',.63,.3],bossStoke:['jetburn',.7,.5],bossBroken:['crack',.8,.8],burn:['sizzle',1,.5],rewind:['veil',1.8,.2],
- gateAhead:['chime',1.15,.45],gateBehind:['ping',.68,.38]
+ gateAhead:['chime',1.15,.45],gateBehind:['ping',.68,.38],
+ countFlip:['flap',1,.5],signOn:['buzz',1,.21],signLine:['letter',1,.2],signPress:['switch',1,.38]
 };
 // Notes stay in tune; every other sound is a little different each time.
-const tuned=new Set(['grab','mend','chime','ping','power','veil','armor','fanfare','clear','fall','horn']);
+const tuned=new Set(['grab','mend','chime','ping','power','veil','armor','fanfare','clear','fall','horn','buzz']);
 // How far off each can still be heard; everything else fades out by 790.
 const reach={blast:2100,remoteDet:2100,furnace:1700,wreck:2400,setpiece:2400,slam:1300,ram:900,quake:2600,showStart:4000,hum:1500,container:1900,bowled:1300,beamed:900,twisted:900,fire:560,lightning:1500};
 // Everything shorter is written down as layers: [length, drive, ...layers].
@@ -143,6 +145,12 @@ const recipes={
  thunder:[2.6,1.8,['n',0,.0004,.014,12000,7000,1.3],['k',0,.001,.07,260,6000,1],['n',0,.001,.1,9000,500,1.4],['t',0,.002,.3,120,34,.9,1,.08],['n',.03,.03,.62,420,110,2.4,0,.4,5]],
  grind:[.36,1.3,['n',0,.01,.09,3200,2100,1.1,5,.1,47],['c',0,.35,.2],['c',.06,.3,.14,.4]],
  shear:[.95,1.5,['n',0,.01,.2,2900,700,1.4,4,.18,39],['t',0,.001,.06,140,55,.9,1,.03],['c',.01,1,.3,-.3],['c',.14,.8,.22,.4],['c',.3,1.2,.16]],
+ // The roadside sign. The flap lets go at once and lands .37 s later, when the
+ // number does on screen. The buzz is mains hum, so it always has the same pitch.
+ flap:[.62,1.3,['n',0,.0004,.005,8000,3000,.3],['w',0,1500,.16],['n',.05,.12,.05,900,2200,.12,1],['n',.366,.0004,.009,9000,2600,1],['w',.366,1150,.9,-.15],['w',.369,1720,.5,.2],['t',.366,.001,.022,420,250,.5],['c',.367,.16,.14],['n',.45,.0004,.005,8000,3000,.25],['w',.45,1350,.24,.1]],
+ buzz:[.62,1.3,['n',0,.0004,.005,9000,3000,.7],['c',0,.12,.22],['t',.012,.014,.13,120,120,.5,6],['t',.012,.014,.11,240,240,.26,5],['k',.012,.008,.09,150,5200,.35],['n',.012,.014,.11,5400,4600,.16,3,.1,120]],
+ letter:[.13,1.2,['n',0,.0004,.004,7000,3500,.5],['w',0,1900,.5],['t',0,.001,.01,1300,1000,.3]],
+ switch:[.34,1.4,['n',0,.0005,.011,6000,1300,.8],['t',0,.001,.034,210,85,1,1,.015],['c',0,.3,.26],['n',.058,.0004,.007,6000,2200,.5],['c',.058,.2,.26,.2],['t',.058,.001,.018,340,180,.5]],
  whistle:[1.25,1.1,['t',0,.14,.38,1250,560,.4,0,.5,6],['n',0,.16,.34,2600,900,.7,1.4,.4]]
 };
 function paint(kind,seed){

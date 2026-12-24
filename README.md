@@ -4,6 +4,17 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 66 · Click and Buzz
+
+The sign has its own sounds. They play only while Sound is on, and nothing about play changes.
+
+- **A soft clack** when the cars-running count flips, timed to the moment the number lands. It is quieter than your gun, but you can hear it through a wreck.
+- **A click and a short neon buzz** as bulbs come on, on the loading sign and when you come back to the garage.
+- **A quiet tap** as you move along the lines on the sign with the mouse, arrow keys or a controller.
+- **A switch clunk** when you start a match.
+
+Like the other effects, they are made by the game itself, so there is nothing extra to download.
+
 ## Build 65 · Lit Up
 
 The sign's look now carries on after you press Start. Nothing about play changes.
