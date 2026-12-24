@@ -19,9 +19,11 @@ const GARAGE=[
 // How hard the field leans on the player. 'hunters' caps how many rivals may
 // chase the player at once; the rest fight each other. A state without a skill
 // (or on Hard) has no cap, which is how every build before 31 played.
+// 'calm' is how many seconds of a full-map match pass before anybody comes
+// for the player unprovoked. Only one may until three times that has passed.
 const SKILLS={
- easy:{label:'Easy',hunters:1,hurt:.6,think:.18,spread:.14},
- normal:{label:'Normal',hunters:2,hurt:.8,think:.09,spread:.06},
+ easy:{label:'Easy',hunters:1,hurt:.6,think:.18,spread:.14,calm:8},
+ normal:{label:'Normal',hunters:2,hurt:.8,think:.09,spread:.06,calm:5},
  hard:{label:'Hard',hunters:3,hurt:1,think:0,spread:0}
 };
 const MUTATORS=[
@@ -732,12 +734,19 @@ function hairpinExit(s,c,a){
 }
 // Give a driver time to follow a line. Drop it for a much closer threat
 // or a clear shot when the original target ducks behind a solid wall.
+// A full-map match opens gently on Easy and Normal. Rivals start on each other,
+// and only a car the player has just hit, or one with a grudge, comes for them.
+function welcome(s){
+ const calm=s.full&&!s.onslaught&&SKILLS[s.skill]?.calm;
+ return !calm||s.time>=calm*3?3:s.time<calm?0:1;
+}
 // Keep one rival in pursuit when a long run separates the field.
 // Pick the best intercept each second. The others can finish their own
 // fights. Cars still use the same top speeds and boost costs as the player.
 function assignChase(s){
  const p=s.cars[0];
  if(!p.hp||s.time<s.checkChase)return;
+ if(!welcome(s)){s.chaser=-1;return;}
  let closest=Infinity,best=Infinity;
  let id=-1;
  const moving=Math.hypot(p.vx,p.vy)>120;
@@ -773,9 +782,11 @@ function assignHunters(s){
  if(cap>=3){s.hunters=null;return;}
  if(s.hunters&&s.time<s.checkHunters)return;
  s.checkHunters=s.time+.6;
+ const some=welcome(s);
+ if(!some){s.hunters=s.cars.filter(c=>c.id&&c.hp>0&&(c.vendetta||c.grudge>s.time)).slice(0,cap).map(c=>c.id);return;}
  const p=s.cars[0],old=s.hunters||[];
  const cost=c=>c.vendetta?-Infinity:Math.hypot(c.x-p.x,c.y-p.y)-(old.includes(c.id)?170:0)-(c.id===s.chaser?400:0)-(c.grudge>s.time?600:0);
- s.hunters=s.cars.filter(c=>c.id&&c.hp>0).sort((a,b)=>cost(a)-cost(b)).slice(0,cap).map(c=>c.id);
+ s.hunters=s.cars.filter(c=>c.id&&c.hp>0).sort((a,b)=>cost(a)-cost(b)).slice(0,Math.min(cap,some)).map(c=>c.id);
 }
 function opponent(s,c){
  // A grudge uses one of the allowed hunter slots, even at long range.
