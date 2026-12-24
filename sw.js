@@ -1,8 +1,8 @@
 'use strict';
-const CACHE='lcr-v63',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
+const CACHE='lcr-v64',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
 const version=CACHE.slice('lcr-v'.length),assetsVersion=ASSETS_CACHE.slice('lcr-assets-v'.length),audioVersion=AUDIO_CACHE.slice('lcr-audio-v'.length);
 const shellAssets=[
- 'style.css','garage-lineup.webp','manifest.webmanifest','icon.png',
+ 'style.css','garage-lineup.webp','manifest.webmanifest','icon.png','bungee.woff2','barlow-condensed-600.woff2','barlow-condensed-800.woff2',
  ...'arenas shows world sky roadgl landmarks props streets dressing show-fx scene3d sound atlas sprint game'.split(' ').map(name=>name+'.js')
 ];
 // The build that last changed each big file. One that has not changed keeps its

@@ -1,5 +1,5 @@
 'use strict';
-const TYPE='ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace';
+const TYPE='"Barlow Small","Arial Narrow",Arial,sans-serif';
 const $=x=>document.getElementById(x), W=window.Wreck, cv=$('view'), g=cv.getContext('2d'), PI=Math.PI;
 let state=W.create(), mode='garage', choice=0, arena=0, cx=770,cy=470,pw=1,ph=1,dpr=1,zoom=1,acc=0,last=0,toastUntil=0,gpLast=[],dirty=true,helpReturn='garage',rivalMatch=false;
 const audio=window.LCRAudio?.create(window.AudioContext||window.webkitAudioContext);
@@ -87,9 +87,10 @@ function showMastery(){
 }
 function refreshCareer(){
  showMastery();refreshSprint();
- hudText('rushBest',career.rushBest===3?'CLEARED ★':career.rushBest?career.rushBest+'/3 DOWN':'3 DUELS');
+ hudText('rushBest',career.rushBest===3?'Cleared':career.rushBest?career.rushBest+' of 3':'3 duels');
  const strip=$('careerStrip');
- if(strip)strip.textContent='TROPHIES '+career.clearedCars.length+'/'+W.GARAGE.length+' · BEST WAVE '+career.bestWave+' · BEST SCORE '+career.bestScore;
+ if(strip)strip.textContent='Trophies '+career.clearedCars.length+' of '+W.GARAGE.length+'. Best wave '+career.bestWave+'. Best score '+career.bestScore+'.';
+ hudText('waveBest',career.bestWave?'Best wave '+career.bestWave:'Endless');
  const dStrip=$('dailyStrip'),dTag=$('dailyTag');
  if(dStrip){
   const plan=dailyPlan(),aName=W.ARENAS[plan.arena].name,rec=dailyBest(plan.date);
@@ -188,7 +189,7 @@ function refreshLooks(){
   const ok=earned(q),on=look[kind]===q.id;
   if(q.feat){total++;open+=Number(ok);}
   b.setAttribute('aria-pressed',String(on));b.setAttribute('data-locked',String(!ok));
-  p.textContent=on?'Fitted':ok?'Unlocked':feats[q.feat].text(q.goal)+(q.goal>1?' · '+Math.min(q.goal,feats[q.feat].have(career))+'/'+q.goal:'');
+  p.textContent=on?'Fitted':ok?'Unlocked':feats[q.feat].text(q.goal)+(q.goal>1?' ('+Math.min(q.goal,feats[q.feat].have(career))+'/'+q.goal+')':'');
  }
  if($('looksOpen'))hudText('looksOpen','Customize '+open+'/'+total);
 }
@@ -199,26 +200,17 @@ function toggleLooks(open=!looksOpen){
  if(!$('looks')||open&&mode!=='garage')return;
  looksOpen=open;hudAttr($('menu'),'data-view',open?'looks':'');
  $('looks').hidden=!open;
- if(open){hudText('lookNote','Drag the car to spin 360°. Looks only — never changes handling.');refreshLooks();lookAt=0;$('looksClose').focus();}
+ if(open){hudText('lookNote','Drag the car to spin it. Paint and plates never change how it drives.');refreshLooks();lookAt=0;$('looksClose').focus();}
  else if(mode==='garage')$('looksOpen')?.focus();
  dirty=true;
 }
 if($('looksOpen'))$('looksOpen').onclick=()=>toggleLooks(true);
 if($('looksClose'))$('looksClose').onclick=()=>toggleLooks(false);
-// Everything except a single match lives in one list, which opens like Customize.
-let modesOpen=false,modeAt=-1;
-const modeButtons=()=>['onslaught','bossRush','sprint','explore','circuit','campaign','dailyRun'].map($).filter(q=>q&&!q.hidden);
-function aimMode(i){const list=modeButtons();modeAt=(i+list.length)%list.length;list[modeAt].focus();}
-function toggleModes(open=!modesOpen){
- if(!$('modes')||open&&(mode!=='garage'||looksOpen))return;
- modesOpen=open;hudAttr($('menu'),'data-view',open?'modes':'');
- $('modes').hidden=!open;modeAt=-1;
- if(open)$('modesClose').focus();
- else if(mode==='garage')$('modesOpen')?.focus();
- dirty=true;
-}
-if($('modesOpen'))$('modesOpen').onclick=()=>toggleModes(true);
-if($('modesClose'))$('modesClose').onclick=()=>toggleModes(false);
+// The sign lists every way to play. Sticks and arrow keys move one highlight.
+const modeIds=['start','onslaught','bossRush','sprint','explore','circuit','campaign','dailyRun'];
+const modeButtons=()=>modeIds.map($).filter(q=>q&&!q.hidden);
+const litMode=()=>modeButtons().indexOf(document.activeElement);
+function aimMode(step){const list=modeButtons(),at=litMode();list[at<0?(step>0?0:list.length-1):(at+step+list.length)%list.length].focus();}
 buildLooks();
 // Choices worth keeping between visits. Sound still waits for a match to start,
 // so nothing plays and no audio is created until the player acts.
@@ -283,7 +275,7 @@ function refreshRulesStrip(){
  const el=$('rulesStrip');if(!el)return;
  const muts=[['mayhem','Mayhem'],['glass','Glass'],['heavy','Heavy']].filter(([k])=>prefs.mutators[k]).map(([,n])=>n);
  const parts=[(W.SKILLS[prefs.skill]?.label||'Normal')+' rivals',full?'Full map':'Compact map',...muts];
- hudText('rulesStrip',parts.join(' · '));
+ hudText('rulesStrip',parts.join('. '));
  hudAttr(el,'data-mut',String(muts.length>0));
 }
 if($('rulesStrip'))$('rulesStrip').onclick=()=>{if(mode==='garage')toggleSettings(true);};
@@ -420,16 +412,16 @@ function setArena(index){
 function selectArena(index){
  arena=index;if(arena!==1)rivalMatch=false;refreshRival();
  for(const [i,id] of ['mallArena','fossilArena','driveArena','ironArena','suburbsArena','pierArena'].entries())if($(id))$(id).setAttribute('aria-pressed',String(arena===i));
- $('arenaName').textContent=arenaMeta().name;if($('modesArena'))$('modesArena').textContent=arenaMeta().name;labelArena();
+ $('arenaName').textContent=arenaMeta().name;labelArena();
 }
 $('mallArena').onclick=()=>setArena(0);$('fossilArena').onclick=()=>setArena(1);$('driveArena').onclick=()=>setArena(2);if($('ironArena'))$('ironArena').onclick=()=>setArena(3);if($('suburbsArena'))$('suburbsArena').onclick=()=>setArena(4);if($('pierArena'))$('pierArena').onclick=()=>setArena(5);
 function pick(i){choice=i;showMastery();dirty=true; for(const b of garage.children)b.setAttribute('aria-pressed',String(+b.dataset.car===i));const car=W.GARAGE[i];$('rideName').textContent=car.name;
- $('rideHP').textContent=car.hp+' HP';
+ $('rideHP').textContent=String(car.hp);
  for(const [id,stat] of [['speedBar','max'],['turnBar','turn']]){
   const ratio=car[stat]/Math.max(...W.GARAGE.map(v=>v[stat]));
   $(id).style.setProperty('--rating',Math.round(100*ratio)+'%');
  }
- desc.textContent=car.special+' · '+car.desc;if(mode==='garage')state=newBoard();
+ desc.textContent=car.special+'. '+car.desc;if(mode==='garage')state=newBoard();
 }
 W.GARAGE.forEach((car,i)=>{const b=document.createElement('button');b.className='vehicle';b.type='button';b.dataset.car=i;b.style.setProperty('--paint',car.color);const n=document.createElement('strong'),p=document.createElement('small');n.textContent=car.name;p.textContent=car.shape;b.append(n,p);b.onclick=()=>pick(i);garage.append(b);});
 pick(0);refreshCareer();
@@ -1065,7 +1057,7 @@ function greet(){if(!state.vendetta)audio?.voice?.(state.rush?'warden':arenaMeta
 function release(){holdUntil=0;setCruise(false);tapFire=tapSpecial=tapFreeze=tapShield=tapMine=tapHop=tapRear=false;show(mode);greet();}
 if($('loadingSkip'))$('loadingSkip').onclick=()=>{if(holdUntil){release();$('view').focus();}};
 function start(explore=false,onslaught=false,daily=null,rush=false,sprint=false){
- restoreAudio();if(looksOpen)toggleLooks(false);if(modesOpen)toggleModes(false);lesson=nextLesson;nextLesson=null;perkDue=0;won=false;finale=null;lastBlow=null;garageOrbit=0;orbitVel=0;
+ restoreAudio();if(looksOpen)toggleLooks(false);lesson=nextLesson;nextLesson=null;perkDue=0;won=false;finale=null;lastBlow=null;garageOrbit=0;orbitVel=0;
  const plan=daily?dailyPlan(daily):null;
  activeDaily=plan;
  if(plan){onslaught=true;explore=false;bout=-1;runList=null;}
@@ -1114,7 +1106,7 @@ function refreshSprint(){
  b.hidden=!full||!Sprint;
  if(b.hidden)return;
  const id=W.ARENAS[arena].id,best=career.sprints[id]?.splits.at(-1);
- hudText('sprintBest',best?Sprint.clock(best):'6 GATES');
+ hudText('sprintBest',best?Sprint.clock(best):'6 gates');
  const info='Night Sprint · '+Sprint.courses[id].name+(best?' · '+Sprint.medal(id,best)+' · Best '+Sprint.clock(best):' · 6 gates');
  b.setAttribute('title',info+' · T');b.setAttribute('aria-label',info);
 }
@@ -1295,7 +1287,7 @@ function result(which){
 }
 function returnToGarage(){
  flashes=[];finale=null;clearTape();audio?.setBoss?.(false);const taught=!!lesson;leaveLesson();
- const focus=taught&&$('lesson')?'lesson':$('modesOpen')&&(bout>=0||state.onslaught||state.explore)?'modesOpen':'start';
+ const focus=taught&&$('lesson')?'lesson':bout>=0?(runList===campaign?'campaign':'circuit'):state.rush?'bossRush':state.daily?'dailyRun':state.onslaught?'onslaught':state.sprint?'sprint':state.explore?'explore':'start';
  activeDaily=null;holdUntil=0;bout=-1;runList=null;won=false;round=0;skipIntro();labelArena();refreshCareer();
  audio?.setArena?.(arenaMeta().id);state=newBoard();cx=770;cy=470;
  show('garage');clearInput();$('toast').textContent='';$(focus).focus();
@@ -1542,7 +1534,8 @@ window.addEventListener('keydown',e=>{
   if(e.key==='ArrowUp'||e.key==='ArrowLeft'){e.preventDefault();aimOverlay(overlayAt-1);return;}
   if(e.key==='ArrowDown'||e.key==='ArrowRight'){e.preventDefault();aimOverlay(overlayAt+1);return;}
  }
- if(mode==='garage'&&e.key==='Escape'&&(looksOpen||modesOpen)){e.preventDefault();if(looksOpen)toggleLooks(false);else toggleModes(false);return;}
+ if(mode==='garage'&&looksOpen&&e.key==='Escape'){e.preventDefault();toggleLooks(false);return;}
+ if(mode==='garage'&&!looksOpen&&(e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();aimMode(e.key==='ArrowUp'?-1:1);return;}
  if(mode==='garage'&&!looksOpen&&!e.repeat&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.key.toLowerCase()==='t'){startSprint();return;}
  if(mode!=='playing'&&mode!=='paused'||intro||mode==='playing'&&holdUntil||e.repeat)return;
  const k=e.key.toLowerCase();
@@ -1810,8 +1803,15 @@ function input(){const h=held.size?new Set(held.values()):EMPTY_SET,k=(...a)=>a.
  }
  // Flick the right stick. It has to come back to the middle between moves.
  const flick=p?.axes?.[3]||0,way=flick<-.7?-1:flick>.7?1:Math.abs(flick)<.35?0:gpLast.flick||0;
- if(way&&!gpLast.flick&&mode==='garage'){if(!looksOpen&&!modesOpen){if(way<0)startSprint();else{toggleModes(true);aimMode(0);}}}
- else if(way&&!gpLast.flick&&mode==='playing'&&!intro){if(way<0)tapHop=true;else tapRear=true;}
+ const wasGarage=mode==='garage';
+ if(wasGarage&&!looksOpen){
+  const tilt=p?.axes?.[1]||0,go=tilt<-.7?-1:tilt>.7?1:Math.abs(tilt)<.35?0:gpLast.tilt||0;
+  if(go&&!gpLast.tilt)aimMode(go);
+  gpLast.tilt=go;
+  // Up on the right stick was always Night Sprint, so it stays that way until a line is lit.
+  if(way&&!gpLast.flick){if(way<0&&litMode()<0)startSprint();else aimMode(way);}
+ }
+ if(way&&!gpLast.flick&&mode==='playing'&&!intro&&!wasGarage){if(way<0)tapHop=true;else tapRear=true;}
  gpLast.flick=way;
  if(mode==='replay'){
   if((press(0)||press(1)||press(9))&&last>=replay.ready)closeReplay();
@@ -1827,14 +1827,10 @@ function input(){const h=held.size?new Set(held.values()):EMPTY_SET,k=(...a)=>a.
   if(press(0))lookButtons[lookAt].b.click();
   if(press(1))toggleLooks(false);
   syncPad();return idleActions();
- }else if(mode==='garage'&&modesOpen){
-  const n=Number(press(13)||press(15))-Number(press(12)||press(14));
-  if(n)aimMode(modeAt<0?(n>0?0:-1):modeAt+n);
-  if(press(0)){modeButtons()[modeAt]?.click();if(mode==='playing'){lockHeldPad(p);fireLock=true;}}
-  if(press(1))toggleModes(false);
-  syncPad();return idleActions();
  }else if(mode==='garage'){
-  if(press(0))toggleLooks(true);
+  const lit=litMode();
+  if(press(0)&&lit>=0){modeButtons()[lit].click();lockHeldPad(p);fireLock=true;}
+  else if(press(0))toggleLooks(true);
   else if(v(7)>.6&&!gpLast.rt){start(false,true,null,true);gpLast.rt=true;}
   else if(lt&&!gpLast.lt)startLesson();
  }
@@ -1850,7 +1846,7 @@ function input(){const h=held.size?new Set(held.values()):EMPTY_SET,k=(...a)=>a.
  }
  gpLast[10]=b(10);gpLast[11]=b(11);
  if(mode==='garage'&&full&&b(3)&&!gpLast[3]){exploreHeld=true;start(true);}
- if(mode==='garage'){if(b(2)&&!gpLast[2])toggleSize();const step=Number(b(15)&&!gpLast[15])-Number(b(14)&&!gpLast[14]);if(step)pick((choice+step+W.GARAGE.length)%W.GARAGE.length);if(b(12)&&!gpLast[12])setArena((arena+W.ARENAS.length-1)%W.ARENAS.length);if(b(13)&&!gpLast[13])setArena((arena+1)%W.ARENAS.length);if(b(1)&&!gpLast[1])cycleSkill();if(b(5)&&!gpLast[5])toggleRival();}
+ if(mode==='garage'){if(b(2)&&!gpLast[2])toggleSize();const step=Number(b(15)&&!gpLast[15])-Number(b(14)&&!gpLast[14]);if(step)pick((choice+step+W.GARAGE.length)%W.GARAGE.length);if(b(12)&&!gpLast[12])setArena((arena+W.ARENAS.length-1)%W.ARENAS.length);if(b(13)&&!gpLast[13])setArena((arena+1)%W.ARENAS.length);if(b(1)&&!gpLast[1]){if(litMode()>=0)document.activeElement.blur();else cycleSkill();}if(b(5)&&!gpLast[5])toggleRival();}
  if(b(4)&&!gpLast[4]){
   if(mode==='garage')startCircuit();
   else if(mode==='playing')skipIntro();
