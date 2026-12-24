@@ -1,14 +1,14 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0e14"><title>Last Car Running • After Hours</title>
-<link rel="icon" type="image/png" sizes="32x32" href="icon.png?v=71">
-<link rel="manifest" href="manifest.webmanifest?v=71">
-<link rel="preload" href="bungee.woff2?v=71" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="barlow-condensed-800.woff2?v=71" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=71"></head>
+<link rel="icon" type="image/png" sizes="32x32" href="icon.png?v=72">
+<link rel="manifest" href="manifest.webmanifest?v=72">
+<link rel="preload" href="bungee.woff2?v=72" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="barlow-condensed-800.woff2?v=72" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css?v=72"></head>
 <body>
 <main id="shell" data-mode="garage">
-<header class="top"><div><h1>Last Car Running</h1><span class="tag">BUILD 71</span></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="soundAll" type="button" aria-label="Sound and music" aria-pressed="false" title="Sound and music"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="cone" d="M1.5 6h3L8.5 2.8v10.4L4.5 10h-3z"/><path class="waves" d="M10.7 5.6a3.4 3.4 0 0 1 0 4.8M12.7 3.6a6.2 6.2 0 0 1 0 8.8"/><path class="cross" d="M11 6l4 4m0-4l-4 4"/></svg><span id="soundWord">Sound off</span></button><button id="controls" type="button">Controls</button><button id="settingsOpen" type="button" aria-controls="settings" aria-expanded="false">Settings</button></div></header>
+<header class="top"><div><h1>Last Car Running</h1><span class="tag">BUILD 72</span></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="soundAll" type="button" aria-label="Sound and music" aria-pressed="false" title="Sound and music"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="cone" d="M1.5 6h3L8.5 2.8v10.4L4.5 10h-3z"/><path class="waves" d="M10.7 5.6a3.4 3.4 0 0 1 0 4.8M12.7 3.6a6.2 6.2 0 0 1 0 8.8"/><path class="cross" d="M11 6l4 4m0-4l-4 4"/></svg><span id="soundWord">Sound off</span></button><button id="controls" type="button">Controls</button><button id="settingsOpen" type="button" aria-controls="settings" aria-expanded="false">Settings</button></div></header>
 <section id="stage" aria-label="Mall After Midnight arena">
 <canvas id="road" aria-hidden="true" hidden></canvas>
 <canvas id="view" tabindex="-1" aria-label="Car combat arena"></canvas>
@@ -37,9 +37,9 @@
 <div id="tactics" role="group" aria-label="Energy attacks" hidden>
  <button type="button" id="actFreeze" data-energy="freeze"><b id="keyFreeze">F</b> FREEZE <small id="costFreeze">45</small></button>
  <button type="button" id="actShield" data-energy="shield"><b id="keyShield">R</b> SHIELD <small id="costShield">40</small></button>
- <button type="button" id="actMine" data-energy="mine"><b id="keyMine">G</b> MINE <small id="costMine">30</small></button>
- <button type="button" id="actHop" data-energy="hop"><b id="keyHop">J</b> HOP <small id="costHop">25</small></button>
- <button type="button" id="actRear" data-energy="rear"><b id="keyRear">B</b> REAR <small id="costRear">20</small></button>
+ <button type="button" id="actMine" hidden data-energy="mine"><b id="keyMine">G</b> MINE <small id="costMine">30</small></button>
+ <button type="button" id="actHop" hidden data-energy="hop"><b id="keyHop">J</b> HOP <small id="costHop">25</small></button>
+ <button type="button" id="actRear" hidden data-energy="rear"><b id="keyRear">B</b> REAR <small id="costRear">20</small></button>
 </div>
 <div id="rearView" hidden aria-label="Rear view mirror">
  <span>Rear view</span><canvas id="rearCanvas" width="224" height="78" aria-hidden="true"></canvas>
@@ -102,14 +102,14 @@
       <button type="button" id="matchCars" aria-label="Switch between six and four cars">6 cars</button>
       <button type="button" id="matchLives" aria-label="Switch between one life and two respawns">1 life</button>
      </div>
-     <button type="button" id="onslaught"><strong>Onslaught</strong><span id="waveBest"></span><small>Endless waves. Pick an upgrade after each one.</small></button>
+     <button type="button" id="onslaught" class="featured"><strong>Onslaught</strong><span id="waveBest"></span><small>Endless waves. Pick an upgrade after each one.</small></button>
      <button type="button" id="bossRush"><strong>Boss Rush</strong><span id="rushBest">3 duels</span><small>Beat the Warden, the Surveyor and Kiln in one life.</small></button>
-     <button type="button" id="shortFuse"><strong>Short Fuse</strong><span id="fuseBest">Tag</span><small>Pass the charge by contact. Get clear before zero.</small></button>
+     <button type="button" id="shortFuse" class="featured"><strong>Short Fuse</strong><span id="fuseBest">Tag</span><small>Pass the charge by contact. Get clear before zero.</small></button>
      <button type="button" id="sprint" hidden><strong>Night Sprint</strong><span id="sprintBest"></span><small>Race through six gates against the clock. No rivals.</small></button>
      <button type="button" id="explore"><strong>Explore</strong><small>Drive the whole map alone. No damage, no clock.</small></button>
-     <button type="button" id="circuit"><strong>After Hours Circuit</strong><span>4 bouts</span><small>Fossil Falls, Drive-In, Mall, then Ironworks.</small></button>
+     <button type="button" id="circuit"><strong>After Hours Circuit</strong><span>4 bouts</span><small>Classic ladder. Win four bouts from Fossil Falls to Ironworks.</small></button>
      <button type="button" id="campaign"><strong>Night Shift Campaign</strong><span>Story</span><small>Five chapters, with a boss at the end.</small></button>
-     <button type="button" id="dailyRun"><strong>Daily Run</strong><span id="dailyTag">Today</span><small id="dailyStrip">Today’s Onslaught</small></button>
+     <button type="button" id="dailyRun" class="featured"><strong>Daily Run</strong><span id="dailyTag">Today</span><small id="dailyStrip">Today’s Onslaught</small></button>
      <p id="modesNote" hidden>Sprint and Explore need the full map</p>
     </div>
     <section id="looks" aria-labelledby="looksTitle" hidden>
@@ -146,8 +146,8 @@
   <div class="signLegs">
    <aside class="yardSign" aria-label="How to drive">
     <button type="button" id="lesson" title="Learn to drive, shoot and shield in about a minute">Driving lesson</button>
-    <div class="keyQuick"><kbd>WASD</kbd> or arrows drive. <kbd>Space</kbd> fires. Starter shots fire straight ahead.</div>
-    <div class="touchQuick">Turn Cruise on and steer. Hold Fire to shoot. Starter shots fire straight ahead.</div>
+    <div class="keyQuick"><kbd>WASD</kbd> or arrows drive. <kbd>Space</kbd> fires. Starter shots fire straight ahead with light aim assist.</div>
+    <div class="touchQuick">Turn Cruise on and steer. Hold Fire to shoot. Starter shots fire straight ahead with light aim assist.</div>
     <div id="padHint" hidden>Left stick picks a mode, A plays it. D-pad changes car and arena. B rivals, X map size, LT lesson.</div>
    </aside>
   </div>
@@ -170,6 +170,11 @@
  <p id="payout"></p>
  <div id="crownProgress" hidden><b>CROWN</b><span id="crownCaption"></span><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i></div>
 </section>
+<section id="nextUnlock" aria-label="Next unlock" hidden>
+ <div><b>Next unlock</b><strong id="unlockName"></strong><span id="unlockCount"></span></div>
+ <div class="unlockTrack" aria-hidden="true"><i id="unlockFill"></i></div>
+ <span id="unlockTask"></span>
+</section>
 <div id="pauseTools" class="pauseTools" hidden><button type="button" id="restartSprint" hidden>Restart sprint</button><button type="button" id="photoMode" hidden>Photo mode</button><button type="button" id="pauseLoadout" hidden>Loadout</button><button type="button" id="pauseSettings">Settings</button><button type="button" id="pauseControls">Controls</button></div><div id="runAgain"><button class="start" type="button" id="again"></button><button type="button" id="nextSprint" hidden>Next course<small id="nextName"></small></button></div><button type="button" id="watchReplay" hidden>Watch replay</button><button type="button" id="copySummary" hidden>Copy summary</button><p id="copyStatus" role="status" hidden></p><button id="back" type="button">Garage</button></section></div>
 <div id="settings" class="scrim settings" hidden>
  <section class="card settingsCard" aria-labelledby="settingsTitle">
@@ -186,6 +191,7 @@
    <div class="settingsRow"><span>Screen shake</span><button type="button" id="shakeToggle" aria-label="Screen shake" aria-pressed="true">On</button></div>
    <div class="settingsRow"><span>Visual effects</span><button type="button" id="fxToggle" aria-label="Visual effects" aria-pressed="false">Full</button></div>
    <div class="settingsRow"><span>Touch steer</span><button type="button" id="steerToggle" aria-label="Touch steering style" aria-pressed="false">Buttons</button></div>
+   <div class="settingsRow"><span>Energy bar</span><button type="button" id="energyToggle" aria-label="Show all five energy moves" aria-pressed="false">Essential</button></div>
    </section>
    <section><h3>Night Sprint</h3>
    <div class="settingsRow"><span>Sprint direction</span><button type="button" id="sprintDirToggle" aria-label="Sprint direction" aria-pressed="false">Forward</button></div>
@@ -214,31 +220,37 @@
   <div class="helpTabs" role="tablist" aria-label="Manual sections"><button type="button" id="helpTabControls" aria-pressed="true" aria-controls="helpControls">Controls</button><button type="button" id="helpTabKit" aria-pressed="false" aria-controls="helpKit">Arsenal</button><button type="button" id="helpTabModes" aria-pressed="false" aria-controls="helpModes">Modes</button></div>
   <div id="helpControls">
   <p class="lead"><strong>Point the car at a rival and hold Fire.</strong> Mint brackets show a clear shot. On the map, the mint arrow is you, the amber dot is your main rival, and green crosses restore armor.</p>
-  <p><strong>Start match</strong> puts you up against five other drivers on full maps. The two switches below Start match let you choose a four-car field or give everyone two respawns. Compact maps use four cars. After a wreck, you return with fresh armor and two seconds of protection. Attacking ends protection early. Only the last driver with a life left wins.</p>
-  <p><strong>Crown bounties.</strong> In a regular match, a gold crown marks a driver dealing heavy damage. Wreck them or keep the crown for 15 seconds to refill boost, ready your special and score 300 points. The hunt ends at the final two. With respawns, taking out the driver who wrecked you earns 200 points for payback.</p>
-  <p><strong>Short Fuse</strong> is a four-car game of tag on compact streets. You start with the charge. Hit another car to pass it. The charge gives you unlimited boost, and you have a moment to escape after a pass. The car holding it at zero is out. The next charge goes to the closest survivor. Each round is four seconds shorter.</p>
-  <p><strong>Night Sprint</strong> needs the full map. Choose it on the garage sign, press T, or flick the right stick up. Accelerate to start. Hit the six gold gates in order. Each one refills boost. Press <strong>R</strong> for instant restart. Choose Forward or Reverse in Settings. Race your fastest ghost or your best with this car. Each direction has its own times. Finish all six courses for Afterimage underglow.</p>
-  <table><thead><tr><th scope="col">Action</th><th scope="col">Keyboard</th><th scope="col">Controller</th><th scope="col">Touch</th></tr></thead>
+  <table><caption>Core controls</caption><thead><tr><th scope="col">Action</th><th scope="col">Keyboard</th><th scope="col">Controller</th><th scope="col">Touch</th></tr></thead>
   <tbody>
-   <tr><th scope="row">Steer</th><td><kbd>A</kbd> <kbd>D</kbd> / ← →</td><td>Left stick</td><td>◀ ▶</td></tr>
-   <tr><th scope="row">Gas / Brake</th><td><kbd>W</kbd> <kbd>S</kbd> / ↑ ↓</td><td>RT / LT</td><td>Gas / Brake</td></tr>
+   <tr><th scope="row">Steer and drive</th><td><kbd>WASD</kbd> or arrows</td><td>Left stick, RT and LT</td><td>◀ ▶ and Gas or Brake</td></tr>
    <tr class="fireRow"><th scope="row">Fire (hold)</th><td><kbd>Space</kbd></td><td>A / ✕</td><td>Fire</td></tr>
-   <tr><th scope="row">Select weapon</th><td><kbd>1–8</kbd> / <kbd>I</kbd></td><td>RB cycles</td><td>Loadout</td></tr>
-   <tr><th scope="row">Cycle weapon</th><td><kbd>Q</kbd></td><td>RB / R1</td><td>Tap ammo</td></tr>
    <tr><th scope="row">Boost + gas</th><td><kbd>Shift</kbd></td><td>B / ○</td><td>Boost</td></tr>
-   <tr><th scope="row">Drift + turn</th><td><kbd>X</kbd></td><td>X / □</td><td>Drift</td></tr>
    <tr><th scope="row">Car special</th><td><kbd>E</kbd></td><td>Y / △</td><td>Special</td></tr>
+   <tr><th scope="row">Cycle weapon</th><td><kbd>Q</kbd></td><td>RB / R1</td><td>Tap ammo</td></tr>
+  </tbody></table>
+  <table><caption>Advanced &amp; energy moves</caption><thead><tr><th scope="col">Action</th><th scope="col">Keyboard</th><th scope="col">Controller</th><th scope="col">Touch</th></tr></thead>
+  <tbody>
+   <tr><th scope="row">Drift + turn</th><td><kbd>X</kbd></td><td>X / □</td><td>Drift</td></tr>
    <tr><th scope="row">Freeze bolt</th><td><kbd>F</kbd></td><td>LB (play)</td><td>Tap Freeze</td></tr>
    <tr><th scope="row">Energy shield</th><td><kbd>R</kbd></td><td>D-pad ↑</td><td>Tap Shield</td></tr>
    <tr><th scope="row">Rear mine</th><td><kbd>G</kbd></td><td>D-pad ↓</td><td>Tap Mine</td></tr>
    <tr><th scope="row">Energy hop</th><td><kbd>J</kbd></td><td>Right stick ↑</td><td>Tap Hop</td></tr>
    <tr><th scope="row">Rear-fire</th><td><kbd>B</kbd></td><td>Right stick ↓</td><td>Tap Rear</td></tr>
+   <tr><th scope="row">Select weapon</th><td><kbd>1–8</kbd> / <kbd>I</kbd></td><td>RB cycles</td><td>Loadout</td></tr>
    <tr><th scope="row">Pause</th><td><kbd>Esc</kbd> / <kbd>P</kbd></td><td>Menu / Options</td><td>Pause button</td></tr>
    <tr><th scope="row">Full map</th><td><kbd>M</kbd></td><td>View / Share</td><td>Tap radar</td></tr>
    <tr><th scope="row">Special route</th><td><kbd>V</kbd></td><td>Press left stick</td><td>Map → ✦</td></tr>
    <tr><th scope="row">Hunt rival</th><td><kbd>H</kbd></td><td>Press right stick</td><td>Map → Hunt rival</td></tr>
    <tr><th scope="row">Camera</th><td><kbd>C</kbd></td><td colspan="2">Settings → Camera</td></tr>
+   <tr><th scope="row">Horn</th><td><kbd>K</kbd></td><td colspan="2">Keyboard only</td></tr>
+   <tr><th scope="row">Photo mode</th><td><kbd>O</kbd></td><td colspan="2">Explore → Pause → Photo mode</td></tr>
   </tbody></table>
+  <p class="guideTip"><strong>Using touch?</strong> Choose All 5 under Settings → Energy bar to add Mine, Hop and Rear. Keyboard and controller shortcuts always work.</p>
+  <p><strong>Find the fight.</strong> After a few quiet seconds, follow the arrow to a supply drop, a boss or the closest visible rival. Standard and Ricochet shots get a little help when you’re lined up.</p>
+  <p><strong>Start match</strong> puts you up against five other drivers on full maps. The two switches below Start match let you choose a four-car field or give everyone two respawns. Compact maps use four cars. After a wreck, you return with fresh armor and two seconds of protection. Attacking ends protection early. Only the last driver with a life left wins.</p>
+  <p><strong>Crown bounties.</strong> In a regular match, a gold crown marks a driver dealing heavy damage. Wreck them or keep the crown for 15 seconds to refill boost, ready your special and score 300 points. The hunt ends at the final two. With respawns, taking out the driver who wrecked you earns 200 points for payback.</p>
+  <p><strong>Short Fuse</strong> is a four-car game of tag on compact streets. You start with the charge. Hit another car to pass it. The charge gives you unlimited boost, and you have a moment to escape after a pass. The car holding it at zero is out. The next charge goes to the closest survivor. Each round is four seconds shorter.</p>
+  <p><strong>Night Sprint</strong> needs the full map. Choose it on the garage sign, press T, or flick the right stick up. Accelerate to start. Hit the six gold gates in order. Each one refills boost. Press <strong>R</strong> for instant restart. Choose Forward or Reverse in Settings. Race your fastest ghost or your best with this car. Each direction has its own times. Finish all six courses for Afterimage underglow.</p>
   <p class="touchQuick guideTip"><strong>Two thumbs:</strong> Tap Cruise for automatic gas, then steer left-handed and hold Fire with your right. Brake cancels cruise.</p>
   </div>
   <div id="helpKit" hidden>
@@ -277,5 +289,5 @@
  <div class="steering"><button data-input="left" id="steerLeft" aria-label="Steer left">◀</button><button data-input="right" id="steerRight" aria-label="Steer right">▶</button><div id="steerPad" hidden role="slider" aria-label="Analog steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><i></i></div><button data-input="drift">Drift</button><button id="cruise" type="button" aria-label="Cruise throttle" aria-pressed="false">Cruise</button></div>
  <div class="actions"><button data-input="gas">Gas</button><button data-input="fire">Fire</button><button data-input="boost">Boost</button><button data-input="reverse" aria-label="Brake and reverse">Brake</button><button data-input="special" aria-label="Use special move">Special</button></div>
 </section>
-</main><script defer src="arenas.js?v=71"></script><script defer src="shows.js?v=71"></script><script defer src="world.js?v=71"></script><script defer src="sky.js?v=71"></script><script async onerror="window.LCRMaterials=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="materials.js?v=59"></script>
-<script async onerror="window.LCREffects=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="effects.js?v=59"></script><script defer src="roadgl.js?v=71"></script><script async onerror="window.LCRPropModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="prop-models.js?v=61"></script><script async onerror="window.LCRYardModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="yard-models.js?v=61"></script><script async onerror="window.LCRCombatModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="combat-models.js?v=71.1"></script><script defer src="landmarks.js?v=71"></script><script defer src="landmark-meshes.js?v=59"></script><script defer src="props.js?v=71"></script><script defer src="streets.js?v=71"></script><script defer src="dressing.js?v=71"></script><script defer src="show-fx.js?v=71"></script><script defer src="scene3d.js?v=71"></script><script defer src="sound.js?v=71"></script><script defer src="atlas.js?v=71"></script><script defer src="sprint.js?v=71"></script><script defer src="game.js?v=71"></script></body></html>
+</main><script defer src="arenas.js?v=72"></script><script defer src="shows.js?v=72"></script><script defer src="world.js?v=72"></script><script defer src="sky.js?v=72"></script><script async onerror="window.LCRMaterials=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="materials.js?v=59"></script>
+<script async onerror="window.LCREffects=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="effects.js?v=59"></script><script defer src="roadgl.js?v=72"></script><script async onerror="window.LCRPropModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="prop-models.js?v=61"></script><script async onerror="window.LCRYardModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="yard-models.js?v=61"></script><script async onerror="window.LCRCombatModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="combat-models.js?v=71.1"></script><script defer src="landmarks.js?v=72"></script><script defer src="landmark-meshes.js?v=59"></script><script defer src="props.js?v=72"></script><script defer src="streets.js?v=72"></script><script defer src="dressing.js?v=72"></script><script defer src="show-fx.js?v=72"></script><script defer src="scene3d.js?v=72"></script><script defer src="sound.js?v=72"></script><script defer src="atlas.js?v=72"></script><script defer src="sprint.js?v=72"></script><script defer src="game.js?v=72"></script></body></html>
