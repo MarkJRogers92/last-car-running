@@ -70,9 +70,9 @@ function pose(line,t,end){
  const a=line[i+3]/1000,d=line[i+7]/1000-a;
  return {x:lerp(0),y:lerp(1),z:lerp(2),a:a+Math.atan2(Math.sin(d),Math.cos(d))*f};
 }
-function start(s,id,best,ghost,opts){
- const course=courses[id],p=s.cars[0],reverse=!!opts?.reverse,hazards=!!opts?.hazards;
- const pts=reverse?course.points.slice().reverse():course.points;
+function courseGrid(s,id,opts){
+ const course=courses[id],p=s.cars[0],reverse=!!opts?.reverse;
+ const pts=opts?.custom?.points||(reverse?course.points.slice().reverse():course.points);
  // Start behind the first arch, in line with the second. Shorter run-ups
  // keep the Drive-In grid inside the east fence and Hillcrest on the plateau.
  if(reverse){
@@ -80,10 +80,8 @@ function start(s,id,best,ghost,opts){
   const runUp=id==='suburbs'?200:id==='drivein'?248:600;
   p.x=x-Math.cos(a)*runUp;p.y=y-Math.sin(a)*runUp;p.a=a;
   p.z=p.roadZ=s.hills?.length?A.terrainAt(s,p.x,p.y).z:0;
-  // Keep historical times, but never draw an old ghost from the other end of town.
-  if(ghost&&Math.hypot(ghost[0]-p.x,ghost[1]-p.y)>2)ghost=null;
  }
- const gates=pts.map(([x,y,deck=-1],i,all)=>{
+ return pts.map(([x,y,deck=-1],i,all)=>{
   const [u,v]=all[i-1]||[p.x,p.y],a=Math.atan2(y-v,x-u);
   const next=all[i+1],bend=next?Math.atan2(next[1]-y,next[0]-x)-a:0;
   const flip=next&&Math.cos(bend)<-.7;
@@ -91,12 +89,38 @@ function start(s,id,best,ghost,opts){
   const cue=!next?'Finish':flip?'Turn':turn>0?'Right':turn<0?'Left':'Straight';
   return {x,y,deck,a,turn,cue,checkpoint:i+1,title:next?'Gate '+(i+1):'Finish'};
  });
+}
+function start(s,id,best,ghost,opts){
+ const p=s.cars[0],reverse=!!opts?.reverse,hazards=!!opts?.hazards,gates=courseGrid(s,id,opts);
+ // Keep historical times, but never draw an old ghost from the other end of town.
+ if(reverse&&ghost&&Math.hypot(ghost[0]-p.x,ghost[1]-p.y)>2)ghost=null;
  const run=s.sprint={id,gates,gate:gates[0],ticks:0,best,targets:goals(id),splits:[],line:[],ghost,echo:null,...(reverse?{reverse:true}:{}),...(hazards?{hazards:true}:{})};
+ if(opts?.custom){run.custom=opts.custom;run.targets=[];}
  sample(run.line,p);
  // Keep only pickups that let the player push the car harder, and clear explosives unless Hazard Sprint is on.
  s.pickups=s.pickups.filter(q=>q.kind==='boost'||q.kind==='overdrive');
  if(!hazards)for(const prop of s.props)if(prop.feature==='barrel'||prop.feature==='pump')prop.broken=true;
  return run;
+}
+// A checkpoint can lie well past a narrow breakable shutter. Tell the
+// driver how to enter the opening before a low-speed strike strands them.
+function approach(s,p,g){
+ if(!g||p.deck>=0)return null;
+ let best=null,range=485;
+ for(const q of s.props){
+  if(q.broken||q.feature!=='shutter')continue;
+  const x=q.x+q.w/2,y=q.y+q.h/2,dx=x-p.x,dy=y-p.y;
+  const along=q.across?dy:dx,leg=q.across?g.y-p.y:g.x-p.x;
+  if(Math.abs(leg)<1||along/leg<0||along/leg>1.04)continue;
+  const d=Math.hypot(dx,dy);if(d>=range)continue;
+  const cross=q.across?dx:dy,across=q.across?g.x-p.x:g.y-p.y;
+  if(Math.abs(cross-across*along/leg)>186||Math.abs(cross)>236)continue;
+  const axis=q.across?p.vy:p.vx;
+  const clear=Math.abs(cross)<69&&Math.sign(axis)===Math.sign(along)&&Math.abs(axis)>=178;
+  best={x,y,d,q,clear,stuck:(p.stuck||0)>.38&&d<185};
+  range=d;
+ }
+ return best;
 }
 function tick(s){
  const r=s.sprint,p=s.cars[0],g=r.gate;
@@ -109,5 +133,5 @@ function tick(s){
  r.splits.push(t);p.boost=100;r.gate=r.gates[r.splits.length]||null;
  return true;
 }
-return {courses,goals,medal,radius,clock,records,start,tick,readLine,limit};
+return {courses,goals,medal,radius,clock,records,courseGrid,start,tick,approach,readLine,limit};
 });
