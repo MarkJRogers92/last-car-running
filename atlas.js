@@ -31,6 +31,8 @@ function priority(s){
  const marked=s.cars[s.crown?.id],foe=s.cars[s.matchRules?.drivers[0].foe];
  if(marked&&trackable(s,marked))return marked;
  if(foe&&trackable(s,foe))return foe;
+ const target=s.cars[s.rematch];
+ if(target&&trackable(s,target)&&!(target.safeUntil>s.time))return target;
 }
 function hunt(s){
  if(s.explore)return;
@@ -391,7 +393,8 @@ function map(g,s,v,ox,oy,k,width,height,big){
   const crowned=s.crown?.id===q.id;
   let x=X(q.x),y=Y(q.y);
   const payback=s.matchRules?.drivers[0].foe===q.id;
-  const color=crowned?'#ffdb40':payback?'#ff8857':q.vendetta?'#ff9c45':q.rivalName?'#ffb754':rival;
+  const rematch=q.id===s.rematch&&!(q.safeUntil>s.time);
+  const color=crowned?'#ffdb40':payback?'#ff8857':rematch?'#6efff4':q.vendetta?'#ff9c45':q.rivalName?'#ffb754':rival;
   if(!big&&(x<6||y<6||x>width-6||y>height-6)){
    const angle=Math.atan2(y-height/2,x-width/2);
    const m=Math.min((width/2-7)/Math.abs(x-width/2),(height/2-7)/Math.abs(y-height/2));
@@ -402,6 +405,9 @@ function map(g,s,v,ox,oy,k,width,height,big){
    track(g,peak,'#17140f',3.7);g.fillStyle=color;g.fill();
   }else if(payback){
    dot(g,x,y,7.2,'#17140f');dot(g,x,y,5.7,color);dot(g,x,y,3.8,'#17140f');dot(g,x,y,1.9,color);
+  }else if(rematch){
+   const diamond=[x,y-7,x+7,y,x,y+7,x-7,y,x,y-7];
+   track(g,diamond,'#17140f',5);track(g,diamond,color,2.6);
   }else if(q.vendetta){
    dot(g,x,y,6.3,'#17140f');
    for(const d of [-1,1])track(g,[x-3.6,y-d*3.6,x+3.6,y+d*3.6],color,2.4);
@@ -476,7 +482,7 @@ function chart(s){
  $('mapHunt').hidden=!!s.explore;
  $('mapHunt').setAttribute('aria-pressed',String(!!v.target?.spec));
  const rival=priority(s);
- $('mapHunt').textContent=v.target?.spec?'Tracking':!rival?'Hunt rival':rival.id===s.crown?.id?'Hunt crown':'Payback';
+ $('mapHunt').textContent=v.target?.spec?'Tracking':!rival?'Hunt rival':rival.id===s.crown?.id?'Hunt crown':rival.id===s.matchRules?.drivers[0].foe?'Payback':'Rematch';
  if(s.sprint){
   $('mapStatus').textContent='Next: '+v.target.title+', '+A.district(s,v.target.x,v.target.y)+'. '+v.target.cue;
   return;

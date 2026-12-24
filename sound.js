@@ -2,7 +2,14 @@
 'use strict';
 // The portable HTML carries the same opt-in samples as data URLs.
 const driverLine=key=>/^vo-(grudge|duel|crown|returning|win)\d+$/.test(key);
-const trackUrl=key=>root.LCRTracks?.[key]||(driverLine(key)?'drivers/'+key+'.mp3?v=73':'audio/'+key+'.mp3?v=34');
+const workerUrl=root.document?.currentScript?.src;
+const cuts={
+ fareRush:['sfx-fare','boost',.58],tiltRebound:['sfx-kickback','bank',.82],crossingGuard:['sfx-crossing','scrape',.67],
+ respawn:['sfx-reentry','revive',.56],payback:['sfx-payback','collect',.85],crownWon:['sfx-crown','charged',.9],showdown:['sfx-showdown','ko',.72]
+};
+const radio=new Set(['bgm-duel','bgm-grudge',...Object.values(cuts).map(c=>c[0])]);
+const trackUrl=key=>root.LCRTracks?.[key]||(radio.has(key)||/^vo-rematch\d+$/.test(key)?'radio/'+key+'.mp3?v=74':legacyUrl(key));
+const legacyUrl=key=>(driverLine(key)?'drivers/'+key+'.mp3?v=73':'audio/'+key+'.mp3?v=34');
 // Start Hz, end Hz, length, waveform, level. Mechanical transients use
 // the same short filtered noise buffer, created only after Sound is pressed.
 const cues={
@@ -94,6 +101,10 @@ const voices={
  shatter:['shatter',1,.62],tide:['tidal',1,.72],
  hornAir:['hornAir',1,.45],hornKlaxon:['hornKlaxon',1,.42],hornMuscle:['hornMuscle',1,.44],hornOrgan:['hornOrgan',1,.45],hornSurf:['hornSurf',1,.42]
 };
+// Old effects remain available before decoding and on audio-limited devices.
+for(const [name,[,fallback]] of Object.entries(cuts)){
+ cues[name]=cues[fallback];voices[name]=voices[fallback];
+}
 // Notes stay in tune; every other sound is a little different each time.
 const tuned=new Set(['grab','mend','chime','ping','power','veil','armor','fanfare','clear','fall','horn','buzz']);
 // How far off each can still be heard; everything else fades out by 790.
@@ -437,7 +448,7 @@ function create(Context){
   spaceWet.gain.setTargetAtTime(wet,t,.1);
  }
  let buffers=Object.create(null),requested=new Map(),samplesRequested=false,lastVoice=-10,queuedVoice=null,voiceTimer=null;
- let bgm=null,mediaKey=null,mediaPlaying=false,mediaTicket=0,musicOn=false,bgmTrack='bgm',home='bgm',bossOn=false,hiddenNow=false,musicContextFailed=false;
+ let bgm=null,mediaKey=null,mediaPlaying=false,mediaTicket=0,musicOn=false,bgmTrack='bgm',home='bgm',battle=null,bossOn=false,hiddenNow=false,musicContextFailed=false;
  const wiredBgm=typeof WeakSet==='function'?new WeakSet():new Set();
  function ensureSample(key){
   if(buffers[key])return;
@@ -448,9 +459,12 @@ function create(Context){
   return job;
  }
  function loadSamples(){
-  if(samplesRequested||!ac||typeof fetch!=='function'||typeof ac.decodeAudioData!=='function')return;
+  if(samplesRequested){loadArenaSamples();return;}
+  if(!ac||typeof fetch!=='function'||typeof ac.decodeAudioData!=='function')return;
   samplesRequested=true;
   for(const key of coreSamples)ensureSample(key);
+  for(const [key] of Object.values(cuts))ensureSample(key);
+  loadArenaSamples();
  }
  function wireBgm(el){
   if(!el||ac?.state!=='running'||!bgmGain||typeof ac.createMediaElementSource!=='function'||wiredBgm.has(el))return;
@@ -467,13 +481,39 @@ function create(Context){
  }
  // One sheet at a time, prioritized with combat sounds first and scheduled
  // during idle slices so turning Sound on never holds up a frame.
- function compose(list=composeOrder()){
+ function storeSheet(name,data){
+  const b=ac.createBuffer(2,data[0].length,RATE);
+  data.forEach((x,i)=>b.getChannelData(i).set(x));painted[name]=b;
+ }
+ // Move the existing effects bank off the driving thread. Each sheet
+ // transfers once, in priority order. Restricted pages use idle slices.
+ function prepareEffects(){
+  const list=composeOrder();
+  if(!workerUrl||!root.Worker||!ac.createBuffer||!ac.createBufferSource)return compose(list);
+  let worker,done=false;
+  const fallback=()=>{
+   if(done)return;
+   done=true;worker?.terminate();
+   compose(list.filter(([name])=>!painted[name]));
+  };
+  try{
+   worker=new root.Worker(workerUrl);
+   worker.onerror=e=>{e.preventDefault?.();fallback();};
+   worker.onmessageerror=fallback;
+   worker.onmessage=({data})=>{
+    if(done)return;
+    if(!data){done=true;worker.terminate();return;}
+    try{storeSheet(data.name,data.channels);}catch(_){fallback();}
+   };
+   worker.postMessage(list);
+  }catch(_){fallback();}
+ }
+ function compose(list){
   const next=list.shift();
   if(!next||!ac.createBuffer||!ac.createBufferSource)return;
   const run=()=>{
    try{
-    const data=paint(...next),b=ac.createBuffer(2,data[0].length,RATE);
-    data.forEach((x,i)=>b.getChannelData(i).set(x));painted[next[0]]=b;
+    storeSheet(next[0],paint(...next));
    }catch(_){return;}
    compose(list);
   };
@@ -570,7 +610,7 @@ function create(Context){
   }
   try{
    openContext();
-   if(!motor){buildEngine();compose();}
+   if(!motor){buildEngine();prepareEffects();}
    mix.gain.setTargetAtTime(.52,ac.currentTime,.015);
    await resumeContext();
    loadSamples();
@@ -612,6 +652,8 @@ function create(Context){
    const air=ac.createBiquadFilter();air.type='lowpass';air.Q.value=.4;
    air.frequency.value=260+15000*Math.pow(1-Math.min(1,far),3);air.connect(output);output=air;
   }
+  const cue=cuts[name];
+  if(cue&&playBuffer(cue[0],output,cue[2]*level))return;
   if(blow(name,output,level))return;
   function envelope(source,start,length,volume){
    const g=ac.createGain();
@@ -675,14 +717,14 @@ function create(Context){
   flame.gain.setTargetAtTime(.5*Math.min(1,Math.max(0,level)),t,.12);
   flameSide?.pan.setTargetAtTime(Math.max(-1,Math.min(1,pan)),t,.12);
  }
- function duckMusic(t){
+ function duckMusic(t,duration){
   if(bgmGain&&ac&&(synthNode||bgm&&wiredBgm.has(bgm))){
    bgmGain.gain.cancelScheduledValues(t);
    bgmGain.gain.setTargetAtTime(MUSIC_DUCK,t,.04);
-   bgmGain.gain.setTargetAtTime(MUSIC_LEVEL,t+1.35,.18);
+   bgmGain.gain.setTargetAtTime(MUSIC_LEVEL,t+Math.max(1.35,duration-.15),.18);
   }else if(bgm&&musicOn){
    const el=bgm;el.volume=.10;
-   if(typeof setTimeout==='function')setTimeout(()=>{if(bgm===el&&musicOn&&!wiredBgm.has(el))el.volume=.28;},1400);
+   if(typeof setTimeout==='function')setTimeout(()=>{if(bgm===el&&musicOn&&!wiredBgm.has(el))el.volume=.28;},Math.max(1400,duration*1000));
   }
  }
  // Dialogue is streamed on demand. Discard a late download if the scene changes.
@@ -702,7 +744,7 @@ function create(Context){
   if(!on||ac?.state!=='running')return false;
   if(!buffers['vo-'+name])return false;
   lastVoice=ac.currentTime+Math.max(0,(buffers['vo-'+name].duration||0)-1.1);
-  if(musicOn)duckMusic(ac.currentTime);
+  if(musicOn)duckMusic(ac.currentTime,buffers['vo-'+name].duration||0);
   return playBuffer('vo-'+name,mix,.92);
  }
  function voice(name){
@@ -762,8 +804,12 @@ function create(Context){
   mediaPlaying=true;
   const failed=()=>{
    // A rejection from a track we already stopped must not cancel the new one.
-   if(id===mediaTicket&&bgm===el){mediaPlaying=false;musicOn=false;}
+   if(id!==mediaTicket||bgm!==el)return;
+   mediaPlaying=false;
+   if(key===battle){battle=null;track();}
+   else musicOn=false;
   };
+  el.onerror=failed;
   try{const p=el.play();if(p?.catch)p.catch(failed);}catch(_){failed();}
  }
  function syncMusic(){
@@ -798,21 +844,27 @@ function create(Context){
    cancelDialogue();flush();stopSynthBgm();pauseMedia();suspendContext();
   }else prepareMusic();
  }
- function setArena(id){
+ function setDuel(){battle='bgm-duel';track();}
+ function setArena(id,theme){
+  battle=theme==='grudge'?'bgm-grudge':null;
   arenaSpace=SPACE[id]?id:'mall';tuneSpace();
-  if(id==='suburbs'){ensureSample('vo-hillcrest');ensureSample('vo-airtime');}
+  loadArenaSamples();
   home=id==='suburbs'?'bgm-suburbs':synthTracks.has(id)?id:'bgm';track();
  }
  // Boss waves have their own music, then the arena's track returns.
  function setBoss(v){
   bossOn=!!v;
+  loadArenaSamples();track();
+ }
+ function loadArenaSamples(){
+  if(!on)return;
+  if(arenaSpace==='suburbs'){ensureSample('vo-hillcrest');ensureSample('vo-airtime');}
   if(bossOn){
    for(const k of ['sfx-mark','sfx-stoke','sfx-furnace','sfx-rare','vo-warden','vo-warden2','vo-surveyor','vo-surveyor2','vo-kiln','vo-kiln2'])ensureSample(k);
   }
-  track();
  }
  function track(){
-  const next=bossOn?'bgm-boss':home;
+  const next=bossOn?'bgm-boss':battle||home;
   if(next===bgmTrack)return;
   bgmTrack=next;musicContextFailed=false;
   stopSynthBgm();dropMedia();prepareMusic();
@@ -823,7 +875,17 @@ function create(Context){
   else{stopSynthBgm();pauseMedia();}
   return musicOn;
  }
- return {toggle,toggleMusic,setArena,setBoss,setHidden,voice,dialogue,cancelDialogue,engine,effect,fire,get enabled(){return on;},get musicEnabled(){return musicOn;}};
+ return {toggle,toggleMusic,setArena,setDuel,setBoss,setHidden,voice,dialogue,cancelDialogue,engine,effect,fire,get enabled(){return on;},get musicEnabled(){return musicOn;}};
+}
+if(typeof DedicatedWorkerGlobalScope!=='undefined'&&root instanceof DedicatedWorkerGlobalScope){
+ root.onmessage=({data})=>{
+  for(const [name,seed] of data){
+   const channels=paint(name,seed);
+   root.postMessage({name,channels},channels.map(ch=>ch.buffer));
+  }
+  root.postMessage(null);
+ };
+ return;
 }
 const api={create,paint,paintTrack,sheets,loud,voices,cues,reach,RATE};
 if(typeof module==='object')module.exports=api;else root.LCRAudio=api;

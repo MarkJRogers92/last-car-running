@@ -1157,7 +1157,7 @@ function pipeline(gl){
   const firstPlate=list.length;
   for(const plate of ['REWIND','HOOKED','FR33BIE','APEX','RIP-66','NO-BRK','HI-TIDE','NO-KEY','TAXI-87','TILT','LAST STOP'])list.push([plate,'#181b2b',plate==='TAXI-87'?'#f2d249':'#efdfb9']);
   // Plates the player can earn. The names match LOOKS in game.js.
-  for(const plate of ['ROOKIE','HUNTER','S-RANK','NIGHT','ENDLESS','LEGEND','APEX-1','GOLD-6','CHAMP','MAYHEM','CROWN'])list.push([plate,'#181b2b',plate==='LEGEND'||plate==='GOLD-6'||plate==='CHAMP'||plate==='CROWN'?'#ffcf4a':'#efdfb9']);
+  for(const plate of ['ROOKIE','HUNTER','S-RANK','NIGHT','ENDLESS','LEGEND','APEX-1','GOLD-6','CHAMP','MAYHEM','CROWN','EVEN'])list.push([plate,'#181b2b',plate==='LEGEND'||plate==='GOLD-6'||plate==='CHAMP'||plate==='CROWN'?'#ffcf4a':plate==='EVEN'?'#6efff4':'#efdfb9']);
   const cols=4,rows=Math.max(1,Math.ceil(list.length/cols));
   sheet.width=cols*384;sheet.height=rows*96;
   const g=sheet.getContext('2d');
@@ -1270,7 +1270,10 @@ function pipeline(gl){
   let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;
   for(let i=0;i<n;i++){const u=p[i][U],v=p[i][V];if(u<u0)u0=u;if(u>u1)u1=u;if(v<v0)v0=v;if(v>v1)v1=v;}
   const tone=r*7+g*31+b*101,first=bias,near=Math.round(d*2),way=Math.round(x*16)*73+Math.round(y*16)*179;
-  for(let h=near-1;h<=near+1;h++)for(let e=heads[h+way&2047];e;e=links[e]){
+  // A plane can only overlap within .12 units. Look across a half-unit
+  // bucket boundary only when it is close enough, allowing for float storage.
+  const start=Math.round((d-.125)*2),end=Math.round((d+.125)*2);
+  for(let h=start;h<=end;h++)for(let e=heads[h+way&2047];e;e=links[e]){
    const k=e*11,gap=filed[k+3]-d;
    if(gap>.12||gap<-.12||Math.abs(filed[k]-x)>.004||Math.abs(filed[k+1]-y)>.004||Math.abs(filed[k+2]-z)>.004||Math.abs(filed[k+9]-tone)<.01||filed[k+10]<=first-.5)continue;
    if(Math.min(filed[k+5],u1)-Math.max(filed[k+4],u0)>.4&&Math.min(filed[k+7],v1)-Math.max(filed[k+6],v0)>.4&&filed[k+8]-1<bias)bias=filed[k+8]-1;
