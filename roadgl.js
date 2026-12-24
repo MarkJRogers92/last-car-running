@@ -1572,7 +1572,7 @@ function pipeline(gl){
   }
   const venue=s.arena==='pier'?5:s.arena==='suburbs'?4:s.arena==='ironworks'?3:s.arena==='drivein'?2:s.arena==='fossil'?1:0;
   look=venue;paintSky(venue);
-  rush=calm?0:rush+((boosting?1:0)-rush)*Math.min(1,dt*7);
+  rush=calm||mode==='photo'||mode==='garage'?0:rush+((boosting?1:0)-rush)*Math.min(1,dt*7);
   if(rush<.004)rush=0;
   const p0=s.cars[0],hpFrac=p0&&p0.maxHp?p0.hp/p0.maxHp:1,lowA=!calm&&mode==='playing'&&p0?.hp>0&&hpFrac<.25?(1-hpFrac/.25)*(.65+.35*Math.sin(time*7)):0;
   mood[0]=lowA;
@@ -1967,7 +1967,7 @@ function fetchCar(type){
  }
  return cars[type];
 }
-const carTypes=s=>(s.cars||[]).filter(c=>!c.bossKind).map(c=>c.type);
+const carTypes=s=>(s.cars||[]).filter(c=>!c.bossKind||c.bossKind==='tide').map(c=>c.type);
 const carsComing=s=>carTypes(s).map(fetchCar).includes(undefined);
 const whenLoaded=job=>root.document.readyState==='complete'?job():root.addEventListener('load',job,{once:true});
 canvas.addEventListener('webglcontextlost',event=>{

@@ -1,9 +1,9 @@
 // Night Sprint uses the normal full-map car physics and fixed 60 Hz clock.
 // Checkpoints are ordered, but the line between them is up to the driver.
 (function(root,factory){
- const api=factory();
+ const api=factory(typeof module==='object'?require('./arenas.js'):root.LCRArenas);
  if(typeof module==='object')module.exports=api;else root.LCRSprint=api;
-})(globalThis,function(){
+})(globalThis,function(A){
 'use strict';
 const courses={
  mall:{name:'Closing Time',gold:21,points:[[-669,465],[-561,-1250],[-561,-2150],[-1420,-2150],[-1420,-1250,0],[-1420,1390]]},
@@ -32,18 +32,23 @@ function records(saved,cars){
   }
   return Object.keys(byCar).length?byCar:null;
  };
- const out={};
- for(const [id,c] of Object.entries(courses)){
-  const r=saved?.[id];
-  if(valid(r)&&r.splits.length===c.points.length){
-   const entry={car:r.car,splits:r.splits};
-   const bc=cleanByCar(r.byCar);if(bc)entry.byCar=bc;
-   if(valid(r.rev)&&r.rev.splits.length===c.points.length){
-    entry.rev={car:r.rev.car,splits:r.rev.splits};
-    const rbc=cleanByCar(r.rev.byCar);if(rbc)entry.rev.byCar=rbc;
+ const clean=r=>{
+  if(!valid(r))return null;
+  const entry={car:r.car,splits:r.splits},bc=cleanByCar(r.byCar);
+  if(bc){
+   entry.byCar=bc;
+   for(const [car,end] of Object.entries(bc)){
+    const splits=r.carSplits?.[car];
+    if(valid({car:Number(car),splits})&&splits.at(-1)===end)(entry.carSplits??={})[car]=splits;
    }
-   out[id]=entry;
   }
+  return entry;
+ };
+ const out={};
+ for(const id of Object.keys(courses)){
+  // Both directions are independent. A driver can finish Reverse first.
+  const raw=saved?.[id],forward=clean(raw),reverse=clean(raw?.rev);
+  if(forward||reverse)out[id]=reverse?{...forward,rev:reverse}:forward;
  }
  return out;
 }
@@ -68,6 +73,16 @@ function pose(line,t,end){
 function start(s,id,best,ghost,opts){
  const course=courses[id],p=s.cars[0],reverse=!!opts?.reverse,hazards=!!opts?.hazards;
  const pts=reverse?course.points.slice().reverse():course.points;
+ // Start behind the first arch, in line with the second. Shorter run-ups
+ // keep the Drive-In grid inside the east fence and Hillcrest on the plateau.
+ if(reverse){
+  const [[x,y],[u,v]]=pts,a=Math.atan2(v-y,u-x);
+  const runUp=id==='suburbs'?200:id==='drivein'?248:600;
+  p.x=x-Math.cos(a)*runUp;p.y=y-Math.sin(a)*runUp;p.a=a;
+  p.z=p.roadZ=s.hills?.length?A.terrainAt(s,p.x,p.y).z:0;
+  // Keep historical times, but never draw an old ghost from the other end of town.
+  if(ghost&&Math.hypot(ghost[0]-p.x,ghost[1]-p.y)>2)ghost=null;
+ }
  const gates=pts.map(([x,y,deck=-1],i,all)=>{
   const [u,v]=all[i-1]||[p.x,p.y],a=Math.atan2(y-v,x-u);
   const next=all[i+1],bend=next?Math.atan2(next[1]-y,next[0]-x)-a:0;
@@ -76,7 +91,7 @@ function start(s,id,best,ghost,opts){
   const cue=!next?'Finish':flip?'Turn':turn>0?'Right':turn<0?'Left':'Straight';
   return {x,y,deck,a,turn,cue,checkpoint:i+1,title:next?'Gate '+(i+1):'Finish'};
  });
- const run=s.sprint={id,gates,gate:gates[0],ticks:0,best,splits:[],line:[],ghost,echo:null,...(reverse?{reverse:true}:{}),...(hazards?{hazards:true}:{})};
+ const run=s.sprint={id,gates,gate:gates[0],ticks:0,best,targets:goals(id),splits:[],line:[],ghost,echo:null,...(reverse?{reverse:true}:{}),...(hazards?{hazards:true}:{})};
  sample(run.line,p);
  // Keep only pickups that let the player push the car harder, and clear explosives unless Hazard Sprint is on.
  s.pickups=s.pickups.filter(q=>q.kind==='boost'||q.kind==='overdrive');
@@ -87,7 +102,7 @@ function tick(s){
  const r=s.sprint,p=s.cars[0],g=r.gate;
  if(!g)return false;
  const t=++r.ticks;
- if(r.ghost)r.echo=pose(r.ghost,t,r.best.splits.at(-1));
+ if(r.ghost)r.echo=pose(r.ghost,t,r.ghostEnd??r.best.splits.at(-1));
  const hit=p.deck===g.deck&&Math.hypot(p.x-g.x,p.y-g.y)<=radius;
  if(t<=limit&&(t%interval===0||hit&&r.splits.length===r.gates.length-1))sample(r.line,p);
  if(!hit)return false;

@@ -11,7 +11,8 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function view(s){
  if(!memo.has(s)){
   const gates=s.props.filter(g=>g.feature==='shutter'&&g.drop).map(g=>({
-   x:g.x+g.w/2,y:g.y+g.h/2,gate:g,title:g.name,tip:g.name+'. Ram at 50 mph or shoot for '+W.supplies[g.drop].label+'.'
+   x:g.x+g.w/2,y:g.y+g.h/2,gate:g,title:g.name,tip:g.name+(s.mutators?.bumper?
+    '. Ram at 50 mph to open the shortcut.':'. Ram at 50 mph or shoot for '+W.supplies[g.drop].label+'.')
   }));
   memo.set(s,{target:null,path:[],updated:-1,gates});
  }
@@ -468,6 +469,7 @@ function chart(s){
  $('mapStatus').textContent=v.target===s.drop&&s.drop?s.drop.title+', '+area+(s.drop.landed?'. Landed':'. '+Math.ceil(s.drop.ready-s.time)+'s'):s.drop&&!v.target?'Tap the gold crate to track the '+W.supplies[s.drop.kind].label+' drop.':v.target?.tip|| (v.target?.spec?'Tracking '+name(s,v.target)+', '+area:v.target?'Pinned: '+(v.target.kind||v.target.other!==undefined?name(s,v.target)+', ':'')+area:v.zoom?'Drag to pan. Tap a road to pin it.':v.gates.length?'Tap a striped gate to see its reward.':'Tap a road, rival or supply to set a route.');
  for(const btn of $('mapKey').children){
   const kind=btn.dataset.kind;
+  btn.hidden=!!(s.mutators?.bumper&&W.supplies[kind].field);
   btn.style.setProperty('--supply',W.supplies[kind].color);
   btn.disabled=!s.pickups.some(q=>q.kind===kind&&q.ready<=s.time);
   btn.setAttribute('aria-pressed',String(v.target?.kind===kind));

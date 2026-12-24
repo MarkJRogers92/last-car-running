@@ -1724,7 +1724,7 @@ function bossGlow(c,time,quiet,tr){
  if(!kit){
   if(c.bossKind==='tide'){
    const beat=quiet?.7:.5+.5*Math.sin(time*(c.enraged?15:7)),hot=c.bossAct?1:beat;
-   for(const d of [-1,1])gpu?.halo(tr(0,d*14,34),c.bossAct?34:24,'#36f5e6',.35+.6*hot,true);
+   for(const d of [-1,1])gpu?.halo(tr(-4,d*13,42),c.bossAct?29:16,'#36f5e6',.22+.42*hot,true);
   }
   return;
  }
@@ -1753,7 +1753,7 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
  const axle=(x,y,z)=>lift?tr(x,y,z):road(x,y,z);
  // The detailed model, once its pictures are ready. Everything below that
  // builds a body from flat panels is the fallback for Canvas and older cards.
- const ride=c.bossKind?null:gpu?.car?.(c.type,pose(c,m,stage,tr,axle));
+ const ride=BOSS_KITS[c.bossKind]?null:gpu?.car?.(c.type,pose(c,m,stage,tr,axle));
  // Local camera coordinates let us skip the hidden sides of solid fittings.
  const along=(cam.x-c.x)*ca+(cam.y-c.y)*sa;
  const eyeX=along*nose+(cam.z-lift-10-m.bob)*rise;
@@ -2460,7 +2460,30 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
   }
  }
  }
- if(whole&&c.hp>0)bossGlow(c,time,quiet,tr);
+ // Tidebreaker carries a marine radar and a pair of rescue beacons on
+ // the wagon's own chassis. All fittings follow its lean, grade and suspension.
+ if(c.bossKind==='tide'&&c.hp>0){
+  const steel='#263842',trim='#ddded0',teal=c.bossAct?'#ccfff7':'#25dfd4';
+  for(const d of [-1,1]){
+   const y=d*13;
+   for(const x of [-15,5])b(x,y-1.1,3,2.2,26,10,steel);
+   b(-17,y-1.5,27,3,36,1.6,trim);
+   b(-7,y-3,6,6,39,5,teal);
+   b(-7.4,y-3.4,6.8,6.8,44,1.1,steel);
+   // Orange and white fenders along the doors.
+   b(-11,d*18-1.7,24,3.4,9,5,steel);
+   for(let i=0;i<5;i++)b(-10+i*4.5,d*19-1.5,4.3,3,10,5,i%2?trim:'#ff6829');
+  }
+  b(-7.5,-17,7,34,37.6,1.4,steel);
+  b(-5.7,-1.6,3.4,3.2,39,11,trim);
+  b(-6,-2,4,4,50,2.2,steel);
+  const a=quiet||calm?0:time*2.7,dx=Math.cos(a),dy=Math.sin(a);
+  const sweep=(u,v,z)=>tr(-4+u*dx-v*dy,u*dy+v*dx,z);
+  polyBox([sweep(-14,-1.3,52.2),sweep(14,-1.3,52.2),sweep(14,1.3,52.2),sweep(-14,1.3,52.2),
+   sweep(-14,-1.3,55),sweep(14,-1.3,55),sweep(14,1.3,55),sweep(-14,1.3,55)],trim,[.7,.85,.9,.8,1]);
+  for(const d of [-1,1])gpu?.halo(sweep(d*13,0,54),5,d>0?'#ff632a':teal,.44,true);
+ }
+ if((whole||c.bossKind==='tide')&&c.hp>0)bossGlow(c,time,quiet||calm,tr);
  if(c.wing!==undefined&&c.hp>0){
   // The drone rides over the shoulder and tips toward its next shot.
   const t0=quiet?0:time,dx=-16+3*Math.sin(t0*1.7),dy=26+2.5*Math.cos(t0*2.1),dz=50+2.4*Math.sin(t0*3.3);
@@ -2694,7 +2717,7 @@ function sprintGhost(s,q,calm){
  if(!visible(q.x,q.y,120))return;
  const p=s.cars[0],fade=limit((Math.hypot(p.x-q.x,p.y-q.y)-36)/65,0,1);
  if(!fade)return;
- const [sl,sw,sh]=GHOST_SCALE[s.sprint?.best?.car]||GHOST_SCALE[0];
+ const [sl,sw,sh]=GHOST_SCALE[s.sprint?.ghostCar??s.sprint?.best?.car]||GHOST_SCALE[0];
  const dx=Math.cos(q.a),dy=Math.sin(q.a),pink='#ff459f',light='#ffc5ee';
  const at=(u,v,z)=>[q.x+u*dx-v*dy,q.y+u*dy+v*dx,q.z+z];
  const panels=(pts,alpha,col=pink)=>face(pts,col,1,false,alpha*fade,0,true);
@@ -2881,7 +2904,7 @@ function draw(g,s,o){
  if(wide)f*=narrow?.79:.89;
  if(o.mode==='playing'&&!o.reduce&&o.boosting)f*=.928;
  const clearance=isGarage?0:[0,14,24,5,9,18,12,9][p.type]||0;
- const z=isGarage?38:o.photo?48:(narrow?67:58)+clearance+ rush*(narrow?4:6)+(wide?9:0);
+ const z=isGarage?38:o.photo?48+(o.photoTilt||0):(narrow?67:58)+clearance+ rush*(narrow?4:6)+(wide?9:0);
  const back=isGarage||o.photo?(p.type===1||p.type===2||p.type===4||p.type===5?124:108):(narrow?120:116)+clearance*1.25+rush*(narrow?13:22)+(wide?15:0);
  if(isGarage){
   cx=w*.738;
@@ -2932,6 +2955,12 @@ function draw(g,s,o){
    pitch+=Math.atan2(cam.z-drop-p.z,cam.back)-Math.atan2(cam.z-p.z,cam.back);
    cam.z-=drop;cam.lift-=drop;
   }
+ }
+ // Aim the lens at the body, even at the extremes of a photo orbit.
+ if(o.photo){
+  f*=o.photoZoom||1;cy=h*.52;
+  pitch=Math.atan2(cam.z-(p.z||0)-12,cam.back);
+  prev=null;
  }
  // The replay looks through a roadside lens instead of the chase camera.
  const lens=o.lens;
@@ -3070,12 +3099,12 @@ function draw(g,s,o){
    face(arrow.map(([a,b])=>[x+d*a,mid+b,.075]),col,.86,true,gate.broken?.39:.75);
   }
  }
- if(!isGarage&&s.full&&!lens){
+ if(!isGarage&&!o.photo&&s.full&&!lens){
   routeArrows(s);
   if(s.sprint?.gate)sprintGate(s,s.sprint.gate);
   if(s.sprint?.echo)sprintGhost(s,s.sprint.echo,calm);
  }
- if(!isGarage)for(const q of s.pickups)if(!s.full||visible(q.x,q.y,45))supplyStand(q,s,o.reduce);
+ if(!isGarage&&!o.photo)for(const q of s.pickups)if(!s.full||visible(q.x,q.y,45))supplyStand(q,s,o.reduce);
  gpu?.body(true);
  for(const c of s.cars)if(!c.id||!isGarage&&(!s.full||visible(c.x,c.y,105)))model(c,s.time,s.props,admission,s.chapter||s.full,!c.id&&o.boosting,o.reduce,calm);
  gpu?.body(false);
@@ -3187,7 +3216,7 @@ function draw(g,s,o){
   // Keep the location's neon lit behind the featured vehicle.
   for(const t of labels)if(t.s>12&&t.x+t.s*t.text.length*.35<w&&/^(NORTH ARCADE|MOONLIGHT 6|FOSSIL FALLS|87.3 FM)$/.test(t.text))drawLabel(t);
  }
- if(!isGarage){arrangeLabels();labels.sort((a,b)=>b.d-a.d).forEach(drawLabel);}
+ if(!isGarage&&!o.photo){arrangeLabels();labels.sort((a,b)=>b.d-a.d).forEach(drawLabel);}
  const softVig=o.preview>88;
  if(vigCache.ctx!==ctx||vigCache.w!==w||vigCache.h!==h||vigCache.soft!==softVig){
   const shade=ctx.createRadialGradient(w*.5,h*.51,Math.min(w,h)*.24,w*.5,h*.51,Math.hypot(w,h)*.56);
@@ -3195,7 +3224,7 @@ function draw(g,s,o){
   vigCache={ctx,w,h,soft:softVig,grad:shade};
  }
  ctx.fillStyle=vigCache.grad;ctx.fillRect(0,0,w,h);
- if(o.mode==='playing'&&!o.reduce){
+ if((o.mode==='playing'||o.photo)&&!o.reduce){
   ctx.save();
   if(!gpu&&s.mutators?.blackout){
    ctx.fillStyle='#05060b88';ctx.fillRect(0,0,w,h);
@@ -3263,7 +3292,7 @@ function draw(g,s,o){
   }
   ctx.restore();
  }
- if(o.mode==='playing'&&p.hp>0&&!s.sprint){
+ if(o.mode==='playing'&&!o.photo&&p.hp>0&&!s.sprint){
   const a=view([p.x+Math.cos(p.a)*180,p.y+Math.sin(p.a)*180,13+(p.z||0)+(p.grade||0)*180]);
   if(a[2]>NEAR){const [x,y]=screen(a);if(x>20&&x<w-20&&y>20&&y<h-20){
    const target=linedUp(s),gun=p.breaker?'breaker':root.Wreck?.equipped(p);
@@ -3277,7 +3306,7 @@ function draw(g,s,o){
     ctx.strokeStyle='#24111c';ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle='#ff9551';ctx.lineWidth=2.5;ctx.stroke();
    }
    ctx.beginPath();
-   if(gun==='scatter')for(const d of [-1,1]){
+   if(!s.mutators?.bumper&&gun==='scatter')for(const d of [-1,1]){
     ctx.moveTo(x+d*18,y+4);ctx.lineTo(x+d*23,y);ctx.lineTo(x+d*18,y-4);
    }
    if(target&&gun!=='seeker'){
@@ -3285,7 +3314,11 @@ function draw(g,s,o){
      ctx.moveTo(x+d*7,y-7);ctx.lineTo(x+d*12,y-7);ctx.lineTo(x+d*12,y+7);ctx.lineTo(x+d*7,y+7);
     }
    }
-   ctx.moveTo(x-9,y);ctx.lineTo(x-4,y);ctx.moveTo(x+4,y);ctx.lineTo(x+9,y);ctx.moveTo(x,y-9);ctx.lineTo(x,y-4);
+   if(s.mutators?.bumper){
+    for(const d of [-1,1]){ctx.moveTo(x+d*9,y+5);ctx.lineTo(x+d*4,y);ctx.lineTo(x+d*9,y-5);}
+   }else{
+    ctx.moveTo(x-9,y);ctx.lineTo(x-4,y);ctx.moveTo(x+4,y);ctx.lineTo(x+9,y);ctx.moveTo(x,y-9);ctx.lineTo(x,y-4);
+   }
    ctx.strokeStyle='#14121c';ctx.lineWidth=3.8;ctx.stroke();ctx.strokeStyle=gun==='seeker'?'#ff9654':target?'#68ffce':gun==='breaker'?'#54fbff':gun==='rail'?'#66e3ff':gun==='scatter'?'#86c5ff':gun==='napalm'?'#ff653c':gun==='mortar'?'#e3ff52':'#ffebbd';ctx.lineWidth=target?2.2:1.6;ctx.stroke();
    if(target){
     const dist=Math.round(Math.hypot(target.x-p.x,target.y-p.y)/10);
