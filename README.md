@@ -4,6 +4,16 @@ Take on five rivals across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 74 · Settle the Score
+
+- **Run it back.** The driver who takes your last life returns for your next regular match in that arena. Open their rematch ticket in the garage to see your record or hear their new taunt.
+- **Get even.** Follow the cyan diamond. Wreck your marked rival for 400 points, once per match. Get even with three different drivers to earn the EVEN plate. Crowns and same-match paybacks still pay separately.
+- **Driver Files.** Every driver has a career wreck record against you. Each credited wreck counts, including respawns, on either grid. Only finished matches update your record. Existing saves and unlocks carry over.
+- **Sound.** Two new instrumental tracks cover grudges and the final two. All eleven drivers have new rematch lines. Listen for Last Fare’s horn, Tilt’s pinball bell, Detention’s air brakes, respawns, crown wins, paybacks and the showdown.
+- **Performance.** The effects bank loads in a background worker where available. The renderer reuses distant labels and narrows duplicate surface checks. The offline cache checks existing files in parallel.
+
+[Rematch rules and driver roster](docs/bad-blood.md)
+
 ## Build 73 · Bad Blood
 
 - **Meet the drivers.** Open the portrait in the garage or press D. All eleven drivers have their own illustrations, voices and stories. Win a regular match to unlock a chapter and a second outfit. Win again with that car to see the ending.

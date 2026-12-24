@@ -804,7 +804,7 @@ function rivalStyle(spec){
  return 'Survivor';
 }
 function fillGrid(s,spots,history){
- const fixed=c=>!c.id||c.rivalName||c.vendetta;
+ const fixed=c=>!c.id||c.rivalName||c.vendetta||c.id===s.rematch;
  const pinned=s.cars.filter(fixed),reserved=new Set(pinned.map(c=>c.type));
  // Start at the arena's rotating guest. Stable sorting keeps its order for
  // unseen cars, including any new arrivals since the last save.
@@ -838,7 +838,18 @@ function fillGrid(s,spots,history){
  // This is a pending result. Abandoning the fight must leave the save alone.
  return {order:order.filter(type=>!seen.includes(type)).concat(seen),feuds:{...history?.feuds}};
 }
-function setupMatch(s,count,returns,bounties=true,history){
+function setupMatch(s,count,returns,bounties=true,history,rematch){
+ // Hold a seat for the driver who ended the player's last run here. They
+ // keep their normal tactics. Only a grudge takes up a hunter slot.
+ if(Number.isInteger(rematch)&&GARAGE[rematch]){
+  let rival=s.cars.find(c=>c.id&&c.type===rematch);
+  if(!rival){
+   rival=s.cars.slice().reverse().find(c=>c.id&&!c.vendetta&&!c.rivalName);
+   const spec=GARAGE[rematch];
+   if(rival)Object.assign(rival,{type:rematch,spec,hp:spec.hp,maxHp:spec.hp});
+  }
+  if(rival)s.rematch=rival.id;
+ }
  const spots=s.starts?.flat()||s.cars.map(c=>[c.x,c.y,c.a]);
  const rivals=s.full&&count===6?fillGrid(s,spots,history):null;
  // Statistics belong to drivers. A wreck replaces the car, never the driver.

@@ -1,9 +1,8 @@
 'use strict';
-const CACHE='lcr-v73',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
+const CACHE='lcr-v74',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
 const version=CACHE.slice('lcr-v'.length),assetsVersion=ASSETS_CACHE.slice('lcr-assets-v'.length),audioVersion=AUDIO_CACHE.slice('lcr-audio-v'.length);
 const shellAssets=[
  'drivers.css','drivers.js',
- ...'frankie calder june surveyor marrow kiln rosie johnny mona kit knox'.split(' ').map(id=>'drivers/'+id+'.webp'),
  'style.css','garage-lineup.webp','manifest.webmanifest','icon.png','bungee.woff2','barlow-condensed-600.woff2','barlow-condensed-800.woff2',
  ...'arenas shows world sky roadgl landmarks props streets dressing show-fx scene3d sound atlas sprint game'.split(' ').map(name=>name+'.js')
 ];
@@ -19,9 +18,12 @@ const audio=[
  ...'drop emp explode freeze furnace mark rail ram rare rewind smash stoke'.split(' ').map(name=>'sfx-'+name),
  ...'airtime double frozen grudge0 grudge1 grudge2 grudge3 grudge4 grudge5 grudge6 grudge7 hillcrest kiln kiln2 overdrive start surveyor surveyor2 warden warden2 win wreck'.split(' ').map(name=>'vo-'+name)
 ];
-const shellFiles=[new Request(self.registration.scope,{cache:'reload'}),'icon.png',...shellAssets.map(path=>path+'?v='+version)];
+const shellFiles=[new Request(self.registration.scope,{cache:'reload'}),'icon.png',...shellAssets.map(path=>path+'?v='+version),
+ ...'frankie calder june surveyor marrow kiln rosie johnny mona kit knox'.split(' ').map(id=>'drivers/'+id+'.webp?v=73')];
 const assetFiles=Object.entries(heavyAssets).map(([name,v])=>name+'.js?v='+v);
 const audioFiles=[
+ ...'bgm-grudge bgm-duel sfx-fare sfx-kickback sfx-crossing sfx-reentry sfx-crown sfx-payback sfx-showdown'.split(' ').map(name=>'radio/'+name+'.mp3?v=74'),
+ ...Array.from({length:11},(_,i)=>'radio/vo-rematch'+i+'.mp3?v=74'),
  ...audio.map(name=>'audio/'+name+'.mp3?v='+audioVersion),
  ...['grudge','crown','returning','duel','win'].flatMap(kind=>Array.from({length:11},(_,i)=>'drivers/vo-'+kind+i+'.mp3?v=73'))
 ];
@@ -29,7 +31,9 @@ const audioFiles=[
 async function fillMissing(name,list){
  const cache=await caches.open(name);
  const missing=[];
- for(const item of list)if(!(await cache.match(item)))missing.push(item);
+ // Overlap independent cache lookups, retaining manifest order.
+ const hits=await Promise.all(list.map(item=>cache.match(item)));
+ list.forEach((item,i)=>{if(!hits[i])missing.push(item);});
  if(missing.length)await cache.addAll(missing);
 }
 function oldCache(k){

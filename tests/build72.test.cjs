@@ -188,7 +188,7 @@ test('Next Unlock ranks all cosmetics by fractional progress and uses the comple
  assert.equal(id('unlockCount').textContent,'4 of 5');assert.equal(id('unlockTask').textContent,'Wreck 1 more rival');
  run('returnToGarage()');id('sprint').click();run("show('ended')");
  assert.equal(id('nextUnlock').hidden,true);
- assert.equal(run(`nextUnlock({...career,crowns:4,bestWave:20,bestScore:9000,totalWrecks:300,
+ assert.equal(run(`nextUnlock({...career,crowns:4,records:recordBook([{settled:1},{settled:1},{settled:1}]),bestWave:20,bestScore:9000,totalWrecks:300,
   rushBest:3,mutWins:1,lesson:true,mastery:MASTERY.map(m=>m.goal),clearedCars:W.GARAGE.map((_,i)=>i),
   sprints:Object.fromEntries(W.ARENAS.map(a=>[a.id,{splits:[1,2,3,4,5,6]}])),
   arenaRanks:Object.fromEntries(W.ARENAS.map(a=>[a.id,'S']))})`),null);

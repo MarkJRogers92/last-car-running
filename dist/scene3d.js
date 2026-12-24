@@ -2897,12 +2897,12 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
  }
  if(c.hp>0&&c.id&&!cam.replay&&(fuse||scene?.matchRules)&&!c.tow&&!c.windup&&!c.chargeUp){
   const returning=c.safeUntil>time;
-  const payback=scene.matchRules?.drivers[0].foe===c.id;
+  const payback=scene.matchRules?.drivers[0].foe===c.id,rematch=scene.rematch===c.id;
   if(c.cloak>0&&scene.matchRules)return;
-  const name=carrying?'FUSE':returning?'PROTECTED':(payback?'PAYBACK  ':c.vendetta?'× ':'')+(c.rivalName||c.spec.name).toUpperCase();
+  const name=carrying?'FUSE':returning?'PROTECTED':(payback?'PAYBACK  ':rematch?'REMATCH  ':c.vendetta?'× ':'')+(c.rivalName||c.spec.name).toUpperCase();
   const final=scene?.duel?.id===c.id;
-  const focus=carrying||final||crowned||payback;
-  const color=carrying?'#ff8451':returning?'#7affd2':crowned?'#ffdf4a':payback?'#ff9364':final||c.vendetta?'#ffcb4f':'#ffd5cb';
+  const focus=carrying||final||crowned||payback||rematch;
+  const color=carrying?'#ff8451':returning?'#7affd2':crowned?'#ffdf4a':payback?'#ff9364':rematch?'#6efff4':final||c.vendetta?'#ffcb4f':'#ffd5cb';
   sign(name+(c.returns?'  +'+c.returns:''),c.x,c.y,lift+top+(carrying||crowned?34:15),color,focus?.86:.59,props,focus?1100:670,fuse?undefined:hp);
  }else if(c.hp>0&&c.id&&!cam.replay)sign(c.tow?'TOW LOCK':c.chargeUp?'RAM CHARGE!':c.windup?(c.windup.side<0?'↶ HAIRPIN':'HAIRPIN ↷'):c.vendetta?'× '+(c.rivalName||c.spec.name).toUpperCase():c.rivalName?.toUpperCase()||'RIVAL '+c.id,c.x,c.y,lift+(c.bossKind?78:c.rivalName&&c.type===2?76:c.rivalName?61:top+12),c.windup||c.chargeUp?'#ffbc50':c.vendetta?'#ff9c45':'#ffd5cb',c.windup||c.chargeUp?.94:.56,props,670,hp);
 }
@@ -2965,11 +2965,34 @@ function arrangeLabels(){
   used.push({x:t.x,half,top:t.y-t.s,bottom:t.y+(t.armor===undefined?2:10)});
  }
 }
+// Distant signs sit at the minimum readable size for hundreds of frames.
+// Reuse those outlines. Keep fractional sizes and moving health bars live.
+const letterTiles=new Map();
+function drawLetters(g,t,x,y){
+ g.font='900 '+t.s+'px Arial,sans-serif';g.textAlign='center';g.lineJoin='round';
+ g.strokeStyle='#11101f';g.lineWidth=Math.max(2.5,t.s*.2);
+ g.strokeText(t.text,x,y);g.fillStyle=t.color;g.fillText(t.text,x,y);
+}
+function labelTile(t){
+ if(!gpu||!Number.isInteger(t.s)||typeof root.OffscreenCanvas!=='function')return;
+ const key=t.s+'|'+t.color+'|'+t.text;
+ let tile=letterTiles.get(key);
+ if(tile)return tile;
+ // Two pixels per CSS pixel covers the maximum HUD pixel ratio.
+ const width=Math.ceil(t.text.length*t.s+8),height=t.s*2;
+ if(width>384)return;
+ tile=new root.OffscreenCanvas(width*2,height*2);
+ const g=tile.getContext('2d');if(!g)return;
+ g.scale(2,2);drawLetters(g,t,width/2,t.s*1.25);
+ if(letterTiles.size>=64)letterTiles.delete(letterTiles.keys().next().value);
+ letterTiles.set(key,tile);
+ return tile;
+}
 function drawLabel(t){
  ctx.globalAlpha=t.opacity;
- ctx.font='900 '+t.s+'px Arial,sans-serif';ctx.textAlign='center';ctx.lineJoin='round';
- ctx.strokeStyle='#11101f';ctx.lineWidth=Math.max(2.5,t.s*.2);
- ctx.strokeText(t.text,t.x,t.y);ctx.fillStyle=t.color;ctx.fillText(t.text,t.x,t.y);
+ const tile=labelTile(t);
+ if(tile)ctx.drawImage(tile,t.x-tile.width/4,t.y-t.s*1.25,tile.width/2,tile.height/2);
+ else drawLetters(ctx,t,t.x,t.y);
  if(t.armor!==undefined){
   const width=limit(t.s*4,36,76),x=t.x-width/2,y=t.y+4;
   ctx.fillStyle='#0c0c18';ctx.fillRect(x-1,y-1,width+2,5);
