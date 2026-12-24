@@ -6,9 +6,9 @@ const {setup,source,W,A}=require('./game-harness.cjs');
 test('Build 35 markup removes footer, moves controls into Settings, and uses Build 60 keys',()=>{
  const html=source('index.html');
  assert.doesNotMatch(html,/<footer[\s>]/i);
- assert.match(html,/BUILD 66/);
- assert.match(html,/style\.css\?v=66/);
- assert.match(html,/game\.js\?v=66/);
+ assert.match(html,/BUILD 67/);
+ assert.match(html,/style\.css\?v=67/);
+ assert.match(html,/game\.js\?v=67/);
  assert.match(html,/id="settingsOpen"/);
  assert.match(html,/id="settings"/);
  assert.match(html,/id="mirrorToggle"/);
@@ -23,7 +23,7 @@ test('Build 35 markup removes footer, moves controls into Settings, and uses Bui
 
 test('Settings defaults, persistence, partial corrupt saves and garage-only guards',()=>{
  const fresh=setup();
- assert.deepEqual(JSON.parse(fresh.run('JSON.stringify(prefs)')),{skill:'normal',sound:false,music:false,camera:'chase',mirror:false,shake:true,fx:'full',steer:'buttons',mutators:{mayhem:false,glass:false,heavy:false}});
+ assert.deepEqual(JSON.parse(fresh.run('JSON.stringify(prefs)')),{skill:'normal',sound:false,music:false,camera:'chase',mirror:false,shake:true,fx:'full',steer:'buttons',sprintDir:'forward',sprintGhost:'best',sprintHazards:false,mutators:{mayhem:false,glass:false,heavy:false,blackout:false,bumper:false,lowgrav:false,vampire:false}});
  fresh.id('settingsOpen').onclick();
  assert.equal(fresh.run('mode'),'settings');
  assert.equal(fresh.id('skillButton').disabled,false);
@@ -36,7 +36,7 @@ test('Settings defaults, persistence, partial corrupt saves and garage-only guar
  fresh.id('camera').onclick();
  const saved=Object.fromEntries(fresh.storage);
  const reloaded=setup({saved});
- assert.deepEqual(JSON.parse(reloaded.run('JSON.stringify(prefs)')),{skill:'hard',sound:false,music:false,camera:'tactical',mirror:true,shake:false,fx:'calm',steer:'buttons',mutators:{mayhem:false,glass:false,heavy:false}});
+ assert.deepEqual(JSON.parse(reloaded.run('JSON.stringify(prefs)')),{skill:'hard',sound:false,music:false,camera:'tactical',mirror:true,shake:false,fx:'calm',steer:'buttons',sprintDir:'forward',sprintGhost:'best',sprintHazards:false,mutators:{mayhem:false,glass:false,heavy:false,blackout:false,bumper:false,lowgrav:false,vampire:false}});
  assert.equal(reloaded.run('tactical'),true);
  assert.equal(reloaded.id('mirrorToggle').textContent,'On');
  assert.equal(reloaded.id('shakeToggle').textContent,'Off');
@@ -44,7 +44,7 @@ test('Settings defaults, persistence, partial corrupt saves and garage-only guar
 
  // Partial/corrupt fields fall back cleanly without discarding valid entries.
  const mixed=setup({saved:{'lcr-prefs-v31':JSON.stringify({skill:'easy',camera:'broken',mirror:'yes',shake:false,fx:'calm'})}});
- assert.deepEqual(JSON.parse(mixed.run('JSON.stringify(prefs)')),{skill:'easy',sound:false,music:false,camera:'chase',mirror:false,shake:false,fx:'calm',steer:'buttons',mutators:{mayhem:false,glass:false,heavy:false}});
+ assert.deepEqual(JSON.parse(mixed.run('JSON.stringify(prefs)')),{skill:'easy',sound:false,music:false,camera:'chase',mirror:false,shake:false,fx:'calm',steer:'buttons',sprintDir:'forward',sprintGhost:'best',sprintHazards:false,mutators:{mayhem:false,glass:false,heavy:false,blackout:false,bumper:false,lowgrav:false,vampire:false}});
 
  // From Pause, difficulty & map size are disabled and settingsNote is visible.
  fresh.id('settingsClose').onclick();

@@ -46,7 +46,7 @@ test('AI personality (think & spread) runs cleanly without mutating simulation s
 });
 
 test('mutators affect gameplay only when enabled',()=>{
- assert.deepEqual(W.MUTATORS.map(m=>m.id),['mayhem','glass','heavy']);
+ assert.deepEqual(W.MUTATORS.map(m=>m.id),['mayhem','glass','heavy','blackout','bumper','lowgrav','vampire']);
  const hit=(glass)=>{
   const s=W.create(0,'mall','classic','full');s.props=[];s.pickups=[];s.hazards=[];s.nextDrop=1e9;
   if(glass)s.mutators={glass:true};

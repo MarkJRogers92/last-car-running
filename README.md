@@ -4,6 +4,18 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 67 · Living Night & High Stakes
+
+A full pass across visuals, audio, gameplay, Night Sprint, customization and quality of life. All 13 heavy asset files keep their Build 59–61 cache keys, so updates stay small.
+
+- **Living shaders & atmosphere.** A `time` uniform animates Blackwater Pier ocean waves, Loon Lake ripples, Ironworks molten slag and wet-road raindrop rings. Sprint gates and the pink ghost cast dynamic light, drift/brake skid marks linger on the road, weather differs in every arena, and the glow pass grades low armor, Cloak, Overdrive and impact flashes with zero extra framebuffer pass.
+- **GPU cleanups.** `roadgl.js` now retains the `filmsTex` handle and allocates `matTex` once at the final texture size.
+- **Blackwater Pier parity & 4th boss.** Compact Pier gains jump pads and weapon caches, Undertow and Hotwire get their own grudge taunts, and **Tidebreaker** joins the Onslaught and Daily Run boss rotation with a cancellable tidal wave + shock-mine surge (Boss Rush remains the classic 3-duel gauntlet).
+- **New perks & mutators.** Three Onslaught perks (**Airborne**, **Hot Tires**, **Showstopper**), two rare upgrades (**Special Overclock** upgrading every car's special and **Thermal Shock** shattering frozen/burning targets), and four mutators (**Blackout**, **Bumper Cars**, **Moon Gravity**, **Vampire**).
+- **Night Sprint upgrades.** Settings toggles for **Reverse** courses, **This car** ghosts and **Sprint hazards** (with A\* path lookup throttled to 10 Hz), plus Gold-medal rewards (`APEX-1`, `GOLD-6`, **Chrome Finish**) and a split-flap Rank reveal on Results.
+- **Audio & juice.** Per-arena slapback/reverb send (`createDelay`), appended procedural sounds (turbo blow-off, rival pass-by whoosh, low-armor pulse, Sprint start & Gold fanfare, Thermal Shock, Tidal Wave, and 5 car horns), and synced thunder after lightning flashes.
+- **Customize, Replay & Photo Mode.** New **Boost flame** and **Horn** slots (press **K** to honk), four new plates (`APEX-1`, `GOLD-6`, `CHAMP`, `MAYHEM`), a **Watch replay** button on Results, and **Photo mode** (**O** or Pause) in Explore with 360° orbit drag.
+
 ## Build 66 · Click and Buzz
 
 The sign has its own sounds. They play only while Sound is on, and nothing about play changes.

@@ -131,7 +131,7 @@ test('a controller chooses an upgrade without firing until A is released',()=>{
 test('looks unlock from the saved record, and a locked or damaged choice is ignored',()=>{
  const career=JSON.stringify({bestScore:0,totalWrecks:30,bestWave:3,clearedCars:[],arenaRanks:{}});
  const fresh=setup({saved:{'lcr-look-v32':JSON.stringify({paint:'gold',glow:'sun',plate:'LEGEND'})}});
- assert.deepEqual(JSON.parse(fresh.run('JSON.stringify(look)')),{paint:'factory',glow:'none',plate:'factory'});
+ assert.deepEqual(JSON.parse(fresh.run('JSON.stringify(look)')),{paint:'factory',glow:'none',plate:'factory',flame:'factory',horn:'factory'});
  for(const bad of ['{','null','7','{"paint":"constructor","glow":[],"plate":{}}'])assert.equal(setup({saved:{'lcr-look-v32':bad}}).run('look.paint'),'factory');
  const q=setup({saved:{'lcr-career-v29':career}});q.go();
  q.run("chooseLook('paint',LOOKS.paint.find(p=>p.id==='gold'))");assert.equal(q.run('look.paint'),'factory');

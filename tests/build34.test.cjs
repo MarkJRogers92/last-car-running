@@ -221,7 +221,7 @@ test('reduced motion and the flat fallback go straight to the results',()=>{
 
 test('Onslaught announces the boss, warns about the attack and offers a rare upgrade',()=>{
  const p=page();p.go(2);p.run('start(false,true)');
- assert.deepEqual([...p.run('state.bossLine')].sort(),[...KINDS].sort());
+ assert.deepEqual([...p.run('state.bossLine')].sort(),[...KINDS,'tide'].sort());
  p.run("state.bossLine=['surveyor'];state.wave=2;for(const c of state.cars)if(c.id)c.hp=0");
  let n=0;while(!p.run('state.boss')&&n++<900){p.go();if(p.run('mode')==='perk'){assert.equal(p.id('perkTitle').textContent,'Choose an upgrade');p.go(40);p.key('1');}}
  p.go(2);assert.match(p.id('toast').textContent,/^THE SURVEYOR/);assert.match(p.id('bossName').textContent,/^THE SURVEYOR/);
