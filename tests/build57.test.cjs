@@ -78,7 +78,7 @@ test('only a faster completed run replaces the time and matching ghost, leaving 
  assert.equal(g.id('recap').hidden,true);assert.equal(g.id('copySummary').hidden,false);
  await g.id('copySummary').onclick();assert.match(g.id('copyStatus').textContent,/Night Sprint.*Blackwater Pier.*Hotwire/);
  g.id('again').click();g.go(2);assert.ok(g.run('state.sprint.ghost'));
- assert.match(g.id('sprintTarget').textContent,/Gold · Hotwire/);
+ assert.match(g.id('sprintTarget').textContent,/^Gold in Hotwire\./);
  complete(g,25);assert.equal(g.storage.get('lcr-sprint-v1-pier'),line);
  assert.deepEqual(JSON.parse(g.storage.get('lcr-career-v29')),career);
  g.id('again').click();complete(g);

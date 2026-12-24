@@ -20,7 +20,7 @@ Open the [game](https://markjrogers92.github.io/last-car-running/) or unzip the 
 
 **Watch the final hit.** Full-map matches end with a short slow-motion replay. Any key, a tap or a controller button skips it. It is turned off when your device asks for reduced motion.
 
-**Customize your car.** Press **Customize** in the garage, or A on a controller. Each locked item says how to earn it and how far along you are. The results screen tells you when you unlock something. Your choices are saved in this browser.
+**Customize your car.** Press **Customize** in the garage, or A on a controller. Point at any paint, glow or plate to see it on your car, even one you have not earned. Each locked item says how to earn it and how far along you are. The results screen tells you when you unlock something. Your choices are saved in this browser.
 
 ## Wrecking Grounds
 
@@ -38,7 +38,7 @@ Open the [game](https://markjrogers92.github.io/last-car-running/) or unzip the 
 
 The full-size maps are selected by default. The game prepares the selected arena before the drive, including both ends of each transfer route. Choose **Explore** on the sign to scout a location safely. The counter shows how many districts you have entered. Return to the garage through Pause to choose a fight. The **Full map ⇄** switch changes both the circuit and single matches. A rematch or retry rotates the starting grid. The next circuit bout starts at its own entrance.
 
-The local radar stays north-up. Its mint arrow is your heading, red triangles at the edge indicate distant rivals, and the small mint route helps you close the gap. The name above the radar shows your district until you pin a destination.
+The local radar stays north-up. Its white arrow is your heading, red triangles at the edge indicate distant rivals, and the thin white route helps you close the gap. The name above the radar shows your district until you pin a destination.
 
 Press **M**, press View on a controller or tap the radar to pause and open the arena map. Tap a street or pick a supply type to highlight the nearest available one. Press **H**, click the right stick or choose **Hunt rival** to track the nearest opponent. Tap a specific rival to follow that car. Follow the gold road arrows or the yellow route on the radar. The distance is straight-line range. Hunt tracks one driver until you turn it off, replace the pin or the driver wrecks. It does not aim your gun. The camera stays in your chosen view. A pickup pin clears when someone collects the item. Zoom and drag to see a particular intersection. D-pad left/right cycles the supplies. B clears a pin.
 
@@ -127,7 +127,7 @@ Full-size fights all use the weapon rack and jump lanes. On compact maps, classi
 
 The thin bar under the weapon fills as you reload. Energy buttons show boost cost, then seconds until you can use another energy attack. Save 40 boost for Shield if you expect a freeze. EMP blocks this escape. A spotlight slows boost recovery while you are spotted.
 
-A mint bracket around the chase sight means a rival is currently in the firing lane. Moving targets can still dodge. The strip under a rival’s name shows remaining armor. The map marks your heading in mint, the named rival in amber, and available repairs with green crosses. The armor display turns red below 35 percent.
+A mint bracket around the chase sight means a rival is currently in the firing lane. Moving targets can still dodge. The strip under a rival’s name shows remaining armor. The map marks your heading in white, the named rival in amber, and available repairs with green crosses. The armor display turns red below 35 percent.
 
 The chase camera follows turns around the car and cuts away nearby scenery at walls. Boost has blue exhaust, and short taps of Fire and Special register even between frames. The garage compares each car’s speed and turning rate against the best in the lineup and shows starting armor. Turn on sound to hear the engine change gears and locate nearby impacts.
 

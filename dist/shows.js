@@ -5,12 +5,12 @@
 'use strict';
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),TAU=2*Math.PI;
 const SHOWS={
- fossil:{kind:'eruption',name:'ERUPTION',call:'ERUPTION  /  WATCH THE SKY',color:'#ff6a2a',warn:3.6},
- ironworks:{kind:'crane',name:'CRANE DROP',call:'CRANE DROP  /  WATCH THE SHADOWS',color:'#ffb347',warn:3},
- drivein:{kind:'saucer',name:'SAUCER',call:'SAUCER OVERHEAD  /  STAY OUT OF THE BEAM',color:'#7dffb8',warn:4},
- mall:{kind:'bowl',name:'GIANT BOWLING BALL',call:'BOWLING BALL LOOSE  /  CLEAR THE LANE',color:'#ff5fa8',warn:4},
- suburbs:{kind:'twister',name:'TWISTER',call:'TWISTER  /  DRIVE AWAY FROM IT',color:'#b9d6ff',warn:4},
- pier:{kind:'wheel',name:'RUNAWAY WHEEL',call:'RUNAWAY WHEEL  /  CLEAR THE COAST ROAD',color:'#ffba62',warn:4.5}
+ fossil:{kind:'eruption',name:'ERUPTION',call:'ERUPTION. WATCH THE SKY',color:'#ff6a2a',warn:3.6},
+ ironworks:{kind:'crane',name:'CRANE DROP',call:'CRANE DROP. WATCH THE SHADOWS',color:'#ffb347',warn:3},
+ drivein:{kind:'saucer',name:'SAUCER',call:'SAUCER OVERHEAD. STAY OUT OF THE BEAM',color:'#7dffb8',warn:4},
+ mall:{kind:'bowl',name:'GIANT BOWLING BALL',call:'BOWLING BALL LOOSE. CLEAR THE LANE',color:'#ff5fa8',warn:4},
+ suburbs:{kind:'twister',name:'TWISTER',call:'TWISTER. DRIVE AWAY FROM IT',color:'#b9d6ff',warn:4},
+ pier:{kind:'wheel',name:'RUNAWAY WHEEL',call:'RUNAWAY WHEEL. CLEAR THE COAST ROAD',color:'#ffba62',warn:4.5}
 };
 const WHEEL={r:78,speed:420};
 const BOMB={r:108,fall:1.7},BALL={r:64,speed:470},BEAM={r:92,speed:360},TWIST={r:310,core:66};
@@ -261,10 +261,10 @@ function cue(s){
  if(!q||s.explore||!p.hp||q.d<0)return '';
  if(q.marks){
   const near=q.marks.find(k=>{const t=k.at-s.time;if(k.down||Math.abs((p.z||0)-k.z)>28)return false;const o=ahead(p,Math.max(0,t));return Math.min(Math.hypot(p.x-k.x,p.y-k.y),Math.hypot(o.x-k.x,o.y-k.y))<k.r+14;});
-  return near?q.kind==='eruption'?'FALLING ROCK  /  MOVE':'CONTAINER ABOVE  /  MOVE':'';
+  return near?q.kind==='eruption'?'FALLING ROCK. MOVE':'CONTAINER ABOVE. MOVE':'';
  }
  if(!flee(s,p))return '';
- return q.kind==='wheel'?'RUNAWAY WHEEL  /  SWERVE':q.kind==='bowl'?'BOWLING BALL  /  GET OUT OF THE LANE':q.kind==='saucer'?'BEAM  /  SWERVE':'TWISTER  /  DRIVE AWAY';
+ return q.kind==='wheel'?'RUNAWAY WHEEL. SWERVE':q.kind==='bowl'?'BOWLING BALL. GET OUT OF THE LANE':q.kind==='saucer'?'BEAM. SWERVE':'TWISTER. DRIVE AWAY';
 }
 // Flat marks for the overhead view and both maps. `dot` draws one circle.
 function mark(s,dot){

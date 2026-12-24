@@ -4,6 +4,17 @@ Four cars enter. There are no respawns. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 65 · Lit Up
+
+The sign's look now carries on after you press Start. Nothing about play changes.
+
+- **The match display** is black with a yellow edge and the sign's lettering. Armor, boost and weapon colours are the same as before.
+- **The cars-running count** is one lit letter from the sign. When a car is wrecked, the old number drops and the new one falls into place. It holds still if your computer asks for less motion. Onslaught counts the rivals left in the wave, Boss Rush the boss you are on, and Explore the districts you have found.
+- **Loading** shows the sign itself, with the arena and what you are about to play. Its bulbs come on as the files arrive.
+- **The radio, the driving lesson and the Night Sprint card** are one small sign instead of three different boxes. The sprint card says plainly how to start.
+- **The map** is plain dark grey and yellow, with your car in white. Pickup and route colours have not changed.
+- **Try on locked looks.** In Customize, point at any paint, glow or plate to see it on your car before you have earned it. It comes off again when you look away or press Done.
+
 ## Build 64 · Roadside Sign
 
 A new look for the garage, and every way to play is back on the first screen. Nothing about play changes.
