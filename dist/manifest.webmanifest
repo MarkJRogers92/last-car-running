@@ -1,7 +1,7 @@
 {
   "name": "Last Car Running",
   "short_name": "Last Car",
-  "description": "Four cars enter. No respawns. Be the last car running.",
+  "description": "Take on five rivals across six arenas. Be the last car running.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

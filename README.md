@@ -1,8 +1,19 @@
 # Last Car Running
 
-Four cars enter. There are no respawns. Be the last car running.
+Take on five rivals across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
+
+## Build 69 · Full House
+
+**Start match** now puts you on the road with five rivals. The two switches below the button change the regular match. The garage remembers both choices.
+
+- **Cars.** Use six on a full map, or switch to four. Compact maps and the special Surveyor fight use four. All six drivers cast shadows and light up the road.
+- **Lives.** One life is the default. Choose **2 respawns** for three lives per driver. After a wreck you return on a clear starting spot with fresh armor and boost. Protection lasts up to two seconds and ends early if you attack. The match counts drivers waiting to return.
+- **Pit Stop.** Pause for a lineup of every driver, with their car, armor and remaining lives. The final two get a readout with the other driver's name, direction, distance and armor. Cloak hides their direction and distance.
+- **Short Fuse.** A separate four-car game of tag on the compact maps. Accelerate to start. You have unlimited boost while holding the charge. Pass it by contact and get clear before it goes off. The remaining drivers play out three rounds of 20, 16 and 12 seconds. The garage tracks your wins.
+
+The regular match switches leave Night Sprint, Explore, campaign, circuit, Daily Run, Onslaught and Boss Rush unchanged.
 
 ## Build 68 · Night Shift
 

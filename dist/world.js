@@ -225,7 +225,7 @@ const lanes={
 const hangTime=.86,driftGrip=[.32,.13,.17,.26,.20,.11,.16,.28],gunDelay=[.185,.28,.235,.2,.24,.32,.275,.185];
 function charge(s,c){
  c.charge=0;
- if(s.mutators?.bumper||s.sprint)return;
+ if(s.mutators?.bumper||s.sprint||s.fuse)return;
  if(!c.breaker){
   c.breaker=true;
   event(s,'charged',c.x,c.y,c.id);
@@ -267,7 +267,7 @@ function stunt(s,c,q,ox,dt){
  // A real sideways slide builds charge. Let go or straighten and it bleeds away.
  const sideways=Math.abs(c.vy*Math.cos(c.a)-c.vx*Math.sin(c.a));
  const sliding=q.drift&&Math.abs(q.steer)>.22&&sideways>54&&Math.hypot(c.vx,c.vy)>130;
- if(!c.breaker&&!s.mutators?.bumper&&!s.sprint){
+ if(!c.breaker&&!s.mutators?.bumper&&!s.sprint&&!s.fuse){
   const chargeRate=(sliding?dt/.43:-dt*1.3)*(sliding?1+.5*perk(s,c,'drift'):1);
   c.charge=clamp(c.charge+chargeRate,0,1);
   if(c.charge>=1)charge(s,c);
@@ -641,7 +641,7 @@ function deliveries(s){
  }
 }
 function damage(s,c,n,sx=c.x,sy=c.y){
- if(s.explore||c.hp<=0||n<=0)return;
+ if(s.explore||s.fuse||c.safeUntil>s.time||c.hp<=0||n<=0)return;
  const hp=c.hp;
  c.hp=Math.max(0,c.hp-n);c.hit=.15;
  // Freeze the impact side at the tear, also for final-hit replays.
@@ -653,10 +653,15 @@ function damage(s,c,n,sx=c.x,sy=c.y){
   if(advanced(s)){c.shield=2.3;c.frozen=0;}
   burst(s,c.x,c.y,'#88f7ff',24);event(s,'revive',c.x,c.y,c.id);return;
  }
- if(c.hp===0){if(s.full&&c.id)salvage(s,c);burst(s,c.x,c.y,'#ff8a44',32);event(s,'wreck',c.x,c.y,c.id);}}
+ if(c.hp===0){
+  if(c.returns>0){c.returns--;c.backAt=s.time+2.5;}
+  if(s.full&&c.id)salvage(s,c);
+  burst(s,c.x,c.y,'#ff8a44',32);event(s,'wreck',c.x,c.y,c.id);
+ }
+}
 function hitProp(s,p,n,vx,vy,onDetonate){if(p.broken||p.kind==='wall'||p.kind==='fountain')return;p.hp-=n;if(p.hp>0)return;p.broken=true;p.brokenAt=s.time;const x=p.x+p.w/2,y=p.y+p.h/2;
  if(p.feature==='barrel'||p.feature==='pump'){burst(s,x,y,'#ff6d30',24);event(s,'blast',x,y);if(onDetonate)onDetonate(x,y,p);return;}
- const drop=p.drop&&(!s.sprint||p.drop==='overdrive'||p.drop==='boost')&&(!s.mutators?.bumper||!supplies[p.drop]?.field);
+ const drop=p.drop&&!s.fuse&&(!s.sprint||p.drop==='overdrive'||p.drop==='boost')&&(!s.mutators?.bumper||!supplies[p.drop]?.field);
  if(drop)s.pickups.push({x,y,kind:p.drop,permanent:false,ready:0,...(p.baseZ?{z:p.baseZ}:{})});
  if(p.feature==='setpiece'){
   burst(s,x,y,'#ffaa38',34);
@@ -695,9 +700,70 @@ function startRush(s){
  const car=s.cars[1],[x,y,a]=arrivals(s,1)[0],z=floorAt(s,x,y);
  Object.assign(car,{x,y,a,z,roadZ:z,deck:-1,vx:0,vy:0,spec,type:b.type,hp,maxHp:hp,boss:true,bossKind:kind,bossNext:4,rivalName:b.name});
 }
+// A grid slot belongs to the same driver for the whole match. A fresh copy
+// of their starting car discards damage, weapon timers and stale AI plans.
+function gridSpot(s,spots){
+ let best=-Infinity,point;
+ for(const q of spots){
+  const [x,y]=q;
+  let room=Infinity;
+  for(const c of s.cars)if(c.hp>0)room=Math.min(room,Math.hypot(c.x-x,c.y-y));
+  if(room<85||s.props.some(p=>!p.broken&&intersects(x,y,p,24)))continue;
+  const risk=s.fires.some(f=>Math.hypot(x-f.x,y-f.y)<f.r+75)||s.mines.some(m=>Math.hypot(x-m.x,y-m.y)<105);
+  // Leave room to accelerate but stay within reach of the fight.
+  const score=(Number.isFinite(room)?Math.min(room,820)-Math.max(0,room-820)*.23:820)-(risk?2000:0);
+  if(!point||score>best){best=score;point=q;}
+ }
+ return point;
+}
+function setupMatch(s,count,returns){
+ const spots=s.starts?.flat()||s.cars.map(c=>[c.x,c.y,c.a]);
+ if(s.full&&count===6){
+  for(const type of GARAGE.keys()){
+   if(s.cars.length>=count)break;
+   if(s.cars.some(c=>c.type===type))continue;
+   const spot=gridSpot(s,spots);if(!spot)break;
+   const [x,y,a]=spot,spec=GARAGE[type],z=floorAt(s,x,y);
+   const c={...s.cars[0],id:s.cars.length,type,spec,x,y,a,z,roadZ:z,hp:spec.hp,maxHp:spec.hp};
+   for(const key of ['paint','plate','glow','flame','horn'])delete c[key];
+   s.cars.push(c);
+  }
+ }
+ s.matchRules={count:s.cars.length,returns,spots};
+ if(returns){
+  for(const c of s.cars)c.returns=returns;
+  s.matchRules.fresh=s.cars.map(c=>({...c}));
+ }
+}
+const contender=c=>c.hp>0||!!c.backAt;
+function advanceMatch(s){
+ const rules=s.matchRules;
+ for(const c of s.cars)if(c.backAt&&s.time>=c.backAt){
+  const spot=gridSpot(s,rules.spots);if(!spot)continue;
+  const [x,y,a]=spot,z=floorAt(s,x,y);
+  s.cars[c.id]={...rules.fresh[c.id],x,y,a,z,roadZ:z,vx:0,vy:0,returns:c.returns,safeUntil:s.time+2};
+  s.remotes=s.remotes.filter(m=>m.owner!==c.id);
+  for(const r of s.cars)if(r.tow?.id===c.id)delete r.tow;
+  s.checkHunters=s.checkChase=0;
+  event(s,'respawn',x,y,c.id);
+ }
+ if(!s.duel&&contender(s.cars[0])){
+  const field=s.cars.filter(contender);
+  if(field.length===2){
+   s.duel={id:field[1].id,at:s.time};
+   event(s,'showdown',field[1].x,field[1].y,field[1].id);
+  }
+ }
+}
 function outcome(s){if(s.explore)return null;
  if(s.rush)return !s.cars[0].hp?'loss':s.wave===s.bossLine.length&&!s.cars[1].hp?'win':null;
- if(s.onslaught)return s.cars[0].hp<=0?'loss':null;const alive=s.cars.filter(c=>c.hp>0);if(!alive.length)return 'draw';if(!s.cars[0].hp)return 'loss';return alive.length===1?'win':null;}
+ if(s.onslaught)return s.cars[0].hp<=0?'loss':null;
+ const alive=s.cars.filter(contender);
+ if(!alive.length)return 'draw';
+ if(!contender(s.cars[0]))return 'loss';
+ if(s.cars[0].backAt)return null;
+ return alive.length===1?'win':null;
+}
 function intersects(x,y,p,r=19){const px=clamp(x,p.x,p.x+p.w),py=clamp(y,p.y,p.y+p.h);return (x-px)**2+(y-py)**2<r*r;}
 function lineBlocked(s,x,y,tx,ty){const list=queryProps(s,x,y,tx,ty,22);const n=Math.ceil(Math.hypot(tx-x,ty-y)/47);for(let i=1;i<n;i++){const p=i/n,qx=x+(tx-x)*p,qy=y+(ty-y)*p;for(let j=0;j<list.length;j++){const q=list[j];if(!q.broken&&q.kind!=='crate'&&intersects(qx,qy,q,22))return true;}}return false;}
 // Routing treats shutters and boxes as break-through options, not dead ends.
@@ -928,6 +994,79 @@ function addStrike(s,c,x,y,q){
  const {left,right,top,bottom}=bounds(s);
  x=clamp(x,left+40,right-40);y=clamp(y,top+40,bottom-40);
  (s.strikes??=[]).push({x,y,owner:c.id,from:s.time,...q,z:q.z??floorAt(s,x,y)});
+}
+// Short Fuse. Cars trade one charge by contact. Its deadline never resets
+// on a pass, and the previous driver has to break away before a return tag.
+function startFuse(s){
+ s.fuse={holder:0,heat:1,end:20,span:20,passes:0,closest:null,lock:0,previous:-1};
+ s.pickups=[];s.hazards=[];delete s.chapter;
+ for(const c of s.cars){c.vx=c.vy=0;delete c.rivalName;}
+}
+function passFuse(s,a,b){
+ const f=s.fuse;
+ if(f.done||s.time<f.lock||a.id!==f.holder&&b.id!==f.holder)return;
+ const old=s.cars[f.holder],next=old===a?b:a;
+ if(next.id===f.previous)return;
+ if(!old.id){
+  f.passes++;
+  f.closest=Math.min(f.closest??Infinity,Math.max(0,f.end-s.time));
+ }
+ f.previous=old.id;f.holder=next.id;f.lock=s.time+.28;f.until=s.time+1.15;
+ old.boost=next.boost=100;
+ for(const c of s.cars){delete c.evade;delete c.way;}
+ event(s,'tagged',next.x,next.y,next.id);
+}
+function tickFuse(s){
+ const f=s.fuse;if(f.done)return;
+ const c=s.cars[f.holder],last=s.cars[f.previous];
+ if(last&&s.time>=f.until&&Math.hypot(c.x-last.x,c.y-last.y)>62)f.previous=-1;
+ c.boost=100;
+ if(s.time+1e-8<f.end)return;
+ c.hp=0;burst(s,c.x,c.y,'#ff8a44',36);event(s,'wreck',c.x,c.y,c.id);
+ const alive=s.cars.filter(r=>r.hp>0);
+ if(!s.cars[0].hp||alive.length===1){f.done=true;return;}
+ const d=r=>Math.hypot(r.x-c.x,r.y-c.y);
+ f.holder=alive.sort((a,b)=>d(a)-d(b))[0].id;
+ f.span-=4;f.end=s.time+f.span;f.heat++;f.previous=-1;f.lock=s.time+.4;
+ for(const r of alive){r.boost=100;delete r.evade;delete r.way;}
+ event(s,'lit',c.x,c.y,f.holder);
+}
+function fuseDriver(s,c){
+ const f=s.fuse,hot=s.cars[f.holder],chase=c===hot;
+ let goal;
+ if(chase){
+  let best=Infinity;
+  for(const q of s.cars)if(q.hp&&q!==c){
+   const d=Math.hypot(q.x-c.x,q.y-c.y)+(q.id===f.previous?600:0);
+   if(d<best){goal=q;best=d;}
+  }
+  if(!goal)return {};
+  goal=waypoint(s,c,goal);
+  if(goal.id!==undefined){
+   const lead=Math.min(.48,best/640);
+   goal={x:goal.x+goal.vx*lead,y:goal.y+goal.vy*lead};
+  }
+ }else{
+  // Choose a clear exit with room to keep rolling, not just a point
+  // directly opposite the charge (often a wall or a corner).
+  if(!c.evade||s.time>=c.evade.until||Math.hypot(c.evade.x-c.x,c.evade.y-c.y)<55){
+   let best=-Infinity;
+   for(let i=0;i<12;i++){
+    const a=i*TAU/12,x=clamp(c.x+330*Math.cos(a),60,WIDTH-60),y=clamp(c.y+330*Math.sin(a),60,HEIGHT-60);
+    if(!clearLane(s,c.x,c.y,x,y))continue;
+    const score=Math.hypot(x-hot.x,y-hot.y)+Math.hypot(x-c.x,y-c.y)*.7+Math.cos(a-c.a)*130;
+    if(score>best){best=score;c.evade={x,y,until:s.time+.42};}
+   }
+  }
+  goal=c.evade||{x:WIDTH/2,y:HEIGHT/2};
+ }
+ const e=gap(Math.atan2(goal.y-c.y,goal.x-c.x),c.a);
+ if(c.stuck>.38){c.stuck=0;c.reverseUntil=s.time+.48;}
+ const back=s.time<c.reverseUntil;
+ const steer=clamp(e*2.4,-1,1);
+ const danger=Math.hypot(c.x-hot.x,c.y-hot.y);
+ return {gas:back?-1:Math.abs(e)>1.2?.35:chase||danger<430?1:.6,steer:back?-steer:steer,
+  boost:!back&&Math.abs(e)<.32&&(chase||danger<240&&s.skill==='hard')};
 }
 function ai(s,c){
  const nearest=opponent(s,c);if(!nearest){delete c.reckoning;return {};}
@@ -1294,14 +1433,16 @@ function step(s,inputs,dt,onImpact){
  };
  dt=clamp(dt,0,.04);s.time+=dt;
  if(s.full&&!s.explore){deliveries(s);assignChase(s);}
- if(s.skill&&!s.explore)assignHunters(s);
+ if(s.skill&&!s.explore&&!s.fuse)assignHunters(s);
  for(const c of s.cars){
   if(c.hp<=0){
    if(c.z){c.z=Math.max(c.roadZ||0,c.z-225*dt);c.flight=0;}
    continue;
   }
   if(s.mutators?.vampire&&!s.explore&&c.hp>1)c.hp=Math.max(1,c.hp-1.6*dt);
-  const q=c.id?ai(s,c):inputs,spec=c.spec; const speed=Math.hypot(c.vx,c.vy);
+  const q=s.fuse?(c.id?fuseDriver(s,c):{gas:inputs.gas,steer:inputs.steer,boost:inputs.boost,drift:inputs.drift}):c.id?ai(s,c):inputs;
+  if(c.safeUntil&&(s.time>=c.safeUntil||q.fire||q.special||q.mine||q.freeze||q.rear))delete c.safeUntil;
+  const spec=c.spec,speed=Math.hypot(c.vx,c.vy);
   c.cool=Math.max(0,c.cool-dt);c.alt=Math.max(0,c.alt-dt);c.hit=Math.max(0,c.hit-dt);c.ram=Math.max(0,c.ram-dt);
   // The new car specials are also available in compact classic fights.
   c.empStall=Math.max(0,(c.empStall||0)-dt);
@@ -1401,7 +1542,7 @@ function step(s,inputs,dt,onImpact){
   if((c.x===left+22&&c.vx<0)||(c.x===right-22&&c.vx>0)){edgeHit=Math.abs(c.vx);c.vx*=-.26;}
   if((c.y===top+22&&c.vy<0)||(c.y===bottom-22&&c.vy>0)){edgeHit=Math.max(edgeHit,Math.abs(c.vy));c.vy*=-.26;}
   if(edgeHit>200&&!c.ram){damage(s,c,(edgeHit-180)*.026);c.ram=.25;}
-  if(advanced(s)&&c.hp&&!(c.deck>=0))stunt(s,c,mq,ox,dt);
+  if(advanced(s)&&!s.fuse&&c.hp&&!(c.deck>=0))stunt(s,c,mq,ox,dt);
   c.stuck=(blocked||speed<25)&&mq.gas>.2?c.stuck+dt:Math.max(0,c.stuck-dt);
   // A same-frame shot follows the hatch's new nose; other specials keep their existing order.
   const hairpin=!s.sprint&&c.type===3&&mq.special&&!c.alt&&c.hp&&!frozen;
@@ -1639,6 +1780,7 @@ function step(s,inputs,dt,onImpact){
  }
  for(let i=0;i<s.cars.length;i++)for(let j=i+1;j<s.cars.length;j++){
   const a=s.cars[i],b=s.cars[j];if(!a.hp||!b.hp||Math.abs((a.z||0)-(b.z||0))>35)continue;let dx=b.x-a.x,dy=b.y-a.y;const d=Math.hypot(dx,dy);if(d>=38)continue;const nx=d>0?dx/d:1,ny=d>0?dy/d:0;
+  if(s.fuse)passFuse(s,a,b);
   const ax=a.x,ay=a.y,bx=b.x,by=b.y,sep=38-d; const aMoved=safePush(s,a,ax-nx*sep*.5,ay-ny*sep*.5),bMoved=safePush(s,b,bx+nx*sep*(aMoved?.5:1),by+ny*sep*(aMoved?.5:1));if(!bMoved&&aMoved)safePush(s,a,ax-nx*sep,ay-ny*sep);
   const v=(a.vx-b.vx)*nx+(a.vy-b.vy)*ny;if(v<8)continue;
   // Determine the striking side before applying the impulse. Car IDs do not
@@ -1894,6 +2036,8 @@ function step(s,inputs,dt,onImpact){
   }
  }s.crumbs=s.crumbs.filter(c=>c.life>0);
  if(s.time>300&&!s.onslaught){for(const c of s.cars)if(c.hp>0)damage(s,c,dt*4);}
+ if(s.fuse)tickFuse(s);
+ if(s.matchRules)advanceMatch(s);
 }
-return {WIDTH,HEIGHT,bounds,GARAGE,ARENAS,SKILLS,MUTATORS,WEAPONS,PERKS,RARES,BOSSES,perkOffer,takePerk,energyCost,create,startRush,step,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep};
+return {WIDTH,HEIGHT,bounds,GARAGE,ARENAS,SKILLS,MUTATORS,WEAPONS,PERKS,RARES,BOSSES,perkOffer,takePerk,energyCost,create,startRush,startFuse,setupMatch,step,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep};
 });

@@ -2,11 +2,11 @@
 // Build 64: Roadside Sign — every way to play is a line on the sign, and the fonts travel with the game.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {setup,source}=require('./game-harness.cjs');
-const modes=['start','onslaught','bossRush','sprint','explore','circuit','campaign','dailyRun'];
+const modes=['start','onslaught','bossRush','shortFuse','sprint','explore','circuit','campaign','dailyRun'];
 const freshPad=()=>({axes:[0,0,0,0],buttons:Array.from({length:16},()=>({pressed:false,value:0}))});
 const lit=q=>q.run('modeIds[modeIds.map($).indexOf(document.activeElement)]')||'';
 
-test('all eight ways to play are on the first screen, once, each saying what it is',()=>{
+test('all nine ways to play are on the first screen, once, each saying what it is',()=>{
  const html=source('index.html'),bill=html.slice(html.indexOf('id="bill"'),html.indexOf('<section id="looks"'));
  for(const id of modes){
   assert.equal(html.split('id="'+id+'"').length,2,id+' appears once');
@@ -16,11 +16,11 @@ test('all eight ways to play are on the first screen, once, each saying what it 
  }
  assert.doesNotMatch(html,/More ways to play|modesOpen/);
  // Night Sprint's line waits for its script, so ask the running game which lines show.
- const q=setup();q.go();assert.equal(q.run('modeButtons().length'),8);
+ const q=setup();q.go();assert.equal(q.run('modeButtons().length'),9);
 });
 
 test('every mode starts from the sign and comes back to its line',()=>{
- const started={start:'!state.onslaught&&!state.explore&&!state.daily&&!runList',onslaught:'state.onslaught&&!state.rush&&!state.daily',bossRush:'!!state.rush',sprint:'!!state.sprint',explore:'state.explore&&!state.sprint',circuit:'runList===circuit',campaign:'runList===campaign',dailyRun:'!!state.daily'};
+ const started={start:'!state.onslaught&&!state.explore&&!state.daily&&!runList',onslaught:'state.onslaught&&!state.rush&&!state.daily',bossRush:'!!state.rush',shortFuse:'!!state.fuse',sprint:'!!state.sprint',explore:'state.explore&&!state.sprint',circuit:'runList===circuit',campaign:'runList===campaign',dailyRun:'!!state.daily'};
  for(const id of modes){
   const q=setup({focus:true});q.go();q.id(id).onclick();
   assert.equal(q.run('mode'),'playing',id);assert.equal(q.run(started[id]),true,id);
@@ -31,10 +31,10 @@ test('every mode starts from the sign and comes back to its line',()=>{
 test('the up and down arrows walk the sign, wrap round, and skip what compact maps cannot play',()=>{
  const q=setup({focus:true});q.go();q.run('document.activeElement=null');
  const walk=(key,n)=>Array.from({length:n},()=>{q.key(key);return lit(q);});
- assert.deepEqual(walk('ArrowDown',9),[...modes,'start']);
+ assert.deepEqual(walk('ArrowDown',10),[...modes,'start']);
  assert.deepEqual(walk('ArrowUp',2),['dailyRun','campaign']);
  q.id('sizeButton').onclick();q.id('start').focus();
- assert.deepEqual(walk('ArrowDown',6),['onslaught','bossRush','circuit','campaign','dailyRun','start']);
+ assert.deepEqual(walk('ArrowDown',7),['onslaught','bossRush','shortFuse','circuit','campaign','dailyRun','start']);
  q.id('looksOpen').onclick();const before=lit(q);q.key('ArrowDown');assert.equal(lit(q),before,'the sign keeps still behind Customize');
  q.key('Escape');assert.equal(q.run('looksOpen'),false,'Escape leaves Customize');
 });

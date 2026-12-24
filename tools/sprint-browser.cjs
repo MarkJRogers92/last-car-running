@@ -94,7 +94,7 @@ async function checkCover(browser,url,errors){
   await page.keyboard.up('w');await shot('echo');
   await page.click('#pause');await page.click('#back');
   await page.click('#start');await page.waitForFunction(()=>!holdUntil&&state.time>0);
-  assert.equal(await page.evaluate(()=>!state.sprint&&state.cars.length===4),true);
+  assert.equal(await page.evaluate(()=>!state.sprint&&state.cars.length===6),true);
   await page.keyboard.press('m');await page.waitForFunction(()=>mode==='map');
   assert.equal(await page.isVisible('#mapKey'),true);
   await page.click('[data-kind="repair"]');

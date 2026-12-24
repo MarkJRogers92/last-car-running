@@ -87,7 +87,7 @@ test('only a faster completed run replaces the time and matching ghost, leaving 
  const h=setup({render:true,saved:Object.fromEntries(g.storage)});h.go();
  h.id('pierArena').click();h.id('sprint').click();h.key('w');h.go(3);
  assert.ok(h.run('state.sprint.echo'));h.key('Escape');h.id('back').click();
- h.id('start').click();assert.ok(h.run('!state.sprint&&!state.explore&&state.cars.length===4'));
+ h.id('start').click();assert.ok(h.run('!state.sprint&&!state.explore&&state.cars.length===6'));
  assert.equal(h.id('splits').hidden,true);
 });
 

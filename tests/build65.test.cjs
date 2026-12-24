@@ -7,15 +7,15 @@ const flip=q=>q.id('tile').getAttribute('data-flip')||'';
 
 test('the count drops a flap for each wreck, and only then',()=>{
  const q=live('start');
- assert.equal(q.id('alive').textContent,'4');assert.equal(q.id('countLabel').textContent,'CARS RUNNING');assert.equal(flip(q),'','a new match just shows its number');
+ assert.equal(q.id('alive').textContent,'6');assert.equal(q.id('countLabel').textContent,'CARS RUNNING');assert.equal(flip(q),'','a new match just shows its number');
  q.run('state.cars[2].hp=0');q.go(3);
- assert.equal(q.id('alive').textContent,'3');assert.equal(q.id('tile').getAttribute('data-was'),'4');assert.equal(q.id('flap').getAttribute('data-now'),'3');
+ assert.equal(q.id('alive').textContent,'5');assert.equal(q.id('tile').getAttribute('data-was'),'6');assert.equal(q.id('flap').getAttribute('data-now'),'5');
  const first=flip(q);assert.ok(first);q.go(20);assert.equal(flip(q),first,'nothing moves until the next wreck');
- q.run('state.cars[3].hp=0');q.go(3);assert.equal(q.id('alive').textContent,'2');assert.ok(flip(q)&&flip(q)!==first,'the browser sees a new move');
+ q.run('state.cars[3].hp=0');q.go(3);assert.equal(q.id('alive').textContent,'4');assert.ok(flip(q)&&flip(q)!==first,'the browser sees a new move');
  q.key('Escape');assert.equal(flip(q),'','coming back from Pause does not play it again');
- q.key('Escape');q.go(3);assert.equal(flip(q),'');assert.equal(q.id('alive').textContent,'2');
+ q.key('Escape');q.go(3);assert.equal(flip(q),'');assert.equal(q.id('alive').textContent,'4');
  q.run('returnToGarage()');q.id('start').onclick();q.run('skipIntro()');q.go(3);
- assert.equal(q.id('alive').textContent,'4');assert.equal(flip(q),'','the next match starts still');
+ assert.equal(q.id('alive').textContent,'6');assert.equal(flip(q),'','the next match starts still');
 });
 
 test('each mode counts what matters there',()=>{

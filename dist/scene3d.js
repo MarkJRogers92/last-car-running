@@ -784,6 +784,11 @@ function gatherLights(s,flashes,time,quiet,calm){
   out.push({x,y,z,r,rgb:hexRgb(hex),intensity,score:prio-dist*.001});
  };
  if(s.arena==='ironworks')push(770,465,56,320,'#ff681d',(quiet?1.4:1.4+.12*Math.sin(time*6))*fx,3);
+ if(s.fuse&&!s.fuse.done){
+  const c=s.cars[s.fuse.holder];
+  push(c.x,c.y,40,170,'#ff431b',(quiet||calm?1.2:1.25+.45*Math.cos(time*8))*fx,9);
+ }
+ for(const c of s.cars)if(c.hp&&c.safeUntil>time)push(c.x,c.y,(c.z||0)+18,130,'#56ffc0',.85*fx,6);
  // A simulated fireball lights the street for as long as it burns.
  if(soft)for(const d of scorchMap.get(s)?.list||[]){
   const age=time-d.t;
@@ -2484,6 +2489,31 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
   for(const d of [-1,1])gpu?.halo(sweep(d*13,0,54),5,d>0?'#ff632a':teal,.44,true);
  }
  if((whole||c.bossKind==='tide')&&c.hp>0)bossGlow(c,time,quiet||calm,tr);
+ // A strapped roof canister. Each square goes dark as its part of the fuse burns.
+ const fuse=scene?.fuse,carrying=fuse&&!fuse.done&&fuse.holder===c.id;
+ if(c.hp&&carrying){
+  const z=top+1,phase=quiet||calm?0:time;
+  const left=limit((fuse.end-time)/fuse.span,0,1);
+  b(-13,-11,22,22,z-2,4,'#252535');
+  for(const side of [-1,1]){
+   b(-12,side*8-2.5,20,5,z+2,7,'#e73c16');
+   for(const end of [-10,4])b(end,side*8-2.7,2,5.4,z+2,7.3,'#f8b82c');
+  }
+  b(-10,-5,17,10,z+2,11,'#3a3034');
+  b(-13,-11,2.5,22,z+2,9,'#100f12');
+  for(let i=0;i<5;i++)b(-13.4,-9.5+4*i,.6,3,top+5,5,i<Math.ceil(left*5)?'#ff8a28':'#671c16');
+  b(-6,-3,8,6,z+13,3,'#ffe766');
+  gpu?.halo(tr(-2,0,z+16),20,'#ff471b',.6+.18*Math.sin(phase*10),true);
+  powerBand(tr,L+10,W+9,3,2.1,'#ff4c1f',.72,phase*2,3);
+  if(!calm&&!quiet)for(let i=0;i<7;i++){
+   const t=(phase*2.8+i/7)%1,y=Math.sin(i*5.7)*t*19;
+   const spark=k=>tr(-2-k*26,y,z+16+k*29-k*k*24);
+   additiveFace([spark(t),spark(Math.max(0,t-.14)),tr(-2-t*26,y+1,z+17+t*29-t*t*24)],'#ffd14d',1-t);
+  }
+ }
+ if(c.hp&&c.safeUntil>time){
+  for(const z of [3,17,30])powerBand(tr,L+8,W+8,z,2,'#74ffdb',.56,quiet||calm?0:time*2+z,3);
+ }
  if(c.wing!==undefined&&c.hp>0){
   // The drone rides over the shoulder and tips toward its next shot.
   const t0=quiet?0:time,dx=-16+3*Math.sin(t0*1.7),dy=26+2.5*Math.cos(t0*2.1),dz=50+2.4*Math.sin(t0*3.3);
@@ -2591,7 +2621,12 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
    additiveFace([tr(L+2,-1.6,14.5),tr(L+17+chance(j)*9,0,15),tr(L+2,1.6,14.5)],cold?'#8ff8ff':'#ffe2a0',.8*k);
   }else face([tr(L+2,-3,14),tr(L+15,0,17),tr(L+2,3,14),tr(L+3,0,10)],'#ffd799',1.35,false,.84,-5);
  }
- if(c.hp>0&&c.id&&!cam.replay)sign(c.tow?'TOW LOCK':c.chargeUp?'RAM CHARGE!':c.windup?(c.windup.side<0?'↶ HAIRPIN':'HAIRPIN ↷'):c.vendetta?'× '+(c.rivalName||c.spec.name).toUpperCase():c.rivalName?.toUpperCase()||'RIVAL '+c.id,c.x,c.y,lift+(c.bossKind?78:c.rivalName&&c.type===2?76:c.rivalName?61:top+12),c.windup||c.chargeUp?'#ffbc50':c.vendetta?'#ff9c45':'#ffd5cb',c.windup||c.chargeUp?.94:.56,props,670,hp);
+ if(c.hp>0&&c.id&&!cam.replay&&(fuse||scene?.matchRules)&&!c.tow&&!c.windup&&!c.chargeUp){
+  const returning=c.safeUntil>time;
+  const name=carrying?'FUSE':returning?'PROTECTED':(c.vendetta?'× ':'')+(c.rivalName||c.spec.name).toUpperCase();
+  const final=scene?.duel?.id===c.id;
+  sign(name+(c.returns?'  +'+c.returns:''),c.x,c.y,lift+top+(carrying?34:15),carrying?'#ff8451':returning?'#7affd2':final||c.vendetta?'#ffcb4f':'#ffd5cb',(carrying||final)?.86:.59,props,carrying||final?1100:670,fuse?undefined:hp);
+ }else if(c.hp>0&&c.id&&!cam.replay)sign(c.tow?'TOW LOCK':c.chargeUp?'RAM CHARGE!':c.windup?(c.windup.side<0?'↶ HAIRPIN':'HAIRPIN ↷'):c.vendetta?'× '+(c.rivalName||c.spec.name).toUpperCase():c.rivalName?.toUpperCase()||'RIVAL '+c.id,c.x,c.y,lift+(c.bossKind?78:c.rivalName&&c.type===2?76:c.rivalName?61:top+12),c.windup||c.chargeUp?'#ffbc50':c.vendetta?'#ff9c45':'#ffd5cb',c.windup||c.chargeUp?.94:.56,props,670,hp);
 }
 // Check the current firing lane, including cover. No steering or shot correction.
 function linedUp(s){
@@ -3292,7 +3327,7 @@ function draw(g,s,o){
   }
   ctx.restore();
  }
- if(o.mode==='playing'&&!o.photo&&p.hp>0&&!s.sprint){
+ if(o.mode==='playing'&&!o.photo&&p.hp>0&&!s.sprint&&!s.fuse){
   const a=view([p.x+Math.cos(p.a)*180,p.y+Math.sin(p.a)*180,13+(p.z||0)+(p.grade||0)*180]);
   if(a[2]>NEAR){const [x,y]=screen(a);if(x>20&&x<w-20&&y>20&&y<h-20){
    const target=linedUp(s),gun=p.breaker?'breaker':root.Wreck?.equipped(p);
