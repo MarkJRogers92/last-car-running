@@ -17,14 +17,14 @@ const RECORD={
  'car-0.js?v=60':'8de2b0aaf14bc890',
  'car-1.js?v=60':'c8ea10d759dc24f6',
  'car-2.js?v=60':'1694377ea9aa8008',
- 'car-3.js?v=60':'fa3230dff218164b',
+ 'car-3.js?v=79':'1ad6b80dc665a47c',
  'car-4.js?v=60':'cd7efb794f12f045',
  'car-5.js?v=60':'7610906a37cda956',
  'car-6.js?v=60':'df92fd904ddb6a27',
  'car-7.js?v=60':'32de936506f686d8',
  'car-8.js?v=73':'493ff5e57e8dfb78',
  'car-9.js?v=73':'1940a49279441a7f',
- 'car-10.js?v=73':'75c05cc312c4fb18'
+ 'car-10.js?v=79':'4cd71f7abaf5fa52'
 };
 const sw=()=>{const box={self:{registration:{scope:'https://example.test/'},addEventListener(){}},Request,URL,caches:{}};vm.runInNewContext(source('sw.js')+';this.list=assetFiles;',box);return [...box.list];};
 

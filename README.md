@@ -4,6 +4,10 @@ Take on five rivals across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 79 · Garage touch-ups
+
+Custom paint now covers **Detention** around the headlights and rear door. The bus has its fenders back, and **Switchback**’s wheels sit evenly under the arches. Both vehicles handle as before.
+
 ## Build 78 · First Impressions
 
 Pick **Start Match** for a brawl, **Onslaught** for waves, **Short Fuse** for bomb tag or **Night Shift Campaign** for the story. **Daily** beside Onslaught starts today’s challenge. Open **More Modes** on the same sign for Boss Rush, Night Sprint, Explore or After Hours Circuit. Escape or the controller’s B button folds it back up.

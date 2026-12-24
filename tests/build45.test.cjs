@@ -41,6 +41,35 @@ test('the Switchback has a whole roof, and nothing hovers over it',()=>{
  const low=new Map();for(const t of body)for(const p of t){const k=find(key(p));low.set(k,Math.min(low.get(k)??99,p[2]));}
  assert.ok(Math.max(...low.values())<25.4,'lowest edge of the highest part '+Math.max(...low.values()));
 });
+test('Switchback has clearance around both tyres and the shoulders sit under the flares',()=>{
+ const body=triangles(SWITCHBACK),{axles:[rear,front,track],radius,width}=cars[SWITCHBACK];
+ for(const x of [rear,front])for(const side of [-1,1]){
+  const edge=(a,r)=>Math.max(...hits(body,1,x+Math.cos(a)*r,radius+Math.sin(a)*r).map(y=>side*y));
+  for(let i=1;i<12;i++){
+   const a=i*Math.PI/12;
+   assert.ok(edge(a,radius)<track,'arch cuts through tyre at '+[x,side,i]);
+   // Find the first edge. At the ends of the arch the bumper then curves in again.
+   let gap=0;
+   for(let j=1;j<=8;j++)if(edge(a,radius+j*.2)>track){gap=j*.2;break;}
+   assert.ok(gap>0,'no arch within 1.6 units of the tyre at '+[x,side,i]);
+  }
+  const lip=Math.max(...[1,1.5,2].map(d=>edge(Math.PI/2,radius+d)));
+  assert.ok(lip>track+width/2,'tyre sticks past the flare at '+[x,side]);
+ }
+});
+test('Detention keeps solid panels under the rear trim and anchors the glow to the lenses',()=>{
+ const bus=W.GARAGE.findIndex(c=>c.name==='Detention'),body=triangles(bus),{head,tail}=cars[bus];
+ for(const side of [-1,1]){
+  for(const x of span(-28,-12,.7))for(const z of [15.6,16.7,17.4])
+   assert.ok(hits(body,1,x,z).some(y=>side*y>15),'missing side panel at '+[x,z,side]);
+  for(const y of [9,11,13])for(const z of [12.5,14.7,18.3,21.4])
+   assert.ok(hits(body,0,y*side,z).some(x=>x< -36),'missing rear panel at '+[y*side,z]);
+ }
+ for(const [x,y,z] of [head,tail]){
+  const end=x<0?Math.min:Math.max;
+  assert.ok(Math.abs(end(...hits(body,0,y,z))-x)<.4,'glow misses the lamp at '+[x,y,z]);
+ }
+});
 test('the Flatliner has smooth bodywork round its rear wheels',()=>{
  const body=triangles(HEARSE),axle=cars[HEARSE].axles[0];
  for(const side of [-1,1])for(let i=0;i<=24;i++){

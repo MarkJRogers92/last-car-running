@@ -6,11 +6,11 @@ const array=(file,name)=>Function('return '+(source(file).match(new RegExp('cons
 
 test('the three new car packs are available to the renderer at their versioned URLs',()=>{
  const src=source('roadgl.js');
- assert.match(src,/const carFiles=\[60,60,60,60,60,60,60,60,73,73,73\]/);
+ assert.match(src,/const carFiles=\[60,60,60,79,60,60,60,60,73,73,79\]/);
  assert.match(src,/i-firstPlate<11/);
  assert.match(src,/TAXI-87/);assert.match(src,/LAST STOP/);
  const files=src.match(/const carFiles=\[([^\]]+)\]/)?.[1].split(',').map(Number);
- assert.deepEqual(files,[60,60,60,60,60,60,60,60,73,73,73]);
+ assert.deepEqual(files,[60,60,60,79,60,60,60,60,73,73,79]);
 });
 
 test('all new cars have full damage geometry, distinct paint and door profiles',()=>{

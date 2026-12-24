@@ -43,7 +43,7 @@ CARS = {
     'tapedeck': dict(turn=-90, keep=1, scale=(66, 68, 73), shift=1, wheel=(-.300, .329, .087, .0885, .140, .262), radius=6.5, style='twin', paint='e01818', flank='dd060a', plate=.192, tail=(.13, .19), head=(.15, .178)),
     'repotruck': dict(turn=90, keep=1, scale=(78, 84, 70), shift=0, wheel=(-.247, .283, .101, .106, .130, .240), radius=7.8, style='steel', paint='ee7a1a', plate=.222, tail=(.14, .22), head=(.14, .26)),
     'freesample': dict(turn=90, keep=-1, scale=(70, 70, 64), shift=0, wheel=(-.276, .297, .109, .111, .160, .266), radius=7.5, style='cap', paint='1f7fd6', mend=[((-.5, -.41), (.2405, .30), (.262, .334))], level=[(((.286, .341), (0, .113), (.39, .43)), (.2, 0, .975))], plate=.285, tail=(.218, .28), head=(.155, .30)),
-    'switchback': dict(turn=90, keep=-1, scale=(58, 72, 70), shift=0, wheel=(-.293, .319, .080, .084, .135, .232), radius=6.0, style='mesh', paint='1d9a26', mend=[((-.224, -.046), (0, .150), (.3475, .3615))], chin=.40, plate=.150, tail=(.10, .198), head=(.12, .195)),
+    'switchback': dict(turn=90, keep=-1, scale=(58, 72, 70), shift=0, wheel=(-.293, .319, .080, .084, .135, .232), radius=6.0, style='mesh', paint='1d9a26', mend=[((-.224, -.046), (0, .150), (.3475, .3615))], chin=.40, floor=2.25, plate=.150, tail=(.10, .198), head=(.12, .195)),
     'flatliner': dict(turn=90, keep=-1, scale=(96, 130, 118), shift=0, bend=((-.5, -.24, .31, .5), (-40, -15, 21.8, 40)), wheel=(-.317, .390, .054, .062, .068, .130), radius=6.3, style='wire', paint='8030b8', plate=.102, tail=(.10, .14), head=(.085, .11)),
     'ironclad': dict(turn=90, keep=-1, scale=(88, 122, 170), shift=0, bend=((-.5, -.24, .24, .385, .5), (-40, -17, 13, 33, 47)), floor=1.3, wheel=(-.304, .312, .058, .058, .131, .187), radius=9.4, style='heavy', paint='dc4a1c', span=(.024, .010), plate=.073, tail=(.09, .072), head=(.075, .085)),
     'undertow': dict(turn=90, keep=1, scale=(76, 82, 65), shift=0, wheel=(-.250, .305, .093, .0905, .135, .232), radius=6.6, style='slot', paint='189880', plate=.132, tail=(.195, .25), head=(.165, .207)),
@@ -52,7 +52,9 @@ CARS = {
     # sides, orient -Y to +X and lift the source tire contact to the road first.
     'lastfare': dict(studio=True, turn=90, keep=1, lift=.198486, scale=(67, 92, 70), shift=0, wheel=(-.255, .326, .099, .099, .120, .202), radius=7.0, style='steel', paint='e0a52d', span=(.105, .034), belt=.20, plate=.162, tail=(.128, .160), head=(.142, .173)),
     'tilt': dict(studio=True, turn=90, keep=1, lift=.150146, scale=(72, 80, 68), shift=0, wheel=(-.329, .240, .075, .075, .144, .224), radius=6.5, style='mesh', paint='e43e9a', span=(.115, .038), belt=.17, plate=.112, tail=(.148, .108), head=(.150, .180)),
-    'detention': dict(studio=True, turn=90, keep=1, lift=.261475, scale=(78, 81, 63), shift=0, wheel=(-.265, .338, .128, .128, .152, .244), radius=8.0, style='heavy', paint='e3a631', span=(.115, .038), belt=.30, plate=.185, tail=(.175, .107), head=(.178, .176)),
+    # The source tyres top out at .19. Cutting for the old oversized wheels
+    # also deleted the painted fenders around the lamps.
+    'detention': dict(studio=True, turn=90, keep=1, lift=.261475, scale=(78, 81, 63), shift=0, wheel=(-.267, .339, .095, .096, .145, .23), radius=6.35, style='heavy', paint='e3a631', span=(.115, .038), belt=.30, plate=.185, tail=(.1665, .260), head=(.165, .202)),
 }
 
 
@@ -808,7 +810,10 @@ def build(name):
     thin.ratio = min(1, 34000 / len(low.data.polygons))
     bpy.ops.object.modifier_apply(modifier='thin')
     bpy.ops.object.modifier_apply(modifier='tri')
-    shell(low, chin=q.get('chin', 1))
+    # The bus has long panels behind its trim. Their centres are hidden
+    # even when the ends are exposed at the wheel arches and rear door.
+    if name != 'detention':
+        shell(low, chin=q.get('chin', 1))
     thin = low.modifiers.new('thin', 'DECIMATE')
     thin.ratio = min(1, q.get('faces', 8000) / len(low.data.polygons))
     bpy.ops.object.modifier_apply(modifier='thin')
@@ -901,9 +906,15 @@ def build(name):
         lamp[((x < -.42) & (z > .18) & (z < .23) & (top > .5)) |
              ((x > .43) & (z > .19) & (z < .25) & (sat < .4) & (top > .47))] = 1
     if name == 'detention':
-        # Four warning lenses on each end, including the original rear roof lamps.
-        lamp[((x < -.44) & (z > .17) & (z < .23) & (top > .43)) |
-             ((x > .44) & (z > .17) & (z < .24) & (top > .43))] = 1
+        # Lens faces only. The original yellow metal also passes a brightness test.
+        head = (x > .46) & (np.hypot(y - q['head'][0], z - q['head'][1]) < .028) & (sat < .5)
+        dz = np.minimum(abs(z - .181), abs(z - q['tail'][1]))  # amber and brake lenses
+        rear_lenses = (x < -.489) & (np.hypot(y - q['tail'][0], dz) < .013)
+        lamp[(head | rear_lenses) & (top > .35)] = 1
+        # Repaint dark yellow seams along the bumpers and fenders, too.
+        paint[(z < .42) & (away < .055) & (sat > .34) & (top > .1)] = 1
+        # Keep the amber roof markers and red warning lights out of the paint.
+        paint[(z > .49) | ((z > .42) & (rgb[..., 0] > rgb[..., 1] * 2.5))] = 0
     if name == 'flatliner':
         lamp[(x < -.43) & (top > .5) & (sat > .5) & (np.minimum(hue, 1 - hue) < .05)] = 1
         lamp[(z > .222) & (top > .45) & (sat > .3) & (np.abs(hue - .5) < .06)] = 1
@@ -992,6 +1003,19 @@ def build(name):
     along = (lambda v: np.interp(v, *q['bend'])) if 'bend' in q else (lambda v: np.asarray(v) * sx + q['shift'])
     body = co * S
     body[:, 0] = along(co[:, 0])
+    if name == 'switchback':
+        # Keep the source wheel cut independent of the new running gear. The rear
+        # flare sits high and both arches were squeezed by the shorter chassis.
+        rear, front, inner, outer = -.284, .321, .136, .219
+        x, y, z = body[:-len(under)].T
+        for hub_x, stretch, height in ((along(rear), .17, -.215), (along(front), .29, .04)):
+            dx, dz = x - hub_x, z - q['radius']
+            # Taper into the quarter panels below the windows. Leave the floor,
+            # bumpers, door handles and running surface alone.
+            extent = ((1.45 * dx) ** 4 + dz ** 4) ** .25
+            weight = np.clip((abs(y) - 7) / 2, 0, 1) * np.clip((11 - extent) / 2, 0, 1)
+            x += stretch * dx * weight
+            z += height * dz * weight
     tyre, names = wheel(q['style'])
     wp, wn, _ = corners(tyre.data)
     tints = [names[f.material_index] for f in tyre.data.polygons for _ in range(3)]
