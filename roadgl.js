@@ -15,7 +15,8 @@ uniform vec4 lens;  // clip-space principal point, 2f / viewport
 uniform bool wide;
 uniform int venue;  // mall, park, drive-in, ironworks, suburbs
 uniform vec3 haze;
-uniform vec4 car[4],lamps[4]; // position, direction / half-length, height, alive, boost
+uniform int carCount;
+uniform vec4 car[6],lamps[6]; // position, direction / half-length, height, alive, boost
 uniform vec4 flashPos[8],flashCol[8]; // xyz, radius; rgb, intensity
 uniform float storm,time,dim;
 uniform vec3 boostCol;
@@ -88,7 +89,7 @@ void groundLight(vec2 p,out vec4 glow,out vec4 beam){
  vec3 cl=combatLight(p,0.);
 vec3 groundGlow=cl/(1.+cl*.75)+localLight(p)*.52*(1.-dim);
  glow=vec4(groundGlow,1.);beam=vec4(0.);
- for(int i=0;i<4;i++){
+ for(int i=0;i<carCount;i++){
   vec2 q=vehicleSpace(p,i);
   float L=lamps[i].x,lamp=headlights(p,0.,i);
   beam+=vec4(lamp,lamp*car[i].zw,0.);
@@ -345,7 +346,7 @@ void main(){
   if(dot(n,viewDir)<0.)n=-n;
   vec3 pools=localLight(world.xy)*(1.-dim*.75);
   float light=0.;
-  for(int i=0;i<4;i++)light+=headlights(world.xy,world.z,i);
+  for(int i=0;i<carCount;i++)light+=headlights(world.xy,world.z,i);
   vec3 bounce=vec3(.65,.56,.41)*light+pools+combatLight(world.xy,world.z);
   vec3 side=abs(n);
   vec2 plane=side.z>max(side.x,side.y)?world.xy:side.x>side.y?world.yz:world.xz;
@@ -449,7 +450,7 @@ void main(){
     if(r.z>-.02)col+=skyAt(r,5.)*(.05+edge)*polish;
    }
    if(attr.y==5.){
-    for(int i=0;i<4;i++){
+    for(int i=0;i<carCount;i++){
      vec2 q=vehicleSpace(world.xy,i);
      float h=1.-smoothstep(8.,33.,abs(lamps[i].y-world.z));
      vec2 ds=max(abs(q)-vec2(lamps[i].x*.72,10.),0.);
@@ -688,7 +689,7 @@ void main(){
  }
  vec3 pools=localLight(world.xy)*(1.-dim*.65);
  float beam=0.;
- for(int i=0;i<4;i++)beam+=headlights(world.xy,world.z,i);
+ for(int i=0;i<carCount;i++)beam+=headlights(world.xy,world.z,i);
  vec3 fire=combatLight(world.xy,world.z);
  vec3 key=normalize(vec3(-.37,.69,.62));
  vec3 warm=venue==2?vec3(1.,.74,.60):venue==3?vec3(1.,.76,.58):vec3(.86,.94,1.);
@@ -790,7 +791,7 @@ void main(){
  // A puff right against the lens would only fog the driver's view.
  color.a*=smoothstep(26.,95.,far);
  vec3 beam=vec3(0.);
- for(int i=0;i<4;i++)beam+=vec3(.65,.56,.41)*headlights(place.xy,place.z,i);
+ for(int i=0;i<carCount;i++)beam+=vec3(.65,.56,.41)*headlights(place.xy,place.z,i);
  vec3 flash=combatLight(place.xy,place.z);
  lightUp=keyTint()*.55+vec3(.30,.32,.42)+beam*.5+flash/(1.+flash*.6)*.75+vec3(.3,.36,.5)*storm;
  float fog=wide?smoothstep(345.,2630.,far)*.95:smoothstep(145.,1100.,far)*.8;
@@ -942,7 +943,7 @@ void main(){
  float lamp=1.-smoothstep(.53,.70,c.a),coat=smoothstep(.79,.96,c.a);
  vec3 base=mix(c.rgb,c.rgb*tint.rgb,coat),n=normalize(normal),viewDir=normalize(eye-world);
  float light=0.;
- for(int i=0;i<4;i++)light+=headlights(world.xy,world.z,i);
+ for(int i=0;i<carCount;i++)light+=headlights(world.xy,world.z,i);
  vec3 pools=localLight(world.xy),bounce=vec3(.65,.56,.41)*light+pools+combatLight(world.xy,world.z);
  vec3 key=keyWay(),tone=keyTint();
  vec3 fill=(venue==0||venue==4?vec3(1.02,1.02,1.16):vec3(.92,.92,.98))*(.84+.26*n.z);
@@ -975,7 +976,7 @@ function pipeline(gl){
   gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
   const u={p};
-  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','flashPos','flashCol','storm','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','state','door','coat','shade','skin','bump','parts','glowMap','beamMap','films','wreck','unit','plan','smoothed'])u[name]=gl.getUniformLocation(p,name);
+  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','carCount','flashPos','flashCol','storm','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','state','door','coat','shade','skin','bump','parts','glowMap','beamMap','films','wreck','unit','plan','smoothed'])u[name]=gl.getUniformLocation(p,name);
   gl.useProgram(p);gl.uniform1i(u.grain,0);gl.uniform1i(u.mirror,1);gl.uniform1i(u.signs,2);gl.uniform1i(u.street,3);gl.uniform1i(u.plan,15);gl.uniform1i(u.dome,9);gl.uniform1i(u.detail,10);gl.uniform1i(u.glowMap,11);gl.uniform1i(u.beamMap,12);gl.uniform1i(u.films,13);gl.uniform1f(u.presence,1);
   return u;
  }
@@ -1183,7 +1184,7 @@ function pipeline(gl){
   gl.bindVertexArray(null);
   return {vao,buffer,n:0,verts:new Float32Array(stride*12288)};
  }
- const solids=batch(),glass=batch(),adds=batch(),cars=new Float32Array(16),lamps=new Float32Array(16),flashPos=new Float32Array(32),flashCol=new Float32Array(32);
+ const solids=batch(),glass=batch(),adds=batch(),cars=new Float32Array(24),lamps=new Float32Array(24),flashPos=new Float32Array(32),flashCol=new Float32Array(32);
  // One resident arena. Each range is a whole block or landmark. Keep the
  // original order in both passes and reuse GPU storage on a change of map.
  const blocks=batch(),glows=batch();
@@ -1584,7 +1585,8 @@ function pipeline(gl){
    const hex=fl.slice(1),iv=parseInt(hex.length===3?hex.split('').map(x=>x+x).join(''):hex,16);
    boostRgb[0]=(iv>>16)/255;boostRgb[1]=((iv>>8)&255)/255;boostRgb[2]=(iv&255)/255;
   }else boostRgb.fill(0);
-  for(let i=0;i<4;i++){
+  const carCount=Math.min(s.cars.length,cars.length/4);
+  for(let i=0;i<carCount;i++){
    const c=s.cars[i],j=i*4;
    cars[j]=c?c.x:-1e4;cars[j+1]=c?c.y:-1e4;
    cars[j+2]=Math.cos(c?.a||0);cars[j+3]=Math.sin(c?.a||0);
@@ -1597,7 +1599,7 @@ function pipeline(gl){
    gl.uniform4f(u.lens,2*cx/w-1,1-2*cy/h,2*f/w,2*f/h);
    if(s.full)gl.uniform4f(u.limits,s.bounds.left,s.bounds.top,s.bounds.width,s.bounds.height);
    gl.uniform1i(u.venue,venue);gl.uniform1i(u.wide,s.full?1:0);gl.uniform3fv(u.haze,fog[venue]);
-   gl.uniform4fv(u.car,cars);gl.uniform4fv(u.lamps,lamps);
+   gl.uniform1i(u.carCount,carCount);gl.uniform4fv(u.car,cars);gl.uniform4fv(u.lamps,lamps);
    gl.uniform4fv(u.flashPos,flashPos);gl.uniform4fv(u.flashCol,flashCol);gl.uniform1f(u.storm,storm||0);
    gl.uniform1f(u.time,time||0);gl.uniform1f(u.dim,dim||0);gl.uniform3fv(u.boostCol,boostRgb);
    gl.uniform1f(u.fine,fine);gl.uniform1fv(u.span,spans);
