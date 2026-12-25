@@ -86,6 +86,11 @@ const BOSSES={
  kiln:{name:'Kiln',type:5,tough:1.4,warn:1.15,rest:6.2,start:180,r:210},
  tide:{name:'Tidebreaker',type:6,tough:1.55,warn:1.2,rest:6.4,start:230,r:240}
 };
+// The perk screen and wave director read the same rotating boss line.
+function bossForWave(s,wave){
+ if(!s.bossLine?.length||!s.rush&&wave%3)return;
+ return s.bossLine[(s.rush?wave-1:wave/3-1)%s.bossLine.length];
+}
 const PATCH={id:'patch',name:'Patch-Up',desc:'Repair to full armor.',max:Infinity};
 const perk=(s,c,id)=>c.id===0&&s.perks?.[id]||0;
 // Three different choices the player can still use. The roll has its own seed,
@@ -254,6 +259,26 @@ function charge(s,c){
   c.breaker=true;
   event(s,'charged',c.x,c.y,c.id);
  }
+}
+// A button tap trims the line at speed. Sticks already supply a ramp.
+// Changing direction to catch a slide gets instant steering authority.
+function turnInput(c,q,speed,dt,air,analog,forward){
+ const steer=q.steer||0,sign=Math.sign(steer);
+ const corner=!air&&forward>75&&Math.abs(steer)>.22;
+ // Tap Drift to tuck the nose in. Hold to let the rear tires slide.
+ // Steering out of the turn immediately cancels the extra rotation.
+ if(!corner||!(c.flick*sign>0))c.flick=0;
+ if(corner&&q.drift&&!c.drifting&&!c.flick)c.flick=sign*.115;
+ c.drifting=corner&&!!q.drift;
+ const flick=!!c.flick;
+ if(flick)c.flick=sign*Math.max(0,Math.abs(c.flick)-dt);
+ const digital=!c.id&&!analog&&Math.abs(steer)===1&&corner;
+ const age=digital&&c.turnHeld*sign>0?Math.abs(c.turnHeld):0;
+ c.turnHeld=digital?sign*Math.min(.1,age+dt):0;
+ const slide=c.vy*Math.cos(c.a)-c.vx*Math.sin(c.a);
+ const trim=digital&&!q.drift&&!flick&&slide*sign<54 ? .6*(1-age*10)*clamp((speed-125)/143,0,1) : 0;
+ const bite=air?1:1+(c.load||0)*.07;
+ return steer*(1-trim)*bite*(flick?1.34:q.drift?1.22:1);
 }
 function stunt(s,c,q,ox,dt){
  if(c.flight>0){
@@ -2009,6 +2034,7 @@ function step(s,inputs,dt,onImpact){
  if(s.night)nightField(s);
  for(const c of s.cars){
   if(c.hp<=0){
+   c.turnHeld=c.flick=c.load=0;c.drifting=false;
    if(c.z){c.z=Math.max(c.roadZ||0,c.z-225*dt);c.flight=0;}
    continue;
   }
@@ -2085,17 +2111,27 @@ function step(s,inputs,dt,onImpact){
   if(!s.mutators?.bumper&&perk(s,c,'wingman'))wingman(s,c,dt);
   const regenRate=(c.spotted>0?8.5:17)*(1+.4*perk(s,c,'tank'));
   c.boost=clamp(c.boost+dt*(boosting?(od?0:-43):regenRate),0,100);
-  const reverse=mq.gas<-.1 && c.vx*Math.cos(c.a)+c.vy*Math.sin(c.a)<22?-1:1;
-  c.a+= (mq.steer||0)*spec.turn*(mq.drift?1.22:1)*(.46+Math.min(speed/160,.54))*dt*reverse*(air?.33:1);
+  const holding=!c.id&&inputs.holdBrake&&mq.gas<0;
+  const travel=c.vx*Math.cos(c.a)+c.vy*Math.sin(c.a);
+  const reverse=!holding&&mq.gas<-.1&&travel<22?-1:1;
+  c.a+=turnInput(c,mq,speed,dt,air,inputs.analog,travel)*spec.turn*(.46+Math.min(speed/160,.54))*dt*reverse*(air?.33:1);
   const [ux,uy]=dir(c.a),forward=c.vx*ux+c.vy*uy;
   const hardBrake=c.type===3&&mq.gas<0&&forward>22;
   const accMult=(ramb?1.55:od?1.22:stalled?.45:1)*(boosting?1.68:hardBrake?1.82:1);
   const maxMult=Math.max(c.fareRush>0?1.6:1,ramb?1.42:1,od&&!boosting?1.22:1,boosting?(od?1.66:1.48):1);
-  const f=forward+(mq.gas||0)*spec.acc*dt*accMult;
-  const lateral=(-c.vx*uy+c.vy*ux)*Math.pow(mq.drift?(advanced(s)?driftGrip[c.type]:.22):.004,dt);
+  const drive=(mq.gas||0)*spec.acc*dt*accMult;
+  const f=holding?Math.sign(forward)*Math.max(0,Math.abs(forward)+drive):forward+drive;
   const maxSpeed=(spec.max+(c.type===1&&advanced(s)?15:0))*(s.mutators?.hardcore?ext.LCRPanels.drag(c):1);
   const fw=clamp(f*Math.pow(mq.gas?.52:.10,dt),-maxSpeed*.39,maxSpeed*maxMult);
-  if(!air){
+  if(air)c.load=0;
+  else{
+   // Braking loads the front axle, leaving less lateral grip at the rear.
+   // Heavy chassis settle more slowly and resist sliding on ordinary turns.
+   const shift=dt&&forward>35?clamp((forward-fw)/(dt*650),-1,1):0;
+   c.load=(c.load||0)+(shift-(c.load||0))*(1-Math.exp(-dt*11/Math.sqrt(spec.mass)));
+   const grip=(1+.16*(spec.mass-1))*(1-.17*c.load);
+   const slip=mq.drift?(advanced(s)?driftGrip[c.type]:.22):.004;
+   const lateral=(-c.vx*uy+c.vy*ux)*Math.pow(slip,dt*grip);
    c.vx=fw*ux-lateral*uy;c.vy=fw*uy+lateral*ux;
    if(frozen&&!(c.deck>=0)){c.vx*=Math.pow(.08,dt);c.vy*=Math.pow(.08,dt);}
   }
@@ -2139,12 +2175,14 @@ function step(s,inputs,dt,onImpact){
   const det=queueBlast(c.id);
   for(const p of queryProps(s,Math.min(ox,c.x),Math.min(oy,c.y),Math.max(ox,c.x),Math.max(oy,c.y),26)){
    if(p.broken||onDeck(c,p)||!intersects(c.x,c.y,p))continue;
-   if(s.hills?.length&&Math.abs((c.z||0)-(p.baseZ||0))>(p.height||80))continue;
+   // A jump can clear low cover. Permanent walls still bound the road
+   // while falling, or the first grounded step can start inside a wall.
+   if(s.hills?.length&&p.kind!=='wall'&&p.kind!=='fountain'&&Math.abs((c.z||0)-(p.baseZ||0))>(p.height||80))continue;
    if(p.kind==='kiosk'||p.kind==='crate'){
     if(c.z-(p.baseZ||0)>34)continue;
     // If an impact changed an airborne car's trajectory, crush low
     // cover on landing instead of leaving the car embedded in it.
-    if(air&&c.flight<hangTime*.5&&intersects(ox,oy,p))hitProp(s,p,p.hp,c.vx,c.vy,det);
+    if((c.airVz<0||air&&c.flight<hangTime*.5)&&intersects(ox,oy,p))hitProp(s,p,p.hp,c.vx,c.vy,det);
    }
    // A square hit at 50 mph opens a marked shutter for any chassis.
    const shutter=p.feature==='shutter';
@@ -2693,7 +2731,7 @@ function step(s,inputs,dt,onImpact){
      s.boss=isBoss;
      const line=arrivals(s,s.cars.length-1);
      s.remotes=(s.remotes||[]).filter(b=>!b.owner);
-     const kind=isBoss&&s.bossLine?.[(s.rush?s.wave-1:s.wave/3-1)%s.bossLine.length],lead=BOSSES[kind];
+     const kind=bossForWave(s,s.wave),lead=BOSSES[kind];
      if(s.strikes)s.strikes=[];
      if(s.stopLines)s.stopLines=[];
      if(s.rush){
@@ -2739,5 +2777,5 @@ function step(s,inputs,dt,onImpact){
  if(s.matchRules&&!s.convoy&&!s.race)advanceMatch(s);
  if(s.broadcast&&!s.broadcast.done&&s.matchRules.done)ext.LCRTraffic.finishRadio(s);
 }
-return {WIDTH,HEIGHT,bounds,GARAGE,ARENAS,SKILLS,MUTATORS,WEAPONS,PERKS,RARES,BOSSES,perkOffer,takePerk,energyCost,create,startRush,startFuse,setupMatch,step,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep,shotHeading,coverBetween,allies,ramForecast};
+return {WIDTH,HEIGHT,bounds,GARAGE,ARENAS,SKILLS,MUTATORS,WEAPONS,PERKS,RARES,BOSSES,bossForWave,perkOffer,takePerk,energyCost,create,startRush,startFuse,setupMatch,step,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep,shotHeading,coverBetween,allies,ramForecast};
 });

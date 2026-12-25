@@ -233,7 +233,7 @@ function hitConvoy(s,by,damage=10,contact){
  const q=s.convoy;
  if(!q||q.done||q.team[by]!==1||!Number.isFinite(damage)||damage<=0)return false;
  // Escorts shield the cargo. Clearing them out opens a damage window.
- const applied=Math.min(q.carrierHP,Math.min(16,damage*.105)*(q.defenders ? .5 : 1));
+ const applied=Math.min(q.carrierHP,Math.min(16,damage*.104)*(q.defenders ? .5 : 1));
  q.damageBy[by]+=applied;
  q.carrierHP=Math.max(0,q.carrierHP-applied);q.lastDamage=s.time;
  const {x,y}=contact||q.target;
