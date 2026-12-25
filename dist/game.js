@@ -819,6 +819,22 @@ function tally(cars){
  if(counted===state){tile.setAttribute('data-was',was);$('flap').setAttribute('data-now',now);tile.setAttribute('data-flip',++flips%2?'a':'b');audio?.effect('countFlip');}
  counted=state;
 }
+// A silhouette beside the readout keeps weapons distinct without color.
+// The charge and its detonator share the slot but have different marks.
+const weaponMarks={
+ standard:'M5 16V8l3-5 3 5v8zM14 16V8l3-5 3 5v8zM5 20h6m3 0h6',
+ weapon:'M3 18 10 5l4 13 7-10M15 9l6-1 1 6M5 5h9M10 1v1',
+ seeker:'M8 12C10 7 15 4 21 3c0 6-4 11-9 13zM8 12H4l3-5 6-1m-1 10v4l5-3 1-6M3 21l4-4m-4 0 2-2m2 6 2-2',
+ scatter:'M5 20h14M12 14V3M8 15 4 5m12 10 4-10M5 16l-3-4m17 4 3-4',
+ napalm:'M10 21C3 19 4 12 5 10l3 3c3-4 4-8 2-11 9 4 13 16 4 19 2-5-1-6-2-8 0 4-4 5-2 8z',
+ mortar:'M3 18C5 5 13 1 19 13m-4-2 5 3 1-6M3 21h18M15 18h7',
+ rail:'M2 8h13l5 4-5 4H2m4-4h16M6 5v3m0 8v3M11 5v3m0 8v3',
+ remote:'M4 13h16v8H4zM9 17h6M12 13V9m-4-2q4-4 8 0M5 4q7-6 14 0',
+ trigger:'M5 3h14v18H5zM8 7l8 8m0-8-8 8M10 18h4',
+ breaker:'M13 2 5 14h6l-1 8 9-13h-6zM3 7l3-4m12 18 3-4',
+ locked:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
+ jam:'M3 3l18 18M3 21 21 3'
+};
 function updateWeapon(c){
  syncInventoryToggle(c);
  updateInventory(c);
@@ -826,7 +842,10 @@ function updateWeapon(c){
  const describe=k=>k==='standard'?'STANDARD':W.supplies[k].label.toUpperCase()+' ×'+c[W.supplies[k].field];
  const ready=W.triggerWeapon(c)==='breaker',charge=gunsOff()?0:Math.floor((c.charge||0)*100);
  const closed=state.race&&!Race.weaponsOpen(state);
- const readout=closed?'GUNS LOCKED':Panels?.jammed(c)?'GUN JAM':ready?'BREAKER ×1':key==='remote'&&c.armedRemote?(W.remoteDanger(state,c)?'GET CLEAR':'DETONATE!'):describe(key);
+ const jam=Panels?.jammed(c),mark=$('weaponMark');
+ const icon=closed?'locked':jam?'jam':ready?'breaker':key==='remote'&&c.armedRemote?'trigger':key;
+ if(mark)hudAttr(mark,'d',weaponMarks[icon]||weaponMarks.standard);
+ const readout=closed?'GUNS LOCKED':jam?'GUN JAM':ready?'BREAKER ×1':key==='remote'&&c.armedRemote?(W.remoteDanger(state,c)?'GET CLEAR':'DETONATE!'):describe(key);
  const next=W.nextWeapon(c),swap=next!==key;
  const button=padHint.hidden?(touchMode()?'TAP':'Q'):'RB';
  const note=closed?'UNTIL GATE 1':ready?'THEN '+describe(key):swap?button+' ↻ '+describe(next):item?'AUTO EQUIP':'∞ AMMO';
@@ -3553,8 +3572,8 @@ function draw(delta){
  if(overhead)aim=drawTactical(delta,view);
  else {
   g.setTransform(dpr,0,0,dpr,0,0);
-  const card=mode==='garage'&&pw<800?$('menu').firstElementChild:null;
-  const preview=card?card.getBoundingClientRect().top-cv.getBoundingClientRect().top:0;
+  const card=mode==='garage'&&pw<=820&&ph>=pw?$('menu').firstElementChild:null;
+  const preview=card?card.offsetTop:0;
   drawOpts.w=pw;drawOpts.h=ph;drawOpts.dt=delta;drawOpts.preview=preview;drawOpts.flashes=flashes;drawOpts.shake=shake;
   drawOpts.boosting=boosting&&mode==='playing'||mode==='garage'&&trying?.kind==='flame';drawOpts.reduce=!!reduceMotion?.matches;drawOpts.calm=prefs.fx==='calm';
   drawOpts.orbit=photoOn?photoOrbit:mode==='garage'?garageOrbit:0;

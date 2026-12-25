@@ -4,6 +4,14 @@ Take on five rivals across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 86 · City lights
+
+- Look over the roofs for the Mall skyline, the aurora at Fossil Falls, sandstone towers at the drive-in, Ironworks cranes, the lights below Hillcrest and a suspension bridge beyond Blackwater Pier.
+- The buildings have new signs and rooflines, from the striped midway tents to the mill catwalks. Watch the shop displays shift behind the glass as you drive past. Streetlights and signs cast color onto the pavement and passing cars.
+- Rain, dust and embers move through the scene. Shield wraps the car in a fading honeycomb, and a blast kicks up a short wave of glowing dust. Calm effects and reduced motion keep the action easier to follow.
+- The garage highlights your selected vehicle. The dash has segmented gauges and a symbol for every weapon. The Remote symbol changes to a detonator once the charge is armed.
+- These changes leave the driving physics, combat rules and item placement from Build 85 intact. The full lighting effects use WebGL 2. The Canvas fallback has simpler skies and architecture.
+
 ## Build 85 · Clear shots
 
 - Heavy cars still shove lighter cars out of the way. The gap in ram damage is smaller, especially when Ironclad hits Tape Deck. Car weight, steering and collision forces stay the same.

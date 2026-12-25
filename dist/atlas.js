@@ -385,8 +385,10 @@ function map(g,s,v,ox,oy,k,width,height,big){
    if(X(q.left)>width+2||X(q.right)<-2||Y(q.top)>height+2||Y(q.bottom)<-2)continue;
   }
   const path=r.pts.map((a,i)=>i%2?Y(a):X(a));
-  track(g,path,'#4a463e',r.width*k);
-  if(big)track(g,path,'#6e685c',.8);
+  track(g,path,'#575249',r.width*k);
+  if(big&&r.width*k>5){
+   g.setLineDash([5,5]);track(g,path,'#aaa38e83',.85);g.setLineDash([]);
+  }
  }
  for(const q of s.props){
   if(q.broken||q.kind==='crate')continue;
@@ -394,7 +396,16 @@ function map(g,s,v,ox,oy,k,width,height,big){
   if(x>width||x+w<0||y>height||y+h<0)continue;
   g.fillStyle=q.kind==='gate'?'#ff9478':plain(streetColor(q.style));
   g.fillRect(x,y,Math.max(2,w),Math.max(2,h));
-  if(big&&w>7&&h>7){g.strokeStyle='#a39c8c78';g.lineWidth=.7;g.strokeRect(x+.5,y+.5,w-1,h-1);}
+  // Give roofs an illuminated edge and a shaded return. Keep both
+  // inside the footprint so the chart still shows the real gaps.
+  if(w>7&&h>7&&q.kind==='wall'&&!['lake','pool','water','lawn','slag'].includes(q.style)){
+   const lip=Math.min(big?3:1.7,w*.18,h*.18);
+   g.fillStyle='#100d1a67';g.fillRect(x,y+h-lip,w,lip);g.fillRect(x+w-lip,y,lip,h-lip);
+   g.fillStyle='#fff4cd51';g.fillRect(x,y,w-lip,.95);g.fillRect(x,y+1,.85,h-lip-1);
+   if(big&&w>=21&&h>=21){
+    g.strokeStyle='#211e244c';g.lineWidth=.85;g.strokeRect(x+3.5,y+3.5,w-lip-7,h-lip-7);
+   }
+  }
  }
  for(const q of s.bridges){
   const margin=(Math.max(q.reach,q.half)+q.r+45)*k+3;
@@ -427,7 +438,8 @@ function map(g,s,v,ox,oy,k,width,height,big){
    }
    labels.push({x,y,w:maxW});
    g.fillStyle=active?'#17140ffa':'#17140fe0';g.fillRect(x-maxW/2,y-size*.78,maxW,size*1.56);
-   g.fillStyle=active?pin:'#d3cdbf';g.fillText(q.name,x,y+.5,maxW-5);
+   if(active){g.fillStyle=pin;g.fillRect(x-maxW/2,y-size*.78,2,size*1.56);}
+   g.fillStyle=active?pin:'#f0eadb';g.fillText(q.name,x,y+.5,maxW-5);
   }
  }
  for(const q of s.pickups){
@@ -567,7 +579,7 @@ function map(g,s,v,ox,oy,k,width,height,big){
    dot(g,x,y,q.boss?7.2:5.1,q.boss?'#ffd84d':'#17140f');dot(g,x,y,q.boss?4.9:3.9,q.boss?'#ff3c4f':color);
   }
  }
- pointer(g,X(p.x),Y(p.y),p.a,big?8:6.2,you);
+ pointer(g,X(p.x),Y(p.y),p.a,big?9.2:6.8,you);
  g.restore();
 }
 function radar(g,s,w,h,device,tactical){

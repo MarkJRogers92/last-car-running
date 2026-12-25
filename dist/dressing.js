@@ -523,6 +523,30 @@ function draw({s,face,box,stroke,group,halo}){
     const v=y+h/2+d*(h/2+11.5);
     box(x-7,v-2,w+14,4,eave-5,5,arena==='suburbs'?'#8a8f9e':'#6d4a31');
     for(const u of [x+4,x+w-4])stroke([u,v,eave-4],[u,y+h/2+d*(h/2+3),eave-18],2.2,'#7d8292');
+    // Two pitched dormers high on the house. Their cheeks and ridge
+    // terminate right at the slope rather than resting on a flat box.
+    if(w>=318&&h>=245){
+     const reach=h/2+10,rise=roof-eave,white='#e1c492';
+     for(const side of [-1,1]){
+      const center=x+w*(.5+side*.32),start=y+h/2+d*reach*.8;
+      const point=(u,k,depth=0)=>[center+u,start+d*depth,eave+rise*k];
+      const light=hash(x,y,side+d*11)%4;
+      const cornice=light===2?'#73899f':T.trim[light];
+      const top=point(0,.82,4),peak=point(0,.82,-reach*.62);
+      quad([point(-29,.2),point(29,.2),point(29,.59),point(0,.82),point(-29,.59)],cornice,1.03);
+      for(const s of [-1,1]){
+       const a=point(s*29,.59),b=point(s*29,.59,-reach*.39);
+       quad([point(s*29,.2),a,b],T.dark,.95);
+       const edge=point(s*29,.59,4);
+       quad([edge,b,peak,top],T.dark,s>0?1.15:.92);
+       stroke(edge,top,2.3,white);stroke(edge,b,1.3,T.pipe);
+      }
+      const glass=light===1?T.dark:light===2?'#b3d8f5':T.lamp;
+      quad([point(-16,.26,1),point(16,.26,1),point(16,.56,1),point(-16,.56,1)],glass,.78,light!==1);
+      for(const u of [-16,0,16])stroke(point(u,.25,2),point(u,.58,2),1.45,T.dark);
+      for(const k of [.25,.42,.58])stroke(point(-18,k,2.1),point(18,k,2.1),1.24,white);
+     }
+    }
     // Barge boards along the gable.
     for(const u of [x-2,x+w+2])stroke([u,v,eave],[u,y+h/2,roof+1],3,arena==='suburbs'?'#b8ab98':'#8a6038');
    }
