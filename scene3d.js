@@ -64,7 +64,31 @@ function obstructs(p){
  // Galleries and porch roofs reach further than that. They only matter up by
  // the lens: at the car's end the line of sight has dropped below them.
  const trim=scene&&root.LCRStreets?.overhang?.(scene.arena,p);
- return !!trim&&trim[0]>pad&&cam.z>trim[1]-8&&crosses(p,trim[0],.6);
+ // Half-faded, that trim looks like flying shards, so 2 asks for a quick fade.
+ return !!trim&&trim[0]>pad&&cam.z>trim[1]-8&&crosses(p,trim[0],.6)?2:false;
+}
+// A rival or a wreck between the lens and the player thins out, as a wall does.
+// The line drops from the lens to the player's sills, so a car the camera
+// already looks over stays solid.
+const sheer=new WeakMap();
+function hides(c){
+ if(!cam.chase)return false;
+ const info=root.LCRCars?.[c.type],L=(info?.hi[0]||34)+5,W=(info?.hi[1]||17)+5,top=(c.z||0)+(info?.hi[2]||30);
+ const ca=Math.cos(c.a),sa=Math.sin(c.a),x=cam.x-c.x,y=cam.y-c.y,dx=cam.driverX-cam.x,dy=cam.driverY-cam.y;
+ // One alongside or in front is part of the fight, even when they touch.
+ if(-x*dx-y*dy>(dx*dx+dy*dy)*.84)return false;
+ let lo=0,hi=.9;
+ for(const [from,step,reach] of [[x*ca+y*sa,dx*ca+dy*sa,L],[y*ca-x*sa,dy*ca-dx*sa,W]]){
+  if(Math.abs(step)<.0001){if(Math.abs(from)>reach)return false;continue;}
+  const a=(-reach-from)/step,b=(reach-from)/step;
+  lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b));
+ }
+ return lo<=hi&&top>cam.z+hi*((cam.driverZ||0)+6-cam.z);
+}
+function sheerness(c,dt=1){
+ const last=sheer.get(c),aim=hides(c)?.24:1;
+ const k=last===undefined?aim:aim<last?Math.max(aim,last-dt/.18):Math.min(aim,last+dt/.35);
+ sheer.set(c,k);return k;
 }
 function crosses(p,pad,end){
  const dx=(cam.driverX-cam.x)*end,dy=(cam.driverY-cam.y)*end;
@@ -1031,14 +1055,20 @@ function gatherLights(s,flashes,time,quiet,calm){
   const age=time-d.t;
   if(age<1.7)push(d.x,d.y,d.z+26,(d.wreck?430:330)*d.power,age<.12?'#ffa050':'#ff6f26',(d.wreck?1.75:1.4)*Math.exp(-age*2.1)*fx*blastGain(d.x,d.y),10);
  }
- if(flashes)for(const e of flashes){
-  const age=time-e.time;
+ // Steady fire lands on one spot faster than its sparks die. The newest one
+ // lights the scene in full and those under it only add a little.
+ const sparks=[];
+ if(flashes)for(let i=flashes.length-1;i>=0;i--){
+  const e=flashes[i],age=time-e.time;
   if(age<0||age>=e.life)continue;
   const end=(1-age/e.life)*((e.type==='wreck'||e.type==='blast'||e.type==='spark')?blastGain(e.x,e.y):1);
   if(soft&&(e.type==='wreck'||e.type==='blast'))continue;
   if(e.type==='wreck')push(e.x,e.y,e.z+18,360,'#ff7e2e',end*1.75*fx,10);
   else if(e.type==='blast')push(e.x,e.y,e.z+14,280,'#ff9438',end*1.45*fx,9);
-  else if(e.type==='spark')push(e.x,e.y,e.z+10,165,e.color||'#ffe29a',end*1.4*fx,6);
+  else if(e.type==='spark'){
+   const under=sparks.some(q=>Math.hypot(q.x-e.x,q.y-e.y)<90);
+   sparks.push(e);push(e.x,e.y,e.z+10,165,e.color||'#ffe29a',end*(under?.35:1.4)*fx,under?3.5:6);
+  }
   else if(e.type==='shock')push(e.x,e.y,e.z+14,(e.r||170)*1.5,e.color,end*.5*fx,9.5);
   else if(e.type==='collect')push(e.x,e.y,e.z+12,175,e.color||'#79ffe5',end*1.2*fx,4);
  }
@@ -1751,7 +1781,8 @@ function pose(c,m,stage,tr,axle,hinged){
   const o=at(0,0,0);
   return [[1,0,0],[0,1,0],[0,0,1]].reduce((out,v)=>{const p=at(...v);return out.concat(p[0]-o[0],p[1]-o[1],p[2]-o[2]);},o.slice(0,3));
  };
- const alive=c.hp>0,color=alive?c.paint||paintwork[c.type]:'#41343c',dent=DENTS[c.type],k=stage<2?0:stage===3?1.35:1;
+ const alive=c.hp>0,color=c.paint||paintwork[c.type]||'#41343c',dent=DENTS[c.type],k=stage<2?0:stage===3?1.35:1;
+ // A wreck keeps what is left of its own paint under the soot.
  const dim=(alive&&stage===3?.62:1)/255,int=parseInt(color.slice(1),16);
  const q=alive?null:scorchMap.get(scene)?.down[c.id],body=basis(tr),burn={};
  if(q){
@@ -1763,7 +1794,7 @@ function pose(c,m,stage,tr,axle,hinged){
  }
  const paddle=paddleAngle(c);
  return {...burn,body,paddle,panel:hinged?basis(hinged):null,road:basis(axle),spin:m.spin,steer:m.steer||0,stage,brakes:m.brakes,alive,dirt:m.dirt,
-  hit:alive&&c.hit>0?limit(c.hit/.15,0,1):0,
+  hit:alive&&c.hit>0?limit(c.hit/.15,0,1):0,struck:c.panels?.marks?.at(-1),
   hood:c.metal?.hood||0,glass:scene?.night?Math.min(1,Math.max(c.metal?.glass||0,(1-c.hp/c.maxHp)*1.16)):0,
   wrap:alive?c.wrap:undefined,torn:stage>=2?(c.doorSide||-1):hangingSide(c,stage),door:DOORS[c.type],coat:[(int>>16)*dim,((int>>8)&255)*dim,(int&255)*dim],
   dent:[dent[0],dent[1],k?dent[2]:0,dent[3]],push:[dent[4]*k,dent[5]*k,dent[6]*k]};
@@ -4243,7 +4274,7 @@ function draw(g,s,o){
  cam.z+=cam.lift;
  cam.x=p.x-Math.cos(cam.a)*cam.back;
  cam.y=p.y-Math.sin(cam.a)*cam.back;
- cam.chase=!isGarage;cam.driverX=p.x;cam.driverY=p.y;cam.deck=p.deck;cam.bridges=s.bridges;
+ cam.chase=!isGarage;cam.driverX=p.x;cam.driverY=p.y;cam.driverZ=p.z||0;cam.deck=p.deck;cam.bridges=s.bridges;
  prev=s;F=[Math.cos(cam.a),Math.sin(cam.a)];R=[-F[1],F[0]];
  // Look along the road on a climb. Follow its height under the camera,
  // keeping the car in frame on the transition back to level ground.
@@ -4433,7 +4464,11 @@ function draw(g,s,o){
  if(!isGarage&&(s.broadcast||s.convoy))root.LCRTrafficFX?.draw(s,{face,halo,sign,visible,quiet:o.reduce||calm});
  if(!isGarage&&!o.photo&&!cam.replay)for(const q of s.pickups)if(!s.full||visible(q.x,q.y,45))supplyStand(q,s,o.reduce||calm);
  gpu?.body(true);
- for(const c of s.cars)if(!c.id||!isGarage&&(!s.full||visible(c.x,c.y,105)))model(c,s.time,s.props,admission,s.chapter||s.full,!c.id&&o.boosting,o.reduce,calm);
+ for(const c of s.cars)if(!c.id||!isGarage&&(!s.full||visible(c.x,c.y,105))){
+  gpu?.veil?.(c.id&&!o.photo&&!cam.replay?sheerness(c,o.dt):1);
+  model(c,s.time,s.props,admission,s.chapter||s.full,!c.id&&o.boosting,o.reduce,calm);
+ }
+ gpu?.veil?.(1);
  gpu?.body(false);
  // Keep the normal lens near plane for side walls, signs and guardrails.
  const site=s.night?.sites?.[0],fall=site&&root.LCRCollapseFX?root.LCRCollapse.phase(site,s.time,o.reduce):0;
