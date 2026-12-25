@@ -696,10 +696,12 @@ function nearbySupply(s,c,d){
 }
 // Debris physics stays relative to its landing surface. Keep the surface
 // height and material for the renderer, without consuming extra random draws.
-function burst(s,x,y,color,count=12,baseZ=0,material){for(let i=0;i<count;i++){const a=rand(s)*TAU,v=35+rand(s)*225;const bit={x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.35+rand(s)*.7,color,k:2+rand(s)*5};
+// Bodywork remembers whose car it came from, so it can wear that paint.
+function burst(s,x,y,color,count=12,baseZ=0,material,from){for(let i=0;i<count;i++){const a=rand(s)*TAU,v=35+rand(s)*225;const bit={x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.35+rand(s)*.7,color,k:2+rand(s)*5};
  if(advanced(s))Object.assign(bit,{z:9,vz:v*.67+16,spin:a});
  if(baseZ)bit.baseZ=baseZ;
  if(material){bit.material=material;bit.piece=i;}
+ if(from)bit.from=from[i%from.length];
  s.crumbs.push(bit);}if(s.crumbs.length>220)s.crumbs.splice(0,s.crumbs.length-220);}
 // A wreck leaves one small repair and at most one partial clip. Keep both
 // on the road the car occupied, even if it was jumping when it was hit.
@@ -811,7 +813,7 @@ function damage(s,c,n,sx=c.x,sy=c.y){
    s.matchRules.drivers[c.id].foe=null;
   }
   if(s.full&&c.id)salvage(s,c);
-  burst(s,c.x,c.y,'#ff8a44',32);event(s,'wreck',c.x,c.y,c.id);
+  burst(s,c.x,c.y,'#ff8a44',32,0,'panel',[c.id]);event(s,'wreck',c.x,c.y,c.id);
  }
 }
 function hitProp(s,p,n,vx,vy,onDetonate){if(p.broken||p.kind==='wall'||p.kind==='fountain')return;p.hp-=n;if(p.hp>0)return;p.broken=true;p.brokenAt=s.time;const x=p.x+p.w/2,y=p.y+p.h/2;
@@ -1454,7 +1456,7 @@ function wallResponse(s,c,p,ox,oy,speed,dt,report){
  }
  if(!advanced(s)){c.vx*= -.28;c.vy*= -.28;}
  if(hit>230&&!c.ram){
-  report(c,Math.round((hit-210)*.055),'wall',hit,clamp(ox,p.x,p.x+p.w),clamp(oy,p.y,p.y+p.h));c.ram=.25;burst(s,c.x,c.y,'#e88f56',5);
+  report(c,Math.round((hit-210)*.055),'wall',hit,clamp(ox,p.x,p.x+p.w),clamp(oy,p.y,p.y+p.h));c.ram=.25;burst(s,c.x,c.y,'#e88f56',5,0,'panel',[c.id]);
  }
 }
 // Break contact before taking another run. Pick an open side of the
@@ -1569,7 +1571,7 @@ function tickFuse(s){
  if(last&&s.time>=f.until&&Math.hypot(c.x-last.x,c.y-last.y)>62)f.previous=-1;
  c.boost=100;
  if(s.time+1e-8<f.end)return;
- c.hp=0;burst(s,c.x,c.y,'#ff8a44',36);event(s,'wreck',c.x,c.y,c.id);
+ c.hp=0;burst(s,c.x,c.y,'#ff8a44',36,0,'panel',[c.id]);event(s,'wreck',c.x,c.y,c.id);
  const alive=s.cars.filter(r=>r.hp>0);
  if(!s.cars[0].hp||alive.length===1){f.done=true;return;}
  const d=r=>Math.hypot(r.x-c.x,r.y-c.y);
@@ -2596,7 +2598,7 @@ function step(s,inputs,dt,onImpact){
    reverseRam=s.tricks&&!a.id&&a.type===10&&(a.vx+nx*contactImpulse/mA)*Math.cos(a.a)+(a.vy+ny*contactImpulse/mA)*Math.sin(a.a)<-50;
    strike(b,ramLoss(s,a,b,v,share,ambA),a.id,a.x,a.y,'ram',share>=.5);
    reverseRam=false;
-   strike(a,ramLoss(s,b,a,v,1-share,ambB),b.id,b.x,b.y,'ram',share<.5);a.ram=b.ram=advanced(s)?.55:.3;if(!a.id)shock(b,share<.5);burst(s,(a.x+b.x)*.5,(a.y+b.y)*.5,'#faca70',12);event(s,'ram',(a.x+b.x)*.5,(a.y+b.y)*.5,share>=.5?a.id:b.id);}
+   strike(a,ramLoss(s,b,a,v,1-share,ambB),b.id,b.x,b.y,'ram',share<.5);a.ram=b.ram=advanced(s)?.55:.3;if(!a.id)shock(b,share<.5);burst(s,(a.x+b.x)*.5,(a.y+b.y)*.5,'#faca70',12,0,'panel',[a.id,b.id]);event(s,'ram',(a.x+b.x)*.5,(a.y+b.y)*.5,share>=.5?a.id:b.id);}
  }
  for(const m of s.mines){m.life-=dt;for(const c of s.cars)if(c.hp&&Math.abs((c.z||0)-(m.z||0))<=14&&c.id!==m.owner&&!immune(s,c,m.owner)&&m.life>0&&Math.hypot(c.x-m.x,c.y-m.y)<(m.kind==='mine'?42:39)){
   if(m.kind==='mine'){

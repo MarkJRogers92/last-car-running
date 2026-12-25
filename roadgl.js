@@ -988,6 +988,12 @@ void main(){
   hot+=vec3(.55,.30,.20)*on*state.y*(rear&&red?1.:0.);
   lit=mix(lit,col*light*.32+hot*(1.+hdr*.55)+around(r,rough)*.12,lamp);
  }
+ // Under a red sky a warm car sinks into the backdrop. A cool light from
+ // behind draws its outline there. Every other venue has contrast enough.
+ if(wide&&(venue==2||venue==3)&&wreck.x<=0.){
+  float back=pow(f,5.)*smoothstep(-.35,.45,n.z)*(1.-lamp)*(1.-.45*rough);
+  lit+=vec3(.26,.66,1.08)*back*(body?1.:.45)*(1.-dim*.5);
+ }
  // Sills and wheel arches sit in the car's own shadow.
  lit*=.60+.40*smoothstep(0.,13.,local.z);
  if(state.z<.5)lit*=.62;
@@ -1571,7 +1577,11 @@ function pipeline(gl){
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
- let smallW=0,smallH=0,scale=1;
+ // The reflections are drawn at half size with smoothed edges, then resolved
+ // into the mirror. Once frames run late they go back to a plain third.
+ const wet=gl.createFramebuffer(),wetColor=gl.createRenderbuffer(),wetDepth=gl.createRenderbuffer();
+ const wetMost=post?Math.max(0,...gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES)||[]):0;
+ let smallW=0,smallH=0,scale=1,mirrorW=0,mirrorH=0,wetSmooth=false;
  function size(w,h){
   canvas.width=w;canvas.height=h;
   // The 3D picture may be drawn smaller than the screen. Text never is.
@@ -1580,15 +1590,27 @@ function pipeline(gl){
   const share=!post?1:fineScreen()?.86:scale;
   w=Math.ceil(w*share);h=Math.ceil(h*share);
   smallW=Math.ceil(w/3);smallH=Math.ceil(h/3);
+  wetSmooth=wetMost>1&&scale===1;
+  // A very large screen has pixels enough in a third: there only the edges gain.
+  const finer=wetSmooth&&w*h<2.6e6;
+  mirrorW=finer?Math.ceil(w/2):smallW;mirrorH=finer?Math.ceil(h/2):smallH;
   // Lamps keep their extra brightness in the wet road as well.
-  if(post)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,smallW,smallH,0,gl.RGBA,gl.HALF_FLOAT,null);
-  else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,smallW,smallH,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  if(post)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,mirrorW,mirrorH,0,gl.RGBA,gl.HALF_FLOAT,null);
+  else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,mirrorW,mirrorH,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
   gl.bindRenderbuffer(gl.RENDERBUFFER,depth);
-  gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,smallW,smallH);
+  gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,mirrorW,mirrorH);
   gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,mirror,0);
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
   if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('No reflection buffer');
+  gl.bindFramebuffer(gl.FRAMEBUFFER,wet);
+  for(const [buffer,format,slot] of wetMost>1?[[wetColor,gl.RGBA16F,gl.COLOR_ATTACHMENT0],[wetDepth,gl.DEPTH_COMPONENT24,gl.DEPTH_ATTACHMENT]]:[]){
+   gl.bindRenderbuffer(gl.RENDERBUFFER,buffer);
+   // Hand the memory back while the plain mirror is in use.
+   gl.renderbufferStorageMultisample(gl.RENDERBUFFER,Math.min(wetMost,4),format,wetSmooth?mirrorW:1,wetSmooth?mirrorH:1);
+   gl.framebufferRenderbuffer(gl.FRAMEBUFFER,slot,gl.RENDERBUFFER,buffer);
+  }
+  if(wetSmooth&&gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)wetSmooth=false;
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   ground?.resize(smallW,smallH);post?.resize(w,h);
  }
@@ -1657,10 +1679,11 @@ function pipeline(gl){
    gl.uniform4f(cast.limits,b.left,b.top,b.width,b.height);
    gl.bindVertexArray(blocks.vao);
    // Leave out stand-in blocks, moving set pieces and anything that can fall.
+   // A landmark's plain mesh still casts for the model drawn in its place.
    let start=0,count=0;
    for(const q of ranges){
     if(!q.count)continue;
-    if(q.box.z>8&&(!q.standin||q.only)&&q.mesh!=='gallery'&&q.mesh!=='ribcage'&&q.mesh!=='subhouse'){
+    if(q.box.z>8&&(!q.standin||q.only||q.mesh)&&q.mesh!=='gallery'&&q.mesh!=='ribcage'&&q.mesh!=='subhouse'){
      if(!count)start=q.a;
      count+=q.count;
     }else if(count){gl.drawArrays(gl.TRIANGLES,start,count);count=0;}
@@ -2292,7 +2315,7 @@ function pipeline(gl){
  function propModels(){
   // The two scenery kits arrive independently. Combat names have their own prefix
   // and item() only requests them when their separate file has arrived.
-  const packs=()=>[root.LCRPropModels,root.LCRYardModels,root.LCRCombatModels,root.LCRSignalModels].filter(Boolean),kit=root.LCRPropModels;
+  const packs=()=>[root.LCRPropModels,root.LCRYardModels,root.LCRCombatModels,root.LCRSignalModels,root.LCRLandmarkModels].filter(Boolean),kit=root.LCRPropModels;
   if(!kit||typeof Image!=='function'||typeof atob!=='function')return null;
   const look=program(propVS,propFS),SIZE=12,MOST=4096;
   gl.uniform1i(look.skin,14);gl.uniform1f(look.hdr,post?1:0);
@@ -2330,6 +2353,7 @@ function pipeline(gl){
     // Optional collections can finish after the yard, or fail separately.
     // Do not save a negative lookup while the matching file is in flight.
     if(name.startsWith('signal-')&&root.LCRSignalModels===undefined)return null;
+    if(name.startsWith('landmark-')&&root.LCRLandmarkModels===undefined)return null;
     if(name.startsWith('combat-')&&root.LCRCombatModels===undefined)return null;
     if(root.LCRYardModels!==undefined)models.set(name,null);
     return null;
@@ -2488,7 +2512,7 @@ function pipeline(gl){
   ground?.draw();
   lightField.bind();
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,smallW,smallH);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,wetSmooth?wet:fb);gl.viewport(0,0,mirrorW,mirrorH);
   gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   setReflectionReach(view.reflectionReach);
   gl.useProgram(scene.p);gl.uniform1f(scene.flip,-1);sceneryPass(false,true);submit(solids);
@@ -2496,7 +2520,11 @@ function pipeline(gl){
   if(showroom||spare)garage.draw(-1);
   // Flames burn in the puddles too.
   if(films){films.load();films.draw(-1);gl.disable(gl.BLEND);gl.depthMask(true);}
-  gl.invalidateFramebuffer(gl.FRAMEBUFFER,[gl.DEPTH_ATTACHMENT]);
+  if(wetSmooth){
+   gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,fb);
+   gl.blitFramebuffer(0,0,mirrorW,mirrorH,0,0,mirrorW,mirrorH,gl.COLOR_BUFFER_BIT,gl.NEAREST);
+   gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER,[gl.COLOR_ATTACHMENT0,gl.DEPTH_ATTACHMENT]);
+  }else gl.invalidateFramebuffer(gl.FRAMEBUFFER,[gl.DEPTH_ATTACHMENT]);
   gl.bindFramebuffer(gl.FRAMEBUFFER,post?post.draw:null);gl.viewport(0,0,post?post.full.w:canvas.width,post?post.full.h:canvas.height);
   // Fill uncovered pixels last. Early depth rejection skips the expensive
   // road, reflection and sky shader under opaque buildings and cars.

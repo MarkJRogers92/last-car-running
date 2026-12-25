@@ -1095,8 +1095,8 @@ function lossNote(){
  return (by>0?'Taken out by '+carLabel(by)+' · '+what:by===0?'Taken out by your own '+what:'Taken out by the '+what)+'.'+(tip?' '+tip:'');
 }
 const incomingSectors=[];
-function flash(type,x,y,z,life,color,r){
- const e={type,x,y,z,life,color,time:state.time,...(r?{r}:{})};
+function flash(type,x,y,z,life,color,r,car){
+ const e={type,x,y,z,life,color,time:state.time,...(r?{r}:{}),...(car===undefined?{}:{car})};
  flashes.push(e);reel.push(e);
  if(flashes.length>36)flashes.shift();
  if(reel.length>160)reel.shift();
@@ -1491,7 +1491,7 @@ function eventFX(e){
  else if(type==='blast'){flash('blast',x,y,16+(e.z||0),.72,'#ff7f32');if(Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<560)addShake(.72);}
  if(type==='landed')flash('dust',x,y,2+(state.hills?.length?window.LCRArenas.terrainAt(state,x,y).z:0),.65,'#ffb83e');
  if(type==='smash'||type==='route'||type==='cover'||type==='supply'||type==='backdrop')flash('break',x,y,21+(e.z??(state.hills?.length?window.LCRArenas.terrainAt(state,x,y).z:0)),.57,'#ffd78a');
- if(type==='wreck'){flash('wreck',x,y,18+(state.cars[e.car]?.z||0),.98,'#ff7738');if(e.car===0||Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<620)addShake(e.car===0?1:.68);}
+ if(type==='wreck'){flash('wreck',x,y,18+(state.cars[e.car]?.z||0),.98,'#ff7738',0,e.car);if(e.car===0||Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<620)addShake(e.car===0?1:.68);}
  if(type==='freezeHit')flash('collect',x,y,15,.46,'#79f3ff');
  if(type==='shield')flash('collect',x,y,14,.42,'#70f8ff');
  if(type==='shieldHit')flash('spark',x,y,14,.25,'#86f8ff');

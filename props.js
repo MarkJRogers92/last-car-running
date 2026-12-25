@@ -39,6 +39,8 @@ function kindOf(s,p){
 }
 const FIRST={homes:'house',cabins:'cabin',caravans:'caravan',diner:'diner',lawn:'maple'};
 // The model that takes over from a plain block once it has loaded.
+// Landmark meshes that also have a placed model, and the size it was built at.
+const FINE={rex:468};
 function standin(s,p){const kind=kindOf(s,p);return kind&&(FIRST[kind]||swapped[kind]);}
 
 function groundAt(s,x,y){return s.hills?.length&&root.LCRArenas?.terrainAt?root.LCRArenas.terrainAt(s,x,y).z:0;}
@@ -109,6 +111,8 @@ function place(s){
  const out=[],where=venue(s);
  // Drives and paths under the models, painted by the street baker.
  const pads=out.pads=[];
+ // A landmark with a finer model stands exactly where its plain mesh does.
+ for(const q of s.structures||[])if(FINE[q.mesh])out.push({m:'landmark-'+q.mesh,x:q.x,y:q.y,z:q.z,a:q.angle,k:q.size/FINE[q.mesh]});
  const put=(m,x,y,z,a=0,k=1,dye,own)=>out.push({m,x,y,z,a,k,dye,own});
  // A border of hedge or fence. It stands on the edge that stops a car.
  function border(p,z,kinds,seed,gates=[]){
@@ -638,6 +642,6 @@ function nearby(s,x,y){
  }
  return grid.get(Math.floor(x/256)*4096+Math.floor(y/256))||[];
 }
-root.LCRProps={fixed,layout,cover,spots,update,standin,kindOf,roadGap,towardRoad,runs,apron,PAVED};
+root.LCRProps={FINE,fixed,layout,cover,spots,update,standin,kindOf,roadGap,towardRoad,runs,apron,PAVED};
 if(typeof module!=='undefined'&&module.exports)module.exports=root.LCRProps;
 })(typeof window!=='undefined'?window:globalThis);

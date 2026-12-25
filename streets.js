@@ -1864,7 +1864,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    if(model)group(p.x+p.w/2,p.y+p.h/2,Math.hypot(p.w,p.h)/2+145,()=>grounds(p,root.LCRProps.kindOf(s,p)),null,model,true);
   }
   for(const b of s.bridges)bridge(b);
-  for(const item of s.structures)group(item.x,item.y,item.size+20,()=>statue(item),null,null,false,item.mesh);
+  for(const item of s.structures)group(item.x,item.y,item.size+20,()=>statue(item),null,root.LCRProps?.FINE?.[item.mesh]?'landmark-'+item.mesh:null,false,item.mesh);
   for(const t of lamps(s))group(t.x,t.y,125,()=>fixture(t),t.owner);
   if(mall)for(const h of s.hazards)if(h.kind==='tram')tramRails(h);
   if(iron)group(-1180,460,330,trestle);
@@ -1916,5 +1916,15 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
  for(const q of s.structures)if(q.mesh!==fallenMesh)tower(q);
  for(const p of s.portals)shortcut(p);
 }
-root.LCRStreets={prepare,pavement,placed,draw,signs,surface,spill,plan,bays,markings,storeys};
+// How far a front stands out from its wall, and the height where that trim
+// starts. See entrance(). The mill galleries hang low enough to fill the lens.
+function overhang(arena,p){
+ if(!p.name||p.feature||Math.max(p.w,p.h)<165)return null;
+ const z=(p.baseZ||0)+(p.height||heights[p.style]||108);
+ if(arena==='ironworks')return p.style==='foundry'||p.style==='smelter'?[22.5,z-104]:null;
+ if(arena==='drivein')return ['motel','diner','service','radio','gas','camp'].includes(p.style)?[30,z-5]:null;
+ if(arena==='fossil'||arena==='suburbs')return ['lodge','camp','midway','suburb','porch'].includes(p.style)?[23,z-3]:null;
+ return ['ferry','shop','record','bowling','station','diner','cinema','arcade','rink','food'].includes(p.style)?[19,z-10]:null;
+}
+root.LCRStreets={prepare,pavement,placed,draw,signs,surface,spill,plan,bays,markings,storeys,overhang};
 })(globalThis);

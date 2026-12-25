@@ -59,7 +59,15 @@ function obstructs(p){
  }
  // Clear the near shoulder as well as the centre of the lens on a
  // diagonal cut. The margin stays inside a parked car's wall clearance.
- const dx=cam.driverX-cam.x,dy=cam.driverY-cam.y,pad=7+9*Math.abs(Math.sin(2*cam.a));
+ const pad=7+9*Math.abs(Math.sin(2*cam.a));
+ if(crosses(p,pad,1))return true;
+ // Galleries and porch roofs reach further than that. They only matter up by
+ // the lens: at the car's end the line of sight has dropped below them.
+ const trim=scene&&root.LCRStreets?.overhang?.(scene.arena,p);
+ return !!trim&&trim[0]>pad&&cam.z>trim[1]-8&&crosses(p,trim[0],.6);
+}
+function crosses(p,pad,end){
+ const dx=(cam.driverX-cam.x)*end,dy=(cam.driverY-cam.y)*end;
  const x=p.x-pad-cam.x,y=p.y-pad-cam.y,X=x+p.w+2*pad,Y=y+p.h+2*pad;
  if(x>Math.max(dx,0)||X<Math.min(dx,0)||y>Math.max(dy,0)||Y<Math.min(dy,0))return false;
  let lo=0,hi=1;
@@ -82,13 +90,13 @@ function blocked(x,y,z,props){
  }
  return false;
 }
-function sign(text,x,y,z,color,scale=1,props,range=670,armor,cap=36,pickup=false){
+function sign(text,x,y,z,color,scale=1,props,range=670,armor,cap=36,pickup=false,car=0){
  const p=view([x,y,z]);if(p[2]<NEAR*2||p[2]>range)return;const a=screen(p);if(a[0]<-220||a[0]>w+220||a[1]<-30||a[1]>h+30)return;
  if(props&&(a[0]<0||a[0]>w||blocked(x,y,z,props)))return;
  const size=limit(f/p[2]*10*scale,armor===undefined?8:11,w<500?Math.min(cap,armor===undefined?22:16):armor===undefined?cap:25);
  const inset=Math.ceil(size*text.length*.36+4);
  const opacity=fullMap?limit((range-p[2])/Math.min(116,range*.26),0,1):1;
- labels.push({text,armor,opacity,pickup,marker:!!props,x:props?limit(a[0],inset,w-inset):a[0],y:a[1],s:size,d:p[2],color});
+ labels.push({text,armor,opacity,pickup,car,marker:!!props,x:props?limit(a[0],inset,w-inset):a[0],y:a[1],s:size,d:p[2],color});
 }
 function storefront(x,y,width,name,copy,col,side){
  const a=x+side*7;
@@ -3519,11 +3527,11 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
   const final=scene?.duel?.id===c.id;
   const focus=carrying||final||crowned||payback||rematch||series;
   const color=teammate?'#6af5df':carrying?'#ff8451':returning?'#7affd2':crowned?'#ffdf4a':payback?'#ff9364':rematch?'#6efff4':series?'#f4abff':final||c.vendetta?'#ffcb4f':'#ffd5cb';
-  sign(name+(c.returns?'  +'+c.returns:''),c.x,c.y,lift+top+(carrying||crowned?34:15),color,focus?.86:.59,props,focus?1100:670,fuse?undefined:hp);
+  sign(name+(c.returns?'  +'+c.returns:''),c.x,c.y,lift+top+(carrying||crowned?34:15),color,focus?.86:.59,props,focus?1100:670,fuse?undefined:hp,36,false,c.id);
   }else if(c.hp>0&&c.id&&!cam.replay&&scene?.eventId){
   const ally=root.Wreck?.allies?.(scene,0,c.id),rank=scene.race?.standings.indexOf(c.id)+1;
   const tag=ally?'ALLY  ':rank?rank+'. ':'';
-  if(!(c.cloak>0))sign(tag+(c.rivalName||c.spec.name).toUpperCase(),c.x,c.y,lift+top+17,ally?'#7dfbd6':'#ffd2b8',.68,props,730,hp);
+  if(!(c.cloak>0))sign(tag+(c.rivalName||c.spec.name).toUpperCase(),c.x,c.y,lift+top+17,ally?'#7dfbd6':'#ffd2b8',.68,props,730,hp,36,false,c.id);
  }else if(c.hp>0&&c.id&&!cam.replay)sign(c.tow?'TOW LOCK':c.chargeUp?'RAM CHARGE!':c.windup?(c.windup.side<0?'↶ HAIRPIN':'HAIRPIN ↷'):c.vendetta?'× '+(c.rivalName||c.spec.name).toUpperCase():c.rivalName?.toUpperCase()||(scene?.onslaught?c.spec.name.toUpperCase():'RIVAL '+c.id),c.x,c.y,lift+(c.bossKind?78:c.rivalName&&c.type===2?76:c.rivalName?61:top+12),c.windup||c.chargeUp?'#ffbc50':c.vendetta?'#ff9c45':'#ffd5cb',c.windup||c.chargeUp?.94:.56,props,670,hp);
 }
 // Report the actual launch lane. A red cross means cover, never a lock.
@@ -3688,7 +3696,8 @@ function leadCue(s,gun,target){
  ctx.save();ctx.beginPath();ctx.moveTo(x,y-5);ctx.lineTo(x+5,y);ctx.lineTo(x,y+5);ctx.lineTo(x-5,y);ctx.closePath();
  ctx.strokeStyle='#1c1726';ctx.lineWidth=3;ctx.stroke();ctx.strokeStyle='#7dfaff';ctx.lineWidth=1.45;ctx.stroke();ctx.restore();
 }
-function arrangeLabels(aim){
+function arrangeLabels(aim,target){
+ quietLabels(aim,target);
  const used=[];
  // Keep hovering health bars and supply names separate in a crowded lane.
  for(const t of labels.filter(t=>t.marker).sort((a,b)=>Number(b.armor!==undefined)-Number(a.armor!==undefined)||a.d-b.d)){
@@ -3706,6 +3715,14 @@ function arrangeLabels(aim){
   }
   used.push({x:t.x,half,top:t.y-t.s,bottom:t.y+(t.armor===undefined?2:10),car:t.armor===undefined?0:t.y+f*39/t.d});
  }
+}
+// In a crowd only the car in the sights and the nearest rival speak at full
+// strength. Everything else steps back but can still be read.
+function quietLabels(aim,target){
+ const near=labels.filter(t=>t.marker&&t.opacity&&t.d<620);
+ if(!aim||near.length<4)return;
+ const rival=near.filter(t=>t.car).sort((a,b)=>a.d-b.d)[0];
+ for(const t of near)if(t!==rival&&t.car!==target?.id)t.opacity*=t.car?.5:.42;
 }
 // Reuse outlines while the label grows continuously on approach. A pixel
 // budget also bounds memory for longer names and high-density displays.
@@ -3883,19 +3900,21 @@ const fractureColors={
  fence:['#bac8d0','#646877','#fc6537'],barrier:['#ff8329','#fff1c4','#565968'],
  fuel:['#ed3428','#ffb948','#683534'],mine:['#55566b','#ff8831','#b5b6c6'],
  crate:['#f6b93a','#474855','#a2acbc'],store:['#a2efff','#d7f5fa','#8995ae'],
- doors:['#82cdda','#e1faff','#8696af'],confetti:['#ff52a1','#5ffff8','#ffcf39','#b971fa']
+ doors:['#82cdda','#e1faff','#8696af'],panel:['#c72c47','#2b2d37','#9fc3cf'],confetti:['#ff52a1','#5ffff8','#ffcf39','#b971fa']
 };
 // Use the existing bouncing fragments as pivots. No extra simulation, and
 // the debris spins the same way when the last hit is played back.
 function fragment(c,z,colors,still){
- const paper=c.material==='confetti',glass=c.material==='store'||c.material==='doors';
+ const clear=nearFade(c.x,c.y);
+ if(clear<=0)return;
+ const paper=c.material==='confetti',panel=c.material==='panel',glass=c.material==='store'||c.material==='doors'||panel&&c.piece%3===2;
  const a=still?c.piece:c.spin??c.life*11+c.piece;
  const u=Math.cos(a),v=Math.sin(a),pitch=a*1.73;
- const long=c.k*(paper?.69:c.material==='fence'?1.42:1),wide=long*(paper?.37:.46);
+ const long=c.k*(paper?.69:panel?.52:c.material==='fence'?1.42:1),wide=long*(paper?.37:.46);
  const tip=Math.sin(pitch),tilt=Math.cos(pitch);
  const pt=(i,j,d=0)=>[c.x+i*u*long-j*v*wide*tilt,c.y+i*v*long+j*u*wide*tilt,
   Math.max((c.baseZ||0)+.45,z+j*wide*tip+d)];
- const col=colors[c.piece%colors.length],opacity=Math.min(1,c.life*5)*(glass?.7:1);
+ const col=colors[c.piece%colors.length],opacity=Math.min(1,c.life*5)*(glass?.7:1)*clear;
  const left=pt(-1,-1),right=pt(1,-.72),peak=pt(paper?.88:.4,1);
  face([left,right,peak,pt(-.94,.84)],col,.86+.3*Math.abs(tilt),false,opacity,0,paper);
  if(!paper){
@@ -3906,20 +3925,28 @@ function fragment(c,z,colors,still){
   }
  }
 }
+// A piece that flies at the lens thins out before it can fill the picture.
+function nearFade(x,y){return limit((Math.hypot(x-cam.x,y-cam.y)-42)/38,0,1);}
+function panelColors(s,c){
+ const car=s.cars?.[c.from];
+ return car?[car.paint||paintwork[car.type],...fractureColors.panel.slice(1)]:fractureColors.panel;
+}
 // Glass and splintered road signs carry the colour of the hit. Positions
 // are a function of impact time, so rewinding doesn't need a second simulation.
 function shards(e,age,floor){
  const gate=e.type==='break',life=gate?.71:.92;
  if(age>=life||Math.abs(e.x-cam.x)>490||Math.abs(e.y-cam.y)>490)return;
  const seed=Math.round(e.x*7+e.y*3),count=(gate?8:11)-fxLevel*3;
+ const paint=panelColors(scene,{from:e.car});
  const drag=(1-Math.exp(-1.9*age))/1.9;
  for(let i=0;i<count;i++){
   const a=i*2.399+seed,u=Math.cos(a),v=Math.sin(a);
-  const range=10+drag*(100+chance(seed+i)*190),size=gate?5+i%3:2.7+i%3;
+  const range=10+drag*(100+chance(seed+i)*190),size=gate?3.4+i%3*.7:1.7+i%3*.6;
   const x=e.x+u*range,y=e.y+v*range,z=floor+2+toss(age,56+chance(seed+i*9)*112,e.z-floor);
   const spin=a+drag*(9+i*3),c=Math.cos(spin)*size,d=Math.sin(spin)*size;
-  const h=size*Math.sin(a+age*16),k=size*.58*Math.cos(a+age*16),alpha=limit((life-age)*5,0,1);
-  const col=gate?i%2?'#eb3914':'#ffdfa5':i%3?'#8cd6e6':'#fff2cf';
+  const h=size*Math.sin(a+age*16),k=size*.58*Math.cos(a+age*16),alpha=limit((life-age)*5,0,1)*nearFade(x,y);
+  if(alpha<=0)continue;
+  const col=gate?i%2?'#c2401f':'#c9a56c':paint[i%3];
   const head=[x+c,y+d,z+h],edge=[x-c,y-d,z-h],tip=[x-v*k,y+u*k,z+size*.57];
   face([head,tip,edge,[x+v*k,y-u*k,z-size*.57]],col,.9,false,alpha*.86,-2);
   if(Math.cos(spin*1.8)>.44)additiveFace([head,tip,edge],'#fff4d4',alpha*.78);
@@ -4442,16 +4469,16 @@ function draw(g,s,o){
  for(const c of s.crumbs){
   if(!visible(c.x,c.y,28))continue;
   const q=limit(c.k,2,7),z=(c.baseZ||0)+Math.max(1,c.z??c.life*17);
-  const colors=fractureColors[c.material];
+  const colors=c.material==='panel'?panelColors(s,c):fractureColors[c.material];
   if(colors&&(q>3||c.material==='confetti')){
    fragment(c,z,colors,calm);
   }else if(q>4.8){
-   const a=c.spin||0,u=Math.cos(a)*q,v=Math.sin(a)*q;
-   face([[c.x-u,c.y-v,z],[c.x+v*.5,c.y-u*.5,z+q],[c.x+u,c.y+v,z],[c.x-v*.55,c.y+u*.55,z-q*.55]],c.color,1.1);
-   face([[c.x-u,c.y-v,z],[c.x+u,c.y+v,z],[c.x-v*.55,c.y+u*.55,z-q*.55]],'#59404a',.96);
+   const clear=nearFade(c.x,c.y),r=q*.5,a=c.spin||0,u=Math.cos(a)*r,v=Math.sin(a)*r;
+   face([[c.x-u,c.y-v,z],[c.x+v*.5,c.y-u*.5,z+r],[c.x+u,c.y+v,z],[c.x-v*.55,c.y+u*.55,z-r*.55]],c.color,1.1,false,clear);
+   face([[c.x-u,c.y-v,z],[c.x+u,c.y+v,z],[c.x-v*.55,c.y+u*.55,z-r*.55]],'#59404a',.96,false,clear);
   }
-  else {const dx=c.vx*.04,dy=c.vy*.04;
-   face([[c.x-dx,c.y-dy,z+2],[c.x-q,c.y,z],[c.x+q,c.y+q,z+q]],c.color,1.45,false,limit(c.life*3,0,1));}
+  else {const dx=c.vx*.04,dy=c.vy*.04,r=q*.6;
+   face([[c.x-dx,c.y-dy,z+2],[c.x-r,c.y,z],[c.x+r,c.y+r,z+r]],c.color,1.45,false,limit(c.life*3,0,1)*nearFade(c.x,c.y));}
  }
  drawTracers(s,calm);
  for(const q of s.shots)projectile(q,calm,o.reduce);
@@ -4478,7 +4505,8 @@ function draw(g,s,o){
    if(x>20&&x<w-20&&y>20&&y<h-20)aim={x,y,gun,heading};
   }
  }
- if(!isGarage&&!o.photo&&!cam.replay){arrangeLabels(aim);labels.sort((a,b)=>b.d-a.d).forEach(drawLabel);}
+ const lane=aim&&{heading:aim.heading},locked=aim?linedUp(s,lane):null;
+ if(!isGarage&&!o.photo&&!cam.replay){arrangeLabels(aim,locked);labels.sort((a,b)=>b.d-a.d).forEach(drawLabel);}
  const softVig=o.preview>88;
  if(vigCache.ctx!==ctx||vigCache.w!==w||vigCache.h!==h||vigCache.soft!==softVig){
   const shade=ctx.createRadialGradient(w*.5,h*.51,Math.min(w,h)*.24,w*.5,h*.51,Math.hypot(w,h)*.56);
@@ -4510,12 +4538,11 @@ function draw(g,s,o){
   ctx.restore();
  }
  if(aim){
-   const {x,y,gun,heading}=aim;
+   const {x,y,gun}=aim;
    const closed=s.race&&!root.LCRRace?.weaponsOpen(s);
    if(!closed){
-    const info={heading},target=linedUp(s,info);
-    if(!s.mutators?.bumper&&!(p.panels?.jamUntil>s.time))leadCue(s,gun,target);
-    sight(s,p,x,y,gun,target,!target&&info.blocked);
+    if(!s.mutators?.bumper&&!(p.panels?.jamUntil>s.time))leadCue(s,gun,locked);
+    sight(s,p,x,y,gun,locked,!locked&&lane.blocked);
    }
    for(const r of s.cars){
     if(!r.id||!r.hp||r.cloak>0||root.Wreck?.allies?.(s,0,r.id))continue;
