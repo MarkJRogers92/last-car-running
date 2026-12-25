@@ -4,6 +4,15 @@ Take on five rivals across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 88 · Clear fights
+
+- A hit flashes at the edge of the car and around the spot that was struck, so cars keep their color under steady fire.
+- A car that comes between the camera and yours turns see-through until it moves.
+- Steady fire and headlights no longer bleach the road in a pile-up. A single explosion is as bright as before.
+- Wrecks keep some scorched paint, bare metal and window frames, so you can tell whose they were. The embers sit around the engine and cabin.
+- Ironworks galleries clear out of the view in a few frames.
+- Driving, combat rules and item placement are the same as in Build 87.
+
 ## Build 87 · Clear view
 
 - Ironworks galleries and other overhanging roofs now fade when they come between the camera and your car.

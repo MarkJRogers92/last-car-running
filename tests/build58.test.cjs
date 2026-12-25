@@ -325,7 +325,7 @@ test('roadgl sky dome LRU evicts oldest texture after 2 venues, exposes progress
  assert.match(roadSrc,/while\(domeOrder\.length>2\)/);
  assert.match(roadSrc,/gl\.deleteTexture\(domes\[old\]\)/);
  assert.match(roadSrc,/lamps\[j\]=\[29,37,33,25,35,38,37\.7,37\.6,34\.2,37,39\]\[c\?\.type\]\|\|29/);
- assert.match(roadSrc,/wreck\.w>0\.\)lit=mix\(lit,vec3\(1\.15,\.96,\.82\)/);
+ assert.match(roadSrc,/lit=mix\(lit,vec3\(1\.15,\.96,\.82\)\*\(1\.\+hdr\*\.35\),wreck\.w\*min\(\.72,\.55\*rim\+\.72\*spot\)\)/);
 
  // When !renderer, waiting() checks async asset globals and progress() counts [done, total]
  const canvas={addEventListener(){},getContext(){return null;}};

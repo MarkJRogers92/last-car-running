@@ -31,7 +31,7 @@ test('a hanging gallery between the lens and the car fades, one behind the car d
  const mill=gap=>side?{x:x-150,y:y+gap,w:300,h:200}:{x:x+gap,y:y-150,w:200,h:300};
  const rest={name:'Mill',kind:'wall',style:'foundry',height:c.z+60};
  assert.ok(d>0);
- assert.equal(api.obstructs({...mill(18),...rest}),true);
+ assert.ok(api.obstructs({...mill(18),...rest}));
  assert.equal(api.obstructs({...mill(18),...rest,name:''}),false,'a bare wall there is clear of the view');
  assert.equal(api.obstructs({...mill(60),...rest}),false);
 });
