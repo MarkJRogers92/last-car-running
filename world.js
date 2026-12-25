@@ -1534,9 +1534,10 @@ function ramLoss(s,from,to,v,share,ambush){
  const cost=advanced(s)?Math.min(15,(v-80)*.018*Math.pow(ratio,.44))*(to.ramBoost>0||to.juggernaut>0?.65:1):Math.min(23,(v-80)*.035*ratio);
  return share*hit+(1-share)*cost;
 }
-// Use the same reaction times in the new events as in a regular match.
+// Keep both crews on the same steering cadence. Convoy rivals change
+// their firing pace with difficulty, so Easy drivers don't ram by accident.
 function eventDriver(s,c){
- const delay=SKILLS[s.skill]?.think||0;
+ const delay=s.convoy?SKILLS.normal.think:SKILLS[s.skill]?.think||0;
  let plan=aiPlans.get(c);
  if(delay&&plan?.controls&&plan.until>s.time&&plan.from<=s.time)return plan.controls;
  const controls=s.race?ext.LCRRace.ai(s,c):ext.LCRTraffic.ai(s,c);
@@ -2200,7 +2201,12 @@ function step(s,inputs,dt,onImpact){
    const ambush=advanced(s)&&c.cloak>0;
    if(ambush)c.cloak=0;
    const power=!breaker&&gun==='weapon';if(power)c.ammo--;
-   c.cool=(advanced(s)?(power?.37:gunDelay[c.type])+(c.id?(c.boss?.22:.4):0):power?.32:.26+(c.id?.23:0))*(od?.68:1);
+   let botDelay=c.boss ? .22 : .4;
+   if(s.convoy&&c.id){
+    const skill=allies(s,0,c.id)?'normal':s.skill;
+    botDelay=skill==='hard' ? .25 : skill==='easy' ? .35 : .30;
+   }
+   c.cool=(advanced(s)?(power?.37:gunDelay[c.type])+(c.id?botDelay:0):power?.32:.26+(c.id?.23:0))*(od?.68:1);
    // Only the player's forward bullets get a small correction at launch.
    // The car keeps its heading, and rear fire and Breakers stay manual.
    const heading=shotHeading(s,c,breaker?'breaker':gun);
@@ -2446,13 +2452,9 @@ function step(s,inputs,dt,onImpact){
    p.ready=p.permanent?s.time+refillTime(s,p.kind):Infinity;
    event(s,p.kind,p.x,p.y,c.id);
   }
-  if(s.convoy&&s.convoy.team[c.id]===1&&c.hp&&!c.ram&&!protectedCar(s,c)){
-   const t=s.convoy.target,dx=t.x-c.x,dy=t.y-c.y,d=Math.hypot(dx,dy);
-   const closing=(c.vx*dx+c.vy*dy)/Math.max(1,d);
-   if(d<59&&closing>110&&Math.abs((c.z||0)-(t.z||0))<32){
-    ext.LCRTraffic.hitConvoy(s,c.id,Math.min(38,(closing-70)*.082*c.spec.mass));
-    c.ram=.68;c.vx*=.46;c.vy*=.46;burst(s,c.x,c.y,'#ffc478',10);
-   }
+  if(s.convoy){
+   const contact=ext.LCRTraffic.ramConvoy(s,c);
+   if(contact)burst(s,contact.x,contact.y,'#ffc478',10,s.convoy.target.z);
   }
   if(s.full)Arenas.linkRide(s,c);
  }
@@ -2530,7 +2532,7 @@ function step(s,inputs,dt,onImpact){
    const t=s.convoy.target,dx=shot.x-t.x,dy=shot.y-t.y;
    const u=Math.cos(t.a),v=Math.sin(t.a);
    if(Math.abs(dx*u+dy*v)<48&&Math.abs(dy*u-dx*v)<23&&Math.abs((shot.z||0)-(t.z||0))<=30){
-    if(shot.kind!=='mortar')ext.LCRTraffic.hitConvoy(s,shot.owner,shot.breaker?20:shot.power?11:WEAPONS[shot.kind]?.dmg||4);
+    if(shot.kind!=='mortar')ext.LCRTraffic.hitConvoy(s,shot.owner,shot.breaker?20:shot.power?11:WEAPONS[shot.kind]?.dmg||4,shot);
     shot.life=0;burst(s,shot.x,shot.y,'#ffbf56',5);
    }
   }

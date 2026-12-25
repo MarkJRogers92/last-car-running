@@ -30,7 +30,8 @@ function draw(s,{face,halo,sign,visible,additiveFace,quiet}){
  }
  const bus=kind==='runawayBus',tram=kind==='streetTram',boat=kind==='harborLaunch';
  const dump=kind==='quarryHauler',cinema=kind==='projectionTruck';
- const paint=paints[kind]||paints.convoy,lit=c&&s.time-c.lastDamage<.16?'#ff592f':color;
+ const paint=paints[kind]||paints.convoy,trim=c&&c.defenders?'#6effd5':color;
+ const lit=c&&!quiet&&s.time-c.lastDamage<.14?'#ff592f':trim;
  const cab=bus||tram?38:32,half=bus||tram?56:46;
  // When the player crosses the center of the ring, dissolve the body
  // instead of letting the camera see an opaque cargo wall.
@@ -47,7 +48,8 @@ function draw(s,{face,halo,sign,visible,additiveFace,quiet}){
  function wheel(i,j,side){
   const radius=dump?12.8:9.6;
   if(!near){block(i,j,1,18,6,18,rubber);return;}
-  const ring=(n,y,r)=>at(i+Math.cos(tau*n/10)*r,y,radius+Math.sin(tau*n/10)*r);
+  const roll=c&&!quiet?q.d/radius:0;
+  const ring=(n,y,r)=>at(i+Math.cos(tau*n/10-roll)*r,y,radius+Math.sin(tau*n/10-roll)*r);
   for(let n=0;n<10;n++){
    const outer=(d,r)=>ring(n+d,j+side*3.5,r);
    quad([outer(0,radius),outer(1,radius),ring(n+1,j-side*3.5,radius),ring(n,j-side*3.5,radius)],rubber,.65+n*.048);
@@ -71,13 +73,14 @@ function draw(s,{face,halo,sign,visible,additiveFace,quiet}){
   wheel(half-15,19*side,side);wheel(-half+15,19*side,side);
   if(!bus&&!tram&&!boat)wheel(-half+35,19*side,side);
   block(half,side*13,17,1.4,7,4,'#ffe4a5',true);
-  block(-half,side*15,17,1.6,5,4,'#ff3a31',true);
+  block(-half,side*15,17,1.6,5,4,c&&!c.braking?'#9f241c':'#ff3a31',true);
   if(near){
    for(let k=0;k<4;k++)block(half-.5,0,15+k*2,2,13,1,ink);
    for(let i=-boxLength/2;i<=boxLength/2;i+=bus||tram?13:24)block(cabX+i,side*18.7,24,2,2,16,paint);
    block(cabX+boxLength/2-5,side*22,28,4,3,6,ink);
    block(cabX,side*19.8,18,boxLength,1.2,2,cream);
-   halo(at(-half-1,side*15,19),13,'#ff3423',.44*alpha);
+   const brake=c?.braking;
+   halo(at(-half-1,side*15,19),brake?22:13,'#ff3423',(brake ? .85 : c ? .18 : .44)*alpha);
   }
  }
  if(tram||bus){
@@ -103,7 +106,15 @@ function draw(s,{face,halo,sign,visible,additiveFace,quiet}){
   block(-13,0,48,60,40,3,cream);
   for(const d of [-1,1]){
    for(let k=0;k<4;k++)block(-38+k*16,d*19.4,24,3,2,24,paint);
-   block(-13,d*20,30,58,1,3,gold);
+   block(-13,d*20,30,58,1,3,c?trim:gold,!!c);
+  }
+  if(c){
+   // Wrap the escort stripe around the doors. The high brake light
+   // stays visible when another car hides the bumper.
+   block(-42.7,0,30,1,38,3,trim,true);
+   block(-43.4,0,24,1,1.6,24,ink);
+   block(-43.4,0,45,1.2,18,2.5,c.braking?'#ff4730':'#63191c',true);
+   if(c.braking&&near)halo(at(-44,0,46),20,'#ff3624',.66*alpha);
   }
   if(cinema){
    block(-16,0,51,33,16,12,ink);block(-35,0,53,9,11,8,cream,true);
@@ -122,7 +133,7 @@ function draw(s,{face,halo,sign,visible,additiveFace,quiet}){
  block(cab,0,43,8,17,2,ink);block(cab,0,45,7,14,4,lit,true);
  halo(at(cab,0,48),31,lit,pulse*.77*alpha);
  if(!quiet)for(const side of [-1,1])halo(at(-20,side*14,69),12,lit,pulse*.73);
- const caption=c?(c.attack?'HIT THE CARRIER':'ESCORT'):contested?'CONTESTED':b.owner===0?'ON AIR':'87.3 FM';
+ const caption=c?(c.defenders?'SHIELDED':'EXPOSED'):contested?'CONTESTED':b.owner===0?'ON AIR':'87.3 FM';
  sign(caption,x,y,z+86,lit,.77,s.props,1040,c?Math.max(.001,c.carrierHP/100):undefined);
 }
 root.LCRTrafficFX={draw};

@@ -2177,8 +2177,8 @@ function meetReady(){
  hudText('sprintVenue',arenaMeta().name+' • '+opponents);
  hudText('sprintName',eventNames[state.eventId]+(r?.reverse?' • Reverse':''));
  hudText('sprintTarget',r?'First through six gates wins. Guns go live at gate one. Wrecked cars return at their last gate.':
-  c.attack?'Wreck the carrier or stall it for '+Math.ceil(c.clock)+'s. Clear the gold ring to double your damage.':
-  'Stay in the gold ring to speed up the carrier and halve incoming damage. Clear raiders to go faster.');
+  c.attack?'Wreck the carrier or stall it for '+Math.ceil(c.clock)+'s. Clear escorts for double damage. Get a run-up to ram.':
+  'Stay in the gold ring to halve damage. Watch the brake lights on turns. Clear raiders for speed.');
  hudText('sprintGo',touchMode()?'Hold Gas to start.':padHint.hidden?'Press W or ↑ to start.':'Press RT to start.');
 }
 function eventPause(){
@@ -3739,7 +3739,7 @@ function battleHud(){
   kind=cargo.attack?'raid':'escort';label=cargo.attack?'RAID':'ESCORT';value=Math.min(100,Math.floor(cargo.progress))+'%';
   const near=Traffic.present(state,p,cargo);
   frac=cargo.progress/100;
-  line=!now?'Accelerate to start':p.safeUntil>now?'PROTECTED':!near?'Carrier  '+bearing(p,cargo.target):cargo.attack?(cargo.defenders?'Clear escorts • half damage':'Hit the exposed carrier'):cargo.attackers?'Contested • clear the ring':'In formation • cargo shielded';
+  line=!now?'Accelerate to start':p.safeUntil>now?'Your car is protected':!near?'Carrier  '+bearing(p,cargo.target):cargo.attack?(cargo.defenders?'Half damage • clear escorts':'Hit the exposed carrier'):cargo.attackers?'Contested • clear the ring':'In formation • cargo shielded';
  }else if(fm&&!p.backAt){
   kind='airwaves';label=air.owner===0?'ON AIR':air.owner===-2?'CONTESTED':'87.3 FM';
   value=air.owner===0?air.points[0]+' PTS':bearing(p,air.target);
