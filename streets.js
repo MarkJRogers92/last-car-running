@@ -40,7 +40,7 @@ function signs(s){
  for(const p of s.props){
   if(!p.name||list.some(([t])=>t===p.name))continue;
   const [,color,bg]=styles[p.style]||styles.depot;
-  list.push([p.name,color,bg]);
+  list.push([p.name,color,bg,p.style]);
  }
  return list;
 }
@@ -58,6 +58,10 @@ function storeys(s,p){
  const clash=q=>{const dx=Math.max(0,p.x-q.x,q.x-p.x-w),dy=Math.max(0,p.y-q.y,q.y-p.y-h);return Math.hypot(dx,dy)<q.size*.36;};
  if(s.structures.some(clash))return [];
  const base=(p.baseZ||0)+(p.height||heights[style]||108)+4,part=(a,b,c,d)=>along?{x:x+a,y:y+c,w:b-a,h:d-c}:{x:x+c,y:y+a,w:d-c,h:b-a};
+ if(style==='midway'){
+  const r=Math.min(117,deep*.40),cx=x+w/2,cy=y+h/2;
+  return [{kind:'pavilion',x:cx-r,y:cy-r,w:r*2,h:r*2,z:base,top:base+r*.78+34}];
+ }
  if(flats.includes(style)&&(where==='mall'||where==='pier')){
   const n=clamp(Math.round(long/175),1,4),wide=(long-28)/n,list=[];
   for(let i=0;i<n;i++){
@@ -79,6 +83,13 @@ function storeys(s,p){
  }
  if(sheds.includes(style)&&deep>=180)return [{kind:'shed',...part(5,long-5,5,deep-5),along,z:base,top:base+Math.min(64,deep*.17),tone:0}];
  return [];
+}
+// Draw the exhaust and its masonry from the same coordinates.
+function chimneys(p,emit){
+ if((p.style!=='foundry'&&p.style!=='smelter')||p.feature||p.w<154||p.h<92)return;
+ const roof=(p.baseZ||0)+(p.height||heights[p.style]);
+ for(let i=0;i<(p.style==='smelter'?3:1);i++)
+  emit(p.x+p.w*.62+51*(i-1),p.y+p.h*.36,roof,roof+118+Math.abs(p.x+3*p.y+59*i)%143,i);
 }
 // Every lamp is rooted inside an existing solid footprint. Fittings above
 // the lane are high enough to pass under, including on a charged jump.
@@ -140,6 +151,43 @@ function surface(s){
  for(const q of s.structures)pool(q.x,q.y,q.size<200?150:361,q.mesh!=='planet'&&q.mesh!=='arch');
  for(const p of s.portals)pool(p.x,p.y,214,false);
  return cv;
+}
+// Indirect light from shop fronts, windows and the big illuminated landmarks.
+// This is in world coordinates so a doorway lights the same patch of sidewalk,
+// fender and spray. The fourth channel holds contact shade along the footing.
+function spill(s,size){
+ const b=s.bounds,dx=b.width/size,dy=b.height/size,pixels=new Uint8ClampedArray(size*size*4);
+ const pool=(x,y,w,h,color,reach,power,shade,pitch=0)=>{
+  const ink=parseInt(color.slice(1),16),r=ink>>16,g=ink>>8&255,blue=ink&255;
+  const x0=Math.max(0,Math.floor((x-reach-b.left)/dx)),x1=Math.min(size,Math.ceil((x+w+reach-b.left)/dx));
+  const y0=Math.max(0,Math.floor((y-reach-b.top)/dy)),y1=Math.min(size,Math.ceil((y+h+reach-b.top)/dy));
+  for(let j=y0;j<y1;j++){
+   const v=b.top+(j+.5)*dy-y,oy=Math.max(-v,v-h,0);
+   for(let i=x0;i<x1;i++){
+    const u=b.left+(i+.5)*dx-x,ox=Math.max(-u,u-w,0);
+    const d=Math.sqrt(ox*ox+oy*oy);
+    if(d>=reach)continue;
+    const t=1-d/reach,k=(j*size+i)*4;
+    const bay=pitch?1-.25*t*Math.cos((ox>oy?v:u)*TAU/pitch):1;
+    const light=t*t*power*bay;
+    pixels[k]+=r*light;pixels[k+1]+=g*light;pixels[k+2]+=blue*light;
+    pixels[k+3]=Math.max(pixels[k+3],shade*Math.max(0,1-d/37)**2*255);
+   }
+  }
+ };
+ for(const p of s.props){
+  if(!styles[p.style]||p.kind!=='wall'||p.feature||p.style==='lawn'||p.style==='cliff')continue;
+  const {x,y,w,h,style}=p;
+  const home=['porch','suburb','camp','lodge'].includes(style),shop=flats.includes(style)||style==='diner'||style==='midway';
+  const plant=style==='smelter'||style==='foundry',model=root.LCRProps?.kindOf(s,p);
+  pool(x,y,w,h,styles[style][1],shop?175:plant?189:122,model?.12:shop?.55:plant?.52:home?.26:.24,model?.35:.9,shop?67:home?88:128);
+ }
+ const icons={planet:'#69bfff',gallery:'#ff4797',arch:'#ff52b7',joystick:'#d153ff',ribcage:'#67ffe2',timber:'#ffaf4e',rex:'#ffcb68',hatchery:'#ffca7a',cascade:'#83dfff',gantry:'#ff8858',motel:'#fe4b82',rocket:'#ffd095',furnace:'#ff5b15',stacks:'#ff7235',crusher:'#ffa13b',ferris:'#ff8855',steeple:'#ffba6e',pierarcade:'#ef61d8',pierwheel:'#ffb95f',carousel:'#ffa466',helter:'#dc6eff',beacon:'#6fffe0'};
+ for(const q of s.structures){
+  const color=icons[q.mesh];
+  if(color)pool(q.x,q.y,0,0,color,clamp(q.size*.94,145,390),.74,0);
+ }
+ return new Uint8Array(pixels.buffer);
 }
 // Where the pavements, car parks and worn earth are: red, green and blue.
 // Edges stay crisp because the shader cuts each channel at its halfway point.
@@ -398,7 +446,7 @@ function pavement({s,face,visible,group}){
  }
 }
 const pieces=new WeakMap();
-function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,skin=()=>{},quiet=false,obstructs=()=>false,item,shade,calm=false,fallenMesh}){
+function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,skin=()=>{},quiet=false,obstructs=()=>false,item,shade,calm=false,fallenMesh,steam}){
  const fixed=!!group;
  const park=s.arena==='fossil',lot=s.arena==='drivein',iron=s.arena==='ironworks',sub=s.arena==='suburbs',pier=s.arena==='pier',mall=!park&&!lot&&!iron&&!sub&&!pier;
  const rand=(n)=>((Math.imul(n,1664525)+1013904223)>>>0)/4294967296;
@@ -729,6 +777,127 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    for(const y of [350,570])light(u,y,143,'#ffc14d',42);
   }
  }
+ // A district's silhouette should read from the next intersection. These
+ // fittings are part of the owning wall, high over the driving surface.
+ function entrance(at,width,H,style,paint,trim,ink,seed){
+  const e=Math.min(width*.39,127),warm='#ffd197';
+  const rim=(x,z,u,v,r,c,d,lit=false)=>stroke(at(x,z,d),at(u,v,d),r,c,lit);
+  const slab=(cx,z,w,h,depth,color,from=1.4)=>{
+   const a=cx-w/2,b=a+w;
+   rect(at,a,z,w,h,color,depth);
+   for(const u of [a,b])face([at(u,z,from),at(u,z,depth),at(u,z+h,depth),at(u,z+h,from)],color,.68);
+   for(const v of [z,z+h])face([at(a,v,from),at(a,v,depth),at(b,v,depth),at(b,v,from)],color,v===z?.44:1.18);
+  };
+  if(iron){
+   // A lit clerestory and steel inspection gallery suspended from the mill.
+   const n=Math.max(2,Math.round((width-42)/108)),bay=(width-42)/n,z=H-83;
+   slab(0,z,width-40,5,20.8,'#403337');
+   for(let j=0;j<n;j++){
+    const x=21-width/2+j*bay;
+    const hot=(seed+j)%4;
+    rect(at,x+6,z+8,bay-12,23,'#282027',7.2);
+    for(let i=0;i<4;i++)rect(at,x+9+i*(bay-16)/4,z+11,(bay-16)/4-2.7,17,hot?i===2?'#ffca73':'#f0692f':'#64505a',7.9,!!hot,hot?.78:1);
+    for(const d of [0,1])rim(x+d*bay,z+5,x+(1-d)*bay,z+34,1.9,'#452e28',9.8);
+    stroke(at(x,z-21,3),at(x,z,20),2.6,'#6c4940');
+    rect(at,x-1.4,z+4,2.8,18,'#ba6c3a',21.5);
+   }
+   for(const h of [12,21])rect(at,-width/2+20,z+h,width-40,1.65,h===12?'#945330':'#e19743',22.3);
+   return;
+  }
+  if(park&&style==='midway'){
+   // Scalloped fabric and two pennants over the midway box offices.
+   const r=e*.98;
+   for(const side of [-1,1]){
+    const x=r*side;
+    rim(x,H-7,x,H+57,1.85,'#b89a80',9);
+    face([at(x,H+54,9),at(x,H+32,9),at(x+37,H+46,9)],side<0?'#fb6e58':'#faba47',1.12);
+   }
+   for(let i=0;i<10;i++){
+    const l=r*(i*.2-1),u=l+r*.2;
+    const y=t=>H+15+.00132*t*t;
+    rim(l,y(l),u,y(u),1.17,'#8d5243',9);
+    face([at(l,y(l),9),at(u,y(u),9),at((l+u)/2,(y(l)+y(u))/2-15,9)],['#ff7646','#58cfc6','#ffcb61'][i%3],1.05);
+    rect(at,l-2,y(l)-1,3.8,4.2,'#ffdc81',10,true);
+   }
+   return;
+  }
+  if(park||sub){
+   // Timber gables. A tie beam, diagonal bracing and a real overhanging
+   // roof enclose a warm attic high enough to clear the shop lettering.
+   const span=Math.min(e,sub?78:101),rise=sub?46:62,z=H+3;
+   const timber=sub?'#ad8e75':'#72402a',edge=sub?'#ffdfaf':'#ffae49';
+   face([at(-span,z-6,8),at(span,z-6,8),at(0,z+rise,8)],paint);
+   for(const d of [-1,1]){
+    face([at(0,z+rise+4,-22),at(d*(span+8),z-3,-22),at(d*(span+8),z-3,21),at(0,z+rise+4,21)],trim,1.12);
+    rim(d*(span+8),z-3,0,z+rise+4,3.7,timber,21.2);
+    rim(d*(span+7),z-2,0,z+rise+4,1.1,edge,23,true);
+    rim(d*(span-5),z-6,d*(span-5),z-32,3.8,timber,12);
+    rim(d*span*.9,z-3,d*span*.52,z+rise*.4,2.7,timber,11);
+    if(seed%3===0)for(let i=0;i<3;i++)rect(at,d*(4+i*8)-3,z+5,6,rise*(.59-.11*i),warm,9,true,.85);
+   }
+   if(seed%3){
+    const clock=seed%3===1,r=rise*.243,y=z+rise*.39;
+    const ring=Array.from({length:16},(_,i)=>at(r*Math.cos(i*TAU/16),y+r*Math.sin(i*TAU/16),9));
+    face(ring,clock?'#ffdc98':'#30495e',.90,false,1,-1,clock);
+    for(let i=0;i<16;i++)stroke(ring[i],ring[(i+1)%16],1.45,edge);
+    if(clock){
+     rim(0,y,-r*.6,y+r*.4,1.2,trim,11);
+     rim(0,y,r*.23,y+r*.85,1.2,trim,11);
+    }else{
+     rim(0,y-r,0,y+r,1.3,edge,11,true);rim(-r,y,r,y,1.35,edge,11,true);
+    }
+   }
+   slab(0,z-9,span*2+4,7,15,timber);
+   halo(at(0,z+16,17),42,edge,.21);
+   return;
+  }
+  if(lot){
+   // A cantilevered Googie roof and a pinwheel over the motor court.
+   const dir=seed%2?1:-1,z=H+5,w=e*.93;
+   const u=-w*dir,v=w*dir;
+   face([at(u,z,-12),at(v,z+32,-12),at(v,z+32,28),at(u,z,28)],trim);
+   face([at(u,z,28),at(v,z+32,28),at(v,z+22,28),at(u,z-10,28)],paint);
+   rim(u,z-2,v,z+30,2.4,ink,28.7,true);
+   rim(u,z-8,v,z+24,1.2,warm,29,true);
+   for(const d of [-1,1])rim(w*d*.52,z-6,w*d*.37,z+12+d*dir*6,2.9,'#946c60',12);
+   const x=v*.67,y=z+50;
+   rim(x,z+22,x,y,2.4,trim,16);
+   for(let j=0;j<8;j++){
+    const a=TAU*j/8,r=j%2?14:24;
+    rim(x,y,x+Math.cos(a)*r,y+Math.sin(a)*r,1.8,j%2?ink:warm,18,true);
+   }
+   halo(at(x,y,19),39,ink,.46);return;
+  }
+  if(pier){
+   // Cast iron fanlights, like the ends of a covered pleasure pier.
+   const z=H-4,r=Math.min(91,e),rimAt=a=>at(Math.cos(a)*r,z+Math.sin(a)*r*.68,11);
+   for(let i=0;i<12;i++){
+    const a=i*Math.PI/12,b=(i+1)*Math.PI/12;
+    face([at(0,z,11),rimAt(a),rimAt(b)],i%2?paint:trim,1.26);
+    stroke(rimAt(a),rimAt(b),3.9,'#c9b6a4');
+    const lamp=t=>at(Math.cos(t)*r,z+Math.sin(t)*r*.68,15.7);
+    stroke(lamp(a),lamp(b),1.55,i%2?ink:'#ffe0a4',true);
+    stroke(at(0,z,13),lamp(a),1.4,'#d7b389');
+   }
+   slab(0,z-6,r*2+10,8,18,'#473746');
+   for(let j=-6;j<=6;j++)rect(at,j*r/7-2,z-4,4,4,'#ffcb72',18.8,true);
+   return;
+  }
+  // The theater district uses stepped parapets and parallel tubes. The
+  // outline and its return faces read at speed, even before the name does.
+  const z=H-8,high=style==='cinema'||style==='bowling';
+  for(let j=0;j<3;j++){
+   const half=e*(1-j*.31),base=z+j*13;
+   slab(0,base,half*2,13,9+j*2.2,j===1?paint:trim,-4);
+   rect(at,-half+3,base+6,half*2-6,2.6,j===1?'#ffecb6':ink,10+j*2.2,true);
+  }
+  for(let i=-1;i<=1;i++){
+   const h=(high?71:47)-Math.abs(i)*14;
+   slab(i*13,z+14,10,h,16.5,trim,5.6);
+   rect(at,i*13-1.5,z+17,3,h-5,i?ink:'#ffde9b',17.2,true);
+  }
+  halo(at(0,z+45,19),66,ink,.18);
+ }
  function building(p){
   const {style,x,y,w,h,name}=p,bz=p.baseZ||0;
   if(style==='ramp'||style==='wheel'||style==='foot'||style==='water')return;
@@ -758,18 +927,23 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   box(x,y,w,h,bz,height,paint);
   skin(CONCRETE);
   box(x-3,y-3,w+6,h+6,bz+height-4,8,base);
-  if(style==='smelter'||style==='foundry'){
-   const count=style==='smelter'?3:1;
-   for(let i=0;i<count;i++){
-    const u=x+w*.62+51*(i-1),v=y+h*.36,top=height+118+Math.abs(x+3*y+59*i)%143;
-    skin(BRICK);
-    box(u-23,v-23,46,46,bz+height,42,base);
-    box(u-15,v-15,30,30,bz+height+42,top-height-42,'#503a39');
-    for(const z of [top-54,top-25,top-7])box(u-16,v-16,32,32,bz+z,7,z===top-7?base:'#c56539');
-    skin(0);
-    light(u,v,bz+top+2,'#ff4a23',31);
+  chimneys(p,(u,v,roof,top)=>{
+   skin(BRICK);box(u-23,v-23,46,46,roof,42,base);
+   // Taper the brick flue into a rolled iron cap. Leave the throat open.
+   const ring=(z,r)=>Array.from({length:10},(_,i)=>[u+r*Math.cos(i*TAU/10),v+r*Math.sin(i*TAU/10),z]);
+   let low=ring(roof+42,19);
+   for(const [z,r,col] of [[top-57,15,'#653e33'],[top-47,15,'#bb704d'],[top-30,14.4,'#553836'],[top-21,14.4,'#bb704d'],[top-7,14,'#5d3a32'],[top-6,16,base],[top,16,base],[top,11,'#8b6954'],[top-9,11,'#23181c']]){
+    if(z>=top-7)skin(0);
+    const high=ring(z,r);
+    for(let i=0;i<10;i++){
+     const j=(i+1)%10;
+     face([low[i],low[j],high[j],high[i]],col,.82+.24*Math.sin(i*TAU/10));
+    }
+    low=high;
    }
-  }
+   face(low,'#e9581d',.74,false,1,0,true);
+   light(u+13,v,top+2,'#ff4a23',31);
+  });
   if(fixed)upper(p,paint,accent,base);
   skin(cabin?BOARDS:CONCRETE);
   if(cabin){
@@ -791,13 +965,23 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   skin(0);
   for(const [X,Y,u,v,width] of [[x,y+h/2,-1,0,h],[x+w,y+h/2,1,0,h],[x+w/2,y,0,-1,w],[x+w/2,y+h,0,1,w]]){
    if(!fixed&&((cam.x-X)*u+(cam.y-Y)*v<0||!visible(X,Y,width*.57)))continue;
-   const at=facade(X,Y,u,v),L=-width*.5;
-   rect(at,L,bz,width,13,base,1);
-   rect(at,L,bz+height-11,width,4,accent,2,true);
+   // Windows, doors and signs all use the same local floor on hilltops.
+   const wallAt=facade(X,Y,u,v),at=(a,z,d)=>wallAt(a,bz+z,d),L=-width*.5;
+   rect(at,L,0,width,13,base,1);
+   rect(at,L,height-11,width,4,accent,2,true);
    if(width>=84&&name){
     const size=Math.min(201,width-17);
-    board(at,0,bz+height-30,size,Math.min(size*.25,32),name,5,accent);
-    halo(at(0,bz+height-33,8),size*.57,accent,.12);
+    const feature=width>=165&&width===Math.max(w,h)&&!p.feature&&(shop||cabin||motel||iron||lot&&['service','radio','gas'].includes(style)||style==='ferry');
+    if(feature)entrance(at,width,height,style,paint,base,accent,Math.floor(hash(x,y)*991));
+    const d=feature?23:5;
+    if(feature){
+     const a=size/2+4;
+     rect(at,-a,height-48,a*2,36,base,d-1.2);
+     for(const t of [-a,a])face([at(t,height-48,2),at(t,height-48,d-1.2),at(t,height-12,d-1.2),at(t,height-12,2)],base,.74);
+     for(const z of [height-48,height-12])face([at(-a,z,2),at(a,z,2),at(a,z,d-1.2),at(-a,z,d-1.2)],paint,z===height-48?.56:1);
+    }
+    board(at,0,height-30,size,Math.min(size*.25,32),name,d,accent);
+    halo(at(0,height-33,d+4),size*.57,accent,.11);
    }
    const count=Math.max(1,Math.round(width/(shop?67:garage?128:88))),dx=width/count;
    for(let j=0;j<count;j++){
@@ -853,11 +1037,11 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    }
    if(shop&&fixed&&width>240){
     // Brick piers divide a long front into separate shops, below its signs.
-    const n=Math.round(width/175),top=bz+height-40;
+    const n=Math.round(width/175),top=height-40;
     for(let i=0;i<=n;i++){
      const u=clamp(L+i*width/n-5,L+1.5,L+width-11.5);
-     skin(wall);rect(at,u,bz+13,10,height-53,paint,18.5,false,1.12);skin(0);
-     for(const e of [0,10])face([at(u+e,bz+13,0),at(u+e,bz+13,18.5),at(u+e,top,18.5),at(u+e,top,0)],base,1.3);
+     skin(wall);rect(at,u,13,10,height-53,paint,18.5,false,1.12);skin(0);
+     for(const e of [0,10])face([at(u+e,13,0),at(u+e,13,18.5),at(u+e,top,18.5),at(u+e,top,0)],base,1.3);
      face([at(u-2,top,0),at(u-2,top,20),at(u+12,top,20),at(u+12,top,0)],base,1.5);rect(at,u-2,top-5,14,5,base,20);
     }
    }
@@ -885,7 +1069,20 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   const lampColor=pier?'#ffcf8a':'#ffd394';
   for(const q of storeys(s,p)){
    const {x,y,w,h,z,top,tone}=q;
-   if(q.kind==='flats'){
+   if(q.kind==='pavilion'){
+    const cx=x+w/2,cy=y+h/2,r=w/2;
+    const point=(i,radius,z)=>[cx+Math.cos(i*TAU/24)*radius,cy+Math.sin(i*TAU/24)*radius,z];
+    for(let i=0;i<24;i++){
+     const cloth=i%2?'#fae5ac':p.name==='FUN HOUSE'?'#368498':'#ad3647';
+     const a=point(i,r,z+13),b=point(i+1,r,z+13),c=point(i+1,r*.29,z+r*.43),d=point(i,r*.29,z+r*.43);
+     face([point(i,r,z),a,b,point(i+1,r,z)],cloth,.89);
+     face([a,b,c,d],cloth,1.04);
+     face([d,c,[cx,cy,top-34]],cloth,1.19);
+     stroke(a,b,1.5,'#ffd175',true);
+    }
+    stroke([cx,cy,top-35],[cx,cy,top],1.75,'#ad7941');
+    face([[cx,cy,top-1],[cx,cy,top-23],[cx+39,cy-4,top-10]],'#ff7642',1.18);
+   }else if(q.kind==='flats'){
     const coat=blend(paint,['#a07a68','#6a7894','#8c7f70','#5c5570'][tone],.55),trimmed=blend(base,'#9a93a8',.35),stone=tone%2?CONCRETE:BRICK;
     skin(stone);box(x,y,w,h,z,top-z,coat);skin(0);
     box(x-3,y-3,w+6,h+6,top-3,6,trimmed);box(x-1.5,y-1.5,w+3,h+3,z,4,trimmed);
@@ -1697,6 +1894,10 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   if(p.feature==='shutter')shutter(p);
   else{building(p);frontage(p);}
  }
+ if(iron&&steam&&!quiet)for(const p of s.props){
+  if(p.style!=='foundry'&&p.style!=='smelter'||obstructs(p))continue;
+  chimneys(p,(x,y,roof,top,i)=>{if(i!==1&&visible(x,y,120))steam(x,y,top);});
+ }
  for(const p of s.props)if(p.feature==='breakable'||p.feature==='pump')breakable(p);
  // Emergency lanterns are restricted to nearby poles. Their low, slow
  // pulse leaves the horizon and road markings legible during an outage.
@@ -1715,5 +1916,5 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
  for(const q of s.structures)if(q.mesh!==fallenMesh)tower(q);
  for(const p of s.portals)shortcut(p);
 }
-root.LCRStreets={prepare,pavement,placed,draw,signs,surface,plan,bays,markings,storeys};
+root.LCRStreets={prepare,pavement,placed,draw,signs,surface,spill,plan,bays,markings,storeys};
 })(globalThis);
