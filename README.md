@@ -4,6 +4,16 @@ Take on five rivals across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 84 · Grip and impact
+
+- In regular matches and Onslaught, watch for a warning when a rival is about to ram you from the side or behind. A double gold arrow tracks the final rival or a boss off screen. Final Two keeps the opponent’s health and direction visible during a radio contest.
+- Onslaught shows the next boss before you choose an upgrade. Watch your approach to a charging boss. You get a warning if your current line takes you into the blast. Below 35% armor the dash points to a repair, just like in a regular match.
+- At speed, tap a direction for a small correction or hold it to commit. The stick and touch steering pad stay proportional. Brake before a corner to load the front tires. Tap Drift as you turn to tighten your line, or hold it to slide.
+- Hold Gas and Brake together to stop. Keep Brake down and release Gas to reverse. Braking cancels Cruise.
+- Look for spray on wet streets, dust and gravel on the shoulders, and dirt washing off the lower panels. Hard landings compress the suspension. A loose bumper throws sparks from the end that drags. Jumping from a hill can no longer leave your car buried in a solid wall.
+- The chase camera looks into turns and settles after a hit. Close explosions leave more of the road visible. Calm effects and reduced motion keep the extra camera movement off.
+- Faster screens show motion between the 60 Hz driving steps. When frames run late, distant reflections and particles lose detail first.
+
 ## Build 83 · Convoy handling
 
 The carrier slows before turns, giving you a warning with its brake lights. Watch the stripe on the back doors. Mint means an escort is shielding the load. Amber means the carrier takes full damage.

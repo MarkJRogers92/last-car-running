@@ -308,7 +308,7 @@ void main(){
  if(info.z==20.)uvLight=vec2(info.y==1.||info.y==2.?1.:-1.,info.y>1.?1.:-1.);
 }`;
 const geomFS=common+skyline+`
-uniform float flip,presence,hdr;
+uniform float flip,presence,hdr,reflectionReach;
 uniform sampler2D signs,street,plan;
 uniform vec4 limits;
 in vec3 world;
@@ -353,6 +353,8 @@ void main(){
  if(d<attr.x)discard;
  float rangeXY=wide?length(world.xy-eye.xy):d;
  if(wide&&(rangeXY>=2820.||world.z<-.05))discard;
+ float reflectionFade=flip<0.&&wide&&reflectionReach<2820.?1.-smoothstep(reflectionReach-160.,reflectionReach+160.,rangeXY):1.;
+ if(reflectionFade<=.01)discard;
  // Depth-only cutaways require the same silhouette, without lighting.
  if(presence==0.){frag=vec4(0.);return;}
  if(attr.y==3.){
@@ -506,7 +508,7 @@ void main(){
   if(flip<0.)opacity*=1.-fade;
   else col=mix(col,horizonColor(normalize(world-eye)),fade);
  }
- frag=vec4(col,opacity*presence);
+ frag=vec4(col,opacity*presence*reflectionFade);
 }`;
 
 
@@ -673,7 +675,7 @@ uniform vec4 axle,state; // damage stage, brakes, alive, torn door side
 uniform vec4 door;       // torn door: rear x, front x, sill z, belt z
 uniform vec3 coat;
 uniform vec4 wrap; // accent RGB, signed-off design number (zero for regular paint)
-uniform float shade;
+uniform float shade,grimeLevel;
 uniform vec4 wreck;
 uniform sampler2D skin,bump,parts,street;
 uniform vec4 limits;
@@ -756,6 +758,10 @@ void main(){
   col=mix(col,vec3(.44,.41,.41)*(.7+.6*grit),scrape*.8);
   col=mix(col,vec3(.045,.038,.045),scorch*(stage>2.5?.86:.62));
   gloss*=1.-max(scorch,scrape*.6);
+  // Reuse the local paint grain so mud follows the panel through a dent.
+  float mud=grimeLevel*mask.r*(1.-smoothstep(7.,16.,local.z+7.*(.5-coarse)+3.*(.5-grit)));
+  col=mix(col,vec3(.38,.255,.145)*(.62+.6*grit+.34*coarse),mud*.86);
+  gloss*=1.-mud*.9;
   if(axle.z==0.&&panel){
    // The torn door leaves a dark cabin edged with bare metal.
    vec2 e=min(local.xz-door.xz,door.yw-local.xz);
@@ -858,7 +864,7 @@ layout(location=0) in vec4 place; // centre, half size
 layout(location=1) in vec4 film;  // frame, turn, floor, sheet
 layout(location=2) in vec4 tint;
 layout(location=3) in float heat;
-uniform float flip;
+uniform float flip,reflectionReach;
 out vec2 at;
 out vec4 color;
 out vec3 lightUp,air;
@@ -880,6 +886,9 @@ void main(){
  color=tint;fire=heat;
  // A puff right against the lens would only fog the driver's view.
  color.a*=smoothstep(26.,95.,far);
+ float reflectionFade=flip<0.&&reflectionReach<2820.?1.-smoothstep(reflectionReach-160.,reflectionReach+160.,far):1.;
+ color.a*=reflectionFade;fire*=reflectionFade;
+ if(flip<0.&&far>reflectionReach+160.)gl_Position=vec4(2.,2.,2.,1.);
  vec3 beam=vec3(0.);
  for(int i=0;i<carCount;i++)beam+=vec3(.65,.56,.41)*headlights(place.xy,place.z,i);
  vec3 flash=combatLight(place.xy,place.z);
@@ -1008,7 +1017,7 @@ void main(){
  gl_Position=vec4(lens.xy*depth+vec2(side,up)*lens.zw,(wide?1.0034:1.009)*depth-12.,depth);
 }`;
 const propFS=common+skyline+`
-uniform float flip,hdr,smoothed,finishKind; // scenery 0, collectible 1, supply crate 2
+uniform float flip,hdr,smoothed,finishKind,reflectionReach; // scenery 0, collectible 1, supply crate 2
 uniform sampler2D skin,street;
 uniform vec4 limits;
 in vec3 world,normal;
@@ -1019,14 +1028,15 @@ void main(){
  float rangeXY=length(world.xy-eye.xy);
  // The road is a backdrop without depth, so buried parts must hide themselves.
  if(rangeXY>=2820.||world.z<0.)discard;
- float thin=1.;
- if(tint.a<1.){
-  // Screen-door fade: needs no sorting and still hides what is behind it.
+ float reflectionFade=flip<0.&&reflectionReach<2820.?1.-smoothstep(reflectionReach-160.,reflectionReach+160.,rangeXY):1.;
+ if(reflectionFade<=0.)discard;
+ float presence=tint.a*reflectionFade,thin=1.;
+ if(presence<1.){
+  // Screen-door fade needs no sorting and keeps the distant cutoff soft.
   ivec2 q=ivec2(gl_FragCoord.xy)&3;
   int a=q.x^q.y,b=((a&1)<<3)|((q.y&1)<<2)|(a&2)|((q.y&2)>>1);
-  // With several samples a pixel, part of them carry the fade, which smooths it.
-  thin=smoothed>0.?clamp(tint.a+(float(b)-7.5)/64.,0.,1.):1.;
-  if(smoothed>0.?thin<.12:tint.a<=(float(b)+.5)/16.)discard;
+  thin=smoothed>0.?clamp(presence+(float(b)-7.5)/64.,0.,1.):1.;
+  if(smoothed>0.?thin<.12:presence<=(float(b)+.5)/16.)discard;
  }
  vec4 c=texture(skin,uv);
  // Alpha says what a texel is: a light, a fixed colour, or paint to be tinted.
@@ -1079,7 +1089,7 @@ function pipeline(gl){
   gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
   const u={p};
-  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','optics','carCount','flashPos','flashCol','storm','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','damage','paddle','state','door','coat','wrap','shade','skin','bump','parts','glowMap','beamMap','films','wreck','unit','plan','smoothed'])u[name]=gl.getUniformLocation(p,name);
+  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','optics','carCount','flashPos','flashCol','storm','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','damage','paddle','state','door','coat','wrap','shade','grimeLevel','reflectionReach','skin','bump','parts','glowMap','beamMap','films','wreck','unit','plan','smoothed'])u[name]=gl.getUniformLocation(p,name);
   gl.useProgram(p);gl.uniform1i(u.grain,0);gl.uniform1i(u.mirror,1);gl.uniform1i(u.signs,2);gl.uniform1i(u.street,3);gl.uniform1i(u.plan,15);gl.uniform1i(u.dome,9);gl.uniform1i(u.detail,10);gl.uniform1i(u.glowMap,11);gl.uniform1i(u.beamMap,12);gl.uniform1i(u.films,13);gl.uniform1f(u.presence,1);
   return u;
  }
@@ -1375,7 +1385,10 @@ function pipeline(gl){
   const dx=q.mx-view.x,dy=q.my-view.y;
   const x=Math.max(0,Math.abs(dx)-q.rx),y=Math.max(0,Math.abs(dy)-q.ry);
   // Same radial limit as the fragment shader, including the fog band.
-  if(x*x+y*y>2821*2821)return false;
+  const nearSq=x*x+y*y;
+  if(nearSq>2821*2821)return false;
+  // The reflection pass uses the same nearest point on this box.
+  q.beyondMirror=view.pressure>0&&nearSq>(view.reflectionReach+160)**2;
   const a=dx*view.fx+dy*view.fy,side=dy*view.fx-dx*view.fy;
   const depth=(a+view.ax*q.rx+view.ay*q.ry)*view.cp+view.eyeDepth+view.pitch*q.z;
   const margin=view.ay*q.rx+view.ax*q.ry+q.r+2;
@@ -1489,14 +1502,14 @@ function pipeline(gl){
   if(fading.length>1)fading.sort((a,b)=>b.distance-a.distance);
   stock?.choose(obstructs,dt);
  }
- function sceneryPass(lights){
+ function sceneryPass(lights,reflected=false){
   if(!active)return;
   gl.bindVertexArray((lights?glows:blocks).vao);
   let start=0,n=0;
   for(const q of ranges){
    const size=lights?q.lights:q.count;
    if(!size)continue;
-   if(q.show&&q.fade===1){
+   if(q.show&&q.fade===1&&!(reflected&&q.box.beyondMirror)){
     if(!n)start=lights?q.b:q.a;
     n+=size;
    }else if(n){
@@ -1735,7 +1748,15 @@ function pipeline(gl){
  if(films)looks.push(films.look);
  try{garage=carModels();}catch(e){console.warn('Simple car models enabled.',e.message);}
  if(garage)looks.push(garage.look);
- function begin({ctx,w,h,f,cx,cy,F,sp,cp,cam,s,boosting,lights,storm,calm,dt=0,time=0,dim=0,mode=''}){
+ let activeReflectionReach=0;
+ function setReflectionReach(distance){
+  if(activeReflectionReach===distance)return;
+  activeReflectionReach=distance;
+  for(const u of looks)if(u.reflectionReach){gl.useProgram(u.p);gl.uniform1f(u.reflectionReach,distance);}
+ }
+ function begin({ctx,w,h,f,cx,cy,F,sp,cp,cam,s,boosting,lights,storm,calm,pressure=0,photo=false,dt=0,time=0,dim=0,mode=''}){
+  view.pressure=photo?0:Math.max(0,Math.min(2,Number.isFinite(pressure)?pressure:0));
+  view.reflectionReach=reflectionBudget(view.pressure,photo);
   const output=ctx.canvas;
   // First, so that a new drawing size takes effect whole. A frame later the
   // mirror picture would be missing, and every reflection would blink.
@@ -1932,7 +1953,7 @@ function pipeline(gl){
      const v=parseInt((root.LCRSignal.wraps[badge]||root.LCRSignal.home)[2].slice(1),16);
      gl.uniform4f(look.wrap,(v>>16)/255,((v>>8)&255)/255,(v&255)/255,badge+1);
     }else gl.uniform4f(look.wrap,0,0,0,0);
-    gl.uniform1f(look.shade,car.ref);
+    gl.uniform1f(look.shade,car.ref);gl.uniform1f(look.grimeLevel,o.dirt||0);
     // Positions are stored as whole numbers, 400 to a game unit.
     gl.uniform4f(look.axle,0,0,0,0);gl.uniform4fv(look.dent,o.dent);gl.uniform3fv(look.push,o.push);
     gl.uniform3fv(look.at,o.body);
@@ -2157,7 +2178,8 @@ function pipeline(gl){
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
   gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,smallW,smallH);
   gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  gl.useProgram(scene.p);gl.uniform1f(scene.flip,-1);sceneryPass(false);submit(solids);
+  setReflectionReach(view.reflectionReach);
+  gl.useProgram(scene.p);gl.uniform1f(scene.flip,-1);sceneryPass(false,true);submit(solids);
   stock?.draw(-1);
   if(showroom||spare)garage.draw(-1);
   // Flames burn in the puddles too.
@@ -2256,8 +2278,12 @@ function ready(s,build,frame){
   return null;
  }
 }
+function reflectionBudget(pressure=0,photo=false){
+ if(photo||!Number.isFinite(pressure)||pressure<=0)return 2820;
+ return 2820-630*Math.min(2,pressure);
+}
 root.LCRRoad={
- pacer,
+ pacer,reflectionBudget,
  prepare(s,build){ready(s,build);},
  begin(options,build){return ready(options.s,build,options);},
  syncAssets(){renderer?.syncAssets?.();},
