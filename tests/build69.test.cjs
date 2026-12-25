@@ -76,7 +76,11 @@ test('garage switches persist without changing story, daily or endurance grids',
  h.id('start').click();assert.equal(h.run('state.cars.length'),6);h.key('Escape');h.id('back').click();
  for(const id of ['campaign','circuit','dailyRun','onslaught','bossRush','sprint','explore','shortFuse']){
   h.id(id).click();assert.equal(h.run('mode'),'playing',id);
-  assert.ok(h.run('!state.matchRules&&state.cars.every(c=>!c.returns)'),id);
+  assert.ok(h.run('state.cars.every(c=>!c.returns)'),id);
+  if(id==='campaign'){
+   assert.ok(h.run('state.campaign&&state.matchRules.count===4&&state.matchRules.returns===0&&!state.matchRules.fresh'));
+   assert.equal(h.run('state.cars[1].rivalName'),'The Surveyor');
+  }else assert.ok(h.run('!state.matchRules'),id);
   h.run('returnToGarage()');
  }
 });

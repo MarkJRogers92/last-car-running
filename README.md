@@ -4,6 +4,14 @@ Take on five rivals across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 85 · Clear shots
+
+- Heavy cars still shove lighter cars out of the way. The gap in ram damage is smaller, especially when Ironclad hits Tape Deck. Car weight, steering and collision forces stay the same.
+- The six full arenas have about 39% fewer breakable street props and 36% fewer weapon rings. Repair locations, bridge prizes and the rewards behind gates stay put.
+- Shield lasts 2.3 seconds before upgrades. Everyone waits 12 seconds between activations. Other energy moves return after the usual 4.5 seconds. The Shield button shows its own timer.
+- Each weapon has a distinct sight, trail and sound. Look for the reload line, listen for the Seeker lock and watch the Ricochet bounce. A hit from a rival puts the weapon name by the direction arrow. A Remote takes two presses. Tap Fire to plant it, get clear and tap again to detonate.
+- Night Shift Campaign gets the match engines and crash sounds, driver exchanges, crown bounties, repair guidance, final face-off and Wreck of the Night. Full maps also get the moving radio contest and collapsible landmarks. The Warden has his own portrait. Chapters keep the four-driver lineup, one life, and separate story progress.
+
 ## Build 84 · Grip and impact
 
 - In regular matches and Onslaught, watch for a warning when a rival is about to ram you from the side or behind. A double gold arrow tracks the final rival or a boss off screen. Final Two keeps the opponent’s health and direction visible during a radio contest.

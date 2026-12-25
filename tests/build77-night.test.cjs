@@ -102,11 +102,13 @@ test('reduced motion and tactical view can read their award without being taken 
   assert.equal(p.run('jury.count'),1);if(calm)assert.equal(p.run('tape.length'),0);
  }
 });
-test('main matches own the night and the other rulesets stay separate',()=>{
- for(const action of ['startCampaign()','startSprint()','startLesson()','startFuse()','start(true)','start(false,true)','start(false,true,null,true)','start(false,false,"2026-12-24")']){
+test('main matches and Night Shift chapters share the night and other rulesets stay separate',()=>{
+ for(const action of ['startCircuit()','startSprint()','startLesson()','startFuse()','start(true)','start(false,true)','start(false,true,null,true)','start(false,false,"2026-12-24")']){
   const p=setup({render:true});p.go();p.run(action);assert.ok(p.run('!state.night&&!jury'),action);
  }
  const p=start({},'full=false;start()');assert.ok(p.run('!!jury&&!!state.night&&!state.night.sites&&!state.full'));
+ const q=setup({render:true});q.go();q.run('startCampaign()');
+ assert.ok(q.run('!!jury&&!!state.night.sites.length&&state.campaign&&state.full'));
 });
 test('a single live remote detonation earns Chain Reaction for both wrecks',()=>{
  const s=board(),j=Night.judge();

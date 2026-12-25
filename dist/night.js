@@ -232,6 +232,16 @@ function judge(){
 // A 1-1 invitation gets its own call only while still undecided.
 function faceoff(s,id,career,match){
  const rival=s.cars[id],type=rival.type,row=career.records[type],current=match.records?.[type];
+ // Chapters don't settle a player's separate series. The Warden shares
+ // Marrow's chassis but has his own voice and no Marrow portrait.
+ if(s.campaign){
+  const player=s.cars[0].type,boss=!!rival.boss,mirror=!boss&&player===type;
+  const field=s.matchRules.drivers,you=field[0].kos,them=field[id].kos;
+  const script=boss||mirror?[]:['name'+player,'versus'+type];
+  if(!boss)script.push(you===them?'pa3':you>them?'pa1':'pa2');
+  if(!boss&&!mirror&&(id!==1||!match.spoken))script.push('challenge'+type,'answer'+player);
+  return {id,player,type,boss,mirror,you,them,at:s.time,tied:false,script};
+ }
  const you=row.you+(current?.you||0),them=row.them+(current?.them||0);
  const series=career.signal?.record[type];
  const tied=series?.you===1&&series.them===1&&!s.air?.points?.some(p=>p.type===type);

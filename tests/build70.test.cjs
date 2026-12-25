@@ -96,7 +96,7 @@ test('final two stops the hunt and the final hit locks the report before slow mo
  assert.equal(s.matchRules.left,1);
 });
 
-test('garage bounty preference survives reload, is locked during play and never affects other modes',()=>{
+test('garage bounty preference survives reload, is locked in play and applies to matches and campaign only',()=>{
  const g=setup({render:true});g.go();g.id('settingsOpen').click();
  assert.equal(g.id('bountyToggle').textContent,'On');
  g.id('bountyToggle').click();
@@ -104,10 +104,18 @@ test('garage bounty preference survives reload, is locked during play and never 
  h.run('state.matchRules.nextCrown=0;state.matchRules.drivers[0].heat=100');
  h.go(8);assert.equal(h.run('state.crown'),undefined);assert.equal(h.run('state.matchRules.bounties'),false);
  h.key('Escape');h.id('pauseSettings').click();assert.equal(h.id('bountyToggle').disabled,true);
- h.id('settingsClose').click();h.id('back').click();h.id('settingsOpen').click();
+ h.id('settingsClose').click();h.id('back').click();h.id('campaign').click();
+ h.run('skipIntro();state.matchRules.nextCrown=0;state.matchRules.drivers[0].heat=100');h.go(8);
+ assert.equal(h.run('state.matchRules.bounties'),false);assert.equal(h.run('state.crown'),undefined);
+ h.run('returnToGarage()');h.id('settingsOpen').click();
  h.id('bountyToggle').click();h.id('settingsClose').click();
  for(const id of ['campaign','circuit','dailyRun','onslaught','bossRush','sprint','explore','shortFuse']){
-  h.id(id).click();assert.equal(h.run('!!state.matchRules||!!state.crown'),false,id);h.run('returnToGarage()');
+  h.id(id).click();assert.equal(h.run('!!state.matchRules'),id==='campaign',id);assert.equal(h.run('state.crown'),undefined,id);
+  if(id==='campaign'){
+   h.run('skipIntro();state.matchRules.nextCrown=0;state.matchRules.drivers[0].heat=100');h.go(8);
+   assert.equal(h.run('state.crown.id'),0);
+  }
+  h.run('returnToGarage()');
  }
 });
 

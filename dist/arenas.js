@@ -66,6 +66,7 @@ function setup(s,arena,round=0){
  const kinds={S:'seeker',F:'scatter',R:'weapon',N:'napalm',M:'mortar',L:'rail',O:'overdrive',C:'cloak',J:'juggernaut',D:'remote',H:'repair',B:'boost'};
  const supply=(pattern,...positions)=>{
   for(let i=0;i<positions.length;i+=2)s.pickups.push({kind:kinds[pattern[i/2]],x:positions[i],y:positions[i+1],ready:0,permanent:true});
+  return s.pickups.at(-1);
  };
  const caches=(...pts)=>{
   for(let i=0;i<pts.length;i+=2)s.props.push({x:pts[i]-18,y:pts[i+1]-18,w:36,h:36,kind:'crate',drop:['repair','scatter','weapon','seeker','napalm','mortar'][i/2%6],hp:14,broken:false});
@@ -497,7 +498,8 @@ function ironworks({wall,marker,road,landmark,shortcut,bridge,supply,caches,barr
   wall(x,1376,w,384,lower,upper==='scrap'?'SHRED YARD':'');
   road(160,from,1200,to,1200);
   shortcut(mid-38,1024,76,352,style,name);
-  supply(reward,mid+198,1200);
+  // The pad is the reason to break into the bay.
+  supply(reward,mid+198,1200).routeReward=true;
  }
  bay(-2810,970,-3000,-1650,'scrap','foundry','foundry','SHRED BAY','','L');
  wall(-1460,660,920,480,'smelter','MILL 3');wall(-1460,1260,920,500,'slag');

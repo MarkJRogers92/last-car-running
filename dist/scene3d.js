@@ -82,13 +82,13 @@ function blocked(x,y,z,props){
  }
  return false;
 }
-function sign(text,x,y,z,color,scale=1,props,range=670,armor,cap=36){
+function sign(text,x,y,z,color,scale=1,props,range=670,armor,cap=36,pickup=false){
  const p=view([x,y,z]);if(p[2]<NEAR*2||p[2]>range)return;const a=screen(p);if(a[0]<-220||a[0]>w+220||a[1]<-30||a[1]>h+30)return;
  if(props&&(a[0]<0||a[0]>w||blocked(x,y,z,props)))return;
  const size=limit(f/p[2]*10*scale,armor===undefined?8:11,w<500?Math.min(cap,armor===undefined?22:16):armor===undefined?cap:25);
  const inset=Math.ceil(size*text.length*.36+4);
  const opacity=fullMap?limit((range-p[2])/Math.min(116,range*.26),0,1):1;
- labels.push({text,armor,opacity,marker:!!props,x:props?limit(a[0],inset,w-inset):a[0],y:a[1],s:size,d:p[2],color});
+ labels.push({text,armor,opacity,pickup,marker:!!props,x:props?limit(a[0],inset,w-inset):a[0],y:a[1],s:size,d:p[2],color});
 }
 function storefront(x,y,width,name,copy,col,side){
  const a=x+side*7;
@@ -1011,9 +1011,9 @@ function gatherLights(s,flashes,time,quiet,calm){
   push(e.x,e.y,(e.z||0)+20,210,'#ff459f',1.1*fx,7.5);
  }
  for(const q of s.shots){
-  if(!q.kind&&!q.breaker)continue;
-  const col=q.breaker?'#55faff':q.kind==='rail'?'#66e3ff':q.kind==='freeze'?'#62eeff':q.kind==='napalm'?'#ff5a24':q.kind==='mortar'?'#e6ff54':q.kind==='seeker'?'#ff7e35':'#79acff';
-  push(q.x,q.y,16+(q.z||0),q.kind==='mortar'||q.kind==='napalm'||q.kind==='rail'?190:145,col,(q.kind==='scatter'?.55:1.1)*fx,5);
+  if(!q.kind&&!q.breaker&&!q.power)continue;
+  const col=gunInk(shotType(q));
+  push(q.x,q.y,16+(q.z||0),q.kind==='mortar'||q.kind==='napalm'||q.kind==='rail'?108:84,col,(q.kind==='scatter'?.14:.44)*fx,5);
  }
  for(const c of s.cars){
   if(c.hp<=0)push(c.x,c.y,20+(c.z||0),185,'#ff6622',(quiet?.7:.75+.25*Math.sin(time*9+c.id*2))*fx,4.5);
@@ -1102,6 +1102,113 @@ function firePools(s,time,quiet,calm){
     face(smoke,'#2b2528',1,false,.28*(1-phase)*fade);
    }
   }
+ }
+}
+const shotType=q=>root.Wreck?.shotGun?.(q)??(q.kind||(q.breaker?'breaker':q.power?'weapon':'standard'));
+// Sample the projectile, not the vehicle. Steering, hills and a real bank
+// leave short, fading paths. Never put render history in the replay tape.
+const flightPaths=new WeakMap();
+function drawTracers(s,calm){
+ const replay=cam.replay,now=s.time;
+ let paths=flightPaths.get(s.props);
+ if(!paths||replay||now<paths.at||now>paths.at+.32){
+  paths=new Map();if(!replay)flightPaths.set(s.props,paths);
+ }
+ paths.at=now;
+ for(const q of s.shots){
+  const key=shotType(q);
+  if(key==='standard')continue;
+  let trail=paths.get(q);
+  const life=(key==='rail'?.25:key==='scatter'?.105:key==='seeker'?.19:.15)*(calm?.6:1);
+  const z=13+(q.z||0);
+  if(!trail||trail.bank!==q.bankLife){
+   const t=Math.min(root.Wreck?.shotAge?.(q)||0,replay?life:.048);
+   trail={key,life,color:gunInk(key),bank:q.bankLife,pts:[[q.x-q.vx*t,q.y-q.vy*t,z,now-t]]};
+   paths.set(q,trail);
+  }
+  const last=trail.pts.at(-1);
+  if(last[0]!==q.x||last[1]!==q.y){
+   if(trail.pts.length>1&&now-trail.pts.at(-2)[3]<.04)trail.pts.pop();
+   trail.pts.push([q.x,q.y,z,now]);
+  }
+ }
+ for(const [q,trail] of paths){
+  const {pts,life,key,color}=trail;
+  if(now-pts.at(-1)[3]>=life){paths.delete(q);continue;}
+  // An impact between two display frames still ends at the struck surface.
+  if(q.life<=0&&!trail.done){pts.push([q.x,q.y,13+(q.z||0),now]);trail.done=true;}
+  while(pts.length>2&&pts[1][3]<=now-life)pts.shift();
+  const rail=key==='rail',fire=key==='napalm',width=rail?3.4:fire?4.2:key==='scatter'?1.9:2.6;
+  for(let i=1;i<pts.length;i++){
+   const a=pts[i-1],b=pts[i],k=limit(1-(now-b[3])/life,0,1);
+   if(!visible(b[0],b[1],125)||!k)continue;
+   const edge=(p,d,z=0)=>[p[0]+R[0]*d,p[1]+R[1]*d,p[2]+z];
+   const w=width*(.38+.62*k),tail=w*(i===1?.12:.88);
+   // The coloured core survives wet pavement and oncoming headlights.
+   face([edge(a,-tail*1.35),edge(b,-w*1.35),edge(b,w*1.35),edge(a,tail*1.35)],'#15101f',.92,false,.8*k,0,true);
+   face([edge(a,-tail),edge(b,-w),edge(b,w),edge(a,tail)],color,.69,false,.96*k,-.5,true);
+   additiveFace([edge(a,-tail*.35),edge(b,-w*.35),edge(b,w*.35),edge(a,tail*.35)],color,k*(calm?.28:.56));
+   // A second plane keeps lateral fire readable when viewed edge-on.
+   additiveFace([edge(a,0,-tail*.51),edge(b,0,-w*.51),edge(b,0,w*.51),edge(a,0,tail*.51)],rail?'#e7ffff':fire?'#ffb235':color,k*.7);
+   if(rail&&!calm)for(const d of [-1,1]){
+    additiveFace([edge(a,5*d),edge(b,5*d),edge(b,6*d),edge(a,6*d)],color,.62*k);
+   }
+  }
+ }
+}
+function projectile(q,calm,quiet){
+ if(!visible(q.x,q.y,105))return;
+ const angle=Math.atan2(q.vy,q.vx),dx=Math.cos(angle),dy=Math.sin(angle),z=13+(q.z||0);
+ const at=(d,side=0,h=0)=>[q.x+dx*d-dy*side,q.y+dy*d+dx*side,z+h];
+ const key=shotType(q),color=gunInk(key);
+ const small=key==='standard'||key==='scatter',rocket=key==='seeker',shell=key==='mortar',hot=key==='napalm';
+ const l=small?13:key==='rail'?28:key==='weapon'?17:20,r=key==='standard'?1.4:key==='scatter'?2:key==='weapon'?2.7:3.9;
+ if(rocket||shell){
+  // A tapered casing, band and tail fins give the missile and shell
+  // a silhouette on bright roads, even without bloom or smoke.
+  const tip=rocket?11:7,base=rocket?-11:-5,rad=rocket?3.9:5.2;
+  const ring=(d,i)=>at(d,rad*Math.cos(i*TAU/8),rad*Math.sin(i*TAU/8));
+  for(let i=0;i<8;i++){
+   face([ring(base,i),ring(1,i),ring(1,i+1),ring(base,i+1)],i%4===1?'#ffefd7':color,.8,false,1,0,true);
+   face([ring(1,i),at(tip),ring(1,i+1)],'#fffae1',1,false,1,0,true);
+   if(rocket&&!(i%2))face([ring(-5,i),at(-13,8*Math.cos(i*TAU/8),8*Math.sin(i*TAU/8)),ring(-11,i)],'#c43212',.71,false,1,0,true);
+  }
+  face(UNIT[8].map(([u,v])=>at(base,rad*u,rad*v)),'#201421',.82,false,1,0,true);
+  face(UNIT[8].map(([u,v])=>at(base-.22,rad*.63*u,rad*.63*v)),shell?'#dcff38':'#ff6019',.87,false,1,0,true);
+  gpu?.halo(at(base),shell?14:12,color,.25,true);
+ }
+ if(hot||rocket){
+  const seed=Math.floor((q.x*dx+q.y*dy)*.11);
+  // A short connected jet keeps the nose and tail distinct on Canvas,
+  // on the first frame after firing and between smoke particles.
+  if(rocket&&!quiet){
+   const tip=at(calm?-23:-32);
+   additiveFace([at(-11,-2.5),at(-16,-3),tip,at(-11,2.5)],'#ff8b3b',.82);
+   additiveFace([at(-11,0,-2.5),at(-16,0,-3),tip,at(-11,0,2.5)],'#ff8b3b',.72);
+  }
+  if(soft&&!quiet){
+   const pos=at(hot?-3:-16);
+   gpu.puff(FLAME,14+Math.abs(seed*7%30),...pos,hot?9:4.8,seed,.42,.21,.12,.26,1.15,-99);
+   if(!calm)for(let k=1;k<=3;k++){
+    const pos=at(-10-k*11,(chance(seed-k)-.5)*3,k*.8);
+    gpu.puff(SMOKE,k*9,...pos,3.5+k*1.15,k*1.7,...(hot?[.52,.22,.11]:[.58,.53,.47]),.28-k*.05,0,-99);
+   }
+  }
+  if(hot)for(let i=0;i<3;i++){
+   const p=at(-5-i*5,(chance(seed+i)-.5)*9,i*2);
+   gpu?.halo(p,16-i*2,'#ff450f',.78,true);
+  }
+ }
+ if(!small&&!rocket&&!shell)gpu?.halo(at(0),key==='breaker'?22:hot?18:14,color,.53,true);
+ if(rocket||shell)return;
+ if(key!=='standard'){
+  const tip=key==='scatter'?3.2:r;
+  face(UNIT[8].map(([u,v])=>at(0,tip*u,tip*v)),'#231329',.72,false,1,0,true);
+  face(UNIT[8].map(([u,v])=>at(-.2,tip*.72*u,tip*.72*v)),color,.67,false,1,0,true);
+ }
+ for(const [u,v] of [[r,0],[0,r]]){
+  additiveFace([at(-l),at(0,u,v),at(5),at(0,-u,-v)],color,.95);
+  if(!small)additiveFace([at(-l*.7),at(0,u*.46,v*.46),at(4),at(0,-u*.46,-v*.46)],hot?'#ffdb61':'#fffbea',.86);
  }
 }
 function drawArcs(s,time,quiet){
@@ -1859,7 +1966,7 @@ function supplyStand(q,s,reduce){
  }
  const name=kind==='repair'?'+ ARMOR':kind==='boost'?'» BOOST':kind==='weapon'?'◇ RICOCHET':item?.label.toUpperCase();
  const label=q.cargo?'DROP  /  '+name:q.salvage?name+'  +'+q.amount:name;
- sign(label,x,y,(packed?40:36)+rise,q.cargo?'#ffcf64':color,.7,props,q.cargo?870:465);
+ sign(label,x,y,(packed?40:36)+rise,q.cargo?'#ffcf64':color,.7,props,q.cargo?870:465,undefined,36,true);
 }
 // The pickup is a hand control. The charge it deploys is a separate object.
 function deployedDevice(m,kind,s,still,lot){
@@ -1893,7 +2000,16 @@ function deployedDevice(m,kind,s,still,lot){
   for(const [u,v] of UNIT[8])ground(x+20*u-2,y+20*v-2,4,4,z+.3,'#ff5c44',1,true,.55+.3*pulse);
  }else{
   additiveFace(UNIT[36].map(([u,v])=>[x+u*32,y+v*32,z+.45]),'#ff4d79',.22+.12*pulse);
-  if(m.owner===0)sign('C4 ARMED',x,y,z+22,'#ff7aa0',.64,s.props,480);
+  if(m.owner===0){
+   sign('C4 ARMED',x,y,z+22,'#ff7aa0',.64,s.props,480,undefined,36,true);
+   if(s.cars?.[0]&&triggerGun(s.cars[0])==='remote'&&!cam.replay){
+    const {blastR:r,selfR}=root.Wreck.supplies.remote;
+    const dot=(i,d)=>[x+Math.cos(i*TAU/24)*d,y+Math.sin(i*TAU/24)*d,z+.8];
+    for(let i=0;i<24;i++)additiveFace([dot(i,r-3),dot(i+.52,r-3),dot(i+.52,r),dot(i,r)],color,.5);
+    const danger=root.Wreck.remoteDanger(s,s.cars[0]);
+    for(let i=0;i<24;i+=2)additiveFace([dot(i,selfR-3),dot(i+2,selfR-3),dot(i+2,selfR),dot(i,selfR)],danger?'#ff9147':color,danger?.92:.42);
+   }
+  }
  }
 }
 function jumpLane(pad,time,props){
@@ -1929,10 +2045,11 @@ function powerBand(tr,a,b,z,h,color,alpha,turn=0,waves=0){
 // The silhouettes match the pickups. Everything moves in chassis space,
 // so a passing car shows its current weapon even without a nameplate.
 function weaponPods(c,time,quiet,near,W,tr,b){
- const gun=c.breaker?'breaker':root.Wreck?.equipped(c);
- if(!gun||gun==='standard')return;
+ const firing=c.visualFire>time&&!c.visualRear;
+ const gun=firing&&(c.visualGun==='breaker'||root.Wreck?.supplies?.[c.visualGun])?c.visualGun:triggerGun(c);
+ if(!root.Wreck||gun==='standard')return;
  const tint=gun==='breaker'?'#62f8ff':root.Wreck.supplies[gun].color;
- const shot=quiet||!c.visualFire?0:limit((c.visualFire-time+.095)/.16,0,1);
+ const shot=quiet||c.visualRear||!c.visualFire||c.visualGun&&c.visualGun!==gun?0:limit((c.visualFire-time+.095)/.16,0,1);
  const recoil=3.8*shot*shot,armed=gun==='remote'&&c.armedRemote;
  const supply=root.Wreck?.supplies[gun];
  const rounds=gun==='breaker'?1:limit((c[supply.field]||0)/supply.cap,0,1);
@@ -3245,13 +3362,15 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
   }
  }
  if(chapter&&c.hp>0&&!whole)weaponPods(c,time,quiet||calm,near,W,tr,b);
- if(c.hp>0&&c.visualFire>time){
-  gpu?.halo(tr(L+7,0,16),24,c.visualBreaker>time?'#66f6ff':'#ffb545',.93);
-  if(soft&&!quiet){
-   const cold=c.visualBreaker>time,at=tr(L+9,0,15),j=Math.floor(time*34)+c.id*7,k=calm?.6:1;
-   gpu.puff(BLAST,2+chance(j)*5,at[0],at[1],at[2]+3,13+chance(j+.5)*5,chance(j+.2)*TAU,...(cold?[.25,.85,1]:[.5,.42,.4]),.25,(cold?-1.5:1.35)*k,-99);
-   additiveFace([tr(L+2,-1.6,14.5),tr(L+17+chance(j)*9,0,15),tr(L+2,1.6,14.5)],cold?'#8ff8ff':'#ffe2a0',.8*k);
-  }else face([tr(L+2,-3,14),tr(L+15,0,17),tr(L+2,3,14),tr(L+3,0,10)],'#ffd799',1.35,false,.84,-5);
+ if(c.hp>0&&c.visualFire>time&&c.visualGun!=='remote'){
+  const col=gunInk(c.visualGun),dir=c.visualRear?-1:1,at=tr(dir*(L+8),0,15);
+  const cold=c.visualGun==='rail'||c.visualGun==='breaker'||c.visualGun==='freeze';
+  gpu?.halo(at,24,col,.88);
+  if(soft&&!quiet&&!calm){
+   const j=Math.floor(time*34)+c.id*7;
+   gpu.puff(BLAST,2+chance(j)*5,at[0],at[1],at[2]+3,13+chance(j+.5)*5,chance(j+.2)*TAU,...(cold?[.25,.85,1]:[.5,.42,.4]),.22,cold?-1.5:1.35,-99);
+  }
+  additiveFace([tr(dir*(L+2),-2.6,14.5),tr(dir*(L+21),0,15),tr(dir*(L+2),2.6,14.5)],col,calm?.45:.92);
  }
  // Onslaught uses the same visible car names as a regular fight.
  if(c.id&&scene?.onslaught&&c.cloak>0)return;
@@ -3274,9 +3393,101 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
  }else if(c.hp>0&&c.id&&!cam.replay)sign(c.tow?'TOW LOCK':c.chargeUp?'RAM CHARGE!':c.windup?(c.windup.side<0?'↶ HAIRPIN':'HAIRPIN ↷'):c.vendetta?'× '+(c.rivalName||c.spec.name).toUpperCase():c.rivalName?.toUpperCase()||(scene?.onslaught?c.spec.name.toUpperCase():'RIVAL '+c.id),c.x,c.y,lift+(c.bossKind?78:c.rivalName&&c.type===2?76:c.rivalName?61:top+12),c.windup||c.chargeUp?'#ffbc50':c.vendetta?'#ff9c45':'#ffd5cb',c.windup||c.chargeUp?.94:.56,props,670,hp);
 }
 // Report the actual launch lane. A red cross means cover, never a lock.
+const triggerGun=p=>root.Wreck?.triggerWeapon?.(p)??(p.breaker?'breaker':p.ammo?'weapon':'standard');
+const gunInk=key=>root.Wreck?.gunColor?.(key)||'#ffdc9f';
+// The centre stays hollow for the road and hit marker. Silhouette, colour
+// and a single line of type distinguish a special from the unlimited gun.
+function sight(s,p,x,y,gun,target,blocked){
+ const item=root.Wreck?.supplies?.[gun],isPower=!!item||gun==='breaker';
+ const spent=p.visualFire+.21>s.time&&!p.visualRear&&p.cool>0&&p.visualGun!==gun&&root.Wreck?.supplies?.[p.visualGun];
+ const ink=gunInk(gun),armed=gun==='remote'&&p.armedRemote;
+ const jam=p.panels?.jamUntil>s.time,ready=target&&!jam;
+ const stroke=(color,width=2)=>{
+  ctx.strokeStyle='#15101c';ctx.lineWidth=width+2.65;ctx.stroke();
+  ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+ };
+ const line=(a,b,c,d)=>{ctx.moveTo(a,b);ctx.lineTo(c,d);};
+ const arc=(r,a,b)=>{ctx.moveTo(r*Math.cos(a),r*Math.sin(a));ctx.arc(0,0,r,a,b);};
+ ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+ if(gun==='seeker'&&ready){
+  const v=view([target.x,target.y,16+(target.z||0)]);
+  if(v[2]>NEAR){
+   const [u,b]=screen(v),r=limit(f*21/v[2],13,68);
+   ctx.beginPath();
+   for(const l of [-1,1])for(const j of [-1,1]){
+    line(u+l*r,b+j*r*.55,u+l*r,b+j*r*.83);ctx.lineTo(u+l*r*.68,b+j*r*.83);
+   }
+   stroke(ink,2.5);
+  }
+ }
+ ctx.translate(x,y);
+ ctx.beginPath();
+ if(gun==='bumper'){
+  for(const d of [-1,1]){line(d*9,5,d*4,0);ctx.lineTo(d*9,-5);}
+ }else if(gun==='weapon'){
+  for(const d of [-1,1]){line(6*d,-6,d*12,0);ctx.lineTo(d*6,6);}
+  line(0,-11,0,-8);line(0,8,0,11);
+ }else if(gun==='scatter'){
+  for(let i=-2;i<=2;i++){
+   const a=i*.57;line(11*Math.sin(a),5-11*Math.cos(a),18*Math.sin(a),5-18*Math.cos(a));
+  }
+  line(-4,6,4,6);
+ }else if(gun==='seeker'||gun==='mortar'){
+  const r=gun==='seeker'?11:13;
+  for(let i=0;i<4;i++){
+   const a=i*TAU/4;arc(r,a+.23,a+TAU/4-.23);
+   line(Math.cos(a)*(r-5),Math.sin(a)*(r-5),Math.cos(a)*(r+2),Math.sin(a)*(r+2));
+  }
+  if(gun==='mortar')arc(3,0,TAU);
+ }else if(gun==='rail'){
+  for(const d of [-1,1]){line(d*5,0,d*20,0);line(d*11,-3,d*11,3);line(0,d*5,0,d*13);}
+ }else if(gun==='remote'){
+  for(const d of [-1,1])for(const j of [-1,1]){line(d*5,j*10,d*10,j*10);ctx.lineTo(d*10,j*5);}
+  if(armed){line(-3,-3,3,3);line(3,-3,-3,3);}else arc(3,0,TAU);
+ }else if(gun==='napalm'||gun==='breaker'){
+  for(const d of [-1,1]){
+   line(d*11,5,d*4,-7);line(d*6,7,d*2,1);
+   if(gun==='breaker')line(d*17,5,d*10,-7);
+  }
+ }else{
+  line(-10,0,-4,0);line(4,0,10,0);line(0,-10,0,-4);
+ }
+ stroke(jam?'#ae9da0':isPower?ink:ready?'#68ffce':'#ffebbd',isPower||ready?2:1.65);
+ if(ready&&gun!=='seeker'){
+  ctx.beginPath();
+  const r=gun==='scatter'||gun==='rail'||gun==='breaker'?23:16;
+  for(const d of [-1,1]){line(d*(r-4),-6,d*r,-6);ctx.lineTo(d*r,6);ctx.lineTo(d*(r-4),6);}
+  stroke('#7affa9',2);
+ }
+ if(blocked&&!jam){
+  ctx.beginPath();line(-3,-3,3,3);line(3,-3,-3,3);stroke('#ff8467',2);
+ }
+ const type=(str,at,color,size)=>{
+  ctx.font='900 '+size+'px "Barlow Small","Arial Narrow",Arial,sans-serif';ctx.textAlign=at<0?'right':'left';ctx.textBaseline='middle';
+  ctx.lineWidth=3.8;ctx.strokeStyle='#120d18';ctx.strokeText(str,at,0);ctx.fillStyle=color;ctx.fillText(str,at,0);
+ };
+ const side=x>w-120?-1:1;
+ if(jam)type('JAMMED',side*30,'#ffac86',13);
+ else if(spent)type(spent.label.toUpperCase()+' FIRED',side*30,spent.color,12);
+ else if(isPower){
+  const danger=armed&&root.Wreck.remoteDanger(s,p);
+  const name=armed?(danger?'GET CLEAR':'DETONATE'):gun==='seeker'&&target?'SEEKER LOCK':gun==='breaker'?'BREAKER':item.label.toUpperCase();
+  type(name,side*30,danger?'#ff997c':ink,w<600?12:14);
+  if(p.cool>0&&p.reload>0){
+   ctx.beginPath();line(side*31,10,side*66,10);stroke('#625863',2);
+   ctx.beginPath();line(side*31,10,side*(66-35*limit(p.cool/p.reload,0,1)),10);ctx.strokeStyle=ink;ctx.stroke();
+  }
+ }
+ if(blocked&&!jam)type('BLOCKED',-side*29,'#ffb090',12);
+ if(ready){
+  const dist=Math.round(Math.hypot(target.x-p.x,target.y-p.y)/10);
+  type(dist+'m   '+Math.ceil(target.hp)+' HP',-side*(isPower?30:22),gun==='seeker'?ink:'#96ffde',12);
+ }
+ ctx.restore();
+}
 function linedUp(s,info){
  const p=s.cars[0];
- const gun=p.breaker?'breaker':root.Wreck?.equipped(p)||(p.ammo?'weapon':'standard');
+ const gun=triggerGun(p);
  if(gun==='remote'||s.mutators?.bumper||s.race&&!root.LCRRace?.weaponsOpen(s))return null;
  if(gun==='seeker')return root.Wreck.lockOn(s,p);
  if(gun==='scatter'){
@@ -3286,17 +3497,17 @@ function linedUp(s,info){
   }
   return null;
  }
- return onRay(s,gun,root.Wreck?.shotHeading?.(s,p,gun)??p.a,info);
+ return onRay(s,gun,info?.heading??root.Wreck?.shotHeading?.(s,p,gun)??p.a,info);
 }
 function onRay(s,gun,angle,info){
  const p=s.cars[0],ux=Math.cos(angle),uy=Math.sin(angle);
  const launch=gun==='scatter'?p.a:angle;
  const x=p.x+Math.cos(launch)*31,y=p.y+Math.sin(launch)*31;
- const speed=gun==='rail'?1250:gun==='weapon'?620:gun==='scatter'?610:gun==='napalm'?510:gun==='mortar'?480:680;
+ const spec=root.Wreck?.WEAPONS?.[gun],speed=spec?.speed||(gun==='weapon'?620:680);
  const span=s.bridges?.[p.deck];
  const grounded=s.hills?.length&&!span&&!p.flight&&Math.abs((p.z||0)-(p.roadZ||0))<10;
  const height=d=>grounded?root.LCRArenas.terrainAt(s,x+ux*d,y+uy*d).z:span?root.LCRArenas.elevation(span,span.vertical?y+uy*d-span.y:x+ux*d-span.x):Math.max(0,(p.z||0)-Math.max(0,d)*180/speed);
- let reach=speed*(gun==='rail'?.65:gun==='weapon'?1.45:gun==='scatter'?.395:gun==='napalm'?.92:gun==='mortar'?1.05:.85),target=null;
+ let reach=speed*(spec?.life||(gun==='weapon'?1.45:.85)),target=null;
  for(const car of s.cars){
   if(!car.id||!car.hp||root.Wreck?.allies?.(s,0,car.id)||car.safeUntil>s.time)continue;
   if(car.cloak>0&&Math.hypot(car.x-p.x,car.y-p.y)>95)continue;
@@ -3343,17 +3554,23 @@ function leadCue(s,gun,target){
  ctx.save();ctx.beginPath();ctx.moveTo(x,y-5);ctx.lineTo(x+5,y);ctx.lineTo(x,y+5);ctx.lineTo(x-5,y);ctx.closePath();
  ctx.strokeStyle='#1c1726';ctx.lineWidth=3;ctx.stroke();ctx.strokeStyle='#7dfaff';ctx.lineWidth=1.45;ctx.stroke();ctx.restore();
 }
-function arrangeLabels(){
+function arrangeLabels(aim){
  const used=[];
  // Keep hovering health bars and supply names separate in a crowded lane.
  for(const t of labels.filter(t=>t.marker).sort((a,b)=>Number(b.armor!==undefined)-Number(a.armor!==undefined)||a.d-b.d)){
   const half=Math.max(19,t.s*t.text.length*.36)+4;
+  // A pickup stays on its pad. Drop its name while that would print
+  // across the sight or the car just underneath its armor bar.
+  if(aim&&t.pickup&&(
+   Math.abs(aim.x-t.x)<half+86&&Math.abs(aim.y-t.y)<17+t.s||
+   used.some(q=>q.car&&Math.abs(q.x-t.x)<q.half+half&&t.y>q.bottom&&t.y-t.s<q.car)
+  )){t.opacity=0;continue;}
   for(let i=0;i<used.length+1;i++){
    const other=used.find(q=>Math.abs(q.x-t.x)<q.half+half&&t.y+10>q.top&&t.y-t.s-3<q.bottom);
    if(!other)break;
    t.y=other.top-11;
   }
-  used.push({x:t.x,half,top:t.y-t.s,bottom:t.y+(t.armor===undefined?2:10)});
+  used.push({x:t.x,half,top:t.y-t.s,bottom:t.y+(t.armor===undefined?2:10),car:t.armor===undefined?0:t.y+f*39/t.d});
  }
 }
 // Reuse outlines while the label grows continuously on approach. A pixel
@@ -3385,6 +3602,7 @@ function labelTile(t){
  return tile;
 }
 function drawLabel(t){
+ if(!t.opacity)return;
  ctx.globalAlpha=t.opacity;
  const tile=labelTile(t);
  if(tile){
@@ -4089,39 +4307,8 @@ function draw(g,s,o){
   else {const dx=c.vx*.04,dy=c.vy*.04;
    face([[c.x-dx,c.y-dy,z+2],[c.x-q,c.y,z],[c.x+q,c.y+q,z+q]],c.color,1.45,false,limit(c.life*3,0,1));}
  }
- for(const q of s.shots){
-  if(!visible(q.x,q.y,105))continue;
-  const angle=Math.atan2(q.vy,q.vx),dx=Math.cos(angle),dy=Math.sin(angle);
-  const length=q.breaker?44:q.kind==='rail'?66:q.kind==='seeker'?42:q.kind==='freeze'?34:q.kind==='napalm'?30:q.kind==='mortar'?26:q.kind==='scatter'?12:q.power?28:18;
-  const ss=q.breaker?3.9:q.kind==='rail'?4.1:q.kind==='seeker'?3.2:q.kind==='mortar'?4.2:q.kind==='napalm'?3.8:q.kind==='freeze'?2.9:q.power?2.2:1.3;
-  const z=13+(q.z||0),color=q.breaker?'#54faff':q.kind==='rail'?'#66e3ff':q.kind==='freeze'?'#70f3ff':q.kind==='napalm'?'#ff5e2e':q.kind==='mortar'?'#e3ff52':q.kind==='seeker'?'#ff8041':q.kind==='scatter'?'#79acff':q.power?'#ffce5a':'#ffdc9f';
-  if(q.kind==='seeker'||q.kind==='napalm'||q.kind==='mortar'){
-   box(q.x-2.5,q.y-2.5,5,5,z-2.5,5,q.kind==='napalm'?'#ffe066':q.kind==='mortar'?'#ffffff':'#fff3c9');
-   gpu?.halo([q.x-dx*8,q.y-dy*8,z],q.kind==='mortar'?28:25,q.kind==='napalm'?'#ff4d1a':q.kind==='mortar'?'#e3ff52':'#ff5923',.88,true);
-   if(!o.reduce){
-    // Connected exhaust gives a clear direction even between smoke puffs.
-    const tail=q.kind==='napalm'?'#ff6728':q.kind==='mortar'?'#baca48':'#ff8b3b';
-    const at=(d,side,h)=>[q.x-dx*d-dy*side,q.y-dy*d+dx*side,z+h];
-    additiveFace([at(8,-2,0),at(38,-4,0),at(55,0,0),at(12,2,0)],tail,.68);
-    additiveFace([at(8,0,-2),at(38,0,-3),at(55,0,0),at(12,0,2)],tail,.56);
-   }
-   if(soft&&!o.reduce){
-    const hot=q.kind==='mortar'?[.75,.95,.2]:null,seed=Math.round((q.x+q.y)/9);
-    gpu.puff(FLAME,20+seed*7%40,q.x-dx*12,q.y-dy*12,z+2,8,seed,...(hot||[.2,.15,.14]),.2,hot?-1.3:1.2,-99);
-    for(let k=1;k<=(calm?5:9);k++){
-     const age=k/9,j=seed-k;
-     gpu.puff(SMOKE,6+age*46,q.x-dx*(8+k*12)+(chance(j)-.5)*5*k*.5,q.y-dy*(8+k*12)+(chance(j+.5)-.5)*5*k*.5,z+age*7,3+age*9.5,j*1.7,...(q.kind==='napalm'?[.30,.17,.12]:[.50,.48,.52]),.52*(1-age),0,-99);
-    }
-   }else if(!o.reduce)for(let k=1;k<=3;k++){
-    const tx=q.x-dx*(14+k*13),ty=q.y-dy*(14+k*13),r=3.5+k*2.6;
-    const puff=Array.from({length:6},(_,j)=>{const a=j*TAU/6;return [tx+R[0]*r*Math.cos(a),ty+R[1]*r*Math.cos(a),z+r*Math.sin(a)];});
-    face(puff,q.kind==='napalm'?'#ff8a34':'#7f7882',1,false,.34-.08*k,0,q.kind==='napalm');
-   }
-  }
-  gpu?.halo([q.x,q.y,z],q.breaker?26:q.kind==='freeze'?22:12,color,.92,true);
-  additiveFace([[q.x-dx*length,q.y-dy*length,z],[q.x+dy*ss,q.y-dx*ss,z],[q.x+dx*5,q.y+dy*5,z],[q.x-dy*ss,q.y+dx*ss,z]],color,.94);
-  additiveFace([[q.x-dx*length,q.y-dy*length,z],[q.x,q.y,z+ss],[q.x+dx*5,q.y+dy*5,z],[q.x,q.y,z-ss]],color,.94);
- }
+ drawTracers(s,calm);
+ for(const q of s.shots)projectile(q,calm,o.reduce);
  drawArcs(s,s.time,o.reduce);
  combatEffects(o.flashes||[],s.time,o.reduce,calm);
  if(!fossil&&!lot&&!iron&&!suburbs&&!pier)sign(s.full?'CLOCK COURT':'FOOD COURT',765,375,67,'#a8cde7',1.05,s.props);
@@ -4134,7 +4321,17 @@ function draw(g,s,o){
   // Keep the location's neon lit behind the featured vehicle.
   for(const t of labels)if(t.s>12&&t.x+t.s*t.text.length*.35<w&&/^(NORTH ARCADE|MOONLIGHT 6|FOSSIL FALLS|87.3 FM)$/.test(t.text))drawLabel(t);
  }
- if(!isGarage&&!o.photo&&!cam.replay){arrangeLabels();labels.sort((a,b)=>b.d-a.d).forEach(drawLabel);}
+ let aim;
+ if(o.mode==='playing'&&!o.photo&&!o.intro&&p.hp>0&&!s.sprint&&!s.fuse){
+  const gun=s.mutators?.bumper?'bumper':triggerGun(p);
+  const heading=root.Wreck?.shotHeading?.(s,p,gun)??p.a;
+  const a=view([p.x+Math.cos(heading)*180,p.y+Math.sin(heading)*180,13+(p.z||0)+(p.grade||0)*180]);
+  if(a[2]>NEAR){
+   const [x,y]=screen(a);
+   if(x>20&&x<w-20&&y>20&&y<h-20)aim={x,y,gun,heading};
+  }
+ }
+ if(!isGarage&&!o.photo&&!cam.replay){arrangeLabels(aim);labels.sort((a,b)=>b.d-a.d).forEach(drawLabel);}
  const softVig=o.preview>88;
  if(vigCache.ctx!==ctx||vigCache.w!==w||vigCache.h!==h||vigCache.soft!==softVig){
   const shade=ctx.createRadialGradient(w*.5,h*.51,Math.min(w,h)*.24,w*.5,h*.51,Math.hypot(w,h)*.56);
@@ -4210,46 +4407,13 @@ function draw(g,s,o){
   }
   ctx.restore();
  }
- if(o.mode==='playing'&&!o.photo&&p.hp>0&&!s.sprint&&!s.fuse){
-  const a=view([p.x+Math.cos(p.a)*180,p.y+Math.sin(p.a)*180,13+(p.z||0)+(p.grade||0)*180]);
-  if(a[2]>NEAR){const [x,y]=screen(a);if(x>20&&x<w-20&&y>20&&y<h-20){
-   const info={},target=linedUp(s,info),gun=p.breaker?'breaker':root.Wreck?.equipped(p);
-   if(!s.mutators?.bumper&&(!s.race||root.LCRRace?.weaponsOpen(s)))leadCue(s,gun,target);
-   if(!target&&info.blocked){
-    ctx.save();ctx.beginPath();ctx.moveTo(x-4,y-4);ctx.lineTo(x+4,y+4);ctx.moveTo(x-4,y+4);ctx.lineTo(x+4,y-4);
-    ctx.strokeStyle='#ff8467';ctx.lineWidth=2;ctx.stroke();ctx.font='800 11px "Barlow Small",Arial,sans-serif';ctx.textAlign='center';
-    ctx.strokeStyle='#1a0f19';ctx.lineWidth=3;ctx.strokeText('BLOCKED',x,y+23);ctx.fillStyle='#ffb090';ctx.fillText('BLOCKED',x,y+23);ctx.restore();
-   }
-   if(gun==='seeker'&&target){
-    const v=view([target.x,target.y,16+(target.z||0)]);
-    const [u,b]=screen(v),r=limit(f*21/v[2],13,68);
-    ctx.beginPath();
-    for(const l of [-1,1])for(const j of [-1,1]){
-     ctx.moveTo(u+l*r,b+j*r*.55);ctx.lineTo(u+l*r,b+j*r*.83);ctx.lineTo(u+l*r*.68,b+j*r*.83);
-    }
-    ctx.strokeStyle='#24111c';ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle='#ff9551';ctx.lineWidth=2.5;ctx.stroke();
-   }
-   ctx.beginPath();
-   if(!s.mutators?.bumper&&gun==='scatter')for(const d of [-1,1]){
-    ctx.moveTo(x+d*18,y+4);ctx.lineTo(x+d*23,y);ctx.lineTo(x+d*18,y-4);
-   }
-   if(target&&gun!=='seeker'){
-    for(const d of [-1,1]){
-     ctx.moveTo(x+d*7,y-7);ctx.lineTo(x+d*12,y-7);ctx.lineTo(x+d*12,y+7);ctx.lineTo(x+d*7,y+7);
-    }
-   }
-   if(s.mutators?.bumper){
-    for(const d of [-1,1]){ctx.moveTo(x+d*9,y+5);ctx.lineTo(x+d*4,y);ctx.lineTo(x+d*9,y-5);}
-   }else{
-    ctx.moveTo(x-9,y);ctx.lineTo(x-4,y);ctx.moveTo(x+4,y);ctx.lineTo(x+9,y);ctx.moveTo(x,y-9);ctx.lineTo(x,y-4);
-   }
-   ctx.strokeStyle='#14121c';ctx.lineWidth=3.8;ctx.stroke();ctx.strokeStyle=gun==='seeker'?'#ff9654':target?'#68ffce':gun==='breaker'?'#54fbff':gun==='rail'?'#66e3ff':gun==='scatter'?'#86c5ff':gun==='napalm'?'#ff653c':gun==='mortar'?'#e3ff52':'#ffebbd';ctx.lineWidth=target?2.2:1.6;ctx.stroke();
-   if(target){
-    const dist=Math.round(Math.hypot(target.x-p.x,target.y-p.y)/10);
-    ctx.save();ctx.font='800 11px "Barlow Small","Arial Narrow",Arial,sans-serif';ctx.textAlign='center';
-    const readout=dist+'m · '+Math.ceil(target.hp)+' HP';
-    ctx.strokeStyle='#120d18';ctx.lineWidth=3;ctx.strokeText(readout,x,y+23);
-    ctx.fillStyle=gun==='seeker'?'#ff9654':'#96ffde';ctx.fillText(readout,x,y+23);ctx.restore();
+ if(aim){
+   const {x,y,gun,heading}=aim;
+   const closed=s.race&&!root.LCRRace?.weaponsOpen(s);
+   if(!closed){
+    const info={heading},target=linedUp(s,info);
+    if(!s.mutators?.bumper&&!(p.panels?.jamUntil>s.time))leadCue(s,gun,target);
+    sight(s,p,x,y,gun,target,!target&&info.blocked);
    }
    for(const r of s.cars){
     if(!r.id||!r.hp||r.cloak>0||root.Wreck?.allies?.(s,0,r.id))continue;
@@ -4273,7 +4437,6 @@ function draw(g,s,o){
     ctx.restore();
    }
    return {x,y,heading:cam.a};
-  }}
  }
  return {heading:cam.a};
 }
