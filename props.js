@@ -343,7 +343,9 @@ function layout(s){
  if(sheet?.key===s.mapName)return sheet.list;
  const where=venue(s),list=[];
  const solid=s.props.filter(p=>p.style!=='foot');
- const free=(x,y,r,gap,deck)=>!list.some(o=>Math.hypot(o.x-x,o.y-y)<o.r+r+7)&&open(s,x,y,r,gap,deck);
+ // Allow a car to run wide without collecting an entire row of furniture.
+ // The pier has purpose-built narrow walkways beside its rail.
+ const free=(x,y,r,gap,deck)=>!list.some(o=>Math.hypot(o.x-x,o.y-y)<o.r+r+7)&&open(s,x,y,r,deck?gap:Math.max(gap||0,r+24),deck);
  function put(m,x,y,a,k=1,dye,gap,deck){
   const [r,tall,heavy]=BITS[m];
   if(!free(x,y,r*k,gap,deck))return false;
@@ -359,14 +361,15 @@ function layout(s){
    if(Math.abs(p.v)>.01||Math.abs(q.u)>.01||p.r<92||q.r<92)continue;
    const x=q.x,y=p.y,along=(x-p.x)*p.u,down=(y-q.y)*q.v;
    if(along<-1||along>p.len+1||down<-1||down>q.len+1)continue;
-   for(const [d,e] of [[-1,-1],[1,1]])put('bollard',x+d*(q.r+15),y+e*(p.r+15),d>0?Math.PI:0,1,undefined,3);
+   const d=roll(x,y)>.5?1:-1;
+   put('bollard',x+d*(q.r+36),y+d*(p.r+36),d>0?Math.PI:0);
   }
  }
  // Along the walls of every building, on the pavement.
  for(const p of solid){
   const set=SETS[p.style];
   if(!set||p.w+p.h<150||p.style==='water')continue;
-  const sparse=['forest','stone','lawn','scrap','containers','yard'].includes(p.style)||swapped[p.style]==='fir'?330:where==='mall'||where==='pier'?128:168;
+  const sparse=['forest','stone','lawn','scrap','containers','yard'].includes(p.style)||swapped[p.style]==='fir'?445:where==='mall'||where==='pier'?195:245;
   let turn=Math.floor(roll(p.x,p.y)*set.length);
   for(const [x,y,u,v,len] of [[p.x,p.y+p.h/2,-1,0,p.h],[p.x+p.w,p.y+p.h/2,1,0,p.h],[p.x+p.w/2,p.y,0,-1,p.w],[p.x+p.w/2,p.y+p.h,0,1,p.w]]){
    const n=Math.floor(len/sparse);
@@ -381,14 +384,15 @@ function layout(s){
  const kerb={mall:[['tub','bench','meter','bin','hydrant','meter','newsbox','bollard','meter'],150],suburbs:[['hydrant','mailbox','bin','bench','cone'],300],pier:[['bench','tub','bin','bollard','lounger','bench','bollard'],190],
   drivein:[['cactus','speaker','cone','cactus','mailbox','cactus'],290],ironworks:[['cone','drums','cone','pallets','hydrant'],260],fossil:[['bench','cone','bin','picnic'],520]}[where];
  for(const t of runs(s)){
-  const [set,gap]=kerb,n=Math.floor(t.len/gap);
+  // Stagger opposite sides, including short faces between intersections.
+  const [set,spacing]=kerb,n=Math.round(t.len/(spacing*1.8));
   for(let i=0;i<n;i++)for(const d of [-1,1]){
-   const q=roll(t.x,t.y,i,d),m=set[Math.floor(q*set.length*7.3)%set.length],r=BITS[m][0],k=(i+.5+(q-.5)*.5)*gap,e=d*(t.r+r+(m==='cactus'?34:9));
+   const q=roll(t.x,t.y,i,d),m=set[Math.floor(q*set.length*7.3)%set.length],r=BITS[m][0],k=(i+.5+d*.21+(q-.5)*.24)*t.len/n,e=d*(t.r+r+32);
    put(m,t.x+t.u*k-t.v*e,t.y+t.v*k+t.u*e,Math.atan2(-t.u*d,t.v*d)+(m==='cactus'?q*TAU:0),m==='cactus'?.6+.5*q:1,dye(m,q));
   }
  }
  // Rows of speaker posts in front of the drive-in screen.
- if(where==='drivein')for(const [x,y,a] of [[2010,430,0],[4260,610,0],[-3280,620,0],[-2700,300,0]])for(let j=0;j<3;j++)for(let i=0;i<6;i++)put('speaker',x+i*62,y+j*84-84,a,1,pickOf(AWNINGS,j/3),4);
+ if(where==='drivein')for(const [x,y,a] of [[2010,430,0],[4260,610,0],[-3280,620,0],[-2700,300,0]])for(const d of [-1,1])for(let i=0;i<4;i++)put('speaker',x+i*96,y+d*84,a,1,pickOf(AWNINGS,i/4));
  dress(s,free,put);
  sheet={key:s.mapName,list};return list;
 }
@@ -448,7 +452,7 @@ function dress(s,free,put){
  tries.sort((p,q)=>p[2]-q[2]);
  let turn=0;
  for(const r of [104,82])for(const [x,y] of tries){
-  if(found.some(q=>Math.hypot(q.x-x,q.y-y)<plan.apart)||!free(x,y,r,r*.8))continue;
+  if(found.some(q=>Math.hypot(q.x-x,q.y-y)<plan.apart*1.2)||!free(x,y,r,r*.8))continue;
   const a=facing(s,x,y),ca=Math.cos(a),sa=Math.sin(a),kind=plan.scenes[turn++%plan.scenes.length],w=roll(y,x,6)>.5?1:-1;
   let n=0;
   // Half of them are set out the other way round.
@@ -459,7 +463,7 @@ function dress(s,free,put){
  // On the timber decks, along the rail and out of the traffic.
  const rail=['bench','lifering','tub','lantern','bench','crates','palmpot','sandwich','bench','bin','lifering','pots'];
  for(const h of s.hills||[])if(h.style==='pier'&&h.z){
-  const wide=h.w>h.h,len=wide?h.w:h.h,n=Math.floor((len-60)/135);
+  const wide=h.w>h.h,len=wide?h.w:h.h,n=Math.floor((len-60)/205);
   for(const d of [-1,1])for(let i=0;i<n;i++){
    const q=roll(h.x,h.y,i,d),m=rail[(i+(d>0?5:0))%rail.length],t=(i+.5)*len/n+(q-.5)*40,e=(wide?h.h:h.w)/2-BITS[m][0]-9;
    // Benches look out over the water.
@@ -468,7 +472,7 @@ function dress(s,free,put){
   }
  }
  // Then along the outer wall, close to it, so the way past stays open.
- const [set,gap]=plan.verge;
+ const [set,spacing]=plan.verge,gap=spacing*1.3;
  for(const [x,y,u,v,len] of [[b.left,b.top,1,0,b.width],[b.right,b.bottom,-1,0,b.width],[b.right,b.top,0,1,b.height],[b.left,b.bottom,0,-1,b.height]]){
   const n=Math.floor(len/gap);
   for(let i=0;i<n;i++){
@@ -480,8 +484,8 @@ function dress(s,free,put){
  const step=plan.step;
  for(let x=b.left+step/2;x<b.right;x+=step)for(let y=b.top+step/2;y<b.bottom;y+=step){
   const q=roll(x,y,3),p=roll(y,x,4),m=pickOf(plan.fill,q);
-  if(roll(x,y,5)>.8)continue;
-  add(m,x+(p-.5)*step*.8,y+(q*11%1-.5)*step*.8,p*TAU,m==='shrub'?.7+.7*p:m==='cactus'?.5+.45*p:1,q*5%1,12);
+  if(roll(x,y,5)>.45)continue;
+  add(m,x+(p-.5)*step*.8,y+(q*11%1-.5)*step*.8,p*TAU,m==='shrub'?.7+.7*p:m==='cactus'?.5+.45*p:1,q*5%1,65);
  }
 }
 // Grass, stones, leaves and litter: low, drawn close by, and driven straight over.
@@ -507,6 +511,13 @@ function cover(s){
   const drift=.5+.25*Math.sin(x*.0061+2*Math.sin(y*.0034))+.25*Math.sin(y*.0078+1.7*Math.sin(x*.0029));
   const hard=roadGap(s,x,y)<walk+14||yards.some(([o,d])=>inside(x,y,o,d+12))||lots.some(o=>inside(x,y,o,10));
   if(hard?n>keep*.5:n<bare*(1.7-1.4*drift))continue;
+  // Leave a gap between neighboring clumps instead of piling them up.
+  // Columns are visited in order, so only the last two can be near.
+  let crowded=false;
+  for(let t=list.length-1;t>=0&&list[t].x>x-step*1.8;t--){
+   if((x-list[t].x)**2+(y-list[t].y)**2<(step*.82)**2){crowded=true;break;}
+  }
+  if(crowded)continue;
   // One kind mostly keeps to its own part of the map.
   const set=hard?paved:soil,wet=!hard&&lakes.some(o=>inside(x,y,o,120));
   const m=wet?'reeds':set[Math.floor((roll(Math.floor(x/420),Math.floor(y/420),7)*.62+q*.38)*set.length)%set.length];

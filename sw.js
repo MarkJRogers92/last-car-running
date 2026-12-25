@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='lcr-v84',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
+const CACHE='lcr-v85',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
 const version=CACHE.slice('lcr-v'.length),assetsVersion=ASSETS_CACHE.slice('lcr-assets-v'.length),audioVersion=AUDIO_CACHE.slice('lcr-audio-v'.length);
 const shellAssets=[
  'drivers.css','drivers.js','signal.css','signal.js','tapes.js','night.css','night.js','collapse.js','collapse-fx.js','stunts.js','highlight.js','night/wheel.webp','night/sleeve.webp',
@@ -20,6 +20,7 @@ const audio=[
 ];
 const shellFiles=[new Request(self.registration.scope,{cache:'reload'}),'icon.png',...shellAssets.map(path=>path+'?v='+(path.startsWith('night/')?'77':version)),
  ...'frankie calder june surveyor marrow kiln rosie johnny mona kit knox'.split(' ').map(id=>'drivers/'+id+'.webp?v=73'),
+ 'drivers/warden.webp?v=85',
  ...'frankie calder june surveyor marrow kiln rosie johnny mona kit knox bus cassette laurel boombox cover'.split(' ').map(id=>'signal/'+id+'.webp?v=76')];
 const assetFiles=Object.entries(heavyAssets).map(([name,v])=>name+'.js?v='+v);
 const audioFiles=[

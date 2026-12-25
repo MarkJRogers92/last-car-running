@@ -81,6 +81,15 @@ function create($,garage,career,pick,save){
   el.setAttribute('data-alt',String(second));
   el.setAttribute('aria-label',d.name+(second?' in '+d.outfit:''));
  }
+ // The Warden shares the hearse, but never Marrow's identity or outfit.
+ function opponent(el,c){
+  if(c?.bossKind!=='warden')return portrait(el,c?.type,false);
+  if(!el)return;
+  el.hidden=false;
+  el.style.setProperty('--face','url("drivers/warden.webp?v=85")');
+  el.setAttribute('data-alt',String(!!c.enraged));
+  el.setAttribute('aria-label',c.enraged?'The Warden, enraged':'The Warden');
+ }
  function badge(i){
   const d=cast[i];player=i;
   $('meetDriver').hidden=!d;if(!d)return;
@@ -185,9 +194,8 @@ function create($,garage,career,pick,save){
  function start(s){
   until=0;lastRadio=-10;roll=!!s.matchRules;bulletin=false;
   $('driverCall').hidden=true;$('victoryCard').hidden=true;
-  portrait($('radioArt'),s.rematch?s.cars[s.rematch]?.type:s.vendetta?s.cars[s.vendetta]?.type:
-     s.chapter&&s.chapter!=='boss'?s.cars[1]?.type:undefined,false);
-  list.hidden=!roll;
+  opponent($('radioArt'),s.cars[s.rematch||s.vendetta||(s.chapter?1:-1)]);
+  list.hidden=!roll||!!s.campaign;
   if(!roll)return;
   while(list.children.length<s.cars.length-1){
    const row=document.createElement('div'),pic=document.createElement('i');pic.className='portrait';
@@ -195,8 +203,8 @@ function create($,garage,career,pick,save){
   }
   for(let i=0;i<list.children.length;i++){
    const c=s.cars[i+1],row=list.children[i];row.hidden=!c;if(!c)continue;
-   const [pic,name,car]=row.children;portrait(pic,c.type,false);
-   name.textContent=cast[c.type]?.name||c.spec.name;
+   const [pic,name,car]=row.children;opponent(pic,c);
+   name.textContent=c.rivalName||cast[c.type]?.name||c.spec.name;
    car.textContent=c.id===s.rematch?'REMATCH +400':s.air?.lead.id===c.id&&s.air.tied?'TIED 1–1':c.id===s.invited?(s.air?.called?'CALLED OUT':'UNFINISHED'):c.spec.name;
    row.setAttribute('data-rematch',String(c.id===s.rematch));
    row.setAttribute('data-grudge',String(!!c.vendetta));
@@ -204,7 +212,7 @@ function create($,garage,career,pick,save){
  }
  function call(s,id,kind){
   const c=s.cars[id],d=cast[c?.type],duel=kind==='duel';
-  if(!s.matchRules||!id||!d||(!duel&&(s.time-lastRadio<6||c.cloak>0||!c.hp)))return;
+  if(!s.matchRules||!id||!d||c.boss||(!duel&&(s.time-lastRadio<6||c.cloak>0||!c.hp)))return;
   lastRadio=s.time;roll=false;until=s.time+(duel?3:2.5);bulletin=false;
   $('driverCall').setAttribute('data-air','false');
   $('driverCall').setAttribute('data-duel',String(duel));
@@ -215,7 +223,7 @@ function create($,garage,career,pick,save){
  }
  function broadcast(s,key,urgent=false,take){
   const line=take||root.LCRSignal?.lines[key];
-  if(!line||!s.air||!career.signal?.tuned||(!urgent&&(s.time<until+.42||s.cars[0].backAt||s.duel)))return false;
+  if(!line||!(s.air||s.campaign)||!career.signal?.tuned||(!urgent&&(s.time<until+.42||s.cars[0].backAt||s.duel)))return false;
   const d=cast[line.who],leak=key.startsWith('leak'),host=/^(news|dial|feud|pa)/.test(key);
   roll=false;bulletin=true;lastRadio=s.time;
   until=s.time+(take?Math.max(1.35,take.seconds+.25):Math.max(2.25,Math.min(5.1,line.text.length/15+.55)));
@@ -233,7 +241,7 @@ function create($,garage,career,pick,save){
  function tick(s,driving,intro,finale){
   if(!s.matchRules)return;
   if(driving||s.time>=3||finale)roll=false;
-  if(!roll&&!list.hidden)list.hidden=true;
+  if(list.hidden!==(!roll||!!intro))list.hidden=!roll||!!intro;
   const hide=!!(intro||s.time>=until||!bulletin&&(finale||s.cars[0].backAt)||bulletin&&!career.signal?.tuned);
   if($('driverCall').hidden!==hide)$('driverCall').hidden=hide;
  }
@@ -251,7 +259,7 @@ function create($,garage,career,pick,save){
   $('victoryUnlock').textContent=n===1?'New chapter and '+d.outfit+' outfit in Bad Blood':n===2?'Ending unlocked in Bad Blood':'Win '+n+' with '+garage[i].name;
   $('victoryCard').hidden=false;
  }
- return {ticket,report,badge,portrait,broadcast,endBulletin,browse,stopPreview,key,pad,start,call,tick,finish,
+ return {ticket,report,badge,portrait,opponent,broadcast,endBulletin,browse,stopPreview,key,pad,start,call,tick,finish,
   drive:()=>pick(at),get invite(){return invite;},get selected(){return at;},get open(){return !files.hidden;}};
 }
 root.LCRDrivers={cast,create};

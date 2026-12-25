@@ -138,6 +138,11 @@ function takePerk(s,id){
 }
 const ENERGY={freeze:45,shield:40,mine:30,hop:25,rear:20};
 const energyCost=(s,c,move)=>Math.round(ENERGY[move]*Math.pow(.75,perk(s,c,'battery')));
+// A shield uses the shared energy lock once. Its longer recharge doesn't
+// take the driver's other moves away, even if EMP strips the shield early.
+const SHIELD_RECHARGE=12;
+const shieldWait=c=>Math.max(c.shieldCool||0,c.shield||0,c.energyCool||0,c.empStall||0);
+const canPopShield=(s,c)=>!!(perk(s,c,'nova')&&c.shield>0&&!c.empStall&&c.shield<2.3+1.5*perk(s,c,'shell')-.35);
 const rect=(x,y,w,h,kind,drop)=>({x,y,w,h,kind,drop,hp:kind==='gate'?32:kind==='kiosk'?26:14,broken:false});
 const ARENAS=[
  {id:'mall',name:'Mall After Midnight'},
@@ -394,7 +399,7 @@ function create(choice=0,arena='mall',match='classic',size='compact',round=0,rem
   const set=s.chapter||(arena==='mall'?'lost-property':arena==='ironworks'?'meltdown':arena==='suburbs'?'hillcrest':arena==='drivein'?'dead-air':arena==='pier'?'pier':'last-admission');
   s.pads=arena==='pier'&&full?[]:lanes[set].map(([x,y,dir])=>({x,y,dir}));
   for(const [x,y,kind] of arena==='pier'&&full?[]:caches[set])s.pickups.push({x,y,kind,ready:0,permanent:true});
-  for(const c of s.cars)Object.assign(c,{z:0,flight:0,charge:0,breaker:false,seeker:0,scatter:0,napalm:0,mortar:0,rail:0,remote:0,armedRemote:0,overdrive:0,cloak:0,juggernaut:0,empStall:0,ramBoost:0,spotted:0,burning:0,frozen:0,shield:0,burnTick:0,energyCool:0});
+  for(const c of s.cars)Object.assign(c,{z:0,flight:0,charge:0,breaker:false,seeker:0,scatter:0,napalm:0,mortar:0,rail:0,remote:0,armedRemote:0,overdrive:0,cloak:0,juggernaut:0,empStall:0,ramBoost:0,spotted:0,burning:0,frozen:0,shield:0,shieldCool:0,burnTick:0,energyCool:0});
  }
  if(match==='onslaught'){s.onslaught=true;s.wave=1;s.waveTimer=0;}
  if(finale)s.cars[1].rivalName='Calder Vale';
@@ -430,6 +435,8 @@ function event(s,type,x,y,car,z){s.events.push({type,x,y,car,...(z!==undefined?{
 // Each supply has a silhouette, ammunition limit and refill interval.
 // 'weapon' remains the original ricochet slot, including classic saves.
 const WEAPONS={
+ standard:{speed:680,life:.85},weapon:{speed:620,life:1.45},
+ breaker:{speed:680,life:.85},freeze:{speed:740,life:.95},
  scatter:{cool:.49,aiAdd:.19,bossAdd:.12,speed:610,life:.395,dmg:3.5},
  seeker:{cool:.62,aiAdd:.19,bossAdd:.12,speed:445,life:1.55,dmg:14},
  napalm:{cool:.58,aiAdd:.26,bossAdd:.12,speed:510,life:.92,dmg:10},
@@ -443,7 +450,7 @@ const supplies={
  napalm:{label:'Napalm',color:'#ff5d38',field:'napalm',pack:3,cap:6,refill:13},
  mortar:{label:'Mortar',color:'#e3ff52',field:'mortar',pack:2,cap:4,refill:12},
  rail:{label:'Railgun',color:'#66e3ff',field:'rail',pack:2,cap:4,refill:16},
- remote:{label:'Remote',color:'#ff4d79',field:'remote',pack:3,cap:6,refill:15},
+ remote:{label:'Remote',color:'#ff4d79',field:'remote',pack:3,cap:6,refill:15,blastR:145,selfR:60},
  overdrive:{label:'Overdrive',color:'#ffd84d',refill:24},
  cloak:{label:'Cloak',color:'#b68cff',refill:26},
  juggernaut:{label:'Juggernaut',color:'#ff9b38',refill:28},
@@ -460,6 +467,47 @@ const caches={
  'pier':[[260,330,'seeker'],[490,690,'scatter'],[1045,230,'scatter'],[1265,580,'seeker']]
 };
 function refillTime(s,kind){return advanced(s)?supplies[kind].refill:19;}
+// The arena supplies the possible sites. Stock only a spread of them for
+// play, before anyone can target a pad. Repairs, bridge and gate rewards
+// stay put. Keep rarities first, then fill the widest gaps with common guns.
+function stockArena(s){
+ if(!advanced(s))return;
+ const groups=new Map(),keep=new Set(),grid=s.starts?.flat()||[];
+ for(const p of s.pickups){
+  if(!p.permanent||p.kind==='repair'||p.deck>=0||p.routeReward){keep.add(p);continue;}
+  if(grid.some(([x,y])=>Math.hypot(p.x-x,p.y-y)<40))continue;
+  if(!groups.has(p.kind))groups.set(p.kind,[]);
+  groups.get(p.kind).push(p);
+ }
+ // Preserve one approach to a weapon on each opening straight where possible.
+ for(const [[x,y,a]] of s.starts||[]){
+  let first,range=680;
+  for(const [kind,sites] of groups)if(supplies[kind].field)for(const p of sites){
+   const dx=p.x-x,dy=p.y-y,d=Math.hypot(dx,dy);
+   if(d<range&&dx*Math.cos(a)+dy*Math.sin(a)>.9*d){range=d;first=p;}
+  }
+  if(first)keep.add(first);
+ }
+ for(const sites of [...groups.values()].sort((a,b)=>a.length-b.length)){
+  const kind=sites[0].kind;
+  const count=s.full?Math.max(2,Math.round(sites.length*(kind==='boost'?.7:.6))):kind==='weapon'?2:1;
+  for(let n=sites.filter(p=>keep.has(p)).length;n<count&&n<sites.length;n++){
+   let best=0,space=-1;
+   for(let i=0;i<sites.length;i++){
+    const p=sites[i];
+    if(keep.has(p))continue;
+    let nearest=Infinity;
+    for(const q of keep){
+     const d=((q.x-p.x)**2+(q.y-p.y)**2)*(q.kind===kind?.35:1);
+     nearest=Math.min(nearest,d);
+    }
+    if(nearest>space){space=nearest;best=i;}
+   }
+   keep.add(sites[best]);
+  }
+ }
+ s.pickups=s.pickups.filter(p=>keep.has(p));
+}
 const rack=['standard','weapon','seeker','scatter','napalm','mortar','rail','remote'];
 function loaded(c,key){return key==='standard'||c[supplies[key].field]>0||(key==='remote'&&!!c.armedRemote);}
 function equipped(c){
@@ -467,6 +515,22 @@ function equipped(c){
  for(let i=1;i<rack.length;i++)if(loaded(c,rack[i]))return rack[i];
  return 'standard';
 }
+// An already armed charge gets the trigger before a newly earned Breaker.
+function triggerWeapon(c){
+ const gun=equipped(c);
+ return c.breaker&&!(gun==='remote'&&c.armedRemote)?'breaker':gun;
+}
+function remoteDanger(s,c){
+ return !!(c.armedRemote&&s.remotes?.some(b=>b.owner===c.id&&Math.abs((c.z||0)-(b.z||0))<=28&&Math.hypot(c.x-b.x,c.y-b.y)<=supplies.remote.selfR));
+}
+const shotGun=q=>q.kind||(q.breaker?'breaker':q.power?'weapon':'standard');
+// Measure from the last bank so the line never continues through a wall.
+// A still frame may include a pose with no projectile clock.
+function shotAge(q){
+ const elapsed=(q.bankLife??WEAPONS[shotGun(q)]?.life)-q.life;
+ return Number.isFinite(elapsed)?Math.max(0,elapsed):0;
+}
+const gunColor=key=>supplies[key==='ricochet'?'weapon':key]?.color||(key==='breaker'||key==='freeze'?'#68f5ff':'#ffdc9f');
 function nextWeapon(c){
  if(c.seeker===undefined)return equipped(c);
  const i=rack.indexOf(equipped(c));
@@ -600,6 +664,7 @@ function firePack(s,c,key,angle=c.a){
  }
  if(ambush)event(s,'ambush',c.x,c.y,c.id);
  event(s,key+'Fire',c.x,c.y,c.id);
+ if(angle!==c.a)s.events.at(-1).rear=true;
 }
 function guide(s,shot,dt){
  const t=s.cars[shot.lock];
@@ -607,7 +672,7 @@ function guide(s,shot,dt){
  const heading=Math.atan2(shot.vy,shot.vx);
  const delta=gap(Math.atan2(t.y-shot.y,t.x-shot.x),heading);
  if(Math.abs(delta)>1.32){delete shot.lock;return;}
- const rate=shot.freezeGuide?1.15:2.55,spd=shot.freezeGuide?740:445;
+ const rate=shot.freezeGuide?1.15:2.55,spd=(shot.freezeGuide?WEAPONS.freeze:WEAPONS.seeker).speed;
  const a=heading+clamp(delta,-dt*rate,dt*rate);
  shot.vx=Math.cos(a)*spd;shot.vy=Math.sin(a)*spd;
 }
@@ -905,7 +970,7 @@ function arrivals(s,n){
 // Everything a wreck was in the middle of doing. A new arrival starts clean.
 function refit(c){
  for(const k of ['exit','way','wayId','pursuit','detour','chargeUp','windup','tow','hopArc','fling','slamDue','equipped','grudge','doorSide','burnBy','bossKind','bossAct','bossNext','enraged','fareCharge','fareReady','fareRush','tiltWindow','stopPaddle','stopBrake'])delete c[k];
- for(const k of ['stuck','recoveryUntil','routeUntil','retry','rethink','nextPass','flight','flightBaseZ','charge','burnTick','energyCool','overdrive','ramBoost','spotted','ammo','seeker','scatter','napalm','mortar','rail','remote','armedRemote','hit','ram','warp','grade'])c[k]=0;
+ for(const k of ['stuck','recoveryUntil','routeUntil','retry','rethink','nextPass','flight','flightBaseZ','charge','burnTick','energyCool','shieldCool','overdrive','ramBoost','spotted','ammo','seeker','scatter','napalm','mortar','rail','remote','armedRemote','hit','ram','warp','grade'])c[k]=0;
  c.breaker=false;c.boost=100;
 }
 // Boss Rush reuses the wave director. The final knockout ends the bout immediately.
@@ -1269,7 +1334,7 @@ function nightField(s){
   }
   if(n.pact&&n.pact.target!==next)breakPact(s,'lead');
  }
- if(next<0||field.length<4||n.pact||s.time<(n.nextPact||0))return;
+ if(next<0||field.length<4||n.pact||s.boss||s.time<(n.nextPact||0))return;
  // No new hunter slots. Respect an active vendetta, cloak and opening grace.
  const eligible=c=>c.id&&c.id!==next&&!(c.nightRevenge?.until>s.time)&&
   (next?!(c.vendetta||c.id===s.chaser):s.skill!=='easy'&&(!s.hunters||s.hunters.includes(c.id)));
@@ -1554,9 +1619,11 @@ function fuseDriver(s,c){
 // recoil damage. The preview projects acceleration only as far as contact.
 function ramLoss(s,from,to,v,share,ambush){
  const boost=Math.min(1.85,(from.ramBoost>0?1.5:1)*(from.juggernaut>0?1.5:1)*(from.overdrive>0?1.35:1));
- const ratio=from.spec.mass/to.spec.mass;
- const hit=advanced(s)?Math.min(42,(v-75)*.062*Math.pow(ratio,.44))*boost*(ambush?1.35:1):Math.min(38,(v-75)*.09*ratio);
- const cost=advanced(s)?Math.min(15,(v-80)*.018*Math.pow(ratio,.44))*(to.ramBoost>0||to.juggernaut>0?.65:1):Math.min(23,(v-80)*.035*ratio);
+ // Armor and momentum already favor the heavier chassis. Compress just the
+ // damage advantage, leaving the full mass ratio in the contact impulse.
+ const modern=advanced(s),weight=Math.pow(from.spec.mass/to.spec.mass,modern?.27:.8);
+ const hit=modern?Math.min(42,(v-75)*.062*weight)*boost*(ambush?1.35:1):Math.min(38,(v-75)*.09*weight);
+ const cost=modern?Math.min(15,(v-80)*.018*weight)*(to.ramBoost>0||to.juggernaut>0?.65:1):Math.min(23,(v-80)*.035*weight);
  return share*hit+(1-share)*cost;
 }
 // Keep both crews on the same steering cadence. Convoy rivals change
@@ -1727,7 +1794,8 @@ function ai(s,c){
  const armed=gun==='remote'&&c.armedRemote&&s.remotes?.some(b=>b.owner===c.id);
  let trigger=armed?s.remotes.some(b=>b.owner===c.id&&s.cars.some(q=>q.id!==c.id&&q.hp>0&&!immune(s,q,c.id)&&Math.abs((q.z||0)-(b.z||0))<=28&&Math.hypot(q.x-b.x,q.y-b.y)<105)):!!laneProp||(d<range&&(ambush?Math.abs(aim)<.15:Math.abs(aimFace)<(gun==='seeker'?.50:.31)));
  const canEnergy=s.full&&c.hp>0&&!(c.frozen>0)&&!(c.empStall>0)&&!(c.energyCool>0);
- let wantShield=canEnergy&&c.boost>=45&&!(c.shield>0)&&(avoid&&read.taken>c.hp*.25||s.shots.some(b=>b.lock===c.id)||(c.hit>0&&c.hp<c.maxHp*(counter==='fire'?.86:.55)));
+ const canShield=canEnergy&&c.boost>=45&&!shieldWait(c);
+ let wantShield=canShield&&(avoid&&read.taken>c.hp*.25||s.shots.some(b=>b.lock===c.id)||(c.hit>0&&c.hp<c.maxHp*(counter==='fire'?.86:.55)));
  let wantFreeze=canEnergy&&!wantShield&&c.boost>=60&&d>110&&d<390&&Math.abs(aimFace)<.22&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y)&&!(nearest.frozen>0)&&Math.sin(s.time*2.3+c.id*4)>.92;
  let wantMine=canEnergy&&!wantShield&&!wantFreeze&&c.boost>=45&&!(c.rivalName&&c.type===2&&!c.alt)&&d<175&&Math.abs(gap(face,c.a))>2.65&&Math.sin(s.time*1.9+c.id*3)>.9;
  if(skill&&skill.think>0&&!c.bossKind){
@@ -1736,7 +1804,7 @@ function ai(s,c){
    plan={from:s.time,until:s.time+skill.think,trigger,wantShield,wantFreeze,wantMine};
    aiPlans.set(c,plan);
   }else if(!armed&&!laneProp){
-   trigger=plan.trigger;wantShield=plan.wantShield&&canEnergy&&c.boost>=45&&!(c.shield>0);
+   trigger=plan.trigger;wantShield=plan.wantShield&&canShield;
    wantFreeze=plan.wantFreeze&&canEnergy&&!wantShield&&c.boost>=60;
    wantMine=plan.wantMine&&canEnergy&&!wantShield&&!wantFreeze&&c.boost>=45;
   }
@@ -1966,7 +2034,9 @@ function step(s,inputs,dt,onImpact){
   }
   if(s.matchRules&&!s.convoy&&!s.race&&credited&&victim.hp<hp)contestHit(s,victim,by,hp-victim.hp,kind);
   if(!onImpact||victim.hp>=hp)return;
-  onImpact({target:victim.id,by,kind,credited,x:victim.x,y:victim.y,dx:sx-victim.x,dy:sy-victim.y,amount:hp-victim.hp,ko:victim.hp===0,...(group?{group}:{})});
+  // Keep the scoring method and the weapon distinct on ambush and rear hits.
+  const gun=projectile&&(kind==='ambush'||kind==='rearFire')?shotGun(projectile):null;
+  onImpact({target:victim.id,by,kind,credited,x:victim.x,y:victim.y,dx:sx-victim.x,dy:sy-victim.y,amount:hp-victim.hp,ko:victim.hp===0,...(group?{group}:{}),...(gun?{gun}:{})});
  };
  const thermalShock=v=>{
   v.frozen=0;v.burning=0;v.burnTick=0;
@@ -2001,6 +2071,8 @@ function step(s,inputs,dt,onImpact){
  const explode=(x,y,z,radius,maxDmg,owner,kind,ignite,group)=>{
   if(s.night&&!group)group={};
   event(s,'blast',x,y,owner,z);
+  if(kind==='remote'||kind==='mortar'||kind==='ambush'&&projectile?.kind==='mortar')
+   Object.assign(s.events.at(-1),{gun:kind==='remote'?kind:'mortar',radius});
   if(kind==='nova'||kind==='furnace')s.events[s.events.length-1].ring=true;
   burst(s,x,y,ignite?'#ff6430':'#ffcf56',24,z);
   const onDet=queueBlast(owner,group);
@@ -2016,7 +2088,7 @@ function step(s,inputs,dt,onImpact){
    const push=(1-d/radius)*210/c.spec.mass,nx=d>1e-3?dx/d:1,ny=d>1e-3?dy/d:0;
    if(c.id!==owner||kind==='barrel'){c.vx+=nx*push;c.vy+=ny*push;}
    if(c.id!==owner||kind==='barrel')strike(c,amt,owner,x,y,kind,c.id!==owner,group);
-   else if(kind==='remote'&&d<=60){c.vx+=nx*push*.5;c.vy+=ny*push*.5;strike(c,amt*.5,owner,x,y,kind,false,group);}
+   else if(kind==='remote'&&d<=supplies.remote.selfR){c.vx+=nx*push*.5;c.vy+=ny*push*.5;strike(c,amt*.5,owner,x,y,kind,false,group);}
    if(ignite&&advanced(s)&&!(c.shield>0)&&!(c.juggernaut>0)&&c.id!==owner){
     if(owner===0&&c.frozen>0&&perk(s,s.cars[0],'thermal'))thermalShock(c);
     else{c.burning=3.2;c.burnBy=owner;event(s,'burn',c.x,c.y,c.id);}
@@ -2085,6 +2157,7 @@ function step(s,inputs,dt,onImpact){
    c.juggernaut=Math.max(0,(c.juggernaut||0)-dt);
    c.spotted=Math.max(0,(c.spotted||0)-dt);
    c.energyCool=Math.max(0,(c.energyCool||0)-dt);
+   if(c.shieldCool>0)c.shieldCool=Math.max(0,c.shieldCool-dt);
    if(c.juggernaut>0){c.burning=0;c.frozen=0;}
    if(c.cloak>0){
     for(const r of s.cars)if(r.tow?.id===c.id)r.tow=null;
@@ -2219,14 +2292,14 @@ function step(s,inputs,dt,onImpact){
   const hairpin=!s.sprint&&c.type===3&&mq.special&&!c.alt&&c.hp&&!frozen;
   if(hairpin){c.a+=(q.steer<0?-1:1)*HAIRPIN;c.vx*=.17;c.vy*=.17;if(advanced(s)){c.boost=Math.min(100,c.boost+30);c.charge=clamp((c.charge||0)+.4,0,1);if(c.charge>=1)charge(s,c);}}
   if(q.fire&&!s.mutators?.bumper&&!s.sprint&&!c.cool&&s.shots.length<130&&c.hp&&!frozen){
-   const gun=equipped(c),breaker=!!c.breaker;
+   const gun=triggerWeapon(c),breaker=gun==='breaker';
    if(gun==='remote'&&c.armedRemote){
     s.remotes=s.remotes||[];
     for(let i=s.remotes.length-1;i>=0;i--){
      const b=s.remotes[i];if(b.owner!==c.id)continue;
      s.remotes.splice(i,1);
-     explode(b.x,b.y,b.z||0,145,34,c.id,'remote',false);
-     for(const r of s.cars)if(r.id!==c.id&&r.hp&&!immune(s,r,c.id)&&Math.hypot(r.x-b.x,r.y-b.y)<145&&s.hills?.length)r.airVz=Math.max(r.airVz||0,180);
+     explode(b.x,b.y,b.z||0,supplies.remote.blastR,34,c.id,'remote',false);
+     for(const r of s.cars)if(r.id!==c.id&&r.hp&&!immune(s,r,c.id)&&Math.hypot(r.x-b.x,r.y-b.y)<supplies.remote.blastR&&s.hills?.length)r.airVz=Math.max(r.airVz||0,180);
     }
     c.armedRemote=0;c.cool=.35;if(!c.remote)delete c.equipped;
     event(s,'remoteDet',c.x,c.y,c.id);
@@ -2249,7 +2322,8 @@ function step(s,inputs,dt,onImpact){
    // The car keeps its heading, and rear fire and Breakers stay manual.
    const heading=shotHeading(s,c,breaker?'breaker':gun);
    const [sx,sy]=heading!==c.a||hairpin?dir(heading):[ux,uy];
-   s.shots.push({x:c.x+sx*31,y:c.y+sy*31,vx:sx*(power?620:680),vy:sy*(power?620:680),life:power?1.45:.85,owner:c.id,power,bounces:power?1:0});
+   const {speed,life}=WEAPONS[gun];
+   s.shots.push({x:c.x+sx*31,y:c.y+sy*31,vx:sx*speed,vy:sy*speed,life,owner:c.id,power,bounces:power?1:0});
    const shot=s.shots.at(-1);
    if(ambush)shot.ambush=true;
    if(c.z)shot.z=c.z;
@@ -2265,6 +2339,7 @@ function step(s,inputs,dt,onImpact){
    }
    if(ambush)event(s,'ambush',c.x,c.y,c.id);
    event(s,'fire',c.x,c.y,c.id);
+   s.events.at(-1).gun=gun;
    }
    c.cool*=Math.pow(.85,perk(s,c,'reload'));
    c.reload=c.cool;
@@ -2406,7 +2481,7 @@ function step(s,inputs,dt,onImpact){
    burst(s,c.x,c.y,c.spec.accent,8);event(s,'special',c.x,c.y,c.id);
   }
   // Shield is the defensive escape from ice. EMP still blocks every energy move.
-  if(advanced(s)&&c.hp&&!stalled&&q.shield&&c.shield>0&&perk(s,c,'nova')&&c.shield<(2.3+1.5*perk(s,c,'shell')-.35)){
+  if(advanced(s)&&c.hp&&q.shield&&canPopShield(s,c)){
    c.shield=0;
    blasts.push({x:c.x,y:c.y,z:c.z||0,r:175,maxDmg:32,owner:0,kind:'nova',ignite:false});
    event(s,'nova',c.x,c.y,0);
@@ -2416,12 +2491,13 @@ function step(s,inputs,dt,onImpact){
     c.boost=clamp(c.boost-energyCost(s,c,'freeze'),0,100);c.energyCool=3.2;
     const t=lockOn(s,c);
     const guideTarget=t&&Math.abs(gap(Math.atan2(t.y-c.y,t.x-c.x),c.a))<.28?t:null;
-    const bolt={x:c.x+ux*31,y:c.y+uy*31,vx:ux*740,vy:uy*740,life:.95,owner:c.id,power:false,bounces:0,kind:'freeze',z:c.z||0};
+    const {speed,life}=WEAPONS.freeze;
+    const bolt={x:c.x+ux*31,y:c.y+uy*31,vx:ux*speed,vy:uy*speed,life,owner:c.id,power:false,bounces:0,kind:'freeze',z:c.z||0};
     if(c.deck>=0)bolt.deck=c.deck;
     if(guideTarget){bolt.lock=guideTarget.id;bolt.freezeGuide=true;}
     s.shots.push(bolt);event(s,'freezeFire',c.x,c.y,c.id);
-   }else if(q.shield&&c.boost>=energyCost(s,c,'shield')&&!(c.shield>0)){
-    c.boost=clamp(c.boost-energyCost(s,c,'shield'),0,100);c.shield=2.3+1.5*perk(s,c,'shell');c.energyCool=4.5;c.burning=0;c.frozen=0;
+   }else if(q.shield&&c.boost>=energyCost(s,c,'shield')&&!shieldWait(c)){
+    c.boost=clamp(c.boost-energyCost(s,c,'shield'),0,100);c.shield=2.3+1.5*perk(s,c,'shell');c.energyCool=4.5;c.shieldCool=SHIELD_RECHARGE;c.burning=0;c.frozen=0;
     if(perk(s,c,'frost'))for(const r of s.cars){
      if(!r.id||!r.hp||r.shield>0||r.juggernaut>0||Math.abs((r.z||0)-(c.z||0))>28||Math.hypot(r.x-c.x,r.y-c.y)>150)continue;
      if(r.burning>0&&perk(s,c,'thermal'))thermalShock(r);
@@ -2446,7 +2522,7 @@ function step(s,inputs,dt,onImpact){
       s.remotes=s.remotes||[];
       for(let i=s.remotes.length-1;i>=0;i--){
        const b=s.remotes[i];if(b.owner!==c.id)continue;
-       s.remotes.splice(i,1);explode(b.x,b.y,b.z||0,145,34,c.id,'remote',false);
+       s.remotes.splice(i,1);explode(b.x,b.y,b.z||0,supplies.remote.blastR,34,c.id,'remote',false);
       }
       c.armedRemote=0;if(!c.remote)delete c.equipped;event(s,'remoteDet',c.x,c.y,c.id);
      }else if(c.remote>0){
@@ -2459,13 +2535,15 @@ function step(s,inputs,dt,onImpact){
     }else{
      const ambush=advanced(s)&&c.cloak>0;if(ambush)c.cloak=0;
      const power=gun==='weapon';if(power)c.ammo--;
-     const shot={x:c.x-ux*31,y:c.y-uy*31,vx:-ux*(power?620:680),vy:-uy*(power?620:680),life:power?1.45:.85,owner:c.id,power,bounces:power?1:0,rear:true,...(ambush?{ambush:true}:{}),...(c.z?{z:c.z}:{}),...(c.deck>=0?{deck:c.deck}:{})};
+     const {speed,life}=WEAPONS[gun];
+     const shot={x:c.x-ux*31,y:c.y-uy*31,vx:-ux*speed,vy:-uy*speed,life,owner:c.id,power,bounces:power?1:0,rear:true,...(ambush?{ambush:true}:{}),...(c.z?{z:c.z}:{}),...(c.deck>=0?{deck:c.deck}:{})};
      if(perk(s,c,'twin')){
       shot.twin=true;s.shots.push({...shot,x:shot.x+uy*9,y:shot.y-ux*9,twin:true});shot.x-=uy*9;shot.y+=ux*9;
      }
      s.shots.push(shot);
     }
     event(s,'rearFire',c.x,c.y,c.id);
+    s.events.at(-1).gun=gun;
    }
   }
   for(const p of s.pickups){
@@ -2554,6 +2632,7 @@ function step(s,inputs,dt,onImpact){
   shot.life-=dt;const x=shot.x,y=shot.y;shot.x+=shot.vx*dt;shot.y+=shot.vy*dt;
   if(s.full)Arenas.trackShot(s,shot,x,y);
   const det=queueBlast(shot.owner);
+  const canBank=shot.bounces>0;
   if(shot.x<left+3||shot.x>right-3||shot.y<top+3||shot.y>bottom-3){if(shot.bounces-->0){if(shot.x<left+3||shot.x>right-3)shot.vx*=-1;if(shot.y<top+3||shot.y>bottom-3)shot.vy*=-1;shot.x=x;shot.y=y;}else shot.life=0;}
   for(const p of queryProps(s,x,y,shot.x,shot.y,4)){
    if(shot.life<=0||p.broken||onDeck(shot,p)||!intersects(shot.x,shot.y,p,3))continue;
@@ -2565,6 +2644,10 @@ function step(s,inputs,dt,onImpact){
     shot.x=x;shot.y=y;
    }else shot.life=0;
    break;
+  }
+  if(canBank&&shot.bounces===0){
+   shot.bankLife=shot.life;
+   event(s,'bankHit',shot.x,shot.y,shot.owner,shot.z||0);
   }
   if(shot.life>0&&s.convoy&&s.convoy.team[shot.owner]===1){
    const t=s.convoy.target,dx=shot.x-t.x,dy=shot.y-t.y;
@@ -2616,7 +2699,7 @@ function step(s,inputs,dt,onImpact){
    const amount=(shot.breaker?20:shot.kind==='seeker'?14:shot.kind==='scatter'?3.5:shot.power?(advanced(s)?11:15):advanced(s)?4.0:6.5)*(shot.ambush?1.35:1)*(shot.twin?.72:1);
    strike(c,amount,shot.owner,c.x-shot.vx,c.y-shot.vy,shot.ambush?'ambush':shot.rear?'rearFire':shot.kind||(shot.breaker?'breaker':shot.power?'ricochet':'shot'));
    shot.life=0;
-   burst(s,shot.x,shot.y,shot.breaker?'#60f5ff':shot.power?'#f95db2':'#ffd997',shot.breaker?14:5);
+   burst(s,shot.x,shot.y,gunColor(shotGun(shot)),shot.breaker?14:5,shot.z||0);
   }
   if(shot.life<=0){
    if(shot.kind==='napalm')spawnFire(s,shot.x,shot.y,shot.z,shot.owner);
@@ -2777,5 +2860,5 @@ function step(s,inputs,dt,onImpact){
  if(s.matchRules&&!s.convoy&&!s.race)advanceMatch(s);
  if(s.broadcast&&!s.broadcast.done&&s.matchRules.done)ext.LCRTraffic.finishRadio(s);
 }
-return {WIDTH,HEIGHT,bounds,GARAGE,ARENAS,SKILLS,MUTATORS,WEAPONS,PERKS,RARES,BOSSES,bossForWave,perkOffer,takePerk,energyCost,create,startRush,startFuse,setupMatch,step,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep,shotHeading,coverBetween,allies,ramForecast};
+return {WIDTH,HEIGHT,bounds,GARAGE,ARENAS,SKILLS,MUTATORS,WEAPONS,PERKS,RARES,BOSSES,bossForWave,perkOffer,takePerk,energyCost,shieldWait,canPopShield,create,stockArena,startRush,startFuse,setupMatch,step,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,triggerWeapon,remoteDanger,shotGun,shotAge,gunColor,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep,shotHeading,coverBetween,allies,ramForecast};
 });

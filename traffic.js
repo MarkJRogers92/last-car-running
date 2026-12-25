@@ -130,10 +130,10 @@ function ai(s,c,base={}){
  const q=s.convoy,b=s.broadcast;
  const emergency=c.hp<c.maxHp*.31;
  if(!q){
-  if(!b||b.done||s.time<b.starts||c.id===0||emergency||s.duel||c.safeUntil>s.time)return base;
+  if(!b||b.done||s.time<b.starts||c.id===0||c.boss||emergency||s.duel||c.safeUntil>s.time)return base;
   // Leave hunters, grudge cars and the rest of the field free to fight.
   if(c.tow||c.chargeUp||c.windup||c.reckoning||c.id===s.vendetta||c.id===s.rematch)return base;
-  const order=s.cars.filter(v=>v.id&&v.hp>0&&!v.backAt).sort((a,d)=>dist(a,b.target)-dist(d,b.target));
+  const order=s.cars.filter(v=>v.id&&!v.boss&&v.hp>0&&!v.backAt).sort((a,d)=>dist(a,b.target)-dist(d,b.target));
   if(order.indexOf(c)>=(b.owner===0?2:1)||dist(c,b.target)>1950)return base;
  }
  const t=(q||b).target;
