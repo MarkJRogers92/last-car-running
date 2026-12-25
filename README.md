@@ -4,6 +4,16 @@ Take on five rivals across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 87 · Clear view
+
+- Ironworks galleries and other overhanging roofs now fade when they come between the camera and your car.
+- Puddle reflections are sharper and have smoother edges. They drop back to the lighter version when frames run late.
+- Crashes throw smaller pieces in the wrecked car's own paint, with glass and dark metal. Pieces that fly close to the camera fade out.
+- In a crowd, your target and the nearest rival keep their full labels and the others dim.
+- Cars at Ironworks and the drive-in have a thin, cool edge light so they stand out from the red scenery.
+- The Fossil Falls T. rex keeps its shape and pose and has a scaly, mottled hide. The Canvas fallback still draws the plain statue.
+- Driving, combat rules and item placement are the same as in Build 86.
+
 ## Build 86 · City lights
 
 - Look over the roofs for the Mall skyline, the aurora at Fossil Falls, sandstone towers at the drive-in, Ironworks cranes, the lights below Hillcrest and a suspension bridge beyond Blackwater Pier.

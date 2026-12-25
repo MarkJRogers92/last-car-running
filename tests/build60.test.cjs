@@ -13,6 +13,7 @@ const RECORD={
  'combat-models.js?v=71.1':'7394da4d9f086732',
  'prop-models.js?v=61':'1413cddcc0e3b126',
  'yard-models.js?v=61':'d898643c74a5de69',
+ 'landmark-models.js?v=87':'4e715091699e7d1c',
  'landmark-meshes.js?v=59':'ff8839ffa7f4b35b',
  'car-0.js?v=60':'8de2b0aaf14bc890',
  'car-1.js?v=60':'c8ea10d759dc24f6',

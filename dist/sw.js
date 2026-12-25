@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='lcr-v86',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
+const CACHE='lcr-v87',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
 const version=CACHE.slice('lcr-v'.length),assetsVersion=ASSETS_CACHE.slice('lcr-assets-v'.length),audioVersion=AUDIO_CACHE.slice('lcr-audio-v'.length);
 const shellAssets=[
  'drivers.css','drivers.js','signal.css','signal.js','tapes.js','night.css','night.js','collapse.js','collapse-fx.js','stunts.js','highlight.js','night/wheel.webp','night/sleeve.webp',
@@ -10,7 +10,7 @@ const shellAssets=[
 // number here and where it is loaded, so nobody downloads it twice. The cache
 // keeps its name for the same reason.
 const heavyAssets={
- materials:59,effects:59,'prop-models':61,'yard-models':61,'combat-models':71.1,'signal-models':76,'landmark-meshes':59,
+ materials:59,effects:59,'prop-models':61,'yard-models':61,'combat-models':71.1,'signal-models':76,'landmark-models':87,'landmark-meshes':59,
  'car-0':60,'car-1':60,'car-2':80,'car-3':81,'car-4':81,'car-5':60,'car-6':80,'car-7':60,'car-8':81,'car-9':80,'car-10':81
 };
 const audio=[
