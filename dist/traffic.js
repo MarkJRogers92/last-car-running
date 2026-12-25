@@ -13,7 +13,8 @@ const routes={
  fossil:[[-1320,465],[-275,465],[-275,1640],[1400,1640],[1800,1710],[2140,2000],[4640,2000],[4640,-1240],[2470,-1240],[1910,-720],[-410,-720],[-940,-976],[-2600,-976],[-3000,-1170],[-3000,465]],
  drivein:[[-1350,465],[-524,465],[-524,-1450],[3700,-1450],[3700,1760],[2290,1760],[1550,1260],[-290,1120],[-2350,1120],[-2350,465]],
  ironworks:[[-1440,465],[-430,465],[-430,-1180],[1995,-1180],[1995,1950],[-3075,1950],[-3075,465]],
- suburbs:[[-1380,465],[-410,465],[-410,2550],[1700,2550],[1700,465],[4150,465],[4150,1290],[2400,1290],[2060,1480],[-500,1480],[-980,1330],[-2050,1330],[-2050,465]],
+ // Use the north lane past East Valley so following the truck clears the jump.
+ suburbs:[[-1380,465],[-410,465],[-410,2550],[1700,2550],[1700,400],[4150,400],[4150,1290],[2400,1290],[2060,1480],[-500,1480],[-980,1330],[-2050,1330],[-2050,465]],
  pier:[[-1400,465],[3450,465],[3450,1260],[4180,1260],[4180,-1450],[-2700,-1450],[-2700,465]]
 };
 const labels={
@@ -84,7 +85,7 @@ function beginConvoy(s,id=s.arena||'mall',opts={}){
   if(len>=left){path.push(mix(prev,p,left/len));break;}
   path.push(p);left-=len;
  }
- const q=s.convoy={path,length,d:0,attack,team,progress:0,clock:125,carrierHP:100,done:false,winner:null,
+ const q=s.convoy={path,length,d:0,speed:0,attack,team,progress:0,clock:125,carrierHP:100,done:false,winner:null,
   lastDamage:-99,escortTime:0,defenders:0,attackers:0,
   ringTime:s.cars.map(()=>0),damageBy:s.cars.map(()=>0),
   target:{kind:'convoy',title:attack?'Raid the carrier':'Escort the carrier'},zone:{r:245,title:'Convoy',moving:true}};
@@ -98,6 +99,7 @@ function beginConvoy(s,id=s.arena||'mall',opts={}){
   placed.push(c);
  }
  q.grid=s.cars.map(c=>({...c}));
+ tickConvoy(s,0);
  return q;
 }
 function allied(s,a,b){const q=s.convoy;return !!q&&a!==b&&q.team[a]!==undefined&&q.team[a]===q.team[b];}
@@ -145,8 +147,15 @@ function ai(s,c,base={}){
   if(repair)return towards(s,c,repair,enemy);
  }
  const fight=enemy&&dist(c,enemy)<445&&dist(enemy,t)<520;
- if(wing===2&&fight||def&&fight&&dist(c,t)<250&&q.defenders>1)return towards(s,c,enemy,enemy);
- if(!def)return towards(s,c,t,t);
+ // Keep one driver on the carrier when the other two take an opening.
+ if(fight&&(wing===2||def&&wing===1&&dist(c,t)<250&&q.defenders>1))return towards(s,c,enemy,enemy);
+ if(!def){
+  const act=towards(s,c,t,t),range=dist(c,t);
+  if(wing===1&&range>90&&range<275&&c.boost>35&&!c.ram&&act.fire&&Math.abs(act.steer)<.32){
+   act.gas=1;act.boost=true;
+  }
+  return act;
+ }
  const u=Math.cos(t.a),v=Math.sin(t.a),across=wing?side*112:0,along=wing?28:-100;
  const cover={x:t.x+along*u-across*v,y:t.y+along*v+across*u};
  return towards(s,c,A.passable(s,t,cover,30)?cover:t,enemy);
@@ -220,16 +229,39 @@ function wreck(s,c,by=-1){
  event(s,'convoyHit',{car:c.id,by,progress:q.progress,x:c.x,y:c.y});
  return true;
 }
-function hitConvoy(s,by,damage=10){
+function hitConvoy(s,by,damage=10,contact){
  const q=s.convoy;
  if(!q||q.done||q.team[by]!==1||!Number.isFinite(damage)||damage<=0)return false;
  // Escorts shield the cargo. Clearing them out opens a damage window.
- const applied=Math.min(q.carrierHP,8,damage*(q.defenders?.055:.11));
+ const applied=Math.min(q.carrierHP,Math.min(16,damage*.105)*(q.defenders ? .5 : 1));
  q.damageBy[by]+=applied;
  q.carrierHP=Math.max(0,q.carrierHP-applied);q.lastDamage=s.time;
- event(s,'convoySabotage',{car:by,damage:applied,carrierHP:q.carrierHP,x:q.target.x,y:q.target.y});
+ const {x,y}=contact||q.target;
+ event(s,'convoySabotage',{car:by,damage:applied,carrierHP:q.carrierHP,x,y});
  if(q.carrierHP<=0)finishConvoy(s,q,1);
  return true;
+}
+// The carrier is a long truck. Find the closest point on its centerline,
+// then measure how fast the bumper is gaining on that part of the truck.
+function ramConvoy(s,c){
+ const q=s.convoy;
+ if(!q||q.done||q.team[c.id]!==1||!c.hp||c.ram||c.safeUntil>s.time)return false;
+ const t=q.target,x=t.x-c.x,y=t.y-c.y;
+ if(x*x+y*y>62*62||Math.abs((c.z||0)-t.z)>=32)return false;
+ const u=Math.cos(t.a),v=Math.sin(t.a),along=clamp(x*u+y*v,-25,25);
+ const dx=x-u*along,dy=y-v*along,d=Math.hypot(dx,dy);
+ if(d>=36||d<1)return false;
+ const nx=dx/d,ny=dy/d,approach=c.vx*nx+c.vy*ny;
+ const closing=approach-(t.vx||0)*nx-(t.vy||0)*ny;
+ // Equal impact energy takes less closing speed in a heavier vehicle.
+ const impact=closing*Math.sqrt(c.spec.mass);
+ if(approach<=0||impact<=110)return false;
+ const contact={x:c.x+nx*16,y:c.y+ny*16};
+ hitConvoy(s,c.id,(impact-70)*.8,contact);
+ // Deflect the normal component only, so a sideswipe carries through.
+ const impulse=Math.min(280,closing*1.1);
+ c.vx-=nx*impulse;c.vy-=ny*impulse;c.ram=.68;
+ return contact;
 }
 function tickConvoy(s,dt){
  const q=s.convoy;
@@ -252,9 +284,17 @@ function tickConvoy(s,dt){
   }
  }
  if(q.defenders&&!q.attackers)q.escortTime+=dt;
- const speed=q.defenders?(q.attackers?160:250):q.attackers?35:70;
- q.d=Math.min(q.length,q.d+speed*dt);q.progress=q.d/q.length*100;
+ const t=q.target,x=t.x,y=t.y;
+ // Ease off before a bend and carry speed briefly as crews enter or leave.
+ const ahead=pointAt(q.path,Math.min(q.length,q.d+135));
+ const cruise=q.defenders?(q.attackers?175:250):q.attackers?35:70;
+ const cornerSpeed=Math.max(125,250*Math.cos(ahead.a-t.a));
+ const goal=Math.min(cruise,cornerSpeed);
+ q.braking=goal<q.speed-8;
+ q.speed+=clamp(goal-q.speed,-260*dt,115*dt);
+ q.d=Math.min(q.length,q.d+q.speed*dt);q.progress=q.d/q.length*100;
  travel(s,q);
+ if(dt>0){t.vx=(t.x-x)/dt;t.vy=(t.y-y)/dt;}
  if(q.progress>=100)finishConvoy(s,q,0);
  else if(q.clock<=0)finishConvoy(s,q,1);
 }
@@ -274,5 +314,5 @@ function status(s){
  if(q.done)return q.winner===playerTeam?'Convoy won':'Convoy lost';
  return `Convoy ${Math.ceil(q.clock)}s · ${Math.floor(q.progress)}%`;
 }
-return {beginRadio,beginConvoy,finishRadio,hitConvoy,tick,ai,wreck,allied,present,status};
+return {beginRadio,beginConvoy,finishRadio,hitConvoy,ramConvoy,tick,ai,wreck,allied,present,status};
 });

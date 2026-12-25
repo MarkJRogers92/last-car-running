@@ -1,6 +1,6 @@
 # Airwaves driving guide
 
-[Play Build 82](https://markjrogers92.github.io/last-car-running/). Choose **Full** for **Map size** in Settings and pick an arena. The four new events are under **More Modes**. The field waits for you to accelerate. Hold **W**, **↑**, **RT** or **Gas**.
+[Play Last Car Running](https://markjrogers92.github.io/last-car-running/). Choose **Full** for **Map size** in Settings and pick an arena. Find the races and Convoy under **More Modes**. The field waits for you to accelerate. Hold **W**, **↑**, **RT** or **Gas**.
 
 ## Get to the line
 
@@ -13,11 +13,13 @@
 
 ## Follow the carrier
 
-Both Convoy events put three escorts against three raiders. Your two teammates have mint markers. Wrecked cars return near the carrier. Open the map with **M** and pin the objective with **O**, the left bumper or the objective button.
+Both Convoy events put three escorts against three raiders. Your two teammates have mint markers. Wrecked cars return near the carrier. Your car is briefly protected after a wreck. You can contest the ring again when that protection ends. Open the map with **M** and pin the objective with **O**, the left bumper or the objective button.
 
-**Escort convoy** — Drive inside the gold ring. One escort halves incoming damage to the carrier. Clear all raiders from the ring for full speed. If a teammate is already inside, run interference on the nearest pursuer.
+**Escort convoy** — Stay inside the gold ring to halve incoming damage. The stripe across the back doors turns mint while the shield holds. Watch the brake lights and ease off before a bend so you stay with the carrier. When a teammate has it covered, intercept the nearest raider. Clear the ring of raiders to reach full speed.
 
-**Raid convoy** — Knock the escorts out of the ring, then fire at the carrier or ram it. Staying inside the ring slows the delivery. Raiders win if the carrier loses all its armor or fails to reach the destination in 125 seconds.
+**Raid convoy** — Stay in the ring to slow the carrier. Knock the last escort out and the stripe turns amber. That’s your opening for full damage. Fire as you close in, or leave a gap and boost into the back doors as the truck brakes. Matching its speed won’t score a ram. A heavy vehicle needs less of a speed advantage to land a hit. Raiders win if the carrier loses all its armor or fails to reach the destination in 125 seconds.
+
+Change **Rivals** in the garage to set how quickly opponents return fire. Your teammates keep the same pace.
 
 The crew report shows time inside the ring and damage each raider dealt to the carrier. Wrecks and car mastery still advance when you finish an event.
 

@@ -4,6 +4,14 @@ Take on five rivals across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 83 · Convoy handling
+
+The carrier slows before turns, giving you a warning with its brake lights. Watch the stripe on the back doors. Mint means an escort is shielding the load. Amber means the carrier takes full damage.
+
+**Escorts** can cover the rear or break away to intercept a raider. **Raiders** need a run-up for a hard hit. Matching the carrier’s speed won’t damage it, and a glancing hit lets you keep driving along its side. Heavier cars can land a hit with less of a speed advantage.
+
+In Hillcrest, the carrier and radio bus now pass beside the East Valley jump so you can choose whether to take it.
+
 ## Build 82 · Airwaves
 
 Pick a full-size arena and open **More Modes**. **Combat race** puts four armed cars on a six-gate course. **Rival duel** gives you one opponent and the same finish line. **Escort convoy** and **Raid convoy** put you on opposite sides of a three-on-three fight over a moving carrier.
