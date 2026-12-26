@@ -3964,7 +3964,8 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
   if(t<holdUntil&&stillLoading()){
    const pg=window.LCRRoad?.progress?.(state);
    if(pg)loadingSign(pg[0],pg[1]);
-   draw(dt);return;
+   // Shader compilation and asset uploads are not a measure of driving speed.
+   draw(0);return;
   }
   release();
  }

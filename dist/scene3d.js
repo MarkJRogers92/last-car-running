@@ -707,7 +707,7 @@ function additiveFace(pts,col,alpha){
  if(gpu?.add)gpu.add(pts,col,alpha);
  else face(pts,col,1.25,false,Math.min(.85,alpha*.7),-2,true);
 }
-const scorchMap=new WeakMap();
+const scorchMap=new WeakMap(),fireContours=new WeakMap();
 function recordScorch(s,flashes){
  let store=scorchMap.get(s);
  if(!store||s.time<store.lastTime){store={seen:new Set(),list:[],down:[],lastTime:s.time};scorchMap.set(s,store);}
@@ -807,6 +807,7 @@ let soft=false;
 // depend on this budget. Photo mode always uses the full detail setting.
 let fxLevel=0;
 const pacing=new WeakMap();
+const blastRadius=d=>74*(d.wreck?1:.76)*d.power;
 function effectLevel(s,o){
  if(o.photo||o.mode!=='playing'&&o.mode!=='replay')return 0;
  let p=pacing.get(s);
@@ -818,11 +819,20 @@ function effectLevel(s,o){
   if(p.slow>.27){p.level=Math.min(2,p.level+1);p.slow=0;}
   if(p.clear>1.6&&p.level){p.level--;p.clear=0;}
  }
- // Several overlapping fireballs have their own shared particle budget.
- // The next frame automatically regains detail once the blasts die down.
+ // Only count fireballs in the draw volume. A pile-up behind the camera
+ // shouldn't lower the particle budget or shorten road reflections.
  let fires=0;
  const list=scorchMap.get(s)?.list;
- if(list)for(let i=list.length-1;i>=0&&s.time-list[i].t<1.3;i--)fires++;
+ if(list)for(let i=list.length-1;i>=0&&s.time-list[i].t<1.3;i--){
+  const d=list[i];
+  if(!cam){fires++;continue;}
+  if(!visible(d.x,d.y,190))continue;
+  // Budget by the screen area the blast covers. A fireball spanning
+  // a third of the picture height counts as one, smaller ones cost less.
+  const depth=view([d.x,d.y,d.z])[2];
+  const span=6*blastRadius(d)*f/(h*Math.max(NEAR,depth));
+  fires+=Math.min(1,span*span);
+ }
  return Math.max(p.level,fires>=7?2:fires>=4?1:0);
 }
 const BLAST=0,SMOKE=1,FLAME=2;
@@ -1000,9 +1010,9 @@ function blastGain(x,y){
 // A fireball: simulated bursts, rolling ground smoke, sparks and dark smoke
 // that lingers after the light has gone.
 function fireball(d,time,calm){
- const age=time-d.t,k=d.power,big=d.wreck?1:.76;
+ const age=time-d.t,k=d.power;
  if(age>3.1||!visible(d.x,d.y,190))return;
- const gain=blastGain(d.x,d.y),heat=(calm?.62:1)*gain,floor=d.z,seed=Math.round(d.x*3+d.y*7)%997,size=74*big*k*(.78+.22*gain);
+ const gain=blastGain(d.x,d.y),heat=(calm?.62:1)*gain,floor=d.z,seed=Math.round(d.x*3+d.y*7)%997,size=blastRadius(d)*(.78+.22*gain);
  // Layered smoke covers the same pixels repeatedly. Thin it faster than
  // the orange light so a pileup stays visible through the plume.
  const smoke=gain*gain;
@@ -1065,10 +1075,10 @@ function drawScorch(s,flashes,time){
   if(d.covered)continue;
   if(!d.contours){
    const seed=Math.round(d.x+d.y*3)%991;
-   d.contours=Array.from({length:8},(_,k)=>Array.from({length:22},(_,i)=>{
+   d.contours=Array.from({length:8},(_,k)=>Object.freeze(Array.from({length:22},(_,i)=>{
     const th=i*TAU/22,q=d.r*(1.22-k*.135)*(1+.13*Math.sin(th*3+seed)+.09*Math.sin(th*5+seed*2+k*.4)+.05*Math.sin(th*8+seed+k));
     return [d.x+q*Math.cos(th),d.y+q*Math.sin(th),d.z+.18+k*.012];
-   }));
+   })));
   }
   const step=fxLevel?2:1;
   for(let k=0;k<8;k+=step){
@@ -1254,9 +1264,12 @@ function weatherOverlay(s,calm){
   ctx.fillStyle='rgba(137,157,170,'+(fog*.09)+')';ctx.fillRect(0,0,w,h);
   for(let i=0;i<3;i++){
    const width=w*(.32+i*.08),x=(s.time*(9+i*6)+i*w*.43)%(w+width)-width,y=h*(.36+i*.16)+Math.sin(s.time*.17+i*2.1)*h*.055;
-   const mist=ctx.createRadialGradient(x,y,0,x,y,width*.7);
+   // Outside the last stop the mist is completely transparent.
+   const radius=width*.7;
+   if(x+radius<0||x-radius>w)continue;
+   const mist=ctx.createRadialGradient(x,y,0,x,y,radius);
    mist.addColorStop(0,'rgba(178,195,201,'+(fog*(.09+i*.018))+')');mist.addColorStop(1,'rgba(165,185,200,0)');
-   ctx.fillStyle=mist;ctx.fillRect(x-width,y-width,width*2,width*2);
+   ctx.fillStyle=mist;ctx.fillRect(x-radius,y-radius,radius*2,radius*2);
   }
  }
  if(rain>.015){
@@ -1312,21 +1325,34 @@ function drawSkids(s,time){
   for(const side of [-1,1])face([at(a,side,-1.9),at(a,side,1.9),at(b,side,1.9),at(b,side,-1.9)],a.surface==='grass'?'#58472e':a.surface==='sand'?'#a17d54':'#100f19',1,true,opacity,-1);
  }
 }
+// The outline is fixed for the life of a spill. Only the opacity and
+// flames animate. Replay slots can later hold a different spill.
+const sootLayers=[[1.1,.2,.2],[1.02,.26,.3],[.93,.32,.36]];
+const flameLayers=[[.96,.4,'#ff4d1e',.1],[.84,.46,'#ff4d1e',.13],[.7,.52,'#ff5a20',.13],[.55,.58,'#ff9c2e',.15],[.38,.64,'#ffb040',.17]];
+function spillContours(f,z){
+ const old=fireContours.get(f);
+ if(old&&old.x===f.x&&old.y===f.y&&old.z===z&&old.r===f.r)return old;
+ const spill=UNIT[36].map(([u,v],i)=>{
+  const a=i*TAU/36+f.x*.7,k=.94+.065*Math.sin(a*3)+.015*Math.sin(a*5+f.y);
+  return [u*k,v*k];
+ });
+ const ring=([scale,h])=>{
+  const r=f.r*scale;
+  return Object.freeze(spill.map(([u,v])=>[f.x+r*u,f.y+r*v,z+h]));
+ };
+ const shape={x:f.x,y:f.y,z,r:f.r,soot:sootLayers.map(ring),fire:flameLayers.map(ring)};
+ fireContours.set(f,shape);
+ return shape;
+}
 function firePools(s,time,quiet,calm){
  if(!s.fires?.length)return;
  const mul=calm?.6:1,flames=calm?4:5;
  for(const f of s.fires){
   if(!visible(f.x,f.y,f.r+45))continue;
   const fade=limit(f.life/1.1,0,1),z=f.z||0;
-  // An uneven puddle that fades out at its rim, not a cut disc. It stays
-  // convex, which is much cheaper to fill.
-  const spill=UNIT[36].map(([u,v],i)=>{
-   const a=i*TAU/36+f.x*.7,k=.94+.065*Math.sin(a*3)+.015*Math.sin(a*5+f.y);
-   return [u*k,v*k];
-  });
-  const ring=(r,h)=>spill.map(([u,v])=>[f.x+r*u,f.y+r*v,z+h]);
-  for(const [r,h,k] of [[1.1,.2,.2],[1.02,.26,.3],[.93,.32,.36]])face(ring(f.r*r,h),'#1b0e0d',1,true,k*fade);
-  for(const [r,h,c,k] of [[.96,.4,'#ff4d1e',.1],[.84,.46,'#ff4d1e',.13],[.7,.52,'#ff5a20',.13],[.55,.58,'#ff9c2e',.15],[.38,.64,'#ffb040',.17]])additiveFace(ring(f.r*r,h),c,k*fade*mul);
+  const {soot,fire}=spillContours(f,z);
+  for(let i=0;i<soot.length;i++)face(soot[i],'#1b0e0d',1,true,sootLayers[i][2]*fade);
+  for(let i=0;i<fire.length;i++)additiveFace(fire[i],flameLayers[i][2],flameLayers[i][3]*fade*mul);
   gpu?.halo([f.x,f.y,z+14],f.r*.95,'#ff6628',.28*fade*mul,true);
   if(soft){
    blaze([f.x,f.y,z],calm?4:7,f.r*.62,1.05*fade*mul,{wide:f.r*.72,quiet,seed:Math.round(f.x)%97,floor:z-3});
@@ -1900,7 +1926,8 @@ function pose(c,m,stage,tr,axle,hinged){
   Object.assign(burn,{wreck:limit(age/.3,.15,1),ember:.16+.84*Math.exp(-age/4.5),seed:c.id*3.1+c.type,lost:(front>0?2:0)+(side>0?0:1)});
  }
  const paddle=paddleAngle(c);
- const wheels=Float32Array.from([0,1,2,3].flatMap(i=>[0,0,m.wheelZ?.[i]||0]));
+ const wheels=new Float32Array(12);
+ for(let i=0;i<4;i++)wheels[3*i+2]=m.wheelZ?.[i]||0;
  const dents=new Float32Array(32);for(let i=0;i<Math.min(8,c.metal?.dents?.length||0);i++){const d=c.metal.dents[i],k=i*4;dents[k]=limit(d.x,-1,1);dents[k+1]=limit(d.y,-1,1);dents[k+2]=limit(d.depth,0,1);}
  return {...burn,body,paddle,panel:hinged?basis(hinged):null,road:basis(axle),wheels,dents,roof:limit(c.metal?.roof||0,0,1),lamps:brokenLamps(c),highBeam:!!c.highBeam,spin:m.spin,steer:m.steer||0,stage,brakes:m.brakes,alive,dirt:m.dirt,
   hit:alive&&c.hit>0?limit(c.hit/.15,0,1):0,struck:c.panels?.marks?.at(-1),
@@ -2012,7 +2039,7 @@ function roadMotion(s,reduce,calm){
   m.wheelZ??=[0,0,0,0];m.wheelV??=[0,0,0,0];
   const bridge=c.deck>=0?s.bridges?.[c.deck]:null;
   for(let wi=0;wi<4;wi++){
-   const wx=c.x+xs[wi]*Math.cos(c.a)-ys[wi]*Math.sin(c.a),wy=c.y+xs[wi]*Math.sin(c.a)+ys[wi]*Math.cos(c.a);
+   const wx=c.x+xs[wi]*ca-ys[wi]*sa,wy=c.y+xs[wi]*sa+ys[wi]*ca;
    let target=z>1?-2.8:0;
    if(s.full&&Math.abs(z)<1&&root.LCRArenas?.terrainAt){
     const floor=bridge&&root.LCRArenas.elevation?root.LCRArenas.elevation(bridge,bridge.vertical?wy-bridge.y:wx-bridge.x):root.LCRArenas.terrainAt(s,wx,wy).z;
@@ -4648,10 +4675,10 @@ function draw(g,s,o){
  if(!isGarage&&(s.broadcast||s.convoy))root.LCRTrafficFX?.draw(s,{face,halo,sign,visible,quiet:o.reduce||calm});
  if(!isGarage&&!o.photo&&!cam.replay)for(const q of s.pickups)if(!s.full||visible(q.x,q.y,45))supplyStand(q,s,o.reduce||calm);
  gpu?.body(true);
- const hulks=s.hulks||[],hulkIds=new Set(hulks.filter(q=>q&&q.born<=s.time).map(q=>q.id));
+ const hulks=s.hulks||[];
  for(const c of s.cars){
   if(c.sunk){if(!isGarage&&visible(c.x,c.y,160))sunkSplash(c,s.time,o.reduce||calm);continue;}
-  if(hulkIds.has(c.id)&&c.hp<=0)continue;
+  if(c.hp<=0&&hulks.some(q=>q&&q.id===c.id&&q.born<=s.time))continue;
   gpu?.veil?.(c.id&&!o.photo&&!cam.replay?sheerness(c,o.dt):1);
   if(!c.id||!isGarage&&(!s.full||visible(c.x,c.y,105)))model(c,s.time,s.props,admission,s.chapter||s.full,!c.id&&o.boosting,o.reduce,calm);
  }

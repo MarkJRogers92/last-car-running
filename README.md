@@ -4,6 +4,20 @@ Take on up to eleven opponents across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 90 · Storm performance
+
+- The game reuses the outlines of burning fuel and scorch marks, so it spends less time drawing busy crash scenes.
+- Explosions outside the camera view no longer shorten reflections or reduce visible effects. Distant blasts count according to their size on screen.
+- Headlights, boost blur, dents, tire grip and vehicle collisions skip calculations that cannot change the result. Loading and garage frames no longer count toward the driving resolution setting.
+
+### Performance checks
+
+Run `node tools/benchmark89.cjs` to measure 60 Hz simulation steps across all six arenas and four grid sizes. Add `--browser` to sample Chrome frame intervals at 1280 × 720 with WebGL 2. The browser pass needs Chrome and a resolvable `playwright-core` package. Use `--storm` for storm conditions, `--seconds=10` for a longer sample or `--grids=6,12` for a shorter comparison. The tool serves the local build on loopback and writes JSON to standard output.
+
+For a full-quality storm check, run `node tools/benchmark89.cjs --verify-60 --storm --grids=12 --seconds=10 --size=1920x1080`. This includes the Chrome pass. Add `--boost --high-beams` to hold boost and turn on high beams. The benchmark drives and fires through ten seconds of peak storm in each arena after a short warm-up. Opponents can be knocked out and respawn, so the report includes the lowest and average number of live cars.
+
+The check fails for missed 60 Hz refreshes, browser callbacks without a fresh WebGL draw, an average under 59.9 FPS, a dip below peak storm intensity or a drop in rendering quality. It checks the internal render size, both 4× anti-aliasing passes, reflection size and distance, material detail and effects. The game still adapts on slower hardware. The storm naturally fades after about 13 seconds of driving from this starting point, so use shorter samples for a peak-storm check.
+
 ## Build 89 · Heavy Impact
 
 Regular matches start with six cars. On a full map, choose **Settings → Cars including you** for 4, 6, 8, 10 or 12. A Pace Car can fill the last slot by sharing a chassis. It doesn't take a place in the career ledger. Compact maps keep four cars.
@@ -13,10 +27,6 @@ Regular matches start with six cars. On a full map, choose **Settings → Cars i
 - Hold **X** and turn for the handbrake. Countersteer to catch a slide. Reverse before pressing **X** and steering to start a J-turn. In the air, steer to turn and use gas or brake for pitch.
 - Rain builds into storms, with spray, fog and deeper puddles. Watch for grip changes on grass, gravel, sand and wood. Press **L** or use **Settings → Headlights** for high beams. Heavy contact can destroy either lamp. Repair pickups restore the bodywork and lights.
 - Contact dents, roof damage, independent wheel movement, smoke and debris follow the car. WebGL uses projected shadows and reflections from the current scene. Static scenery is prepared in nearby cells. The packed files stay available for offline play.
-
-### Performance checks
-
-Run `node tools/benchmark89.cjs` to measure 60 Hz simulation steps across all six arenas and four grid sizes. Add `--browser` to sample Chrome frame intervals at 1280 × 720 with WebGL 2. The browser pass needs Chrome and a resolvable `playwright-core` package. Use `--storm` for storm conditions, `--seconds=10` for a longer sample or `--grids=6,12` for a shorter comparison. The tool serves the local build on loopback and writes JSON to standard output.
 
 ## Build 88 · Clear fights
 

@@ -51,13 +51,14 @@ vec2 vehicleSpace(vec2 p,int i){
 }
 float castBeam(vec2 q,float z,int i){
  float x=q.x-lamps[i].x;
+ if(x< -6.||x>455.||lamps[i].z==0.)return 0.;
  vec4 kit=optics[i];
  if(kit.x>0.){
   // Cut off at the bonnet, then fan to a pair of broad overlapping pools.
   // Reject most fragments before evaluating the luminous hot spot.
-  float high=step(.5,mod(floor(kit.w/4.),2.));
+  float high=step(4.,kit.w);
   float end=mix(339.,455.,high);
-  if(lamps[i].z==0.||x< -4.||x>end||abs(q.y)>37.+.36*x)return 0.;
+  if(x< -4.||x>end||abs(q.y)>37.+.36*x)return 0.;
   float reach=smoothstep(-4.,24.,x)*(1.-smoothstep(82.,end,x));
   float height=z-lamps[i].y-kit.y+x*.058;
   float cutoff=1.-smoothstep(3.,17.+x*.058,height);
@@ -67,7 +68,7 @@ float castBeam(vec2 q,float z,int i){
   float beam=min(1.14,cone)*reach*cutoff*(1.-dead)*(1.-smoothstep(22.,68.,-height))*lamps[i].z;
   return beam*(1.+.26*high);
  }
- float high=step(.5,mod(floor(optics[i].w/4.),2.)),end=mix(285.,395.,high);
+ float high=step(4.,optics[i].w),end=mix(285.,395.,high);
  if(x>end)return 0.;
  float mask=mod(floor(optics[i].w),4.),dead=q.y<0.?mod(mask,2.):mod(floor(mask/2.),2.);
  float width=11.+max(0.,x)*mix(.23,.30,high);
@@ -710,8 +711,8 @@ out vec4 frag;
 void main(){
  vec2 c=uv-.5;
  vec3 col=texture(src,uv).rgb;
- if(rush>0.){
-  // Boost stretches the edges of the picture. The middle stays sharp.
+ // Inside the sharp center all seven extra samples would read the same pixel.
+ if(rush>0.&&dot(c,c)>.22*.22){
   float edge=smoothstep(.22,.72,length(c))*rush;
   vec3 sum=col;
   for(int i=1;i<6;i++)sum+=texture(src,uv-c*edge*.016*float(i)).rgb;
@@ -782,6 +783,7 @@ void main(){
  if(!wheel){
   vec2 place=vec2(p.x/max(1.,damage.z),p.y/max(1.,damage.w));
   for(int i=0;i<8;i++){
+   if(dents[i].z==0.)continue;
    vec2 radius=max(vec2(dents[i].w),vec2(.18));
    vec2 d=(place-dents[i].xy)/radius;
    float impact=dents[i].z*exp(-dot(d,d)*3.6)*smoothstep(4.,10.,p.z);
@@ -1165,6 +1167,16 @@ void main(){
  if(cover+t<.003)discard;
  frag=vec4(c,cover);
 }`;
+// Fire pools and scorch marks have immutable contours. Reuse the exact
+// triangle order, including the ear clipping for concave silhouettes.
+const contourOrders=new WeakMap();
+function triangleOrder(points){
+ if(points.length<5)return null;
+ if(!Object.isFrozen(points))return triangulate(points);
+ let order=contourOrders.get(points);
+ if(order===undefined){order=triangulate(points);contourOrders.set(points,order);}
+ return order;
+}
 function triangulate(points){
  const n=points.length;
  if(n<5)return null;
@@ -1448,7 +1460,7 @@ function pipeline(gl){
    gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,null);
    gl.activeTexture(gl.TEXTURE1);gl.depthMask(true);
   }
-  return {draw,resize,show,full};
+  return {draw,resize,show,full,samples:Math.min(most,4)};
  }
  const grain=gl.createTexture(),bytes=new Uint8Array(256*256);
  let seed=7409;
@@ -2170,7 +2182,7 @@ function pipeline(gl){
   const output=ctx.canvas;
   // First, so that a new drawing size takes effect whole. A frame later the
   // mirror picture would be missing, and every reflection would blink.
-  pace(dt);
+  if(mode!=='garage')pace(dt);
   if(!smallW||canvas.width!==output.width||canvas.height!==output.height)size(output.width,output.height);
   if(canvas.hidden)canvas.hidden=false;
   ctx.clearRect(0,0,w+1,h+1);
@@ -2254,7 +2266,7 @@ function pipeline(gl){
    const large=new Float32Array(b.verts.length*2);large.set(b.verts);b.verts=large;
   }
   const v=b.verts,red=rgb[0]*light,green=rgb[1]*light,blue=rgb[2]*light,kind=halo?3:emissive?2:deck?5:material;
-  const order=triangulate(pts);
+  const order=triangleOrder(pts);
   // Glass is opaque in the depth buffer. Pack the bay and its corner
   // into the free alpha component, preserving the face's depth bias.
   const pane=(kind===8||kind===9)&&pts.length===4&&opacity===1;
@@ -2635,6 +2647,7 @@ function pipeline(gl){
  function submit(b){
   gl.bindVertexArray(b.vao);gl.drawArrays(gl.TRIANGLES,0,b.n/stride);
  }
+ let renderedFrames=0;
  function finish(){
   // Compact maps have pickups too, but no street scenery pass.
   if(!active)stock?.choose();
@@ -2676,6 +2689,7 @@ function pipeline(gl){
   fadePass();
   gl.depthMask(true);gl.disable(gl.BLEND);gl.bindVertexArray(null);
   post?.show(look,rush,mood);
+  renderedFrames++;
  }
  function panel(pts,name,clip){
   const uv=panels.get(name);
@@ -2703,7 +2717,14 @@ function pipeline(gl){
    (s.full&&root.LCRPropModels!==undefined&&root.LCRYardModels!==undefined&&resident===s.mapName&&!stock?.waiting(standing,s)&&!stock?.waiting(root.LCRProps?.layout(s)||[],s)?1:0);
   return [done,total];
  }
- return {begin,prepare,face,finish,panel,scenery,syncAssets,waiting,progress,shade,item(...args){return stock?.item(...args);},loose(list){stock?.loose(list);},sharpness:()=>fineScreen()?scale:1,car(type,pose){return garage?garage.add(type,pose):null;},wheel(type,at,spin){garage?.wheel(type,at,spin);},
+ // The display canvas stays full size even when the HDR pass scales back.
+ // Report the actual targets on demand without synchronizing with the GPU.
+ function quality(){
+  return {renderedFrames,scale,width:post?.full.w||canvas.width,height:post?.full.h||canvas.height,
+   samples:post?.samples||0,mirrorW,mirrorH,mirrorSamples:wetSmooth?Math.min(wetMost,4):0,
+   reflectionReach:view.reflectionReach,pressure:view.pressure,detail:!!fine,particles:!!films?.ready()};
+ }
+ return {begin,prepare,face,finish,panel,quality,scenery,syncAssets,waiting,progress,shade,item(...args){return stock?.item(...args);},loose(list){stock?.loose(list);},sharpness:()=>fineScreen()?scale:1,car(type,pose){return garage?garage.add(type,pose):null;},wheel(type,at,spin){garage?.wheel(type,at,spin);},
   // Fire and smoke are ready to draw.
   smooth,films:()=>!!films?.ready(),puff(...p){if(veil<1){p[10]*=veil;p[11]*=veil;}films.add(...p);},veil(k){veil=k;if(k<1)veiled=true;},body(on,finish=1){material=on?finish:0;},
   add(pts,color,alpha,clip=7){face(pts,color,1,Math.min(.99,alpha),0,true,clip,false,false,true);},
@@ -2758,6 +2779,7 @@ function reflectionBudget(pressure=0,photo=false){
 }
 root.LCRRoad={
  pacer,reflectionBudget,
+ quality(){return !lost&&renderer?renderer.quality():null;},
  prepare(s,build){ready(s,build);},
  begin(options,build){return ready(options.s,build,options);},
  syncAssets(){renderer?.syncAssets?.();},
