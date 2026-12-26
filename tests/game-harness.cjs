@@ -29,7 +29,7 @@ function setup({saved={},focus=false,pad=null,reduce=false,coarse=false,render=f
  const ctx=vm.createContext(win);
  vm.runInContext(source('atlas.js'),ctx);
  if(sprint)vm.runInContext(source('sprint.js'),ctx);
- for(const name of ['airwaves','panel-damage','traffic',...(sprint?['race','routes']:[])])vm.runInContext(source(name+'.js'),ctx);
+ for(const name of ['motion','airwaves','panel-damage','traffic',...(sprint?['race','routes']:[])])vm.runInContext(source(name+'.js'),ctx);
  vm.runInContext(source('signal.js'),ctx);
  if(night){
   win.LCRCollapse=require(path.join(dist,'collapse.js'));

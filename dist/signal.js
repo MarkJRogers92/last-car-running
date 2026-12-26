@@ -157,7 +157,7 @@ function inPlay(c,r){
 function begin(s,book,round=0){
  if(!s.matchRules||s.air)return;
  const index=stations.indexOf(s.arena||'mall');
- const rivals=s.cars.slice(1).map(c=>{
+ const rivals=s.cars.slice(1).filter(c=>!c.house).map(c=>{
   const r=book.record[c.type];
   inPlay(c,r);
   if(s.matchRules.fresh)inPlay(s.matchRules.fresh[c.id],r);

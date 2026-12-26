@@ -197,6 +197,7 @@ function create($,garage,career,pick,save){
   opponent($('radioArt'),s.cars[s.rematch||s.vendetta||(s.chapter?1:-1)]);
   list.hidden=!roll||!!s.campaign;
   if(!roll)return;
+  list.setAttribute('data-crowded',String(s.cars.length>6));
   while(list.children.length<s.cars.length-1){
    const row=document.createElement('div'),pic=document.createElement('i');pic.className='portrait';
    row.append(pic,document.createElement('b'),document.createElement('small'));list.append(row);

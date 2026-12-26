@@ -1,8 +1,22 @@
 # Last Car Running
 
-Take on five rivals across six arenas. Be the last car running.
+Take on up to eleven opponents across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
+
+## Build 89 · Heavy Impact
+
+Regular matches start with six cars. On a full map, choose **Settings → Cars including you** for 4, 6, 8, 10 or 12. A Pace Car can fill the last slot by sharing a chassis. It doesn't take a place in the career ledger. Compact maps keep four cars.
+
+- Aim for a rear corner to spin a lighter opponent. Slam them into deep water, machinery, a generator or the moving mall tram. A recent shove earns the knockout.
+- Wrecks stay on the road after a respawn. Push them into place for cover and shoot them to set off a second blast. A burning wreck can explode on its own. Shoot hostile mines, missiles and explosive rounds to intercept them.
+- Hold **X** and turn for the handbrake. Countersteer to catch a slide. Reverse before pressing **X** and steering to start a J-turn. In the air, steer to turn and use gas or brake for pitch.
+- Rain builds into storms, with spray, fog and deeper puddles. Watch for grip changes on grass, gravel, sand and wood. Press **L** or use **Settings → Headlights** for high beams. Heavy contact can destroy either lamp. Repair pickups restore the bodywork and lights.
+- Contact dents, roof damage, independent wheel movement, smoke and debris follow the car. WebGL uses projected shadows and reflections from the current scene. Static scenery is prepared in nearby cells. The packed files stay available for offline play.
+
+### Performance checks
+
+Run `node tools/benchmark89.cjs` to measure 60 Hz simulation steps across all six arenas and four grid sizes. Add `--browser` to sample Chrome frame intervals at 1280 × 720 with WebGL 2. The browser pass needs Chrome and a resolvable `playwright-core` package. Use `--storm` for storm conditions, `--seconds=10` for a longer sample or `--grids=6,12` for a shorter comparison. The tool serves the local build on loopback and writes JSON to standard output.
 
 ## Build 88 · Clear fights
 
