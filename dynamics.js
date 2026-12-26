@@ -8,6 +8,7 @@
  // models. Long vehicles gain real room while the arcade wedge stays nimble.
  const sizes=[[29,15],[37,18],[33,17],[25,15.8],[35,16.5],[38,19.5],[37.7,18.1],[37.6,18],[34,19],[36,18.5],[39,21]];
  const dimensions=type=>sizes[type]||sizes[0];
+ const radii=sizes.map(([l,w])=>Math.hypot(l,w));
  const axes=c=>{const co=Math.cos(c.a||0),si=Math.sin(c.a||0);return [[co,si],[-si,co]];};
  const dot=(x,y,a)=>x*a[0]+y*a[1];
  function support(c,axis,sign){
@@ -16,19 +17,18 @@
  }
  function contact(a,b){
   if(!a||!b)return null;
-  const dx=b.x-a.x,dy=b.y-a.y,[la0,wa0]=dimensions(a.type),[lb0,wb0]=dimensions(b.type);
-  if(dx*dx+dy*dy>(Math.hypot(la0,wa0)+Math.hypot(lb0,wb0))**2)return null;
-  const axesA=axes(a),axesB=axes(b);
+  const dx=b.x-a.x,dy=b.y-a.y;
+  if(dx*dx+dy*dy>((radii[a.type]||radii[0])+(radii[b.type]||radii[0]))**2)return null;
+  const axesA=axes(a),axesB=axes(b),[la,wa]=dimensions(a.type),[lb,wb]=dimensions(b.type),distance=Math.hypot(dx,dy)||1;
   let best=Infinity,nx=0,ny=0,source=0,aligned=-1,alignX=0,alignY=0,alignDepth=Infinity,alignSource=0;
   for(let sourceIndex=0;sourceIndex<4;sourceIndex++){
    const axis=sourceIndex<2?axesA[sourceIndex]:axesB[sourceIndex-2];
-   const [la,wa]=dimensions(a.type),[lb,wb]=dimensions(b.type);
    const ra=Math.abs(dot(...axis,axesA[0]))*la+Math.abs(dot(...axis,axesA[1]))*wa;
    const rb=Math.abs(dot(...axis,axesB[0]))*lb+Math.abs(dot(...axis,axesB[1]))*wb;
    const dist=dot(dx,dy,axis),overlap=ra+rb-Math.abs(dist);
    if(overlap<=0)return null;
    if(overlap<best){best=overlap;const s=dist<0?-1:1;nx=axis[0]*s;ny=axis[1]*s;source=sourceIndex;}
-   const alignment=Math.abs(dist)/(Math.hypot(dx,dy)||1);
+   const alignment=Math.abs(dist)/distance;
    if(alignment>aligned){aligned=alignment;alignX=axis[0]*(dist<0?-1:1);alignY=axis[1]*(dist<0?-1:1);alignDepth=overlap;alignSource=sourceIndex;}
   }
   // A few units of overlap difference can choose the wrong face at a square
@@ -69,7 +69,14 @@
   if((s?.bridges||[]).some(b=>{const u=b.vertical?x-b.x:y-b.y,v=b.vertical?y-b.y:x-b.x;return Math.abs(u)<b.reach&&Math.abs(v)<b.r;}))return 'wood';
   let road=false;
   for(const r of s?.roads||[]){
-   for(let i=2;i<r.pts.length;i+=2)if(segmentDistance(x,y,r.pts[i-2],r.pts[i-1],r.pts[i],r.pts[i+1])<r.width*.56){road=true;break;}
+   // Four tire probes per car use the same test. Skip the projection
+   // only when the entire widened segment is clear of this sample.
+   const p=r.pts,pad=r.width*.56;
+   for(let i=2;i<p.length;i+=2){
+    if(x<Math.min(p[i-2],p[i])-pad||x>Math.max(p[i-2],p[i])+pad||
+       y<Math.min(p[i-1],p[i+1])-pad||y>Math.max(p[i-1],p[i+1])+pad)continue;
+    if(segmentDistance(x,y,p[i-2],p[i-1],p[i],p[i+1])<pad){road=true;break;}
+   }
    if(road)break;
   }
   if(road||!s?.roads?.length)return wet>.06?'wet':'asphalt';
