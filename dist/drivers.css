@@ -153,3 +153,13 @@
  #rivalGrid .portrait{width:min(100%,10dvh);margin:auto}
  #rivalGrid small{display:none}
 }
+/* Keep the larger field clear of the driver and the touch controls. */
+#rivalGrid[data-crowded=true]{flex-wrap:wrap;width:min(91%,680px);gap:4px;top:19%;font-size:clamp(12px,1.6vw,16px)}
+#rivalGrid[data-crowded=true] div{width:calc(16.66% - 5px);max-width:98px;padding:3px 2px}
+#rivalGrid[data-crowded=true] .portrait{width:min(100%,10dvh);margin:auto}
+#rivalGrid[data-crowded=true] b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(max-width:620px),(max-height:550px){
+ #rivalGrid[data-crowded=true]{top:26%;width:92%;font-size:12px;gap:2px}
+ #rivalGrid[data-crowded=true] small{display:none}
+ #rivalGrid[data-crowded=true] div{width:calc(16.66% - 3px)}
+}

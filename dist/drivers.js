@@ -189,6 +189,7 @@ function create($,garage,career,pick,save){
      s.chapter&&s.chapter!=='boss'?s.cars[1]?.type:undefined,false);
   list.hidden=!roll;
   if(!roll)return;
+  list.setAttribute('data-crowded',String(s.cars.length>6));
   while(list.children.length<s.cars.length-1){
    const row=document.createElement('div'),pic=document.createElement('i');pic.className='portrait';
    row.append(pic,document.createElement('b'),document.createElement('small'));list.append(row);
@@ -196,7 +197,7 @@ function create($,garage,career,pick,save){
   for(let i=0;i<list.children.length;i++){
    const c=s.cars[i+1],row=list.children[i];row.hidden=!c;if(!c)continue;
    const [pic,name,car]=row.children;portrait(pic,c.type,false);
-   name.textContent=cast[c.type]?.name||c.spec.name;
+   name.textContent=c.house?'Pace Car':cast[c.type]?.name||c.spec.name;
    car.textContent=c.id===s.rematch?'REMATCH +400':s.air?.lead.id===c.id&&s.air.tied?'TIED 1–1':c.id===s.invited?(s.air?.called?'CALLED OUT':'UNFINISHED'):c.spec.name;
    row.setAttribute('data-rematch',String(c.id===s.rematch));
    row.setAttribute('data-grudge',String(!!c.vendetta));

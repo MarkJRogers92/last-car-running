@@ -182,6 +182,36 @@ function plan(s){
  }
  // The carriageway wins over everything beside it.
  g.globalCompositeOperation='source-over';road(6,'#000000');
+ // Project static silhouettes once, along the light vector used by the
+ // corresponding sky. Alpha in the pavement map is unused by its materials.
+ const [u,v]={mall:[.8,-.36],fossil:[.94,.31],drivein:[.76,-.63],ironworks:[.8,.24],suburbs:[.83,.50],pier:[.63,.72]}[where];
+ g.globalCompositeOperation='destination-out';
+ const project=(x,y,w,h,z,alpha)=>{
+  const a=-u*z*.62,d=-v*z*.62;
+  const points=[[x,y],[x+w,y],[x+w,y+h],[x,y+h]];
+  // Sweep the two exposed walls to their roof-edge projections.
+  g.fillStyle='rgba(0,0,0,'+alpha+')';
+  for(const i of [a>0?1:3,d>0?2:0]){
+   const [px,py]=points[i],[qx,qy]=points[(i+1)%4];
+   g.beginPath();g.moveTo(px,py);g.lineTo(qx,qy);g.lineTo(qx+a,qy+d);g.lineTo(px+a,py+d);g.closePath();g.fill();
+  }
+ };
+ for(const p of s.props){
+  if(p.kind!=='wall'||p.broken||!heights[p.style]||p.style==='lawn'||p.style==='slag')continue;
+  const h=p.height||heights[p.style];
+  project(p.x,p.y,p.w,p.h,h,.30);
+  for(const q of storeys(s,p))if(q.top)project(q.x,q.y,q.w,q.h,q.top-(p.baseZ||0),.16);
+ }
+ g.lineCap='round';
+ for(const o of P?.fixed(s)||[]){
+  if(!['maple','fir','palm','shrub'].includes(o.m))continue;
+  const k=o.k||1,len=(o.m==='shrub'?12:o.m==='fir'?62:47)*k;
+  g.strokeStyle='rgba(0,0,0,.30)';g.lineWidth=5*k;
+  g.beginPath();g.moveTo(o.x,o.y);g.lineTo(o.x-u*len,o.y-v*len);g.stroke();
+  g.fillStyle='rgba(0,0,0,.23)';g.beginPath();
+  g.arc(o.x-u*len,o.y-v*len,len*.48,0,7);g.fill();
+ }
+ g.globalCompositeOperation='source-over';
  return cv;
 }
 // Rows of parking spaces, wherever a building stands well back from the kerb.

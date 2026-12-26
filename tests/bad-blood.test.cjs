@@ -3,7 +3,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),vm=requir
 const {W,A,setup,source}=require('./game-harness.cjs');
 const key='lcr-career-v29';
 function simulation(){
- const ctx={LCRArenas:A};
+ const ctx={LCRArenas:A,LCRDynamics:require('../dist/dynamics.js'),LCRImpact:require('../dist/impact.js')};
  vm.runInNewContext(source('world.js').replace('return {WIDTH,HEIGHT,bounds,','return {ai,opponent,detour,WIDTH,HEIGHT,bounds,'),ctx);
  return ctx.Wreck;
 }
