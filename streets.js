@@ -230,6 +230,20 @@ function plan(s){
  }
  // The carriageway wins over everything beside it.
  g.globalCompositeOperation='source-over';road(6,'#000000');
+ // Buildings already cast into the depth map. Add only the placed trees
+ // that have no solid silhouette there, using the same direction as the sky.
+ const [u,v]={mall:[.8,-.36],fossil:[.94,.31],drivein:[.76,-.63],ironworks:[.8,.24],suburbs:[.83,.50],pier:[.63,.72]}[where];
+ g.globalCompositeOperation='destination-out';
+ g.lineCap='round';
+ for(const o of P?.fixed(s)||[]){
+  if(!['maple','fir','palm','shrub'].includes(o.m))continue;
+  const k=o.k||1,len=(o.m==='shrub'?12:o.m==='fir'?62:47)*k;
+  g.strokeStyle='rgba(0,0,0,.30)';g.lineWidth=5*k;
+  g.beginPath();g.moveTo(o.x,o.y);g.lineTo(o.x-u*len,o.y-v*len);g.stroke();
+  g.fillStyle='rgba(0,0,0,.23)';g.beginPath();
+  g.arc(o.x-u*len,o.y-v*len,len*.48,0,7);g.fill();
+ }
+ g.globalCompositeOperation='source-over';
  return cv;
 }
 // Rows of parking spaces, wherever a building stands well back from the kerb.
