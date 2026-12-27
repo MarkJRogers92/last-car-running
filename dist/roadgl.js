@@ -139,8 +139,8 @@ vec3 localLight(vec2 p){
 // flashes, tail lamps and street pools, with the cars' shadows in alpha.
 // `beam` holds headlight strength and direction, so the grain can catch it.
 const groundLight=`
-void groundLight(vec2 p,out vec4 glow,out vec4 beam){
- vec3 cl=combatLight(p,0.);
+void groundLight(vec2 p,float z,out vec4 glow,out vec4 beam){
+ vec3 cl=combatLight(p,z);
 vec3 groundGlow=tame(cl,.95)+localLight(p)*.52*(1.-dim);
  glow=vec4(groundGlow,1.);beam=vec4(0.);
  for(int i=0;i<carCount;i++){
@@ -180,7 +180,7 @@ void main(){
  vec2 axis=(uv*2.-1.-lens.xy)/lens.zw;
  vec3 ray=vec3(forward*(tilt.y+axis.y*tilt.x)+vec2(-forward.y,forward.x)*axis.x,axis.y*tilt.y-tilt.x);
  glow=vec4(0.,0.,0.,1.);beam=vec4(0.);
- if(ray.z<0.)groundLight(eye.xy+ray.xy*min(eye.z/max(1e-4,-ray.z),4000.),glow,beam);
+ if(ray.z<0.)groundLight(eye.xy+ray.xy*min(eye.z/max(1e-4,-ray.z),4000.),0.,glow,beam);
 }`;
 const screenVS=`#version 300 es
 out vec2 uv;
@@ -287,7 +287,7 @@ uniform sampler2D mirror,street,plan;
 ${hill?'uniform float flip;in vec3 spot;in vec2 lean;in vec4 clip;vec2 uv;':'in vec2 uv;'}
 out vec4 frag;
 vec3 surface(vec2 p,float depth,vec3 ray){
- ${hill?'vec3 upward=normalize(vec3(-lean,1.));float climb=length(lean),incidence=max(.03,-dot(ray,upward));':'float incidence=-ray.z;'}
+ ${hill?'vec3 upward=normalize(vec3(-lean,1.));float climb=length(lean),incidence=max(.03,mix(-dot(ray,upward),-ray.z,.45));':'float incidence=-ray.z;'}
  // Roads and verges are real materials. Broad noise breaks up the repeat and
  // decides where rain has collected; low stones flood first.
  float grit=noiseAt(p*.62),wear=noiseAt(p*.094)*.50+noiseAt(p*.031)*.28+noiseAt(p*.0117)*.22;
@@ -310,6 +310,10 @@ vec3 surface(vec2 p,float depth,vec3 ray){
   vec3 apron=venue==0?vec3(.118,.104,.158):venue==1?vec3(.096,.190,.150):venue==3?vec3(.185,.120,.098):venue==6?vec3(.128,.158,.108):venue==4?vec3(.088,.150,.118):venue==5?vec3(.176,.142,.153):vec3(.330,.176,.130);
   vec3 earth=venue==1?vec3(.225,.205,.165):venue==2?vec3(.40,.235,.17):venue==3?vec3(.125,.088,.078):venue==4?vec3(.165,.150,.135):venue==6?vec3(.190,.165,.125):vec3(.16,.14,.15);
   apron=mix(apron,earth,dirt*.72*(1.-lane));
+  ${hill?`// Grass lets go of the steepest banks. The stone under it lies in layers.
+  float crag=smoothstep(.29,.40,climb+.15*(wear-.5)+.09*(grit-.5));
+  float layer=noiseAt(vec2(spot.z*.30+wear*2.4,dot(p,vec2(.013,-.011))));
+  apron=mix(apron,vec3(.262,.250,.232)*(.60+.72*layer),crag*.88);`:''}
   if(yard>0.)base=mix(base,venue==2?vec3(.250,.165,.180):venue==6?vec3(.205,.208,.214):vec3(.128,.126,.150),yard);
   if(pave>0.){
    // Slabs laid in courses, with a band of darker stone every sixth row.
@@ -406,11 +410,11 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  vec3 color=mix(base*(.76+.24*sun)*(1.-dim*.58),reflected,gloss);
  vec3 key=keyWay();
  vec3 bump=normalize(vec3(slope*1.3${hill?'-lean*1.5':''},1.));
- ${hill?'// Turned to the sky or away from it, so a bank reads at night.\n color*=clamp(1.+dot(lean,-normalize(key.xy+1e-4))*1.35,.45,1.65);':''}
+ ${hill?'// Turned to the sky or away from it, so a bank reads at night.\n float turned=dot(lean,-normalize(key.xy+1e-4));color*=clamp(1.+turned*(turned<0.?.72:1.35),.68,1.65);':''}
  color+=base*keyTint()*max(0.,dot(bump,key))*.62*sun*(1.-dim*.78);
  float relief=clamp(1.+dot(slope,vec2(.6,-.5)),.55,1.6);
  vec4 glow,beam;
- ${baked?'glow=texture(glowMap,uv);beam=texture(beamMap,uv);':'groundLight(p,glow,beam);'}
+ ${baked?'glow=texture(glowMap,uv);beam=texture(beamMap,uv);':hill?'groundLight(p,spot.z,glow,beam);':'groundLight(p,0.,glow,beam);'}
  color*=max(.53,pavement.a);
  color+=glow.rgb*(.50+.30*water+.26*fresnel)*relief;
  color+=shop.rgb*(.14+.12*water+.13*fresnel)*relief*(1.-dim*.87);

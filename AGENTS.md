@@ -16,6 +16,8 @@ Plain HTML, CSS, and vanilla JavaScript. **No bundler, no package install, no bu
 | `dist/airfield.js`, `dist/airfield-fx.js` | Redeye Airport's airliners: where each one is at any moment, its solid parts, exhaust and outline (pure rules), and how they are drawn |
 | `dist/fittings.js` | Bolt-on car parts, made in code from the `MOUNTS` measured on each car |
 | `dist/arenas.js` | Full-map bounds, districts, roads, bridges, jumps, portals, breakable shutters, pickups, and explosive FUEL barrels |
+| `dist/land.js` | Heights of Fossil Falls' ground on a 50-unit grid. Made by `tools/build95-land.cjs`; never edit it by hand |
+| `dist/hills.js` | Reads that ground: height at a point, `drape()` to cut a flat shape along it, the WebGL mesh, the plain shapes for browsers without WebGL, and the shaded picture for the maps |
 | `dist/atlas.js` | North-up radar, interactive pause map, route pins, and pickup/barrel icons |
 | `dist/sprint.js` | Night Sprint courses, medal times, checkpoint scoring, personal records and ghost playback |
 | `dist/scene3d.js` | Chase camera, 3D geometry, dynamic combat lights, scorch decals, fire/smoke/ice/shield FX, weather, reticle telemetry, Canvas 2D fallback |
@@ -135,6 +137,13 @@ git diff --check
    - Where an airliner is comes from `LCRAirfield.pose(time,phase)` and nothing else, so replays, ghosts, rivals and the map agree. Do not store a jet's speed or push it. `touch` is what a car hits, `underWing` is the reward, `blast` is the exhaust, and `within`/`screens` is the whole outline, which only the camera uses to thin a plane out (`tests/build94-airport.test.cjs`).
    - `s.aprons` lists paved ground that is not a road. Tyres hold there as on a road, and `dress()` treats it as open concrete.
    - `dist/airport-models.js` has no tag in `index.html`. `fetchAirport()` in `dist/roadgl.js` asks for it when somebody picks the airport, and the `?v=` is there and in `dist/sw.js`. Three models come from Meshy through `tools/build94-airport.py`, which makes the rest itself. Plain shapes for shadows and Canvas come from `tools/build94-landmarks.py`.
+   - **Real hills (Build 95).** `s.hills[0].kind==='land'` marks an arena whose ground rolls, and `LCRArenas.rolling(s)` asks. Only `fossil` does. `terrainAt()` gives height and slope anywhere, and an arena without land must play exactly as before.
+     - Never compare two raw heights to ask whether things are level with each other. Use `LCRArenas.apart(s,a,b)`, which measures each from its own ground. `above()` is height over the ground, `crest()` asks whether a hill stands between two points, and `coverBetween()` already includes it.
+     - Anything put on the ground needs `terrainAt()`: a hand-placed car in a test too, or it starts by falling.
+     - Fixed scenery is recorded against `LCRHills.level(s)`, a view of the arena with no hills, and lifted when it is baked. A flat mark drawn each frame goes through `lay()`, `pressed()` or `spread()` in `scene3d.js` and `show-fx.js`, or a slope cuts through it.
+     - After moving a wall, road, pad or bridge in Fossil Falls, run `node tools/build95-land.cjs`. Buildings, gates, set pieces, pads and bridge ends get level ground; woods and rocks stand on the slope.
+     - Only ground at height 0 mirrors the street. Slopes fade the mirror out over their first few feet.
+     - Fossil Falls' times from before Build 95 are dropped once (`GROUND` in `game.js`, `ground` in `routes.js`), and `career.past` keeps what they unlocked. If that ground changes enough to matter again, raise both numbers.
    - `field` in `dist/sound.js` holds recorded effects that are loaded only where they are needed, each with a stand-in from the older sounds. `turbine()` is one looping recording that follows the nearest jet; it is not a second oscillator.
    - The airport has no Bus 13 tape, so `stations` in `dist/signal.js` stays at six and `indexOf('airport')` points past the end. `book.away` counts matches in arenas without a tape.
    - The garage hides rivals, so `begin()` in `dist/roadgl.js` hides their shadows and lamps there too.

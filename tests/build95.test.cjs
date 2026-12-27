@@ -160,6 +160,24 @@ test('a saved Fossil Falls route keeps its gates but not a time from the flat',(
  assert.equal(old.points.length,6);assert.equal(old.best,null);assert.equal(now.best.splits.at(-1),360);
 });
 
+test('a browser without WebGL still draws the hills and the roads over them',()=>{
+ const s=arena(),land=H.landOf(s),faces=[];
+ const near=(x,y)=>H.sketch(land,{s,x,y,visible:()=>true,face:(pts,c,light,now,alpha,bias)=>faces.push({pts,light,bias})});
+ near(-2700,465);
+ assert.ok(faces.length>150&&faces.length<4000,'a fair number of shapes: '+faces.length);
+ assert.ok(faces.every(f=>f.pts.flat().every(Number.isFinite)&&Number.isFinite(f.light)));
+ // Each corner lies on the ground, and grass is sorted behind road, road behind paint.
+ for(const f of faces)for(const [x,y,z] of f.pts)assert.ok(Math.abs(z-H.height(land,x,y))<1);
+ assert.deepEqual([...new Set(faces.map(f=>f.bias))].sort((a,b)=>b-a),[190,75,60]);
+ faces.length=0;H.sketch(land,{s,x:900,y:465,reach:300,visible:()=>true,face:(...a)=>faces.push(a)});
+ assert.equal(faces.length,0,'level ground keeps its own tiles');
+});
+
+test('a blast on a hill lights the ground at its own height',()=>{
+ const gl=fs.readFileSync(require.resolve('../dist/roadgl.js'),'utf8');
+ assert.match(gl,/combatLight\(p,z\)/);assert.match(gl,/hill\?'groundLight\(p,spot\.z,glow,beam\);'/);
+});
+
 test('the page and the offline copy carry the land files in order',()=>{
  const html=fs.readFileSync(require.resolve('../dist/index.html'),'utf8'),at=n=>html.indexOf('src="'+n+'.js');
  assert.ok(at('land')>0&&at('land')<at('arenas')&&at('arenas')<at('hills')&&at('hills')<at('world'));

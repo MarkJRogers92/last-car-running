@@ -4,6 +4,17 @@ Take on up to eleven opponents across seven arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 95 · Real hills
+
+**Fossil Falls has hills now.** The ground itself rolls, and the roads, grass and pavements bend with it. The highest road is 28 m up by the game's own measure, well above the shop roofs.
+
+- Take a crest fast and all four wheels leave the ground. Slow down and the car hugs the road.
+- Climbing costs some speed. Coming down gives it back.
+- Hills stop shots, sights and rivals' eyes. Hide behind one, or fight from the top.
+- The steepest banks show bare rock, and both skies light the slopes. The radar and the big map shade the hills and draw a line at every step of height.
+- Buildings, bridges, jump pads and the volcano still stand on level ground, and the hills are the same every match.
+- Your Fossil Falls times start over, because the old ones were set on the flat. Everything they unlocked stays, and so do your saved routes.
+
 ## Build 94 · Final boarding
 
 **A seventh arena: Redeye Airport.** A working airport at night, with a dust storm as its second sky.
