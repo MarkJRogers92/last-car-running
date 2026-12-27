@@ -2311,7 +2311,7 @@ function pipeline(gl){
    if(count||lights)ranges.push({x,y,r,a,b,count,lights,footprint,standin,only,mesh,box:bounds(a,b)});
   };
   hillside(s);
-  standing=[...(root.LCRProps?.fixed(s)||[]),...(root.LCRProps?.cover?.(s)||[])];
+  standing=[...(root.LCRProps?.fixed(s)||[]),...(root.LCRProps?.overhead?.(s)||[]),...(root.LCRProps?.cover?.(s)||[])];
   sheets=new Map();try{build(group);}finally{recording=false;sheets=null;}
   standing.push(...(root.LCRDressing?.potted||[]));stock?.fill(standing);
   for(const b of [blocks,glows]){

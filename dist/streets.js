@@ -1827,7 +1827,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
      const t=j/6-1,a=Math.abs(t);
      rib.push([mid-9*(1-a**3),30*Math.sign(t)*Math.sqrt(1-(1-a)**1.9),1+(z-1)*(1-a**2.7),2.7+2.7*a**1.5]);
     }
-    limb(rib,['#8f7655','#b99c70','#d3bb8b','#dfcb9f','#e6d5ac','#e6d5ac','#e6d5ac','#e6d5ac','#dfcb9f','#d3bb8b','#b99c70','#8f7655']);
+    limb(rib,['#8f7655','#b99c70','#d3bb8b','#dfc595','#e6d5ac','#e6d5ac','#e6d5ac','#e6d5ac','#dfc595','#d3bb8b','#b99c70','#8f7655']);
     // A bone of the back sits on each rib, with its fin, and meets the next.
     const c=mid-9,s=width/2;
     limb([[c-s,0,z+2,2.2],[c-s+2,0,z+2,6],[c-4,0,z+2,4.4],[c+4,0,z+2,4.4],[c+s-2,0,z+2,6],[c+s,0,z+2,2.2]],'#d9c293');

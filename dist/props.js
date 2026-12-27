@@ -148,6 +148,14 @@ function bones(out,q){
  // Turned to face the traffic coming in from the west, nose down.
  put('skull',-320,232,{k,q:[-Math.sin(.12),0,Math.cos(.12),0]});
 }
+// What hangs over a road is kept apart from what stands on the ground.
+let hung=null;
+function overhead(s){
+ if(hung?.key!==s.mapName)hung={key:s.mapName,list:stood(s,v=>{
+  const out=[];for(const q of v.structures||[])if(q.mesh==='ribcage')bones(out,q);return out;
+ })};
+ return hung.list;
+}
 let kept=null;
 function fixed(s){
  if(kept?.key===s.mapName)return kept.list;
@@ -159,8 +167,7 @@ function place(s){
  // Drives and paths under the models, painted by the street baker.
  const pads=out.pads=[];
  // A landmark with a finer model stands exactly where its plain mesh does.
- for(const q of s.structures||[])if(q.mesh==='ribcage')bones(out,q);
- else if(FINE[q.mesh])out.push({m:fine(q.mesh),x:q.x,y:q.y,z:q.z,a:q.angle,k:q.size/FINE[q.mesh],...(q.mesh==='airliner'?{dye:livery(s,q),own:q,thin:.24}:{})});
+ for(const q of s.structures||[])if(FINE[q.mesh]&&q.mesh!=='ribcage')out.push({m:fine(q.mesh),x:q.x,y:q.y,z:q.z,a:q.angle,k:q.size/FINE[q.mesh],...(q.mesh==='airliner'?{dye:livery(s,q),own:q,thin:.24}:{})});
  // Old-world plants for the eight pots that stand round the Rex.
  for(const q of s.structures||[])if(q.mesh==='hatchery')
   for(const [i,x] of [-269,-197,91,161].entries())for(const d of [-1,1])out.push({m:'cycad',x:q.x+x*q.size/1000,y:q.y+d*145*q.size/1000,z:(q.z||0)+17,a:i*1.9+d,k:.82+.10*((i*3+d+1)%4)});
@@ -735,6 +742,6 @@ function nearby(s,x,y){
  }
  return grid.get(Math.floor(x/256)*4096+Math.floor(y/256))||[];
 }
-root.LCRProps={FINE,fine,livery,LIVERIES,fixed,layout,cover,spots,update,standin,kindOf,roadGap,towardRoad,runs,apron,PAVED};
+root.LCRProps={FINE,fine,livery,LIVERIES,fixed,overhead,layout,cover,spots,update,standin,kindOf,roadGap,towardRoad,runs,apron,PAVED};
 if(typeof module!=='undefined'&&module.exports)module.exports=root.LCRProps;
 })(typeof window!=='undefined'?window:globalThis);
