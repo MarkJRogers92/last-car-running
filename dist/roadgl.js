@@ -182,6 +182,12 @@ void main(){
  glow=vec4(0.,0.,0.,1.);beam=vec4(0.);
  if(ray.z<0.)groundLight(eye.xy+ray.xy*min(eye.z/max(1e-4,-ray.z),4000.),0.,glow,beam);
 }`;
+// The same light where the ground is a hill.
+const hillLightFS=common+groundLight+`
+in vec3 spot;
+layout(location=0) out vec4 glow;
+layout(location=1) out vec4 beam;
+void main(){groundLight(spot.xy,spot.z,glow,beam);}`;
 const screenVS=`#version 300 es
 out vec2 uv;
 void main(){
@@ -313,7 +319,7 @@ vec3 surface(vec2 p,float depth,vec3 ray){
   ${hill?`// Grass lets go of the steepest banks. The stone under it lies in layers.
   float crag=smoothstep(.29,.40,climb+.15*(wear-.5)+.09*(grit-.5));
   float layer=noiseAt(vec2(spot.z*.30+wear*2.4,dot(p,vec2(.013,-.011))));
-  apron=mix(apron,vec3(.262,.250,.232)*(.60+.72*layer),crag*.88);`:''}
+  apron=mix(apron,(venue==2?vec3(.455,.235,.165):vec3(.262,.250,.232))*(.60+.72*layer),crag*.88);`:''}
   if(yard>0.)base=mix(base,venue==2?vec3(.250,.165,.180):venue==6?vec3(.205,.208,.214):vec3(.128,.126,.150),yard);
   if(pave>0.){
    // Slabs laid in courses, with a band of darker stone every sixth row.
@@ -449,6 +455,29 @@ ${hill?`void main(){
  else c=surface(eye.xy+ray.xy*t,t,ray);
  frag=vec4(c,1.);
 }`}`;
+// A hill seen in a puddle. Ripples smear it, so its plain colors will do.
+const wetHillFS=common+skyline+`
+uniform sampler2D street,plan;
+uniform float flip;in vec3 spot;in vec2 lean;in vec4 clip;out vec4 frag;
+void main(){
+ vec3 way=spot-vec3(eye.xy,eye.z*flip);float t=length(way);
+ if(t>2840.)discard;
+ vec3 ray=way/t;vec2 p=spot.xy,at=(p-limits.xy)/limits.zw;
+ float climb=length(lean),wear=noiseAt(p*.031),mark=texture(street,at).r,lane=smoothstep(.32,.82,mark);
+ vec4 plot=texture(plan,at);
+ vec3 base=venue==1?vec3(.112,.160,.196):vec3(.235,.148,.172),apron=venue==1?vec3(.096,.190,.150):vec3(.330,.176,.130);
+ apron=mix(apron,venue==1?vec3(.225,.205,.165):vec3(.40,.235,.17),smoothstep(.16,.62,plot.b+.42*(wear-.5))*.72);
+ apron=mix(apron,(venue==2?vec3(.455,.235,.165):vec3(.262,.250,.232))*.96,smoothstep(.29,.40,climb+.15*(wear-.5))*.88);
+ apron=mix(apron,venue==1?vec3(.225,.235,.212):vec3(.420,.285,.235),smoothstep(.3,.7,plot.r));
+ base=mix(apron,base,lane)*mix(.50,1.,smoothstep(.06,.26,mark))*(1.02+.52*wear)*groundTint;
+ vec3 key=keyWay();float turned=dot(lean,-normalize(key.xy+1e-4));
+ vec3 color=base*(1.-dim*.58)*clamp(1.+turned*(turned<0.?.72:1.35),.68,1.65);
+ color+=base*keyTint()*max(0.,dot(normalize(vec3(-lean*1.5,1.)),key))*.62*(1.-dim*.78);
+ color*=max(.53,plot.a);
+ vec3 air=mist(normalize(ray.xy));
+ if(t>1350.)air=mix(air,horizonColor(ray),smoothstep(1350.,2760.,t));
+ frag=vec4(mix(color,air,smoothstep(mix(560.,270.,weather.z),mix(2700.,910.,weather.z),t)),1.);
+}`;
 // The surface of real hills. It sits a hair further back than it is, so what
 // is painted on it wins at any distance.
 const hillVS=common+`
@@ -1594,9 +1623,11 @@ function pipeline(gl){
  const road=program(screenVS,background(!!post)),ground=post?groundPass():null;
  gl.useProgram(scene.p);gl.uniform1f(scene.hdr,post?1:0);
  function groundPass(){
-  const look=program(screenVS,lightFS),fb=gl.createFramebuffer(),maps=[gl.createTexture(),gl.createTexture()];
+  const look=program(screenVS,lightFS),fb=gl.createFramebuffer(),maps=[gl.createTexture(),gl.createTexture()],deep=gl.createRenderbuffer();
   function resize(w,h){
    gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+   gl.bindRenderbuffer(gl.RENDERBUFFER,deep);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);
+   gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,deep);
    maps.forEach((map,i)=>{
     gl.activeTexture(gl.TEXTURE11+i);gl.bindTexture(gl.TEXTURE_2D,map);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.HALF_FLOAT,null);
@@ -1611,9 +1642,18 @@ function pipeline(gl){
   }
   function draw(){
    gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,smallW,smallH);
-   gl.disable(gl.DEPTH_TEST);gl.useProgram(look.p);gl.bindVertexArray(null);
    for(const [unit,map] of maps.entries()){gl.activeTexture(gl.TEXTURE11+unit);gl.bindTexture(gl.TEXTURE_2D,null);}
+   // Hills first, so level ground is only worked out where it shows.
+   const rolls=active&&land&&hills?.n;
+   if(rolls){
+    gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(hills.light.p);gl.uniform1f(hills.light.flip,1);
+    drawHills(1);
+    gl.depthMask(false);
+   }else gl.disable(gl.DEPTH_TEST);
+   gl.useProgram(look.p);gl.bindVertexArray(null);
    gl.drawArrays(gl.TRIANGLES,0,3);
+   gl.depthMask(true);
    for(const [unit,map] of maps.entries()){gl.activeTexture(gl.TEXTURE11+unit);gl.bindTexture(gl.TEXTURE_2D,map);}
    gl.activeTexture(gl.TEXTURE1);gl.enable(gl.DEPTH_TEST);
   }
@@ -1952,9 +1992,9 @@ function pipeline(gl){
   land=root.LCRHills?.landOf(s)||null;
   if(!land)return;
   if(!hills){
-   const look=program(hillVS,background(false,true));
-   hills={look,vao:gl.createVertexArray(),verts:gl.createBuffer(),order:gl.createBuffer(),n:0};
-   looks.push(look);
+   const wet=program(hillVS,wetHillFS),look=program(hillVS,background(!!ground,true)),light=ground?program(hillVS,hillLightFS):null;
+   hills={look,wet,light,vao:gl.createVertexArray(),verts:gl.createBuffer(),order:gl.createBuffer(),n:0,parts:[],seen:[]};
+   looks.push(...[look,wet,light].filter(Boolean));
   }
   const m=root.LCRHills.mesh(land);
   gl.bindVertexArray(hills.vao);
@@ -1962,7 +2002,7 @@ function pipeline(gl){
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,20,0);
   gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,2,gl.FLOAT,false,20,12);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,hills.order);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.order,gl.STATIC_DRAW);
-  gl.bindVertexArray(null);hills.n=m.order.length;
+  gl.bindVertexArray(null);hills.n=m.order.length;hills.parts=m.parts;hills.seen=[];
  }
  // During the scene, units 4 and 5 are idle until the final glow composite.
  // Reuse them for one resident arena. Neither image is remade while driving.
@@ -2974,12 +3014,20 @@ function pipeline(gl){
  function submit(b){
   gl.bindVertexArray(b.vao);gl.drawArrays(gl.TRIANGLES,0,b.n/stride);
  }
+ // The blocks of hill in view, nearest first, so what they hide is never shaded.
+ function survey(){
+  const far=q=>Math.max(0,Math.abs(q.mx-view.x)-q.rx)+Math.max(0,Math.abs(q.my-view.y)-q.ry);
+  hills.seen=hills.parts.filter(inFrame).sort((a,b)=>far(a)-far(b));
+ }
+ function drawHills(flip){
+  gl.bindVertexArray(hills.vao);
+  for(const q of hills.seen)if(flip>0||!q.beyondMirror)gl.drawElements(gl.TRIANGLES,q.count,gl.UNSIGNED_INT,q.from*4);
+ }
  function slopes(flip){
   if(!active||!land||!hills?.n)return;
-  gl.useProgram(hills.look.p);gl.uniform1f(hills.look.flip,flip);
-  // The mirror cannot be read while it is being painted.
-  gl.uniform1i(hills.look.mirror,flip<0?3:1);
-  gl.bindVertexArray(hills.vao);gl.drawElements(gl.TRIANGLES,hills.n,gl.UNSIGNED_INT,0);
+  const look=flip<0?hills.wet:hills.look;
+  gl.useProgram(look.p);gl.uniform1f(look.flip,flip);
+  drawHills(flip);
  }
  let renderedFrames=0;
  function finish(){
@@ -2989,6 +3037,7 @@ function pipeline(gl){
    gl.bindBuffer(gl.ARRAY_BUFFER,b.buffer);
    if(b.n)gl.bufferData(gl.ARRAY_BUFFER,b.verts,gl.STREAM_DRAW,0,b.n);
   }
+  if(active&&land&&hills?.n)survey();
   ground?.draw();
   lightField.bind();
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);

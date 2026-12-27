@@ -859,7 +859,7 @@ function rideLand(s,c,prev,curr,dt){
    const fall=c.airVz,hit=fall-(curr.gx*c.vx+curr.gy*c.vy),long=c.air;
    if(c.leap?long>.75&&hit<-120:fall<-245)c.bigAir=true;
    c.z=curr.z;c.airVz=0;c.air=0;delete c.leap;
-   if(hit<-70||long>.3)s.events.push({type:'land',car:c.id,x:c.x,y:c.y});
+   if(hit<-70||long>.3)s.events.push({type:'land',car:c.id,x:c.x,y:c.y,force:Math.max(0,Math.min(1,(-hit-60)/220))});
   }
   return;
  }

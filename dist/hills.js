@@ -62,11 +62,19 @@ function mesh(q){
  for(let k=0;k<nx*ny;k++){v[k*5]=q.x+k%nx*cell;v[k*5+1]=q.y+Math.floor(k/nx)*cell;v[k*5+2]=z[k];
   // Where a bank meets level ground it starts out level, so no line shows.
   if(z[k]){v[k*5+3]=gx[k];v[k*5+4]=gy[k];}}
- for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
-  const k=j*nx+i;
-  if(z[k]||z[k+1]||z[k+nx]||z[k+nx+1])order.push(k,k+1,k+nx+1,k,k+nx+1,k+nx);
+ // In blocks, so that a view draws only the ones it can see.
+ const parts=[],side=12;
+ for(let J=0;J<ny-1;J+=side)for(let I=0;I<nx-1;I+=side){
+  const from=order.length;let x0=nx,x1=0,y0=ny,y1=0,top=0;
+  for(let j=J;j<Math.min(ny-1,J+side);j++)for(let i=I;i<Math.min(nx-1,I+side);i++){
+   const k=j*nx+i,most=Math.max(z[k],z[k+1],z[k+nx],z[k+nx+1]);
+   if(!most)continue;
+   order.push(k,k+1,k+nx+1,k,k+nx+1,k+nx);
+   x0=Math.min(x0,i);x1=Math.max(x1,i+1);y0=Math.min(y0,j);y1=Math.max(y1,j+1);top=Math.max(top,most);
+  }
+  if(order.length>from)parts.push({from,count:order.length-from,mx:q.x+(x0+x1)*cell/2,my:q.y+(y0+y1)*cell/2,rx:(x1-x0)*cell/2,ry:(y1-y0)*cell/2,z:top,r:0});
  }
- return {verts:v,order:new Uint32Array(order)};
+ return {verts:v,order:new Uint32Array(order),parts};
 }
 // The land for browsers without WebGL, which sort whole shapes by distance.
 // Coarse squares of grass, then the roads over them in small strips, so none

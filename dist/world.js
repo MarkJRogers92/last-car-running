@@ -758,9 +758,13 @@ function nearbySupply(s,c,d){
 // Debris physics stays relative to its landing surface. Keep the surface
 // height and material for the renderer, without consuming extra random draws.
 // Bodywork remembers whose car it came from, so it can wear that paint.
-function burst(s,x,y,color,count=12,baseZ=0,material,from){for(let i=0;i<count;i++){const a=rand(s)*TAU,v=35+rand(s)*225;const bit={x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.35+rand(s)*.7,color,k:2+rand(s)*5};
+function burst(s,x,y,color,count=12,baseZ=0,material,from){
+ // On a hill the pieces start from the ground and bounce along it.
+ const land=s.full&&Arenas.rolling?.(s)?floorAt(s,x,y):0,lies=land&&(!baseZ||Math.abs(baseZ-land)<8);if(lies&&!baseZ)baseZ=land;
+ for(let i=0;i<count;i++){const a=rand(s)*TAU,v=35+rand(s)*225;const bit={x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.35+rand(s)*.7,color,k:2+rand(s)*5};
  if(advanced(s))Object.assign(bit,{z:9,vz:v*.67+16,spin:a});
  if(baseZ)bit.baseZ=baseZ;
+ if(lies)bit.lies=true;
  if(material){bit.material=material;bit.piece=i;}
  if(from)bit.from=from[i%from.length];
  s.crumbs.push(bit);}if(s.crumbs.length>220)s.crumbs.splice(0,s.crumbs.length-220);}
@@ -2049,7 +2053,7 @@ function routeBonus(s,h,dt){
     }else if(burning)event(s,'cooled',c.x,c.y,c.id);
    }else if(h.kind==='beam'&&!(c.routeReady>s.time)&&Math.abs(c.vx)>=165&&
       Math.sign(c.vx)*Math.cos(c.a)>.8&&!c.frozen&&!c.empStall){
-    c.routeReady=s.time+3;c.flight=hangTime;c.charge=0;
+    c.routeReady=s.time+3;c.flight=hangTime;c.flightBaseZ=c.roadZ||0;c.charge=0;
     c.vx=Math.sign(c.vx)*Math.max(385,Math.abs(c.vx));
     c.vy=(h.y-c.y)/hangTime;
     event(s,'beam',c.x,c.y,c.id);
@@ -3074,7 +3078,7 @@ function step(s,inputs,dt,onImpact){
    for(const r of s.cars){
     if(!r.hp||Math.hypot(r.x-ev.x,r.y-ev.y)>480)continue;
     if(r.id||ev.by!==0){r.empStall=2.6;r.shield=0;strike(r,14,-1,ev.x,ev.y,'setpiece',false);}
-    s.arcs.push({x1:ev.x,y1:ev.y,z1:40,x2:r.x,y2:r.y,z2:18+(r.z||0),color:'#72efff',life:.55});
+    s.arcs.push({x1:ev.x,y1:ev.y,z1:40+floorAt(s,ev.x,ev.y),x2:r.x,y2:r.y,z2:18+(r.z||0),color:'#72efff',life:.55});
    }
   }else if(ev.trigger==='slagWave'){
    for(let k=0;k<4;k++){const a=k*TAU/4;spawnFire(s,ev.x+Math.cos(a)*85,ev.y+Math.sin(a)*85,floorAt(s,ev.x,ev.y),-1);}
@@ -3142,7 +3146,8 @@ function step(s,inputs,dt,onImpact){
  for(const c of s.crumbs){c.life-=dt;c.x+=c.vx*dt;c.y+=c.vy*dt;c.vx*=Math.pow(.05,dt);c.vy*=Math.pow(.05,dt);
   if(c.z!==undefined){
    c.vz-=480*dt;c.z+=c.vz*dt;c.spin+=c.k*dt*2.8;
-   if(c.z<1){c.z=1;c.vz=Math.abs(c.vz)*.31;c.vx*=.64;c.vy*=.64;}
+   const low=1+(c.lies?floorAt(s,c.x,c.y)-c.baseZ:0);
+   if(c.z<low){c.z=low;c.vz=Math.abs(c.vz)*.31;c.vx*=.64;c.vy*=.64;}
   }
  }s.crumbs=s.crumbs.filter(c=>c.life>0);
  if(s.time>300&&!s.onslaught){for(const c of s.cars)if(c.hp>0)environment(c,dt*4,'overtime',0);}

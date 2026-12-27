@@ -48,6 +48,13 @@ function lay(x,y,z,draw){
  hug={land,z};
  try{draw();}finally{hug=null;}
 }
+// A round glow is a flat picture that faces the camera, and a slope would cut
+// it off in a straight line. Closer and smaller looks the same and clears it.
+function glowOn(land,p,r,...look){
+ if(!land)return gpu?.halo(p,r,...look);
+ const x=cam.x-p[0],y=cam.y-p[1],z=cam.z-p[2],k=Math.min(.5,2*r/Math.max(1,Math.hypot(x,y,z)));
+ return gpu?.halo([p[0]+x*k,p[1]+y*k,p[2]+z*k],r*(1-k),...look);
+}
 function bend(pts,draw){
  const q=hug;hug=null;
  try{root.LCRHills.drape(q.land,pts.map(p=>[p[0],p[1],p[2]-q.z]),draw);}finally{hug=q;}
@@ -4413,35 +4420,37 @@ function combatEffects(flashes,time,quiet,calm){
   if(type==='shock'){
    // A wall of light rolls out to the edge of the blast.
    const r=(e.r||170)*Math.min(1,.25+t*1.5),tall=(quiet?14:34)*end;
-   const v=(i,d,h)=>[x+d*Math.cos(i*TAU/28),y+d*Math.sin(i*TAU/28),Math.max(.6,z-14)+h];
+   const low=Math.max(.6,z-14),land=rolls(x,y,low);
+   const v=(i,d,h)=>{const u=x+d*Math.cos(i*TAU/28),w=y+d*Math.sin(i*TAU/28);return [u,w,(land?root.LCRHills.height(land,u,w)+.6:low)+h];};
    for(let i=0;i<28;i++){
     additiveFace([v(i,r,0),v(i+1,r,0),v(i+1,r,tall),v(i,r,tall)],color,.42*end*mul);
     additiveFace([v(i,r*.72,.4),v(i+1,r*.72,.4),v(i+1,r,.4),v(i,r,.4)],color,.16*end*mul);
    }
-   gpu?.halo([x,y,z+6],(e.r||170)*.55,color,end*.3*mul,true);
+   glowOn(land,[x,y,z+6],(e.r||170)*.55,color,end*.3*mul,true);
    continue;
   }
   if(!calm&&!quiet&&(type==='wreck'||type==='break'))shards(e,time-e.time,Math.max(0,z-(type==='wreck'?18:12)));
   if(soft&&!quiet&&(type==='wreck'||type==='blast'))continue;
-  const wreck=type==='wreck',blast=type==='blast',loot=type==='collect',dust=type==='dust';
+  // Wheels coming down hard throw up dust alone, with no ring or glow.
+  const plume=type==='plume',wreck=type==='wreck',blast=type==='blast',loot=type==='collect',dust=type==='dust'||plume;
   const floor=Math.max(0,z-(wreck?18:blast?16:type==='break'?21:dust?2:14));
   const radius=quiet?23:loot?19+t*16:wreck?17+t*72:blast?14+t*62:dust?8+t*44:4+t*26;
-  if(type!=='spark'){
+  if(type!=='spark'&&!plume){
    const v=(i,r)=>[x+r*Math.cos(i*TAU/16),y+r*Math.sin(i*TAU/16),floor+.61+(loot?t*24:0)];
-   for(let i=0;i<16;i++){
+   lay(x,y,floor,()=>{for(let i=0;i<16;i++){
     additiveFace([v(i,radius),v(i+.85,radius),v(i+.85,radius+3),v(i,radius+3)],color,.85*end*mul);
-   }
+   }});
   }
-  gpu?.halo([x,y,z+2],wreck?82:blast?66:40,color,Math.min(.62,end*.95)*mul,true);
+  if(!plume)glowOn(dust?null:rolls(x,y,floor),[x,y,z+2],wreck?82:blast?66:40,color,Math.min(.62,end*.95)*mul,true);
   if(quiet)continue;
   if(wreck||blast){
    if(t<.68){
     // Two expanding fronts separate the hot core from the ground pressure wave.
     const r=radius*(1.05+t*.35),thick=2.5+4*end;
     const ring=(i,d)=>[x+d*Math.cos(i*TAU/12),y+d*Math.sin(i*TAU/12),floor+.8];
-    for(let i=0;i<12;i++){
+    lay(x,y,floor,()=>{for(let i=0;i<12;i++){
      additiveFace([ring(i,r),ring(i+.8,r),ring(i+.8,r+thick),ring(i,r+thick)],'#ffe8b1',end*.42*mul);
-    }
+    }});
    }
    const count=calm?(wreck?4:3):(wreck?7:5);
    for(let i=0;i<count;i++){
@@ -4963,7 +4972,7 @@ function draw(g,s,o){
  for(const rm of s.remotes||[])deployedDevice(rm,'charge',s,calm,lot);
  for(const c of s.crumbs){
   if(!visible(c.x,c.y,28))continue;
-  const q=limit(c.k,2,7),z=(c.baseZ||0)+Math.max(1,c.z??c.life*17);
+  const q=limit(c.k,2,7),z=(c.baseZ||0)+(c.lies&&c.z!==undefined?c.z:Math.max(1,c.z??c.life*17));
   const colors=c.material==='panel'?panelColors(s,c):fractureColors[c.material];
   if(colors&&(q>3||c.material==='confetti')){
    fragment(c,z,colors,calm);

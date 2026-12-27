@@ -149,12 +149,17 @@ function saucer(e,q){
  }
  // Where it will strike is marked before the beam opens.
  const at=(i,d,h)=>[x+ROUND[i][0]*d,y+ROUND[i][1]*d,z+h],rim=leave?1-leave:1;
- for(let i=0;i<28;i++)if(on>.9||i%2)additiveFace([at(i,r-6,.66),at(i+1,r-6,.66),at(i+1,r,.66),at(i,r,.66)],'#b6ffd9',.85*rim);
+ spread(e,x,y,z,()=>{
+  for(let i=0;i<28;i++)if(on>.9||i%2)additiveFace([at(i,r-6,.66),at(i+1,r-6,.66),at(i+1,r,.66),at(i,r,.66)],'#b6ffd9',.85*rim);
+  if(on<=0)return;
+  additiveFace(ROUND.slice(1).map((_,i)=>at(i,r,.5)),'#4dffb0',.30*on);
+  additiveFace(ROUND.slice(1).map((_,i)=>at(i,r*.55,.58)),'#c9ffe6',.26*on);
+ });
  if(on<=0)return;
- additiveFace(ROUND.slice(1).map((_,i)=>at(i,r,.5)),'#4dffb0',.30*on);
- additiveFace(ROUND.slice(1).map((_,i)=>at(i,r*.55,.58)),'#c9ffe6',.26*on);
+ // The beam itself ends where the ground does.
+ const foot=i=>{const p=at(i,r,0);return [p[0],p[1],e.floor(p[0],p[1])+1];};
  const top=i=>[x+ROUND[i][0]*22,y+ROUND[i][1]*22,Z-17],mid=i=>[x+ROUND[i][0]*(22+(r-22)*.55),y+ROUND[i][1]*(22+(r-22)*.55),mix(Z-17,z,.55)];
- for(let i=0;i<28;i++){const k=.085+.05*(i%2);additiveFace([top(i),top(i+1),mid(i+1),mid(i)],'#8affc9',(k+.06)*on);additiveFace([mid(i),mid(i+1),at(i+1,r,1),at(i,r,1)],'#5fffb8',k*on);}
+ for(let i=0;i<28;i++){const k=.085+.05*(i%2);additiveFace([top(i),top(i+1),mid(i+1),mid(i)],'#8affc9',(k+.06)*on);additiveFace([mid(i),mid(i+1),foot(i+1),foot(i)],'#5fffb8',k*on);}
  if(!quiet)for(let i=0;i<(calm?10:30);i++){
   const ph=(time*.62+chance(i))%1,a=chance(i*3)*TAU+time*1.7,d=(1-ph*.78)*r*(.25+.7*chance(i*5)),h=z+4+ph*(Z-z-24),w=1.1+1.3*chance(i*7),u=x+Math.cos(a)*d,v=y+Math.sin(a)*d;
   additiveFace([[u-e.R[0]*w,v-e.R[1]*w,h],[u,v,h+w*3],[u+e.R[0]*w,v+e.R[1]*w,h],[u,v,h-w]],'#d8fff0',.8*on*(1-ph));

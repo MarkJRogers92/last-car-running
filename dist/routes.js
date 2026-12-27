@@ -10,7 +10,7 @@ const arena=s=>s.arena||'mall';
 const slots=3,letters='ABC',count=6;
 // Arenas whose ground changed since routes were first saved, and the build that
 // did it. A route there keeps its gates; a time from before does not count.
-const ground={fossil:95};
+const ground={fossil:95,drivein:95};
 function point([x,y,deck]){return {x,y,deck};}
 function deckAt(s,x,y){
  return s.bridges.findIndex(b=>{

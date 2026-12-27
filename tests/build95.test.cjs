@@ -1,9 +1,9 @@
 'use strict';
-// Build 95: the ground of Fossil Falls rolls.
+// Build 95: the ground of Fossil Falls and the Drive-In rolls.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const {W,A,setup}=require('./game-harness.cjs');
 const H=require('../dist/hills.js'),S=require('../dist/sprint.js'),Routes=require('../dist/routes.js');
-const arena=(id='fossil',car=0)=>W.create(car,id,'classic','full');
+const HILLY=['fossil','drivein'],arena=(id='fossil',car=0)=>W.create(car,id,'classic','full');
 const ground=(s,x,y)=>A.terrainAt(s,x,y).z;
 // Put a car on the ground at (x,y), pointing and moving along a.
 function stand(s,c,x,y,a=0,v=0){
@@ -20,16 +20,16 @@ function duel(s,from,to){
 }
 const run=(s,n,cmd={})=>{const seen=[];for(let i=0;i<n;i++){s.events=[];W.step(s,cmd,1/60);seen.push(...s.events.map(e=>e.type));}return seen;};
 
-test('only Fossil Falls rolls, and its land is the same every match',()=>{
- for(const {id} of W.ARENAS)assert.equal(A.rolling(arena(id)),id==='fossil',id);
+test('only Fossil Falls and the Drive-In roll, and their land is the same every match',()=>{
+ for(const {id} of W.ARENAS)assert.equal(A.rolling(arena(id)),HILLY.includes(id),id);
  const a=arena(),b=arena('fossil',5);
  for(const [x,y] of [[-2550,465],[2900,-2380],[-1200,2100]])assert.equal(ground(a,x,y),ground(b,x,y));
  assert.equal(H.landOf(arena('mall')),null);
  assert.equal(H.landOf(W.create(0,'fossil','classic')),null,'the small map stays flat');
 });
 
-test('roads climb real hills that a car can still drive',()=>{
- const s=arena();let peak=0,steep=0,up=0,n=0;
+test('roads climb real hills that a car can still drive',()=>{for(const id of HILLY){
+ const s=arena(id);let peak=0,steep=0,up=0,n=0;
  for(const r of s.roads)for(let i=0;i+3<r.pts.length;i+=2){
   const [x,y,u,v]=r.pts.slice(i,i+4),len=Math.hypot(u-x,v-y);
   for(let d=0;d<len;d+=20){
@@ -39,10 +39,10 @@ test('roads climb real hills that a car can still drive',()=>{
  }
  assert.ok(peak>200,'tallest road '+peak);assert.ok(steep>.3&&steep<.5,'steepest road '+steep);
  assert.ok(up/n>.6,'most road is off the old level');
-});
+}});
 
-test('buildings, bridges, water and jump pads keep level ground',()=>{
- const s=arena();
+test('buildings, bridges, water and jump pads keep level ground',()=>{for(const id of HILLY){
+ const s=arena(id);
  for(const p of s.props){
   // Woods and rocks belong on a hillside. Everything built does not.
   if(p.bridge!==undefined||Math.max(p.w,p.h)<140||['forest','pine','stone'].includes(p.style))continue;
@@ -55,12 +55,17 @@ test('buildings, bridges, water and jump pads keep level ground',()=>{
   assert.equal(ground(s,x,y),0,'room to pass under the bridge');
  }
  for(const p of s.pads)assert.ok(Math.abs(ground(s,p.x-100,p.y)-ground(s,p.x+100,p.y))<.5,'pad at '+p.x);
+}});
+
+test('the Drive-In screen, its forecourt and where it falls stay level',()=>{
+ const s=arena('drivein');
+ for(let x=350;x<=1500;x+=50)for(let y=150;y<=800;y+=50)assert.ok(Math.abs(ground(s,x,y))<.01,x+','+y);
 });
 
 test('a fast car leaves a sharp crest, lands once and stays on the ground after',()=>{
  let flew=0;
- for(const [x,y,a] of [[-400,-720,0],[2280,-2380,0],[-2950,465,0]]){
-  const s=arena();for(const c of s.cars)if(c.id)c.hp=0;
+ for(const [x,y,a,id] of [[-400,-720,0],[2280,-2380,0],[-2950,465,0],[-3350,465,0,'drivein'],[4000,-1450,0,'drivein']]){
+  const s=arena(id);for(const c of s.cars)if(c.id)c.hp=0;
   s.props=s.props.filter(p=>p.kind==='wall');s.pickups=[];s.hazards=[];
   const p=stand(s,s.cars[0],x,y,a,380);let air=0,launches=0;
   for(let i=0;i<150;i++){
@@ -72,7 +77,7 @@ test('a fast car leaves a sharp crest, lands once and stays on the ground after'
   }
   flew+=air>12;assert.ok(launches<=3);
  }
- assert.ok(flew>=2,'boosting over a crest flies on at least two of three roads, got '+flew);
+ assert.ok(flew>=4,'boosting over a crest flies on at least four of five roads, got '+flew);
  const s=arena();for(const c of s.cars)if(c.id)c.hp=0;
  const p=stand(s,s.cars[0],-2950,465,0,120);
  for(let i=0;i<120;i++){p.a=0;p.vx=Math.min(p.vx,150);W.step(s,{gas:.3,steer:0},1/60);assert.ok(p.z<ground(s,p.x,p.y)+10,'a slow car hugs the road');}
@@ -160,6 +165,42 @@ test('the school bus lays its stop line on the road, up a hill or down it',()=>{
  }
 });
 
+test('sparks and debris start on the hill and bounce along it',()=>{
+ const s=arena(),[a,b]=duel(s,[-2790,465],[-2700,465]);
+ W.damage(s,b,9999,a.id);W.step(s,{},1/60);
+ const bits=s.crumbs.filter(c=>c.lies);
+ assert.ok(bits.length>10,'a wreck throws pieces: '+bits.length);
+ for(let i=0;i<60;i++){
+  W.step(s,{},1/60);
+  for(const c of s.crumbs)if(c.lies)assert.ok(c.baseZ+c.z>=ground(s,c.x,c.y)-.1,'a piece sank into the hill');
+ }
+ // Level arenas keep their old sparks, field for field.
+ const flat=arena('mall');W.damage(flat,flat.cars[1],9999,0);
+ assert.ok(flat.crumbs.length&&flat.crumbs.every(c=>!('lies' in c)&&!('baseZ' in c)));
+});
+
+test('a hard landing off a crest is reported with its force, a soft one is not hard',()=>{
+ const s=arena(),[c]=duel(s,[-2790,465],[-3000,3000]),drop=h=>{
+  stand(s,c,900,465,0,200);c.z+=h;c.airVz=-1e-3;c.leap=true;s.events=[];
+  for(let i=0;i<240;i++){W.step(s,{gas:.4},1/60);const e=s.events.find(e=>e.type==='land'&&e.car===0);if(e)return e.force;s.events=[];}
+ };
+ const soft=drop(25),hard=drop(140);
+ assert.ok(soft>=0&&soft<.5&&hard>soft+.2&&hard<=1,'soft '+soft+' hard '+hard);
+});
+
+test('flashes, shields and landing dust show at the height of the car',()=>{
+ const q=setup({});q.run("setArena(1);start(true)");
+ const seen=q.run(`(()=>{const c=state.cars[0];c.x=-2430;c.y=465;c.z=c.roadZ=LCRArenas.terrainAt(state,c.x,c.y).z;const out={floor:c.z,low:[]};
+  for(const type of ['freezeHit','shield','shieldHit','emp','riptide','crossfire','afterburn','charged','transfer','land','launch']){
+   flashes.length=0;eventFX({type,x:c.x,y:c.y,car:0,force:.8});
+   if(!flashes.length||flashes.some(f=>f.z<c.z))out.low.push(type);
+  }
+  flashes.length=0;eventFX({type:'land',x:c.x,y:c.y,car:0,force:.8});out.hard=flashes.length;
+  flashes.length=0;eventFX({type:'land',x:c.x,y:c.y,car:0});out.plain=flashes.length;return out;})()`);
+ assert.ok(seen.floor>150);assert.deepEqual([...seen.low],[]);
+ assert.equal(seen.plain,1);assert.ok(seen.hard>seen.plain,'a hard landing throws up more');
+});
+
 test('flat drawings are cut along the land without losing any of their area',()=>{
  const land=H.landOf(arena()),area=p=>Math.abs(p.reduce((n,a,i)=>{const b=p[(i+1)%p.length];return n+a[0]*b[1]-b[0]*a[1];},0)/2);
  for(const pts of [[[-2900,380,.3],[-2600,380,.3],[-2600,560,.3],[-2900,560,.3]],[[-2801,411,1],[-2713,455,1],[-2790,533,1]]]){
@@ -169,23 +210,65 @@ test('flat drawings are cut along the land without losing any of their area',()=
   for(const p of parts)for(const v of p)assert.ok(Math.abs(v[2]-pts[0][2]-H.height(land,v[0],v[1]))<1e-6);
  }
  const m=H.mesh(land);assert.ok(m.order.every(i=>i<m.verts.length/5));assert.ok(m.verts.every(Number.isFinite));
+ // It is drawn in blocks. Together they hold every triangle once, and each lies in its own box.
+ let next=0;
+ for(const q of m.parts){
+  assert.equal(q.from,next);next+=q.count;
+  for(let i=q.from;i<next;i++){
+   const [x,y,z]=m.verts.subarray(m.order[i]*5,m.order[i]*5+3);
+   assert.ok(Math.abs(x-q.mx)<=q.rx+.01&&Math.abs(y-q.my)<=q.ry+.01&&z<=q.z);
+  }
+ }
+ assert.equal(next,m.order.length);
  const pic=H.relief(land,1);assert.equal(pic.data.length,pic.w*pic.h*4);assert.ok(pic.data.some(Boolean));
 });
 
-test('old Fossil Falls times make way, and what they unlocked stays',()=>{
- const fast={car:3,splits:[60,120,180,240,300,360]},times={'fossil-combatRace-forward':900,'mall-combatRace-forward':800};
- const g=setup({render:true,saved:{'lcr-career-v29':JSON.stringify({sprints:{fossil:fast,mall:fast},meets:{wins:{combatRace:3},times}})}});
+test('rings, blast walls and glows follow the slope they happen on',()=>{
+ const code=fs.readFileSync((process.env.LCR_DIST||__dirname+'/../dist')+'/scene3d.js','utf8'),take=n=>code.match(new RegExp('^function '+n+'\\(.*?^}','ms'))[0];
+ const [x,y]=[-2700,465],show=(id,type)=>{
+  const s=arena(id),land=H.landOf(s),z=ground(s,x,y),faces=[],glows=[];
+  const run=new Function('root','scene','cam','gpu','add',`let hug=null;const soft=false,TAU=Math.PI*2,fxLevel=0,R=[1,0],limit=(v,a,b)=>Math.max(a,Math.min(b,v)),visible=()=>true,blastGain=()=>1,shards=()=>{},face=()=>{},chance=()=>.5,scorchMap=new WeakMap();
+   ${['rolls','lay','bend','glowOn'].map(take).join('\n')}
+   function additiveFace(p,...q){if(hug)return bend(p,a=>additiveFace(a,...q));add(p);}
+   ${take('combatEffects')};return combatEffects;`)({LCRHills:H},s,{x:x-200,y,z:z+90},{halo:(p,r)=>glows.push([p,r])},p=>faces.push(p));
+  run([{x,y,z:z+(type==='dust'?1:type==='shock'?14:16),type,color:'#ffffff',time:0,life:1}],.4,false,false);
+  return {faces,glows,z,high:p=>H.height(land,p[0],p[1])};
+ };
+ for(const type of ['dust','blast','shock']){
+  const {faces,glows,z,high}=show('fossil',type);
+  assert.ok(faces.length>15,type);
+  // Eight corners make a ball of fire, which hangs in the air.
+  for(const p of faces.filter(q=>q.length<8).flat())assert.ok(p[2]-high(p)>-.5&&p[2]-high(p)<(type==='shock'?36:3),type+' '+(p[2]-high(p)));
+  // From the driver's seat a glow is as wide as ever, wherever it hangs.
+  const [[gx,gy,gz],r]=glows[0],size=r/Math.hypot(gx-x+200,gy-y,gz-z-90);
+  assert.ok(size>.15&&size<.45,type+' '+size);
+ }
+});
+
+test('the saucer ramp at the Drive-In throws a car up from the dune it stands on',()=>{
+ for(const dir of [-1,1]){
+  const s=arena('drivein'),q=s.attraction,p=stand(s,s.cars[0],q.x,q.y,dir<0?Math.PI:0,258);
+  for(const c of s.cars)if(c.id)c.hp=0;
+  assert.ok(ground(s,q.x,q.y)>50,'it stands on a dune');
+  let high=0;for(let i=0;i<50;i++){W.step(s,{},1/60);high=Math.max(high,p.z-ground(s,p.x,p.y));}
+  assert.ok(high>55,'height over the ground '+high);
+ }
+});
+
+test('old times on ground that now rolls make way, and what they unlocked stays',()=>{
+ const fast={car:3,splits:[60,120,180,240,300,360]},times={'fossil-combatRace-forward':900,'drivein-combatRace-reverse':700,'mall-combatRace-forward':800};
+ const g=setup({render:true,saved:{'lcr-career-v29':JSON.stringify({sprints:{fossil:fast,drivein:fast,mall:fast},meets:{wins:{combatRace:3},times}})}});
  const c=g.run('career');
- assert.equal(c.sprints.fossil,undefined);assert.equal(c.sprints.mall.splits.at(-1),360);
- assert.equal(c.meets.times['fossil-combatRace-forward'],undefined);assert.equal(c.meets.times['mall-combatRace-forward'],800);
+ assert.equal(c.sprints.fossil,undefined);assert.equal(c.sprints.drivein,undefined);assert.equal(c.sprints.mall.splits.at(-1),360);
+ assert.equal(c.meets.times['fossil-combatRace-forward'],undefined);assert.equal(c.meets.times['drivein-combatRace-reverse'],undefined);assert.equal(c.meets.times['mall-combatRace-forward'],800);
  assert.equal(c.meets.wins.combatRace,3);
- assert.equal(g.run('feats.sprint.have(career)'),2);assert.equal(g.run('feats.sprintGold.have(career)'),2);
+ assert.equal(g.run('feats.sprint.have(career)'),3);assert.equal(g.run('feats.sprintGold.have(career)'),3);
  g.run('saveCareer()');
  // A time set on the hills is kept from then on.
  const saved=JSON.parse(g.storage.get('lcr-career-v29'));saved.sprints.fossil=fast;
  const again=setup({render:true,saved:{'lcr-career-v29':JSON.stringify(saved)}});
  assert.equal(again.run('career').sprints.fossil.splits.at(-1),360);
- assert.equal(again.run('feats.sprint.have(career)'),2,'counted once');
+ assert.equal(again.run('feats.sprint.have(career)'),3,'counted once');
 });
 
 test('a saved Fossil Falls route keeps its gates but not a time from the flat',()=>{

@@ -49,12 +49,13 @@ test('Bone Run clears fire and restores boost with a per-car cooldown',()=>{
 test('Invasion launches fast cars in either direction, grants one Breaker and leaves slow traffic on the ground',()=>{
  for(const dir of [-1,1]){
   const s=solo('drivein'),p=s.cars[0],q=s.attraction;
-  Object.assign(p,{x:q.x,y:q.y,a:dir<0?Math.PI:0,vx:dir*80});
+  const land=()=>A.terrainAt(s,p.x,p.y).z,z=A.terrainAt(s,q.x,q.y).z;
+  Object.assign(p,{x:q.x,y:q.y,z,roadZ:z,a:dir<0?Math.PI:0,vx:dir*80});
   tick(s,1);assert.equal(p.flight,0);
   p.vx=dir*258;tick(s,1);
   assert.ok(p.flight>0);
-  tick(s,25);assert.ok(p.z>53);
-  tick(s,30);assert.ok(p.breaker&&!p.flight&&p.z===0);
+  tick(s,25);assert.ok(p.z-land()>53);
+  tick(s,30);assert.ok(p.breaker&&!p.flight&&Math.abs(p.z-land())<.01);
   assert.ok((p.x-q.x)*dir>305);
   assert.equal(s.events.filter(e=>e.type==='beam').length,1);
  }

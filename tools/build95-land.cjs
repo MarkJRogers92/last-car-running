@@ -7,8 +7,15 @@ const fs=require('fs'),path=require('path'),dist=path.join(__dirname,'../dist/')
 globalThis.LCRLand=undefined;
 const A=require(dist+'arenas.js'),W=require(dist+'world.js');
 const CELL=50,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
-// Ridges: a line from a to b, how far its foot reaches, and its height.
+// Level at whatever height suits them: buildings, gates, set pieces and the
+// road under a painted jump ramp.
+const steady=s=>[
+ ...s.props.filter(p=>p.kind==='wall'&&p.bridge===undefined&&!['forest','pine','stone','foot'].includes(p.style)).map(p=>[p.x-46,p.y-46,p.w+92,p.h+92]),
+ ...s.props.filter(p=>p.kind==='gate'||p.feature==='shutter'||p.feature==='setpiece').map(p=>[p.x-60,p.y-60,p.w+120,p.h+120]),
+ ...s.pads.map(p=>[p.x-120,p.y-64,240,128])];
+const spans=s=>s.bridges.map(b=>b.vertical?[b.x-310,b.y-b.reach-190,620,2*b.reach+380]:[b.x-b.reach-190,b.y-310,2*b.reach+380,620]);
 const PLAN={fossil:{margin:900,steep:.44,
+ // A line from a to b, how far its foot reaches, and its height.
  ridges:[
   // West road: a long climb with the crest over the main road.
   [-2430,150,-2360,700,760,265],[-2650,-700,-2400,-300,700,210],
@@ -33,14 +40,35 @@ const PLAN={fossil:{margin:900,steep:.44,
   [-4100,-1800,-3900,1200,620,260],[5500,-1500,5600,2500,620,280],[-1500,-3500,2500,-3560,640,250],[-800,4480,3200,4520,620,240]],
  roll:44,
  // Kept exactly at the old ground level.
- floor:s=>[[-60,-60,1660,1050],...s.bridges.map(b=>b.vertical?[b.x-310,b.y-b.reach-190,620,2*b.reach+380]:[b.x-b.reach-190,b.y-310,2*b.reach+380,620])],
- // Level, at whatever height suits them.
- level:s=>[
-  ...s.props.filter(p=>p.kind==='wall'&&p.bridge===undefined&&!['forest','pine','stone','foot'].includes(p.style)).map(p=>[p.x-46,p.y-46,p.w+92,p.h+92]),
-  ...s.props.filter(p=>p.kind==='gate'||p.feature==='shutter'||p.feature==='setpiece').map(p=>[p.x-60,p.y-60,p.w+120,p.h+120]),
-  // Jump ramps are painted on level road.
-  ...s.pads.map(p=>[p.x-120,p.y-64,240,128]),
-  [2440,240,700,460],[-830,200,190,540]]}};
+ floor:s=>[[-60,-60,1660,1050],...spans(s)],
+ level:s=>[...steady(s),[2440,240,700,460],[-830,200,190,540]]},
+// Dunes across a long desert strip. They run north to south, so the two fast
+// bypasses and the main street cross one after another.
+drivein:{margin:900,steep:.44,
+ ridges:[
+  // Main street.
+  [-2890,180,-2830,760,560,225],[-1060,250,-1010,700,540,230],[2270,250,2330,690,520,215],[4430,220,4490,650,600,250],
+  // West and east rims.
+  [-4240,-420,-3880,-390,640,225],[-4240,1000,-3880,1040,620,235],[-4200,2040,-3900,2070,520,165],
+  [5400,-760,5790,-720,640,230],[5400,960,5790,1000,640,235],[5440,2060,5760,2090,480,150],
+  // The northern bypass.
+  [-3620,-1640,-3580,-1270,600,215],[-960,-1640,-900,-1250,560,215],[420,-1640,480,-1250,560,205],
+  [2290,-1640,2340,-1250,580,230],[3180,-1640,3210,-1260,520,180],[4560,-1640,4620,-1270,640,245],
+  // The southern bypass.
+  [-3180,2340,-3120,2700,620,220],[-1900,2340,-1860,2700,520,190],[120,2340,170,2700,600,225],
+  [1160,2350,1200,2700,500,170],[2260,2340,2300,2700,560,205],[5060,2350,5100,2700,480,180],
+  // The cross streets.
+  [-2540,-560,-2170,-530,560,215],[-2530,1700,-2180,1730,560,215],[-620,-1010,-280,-980,480,185],[-610,1640,-280,1680,520,205],
+  [1550,-900,1910,-870,520,205],[1550,1560,1910,1600,480,185],[3520,-820,3890,-790,480,190],[3530,1400,3880,1430,380,135],
+  // The winding middle roads.
+  [-1960,-300,-1930,60,480,180],[560,-620,600,-340,480,180],[2720,-260,2760,60,440,165],[4740,-640,4790,-330,520,200],
+  [-3360,1290,-3320,1590,480,185],[-960,960,-930,1290,420,160],[660,1030,700,1370,500,200],[2860,1600,2900,1920,460,170],[4390,1590,4430,1920,420,160],
+  // Past the fence.
+  [-5000,-1300,-4920,2200,560,250],[6560,-1300,6640,2200,600,260],[-2800,-2740,4600,-2790,600,250],[-2600,3760,4400,3800,600,245]],
+ roll:40,
+ // The movie screen, its forecourt and the ground it falls on.
+ floor:s=>[[300,90,1240,760],...spans(s)],
+ level:steady}};
 const hash=(i,j)=>{let h=Math.imul(i,374761393)^Math.imul(j,668265263);h=Math.imul(h^h>>>13,1274126177);return ((h^h>>>16)>>>0)/4294967296;};
 const noise=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),u=ease(x-i),v=ease(y-j);
  return (hash(i,j)*(1-u)+hash(i+1,j)*u)*(1-v)+(hash(i,j+1)*(1-u)+hash(i+1,j+1)*u)*v;};
