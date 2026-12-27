@@ -400,7 +400,7 @@ function paint(kind,seed){
 // Procedural seamless music loops for arenas that previously shared bgm.mp3.
 // Rendered lazily only when Music is enabled and the arena is active.
 const synthTracks=new Set(['fossil','drivein','ironworks','pier']);
-const MUSIC_LEVEL=.28*.52,MUSIC_DUCK=.10*.52;
+const FX_LEVEL=.52,MUSIC_LEVEL=.28*.52,MUSIC_DUCK=.10*.52;
 function paintTrack(kind){
  const bpm=kind==='pier'?114:kind==='ironworks'?126:kind==='drivein'?118:112;
  const beat=60/bpm,bars=4,len=beat*4*bars,n=Math.round(len*RATE),TAU=2*Math.PI;
@@ -477,7 +477,9 @@ function paintTrack(kind){
 }
 function create(Context){
  let bed,flame,flameSide,lastFlame=-1,busy=[],light=[],boosted=false,painted=Object.create(null),synthBufs=Object.create(null),synthNode=null;
- let ac,mix,bgmGain,gain,motor,tread,filter,noise,on=false,ticket=0,last=Object.create(null),lastEngine=-1;
+ let ac,mix,bgmGain,vox,gain,motor,tread,filter,noise,on=false,ticket=0,last=Object.create(null),lastEngine=-1;
+ // Where the sliders in Settings stand. Full is the mix the game was balanced at.
+ const mixer={music:1,effects:1,voices:1};
  let spaceIn,spaceDelay,spaceFb,spaceLp,spaceWet,arenaSpace='mall';
  const SPACE={
   mall:[.095,.28,2100,.22],ironworks:[.135,.34,3200,.24],fossil:[.21,.26,1800,.18],
@@ -534,7 +536,7 @@ function create(Context){
   try{
    if(!ac&&musicOn){openContext();resumeContext().then(()=>wireBgm(bgm)).catch(()=>{});}
    if(!ac?.createMediaStreamDestination)return;
-   const out=ac.createMediaStreamDestination(),sources=recordOut?[recordOut]:[mix,bgmGain];
+   const out=ac.createMediaStreamDestination(),sources=recordOut?[recordOut]:[mix,bgmGain,vox];
    for(const n of sources)n.connect(out);
    return {stream:out.stream,close(){
     for(const n of sources)try{n.disconnect(out);}catch(_){}
@@ -603,7 +605,7 @@ function create(Context){
    node.connect(bgmGain);
    wiredPlayer=el;
    el.volume=1;
-  }catch(_){el.volume=.28;}
+  }catch(_){el.volume=.28*mixer.music;}
  }
  function composeOrder(){
   const rank=k=>{const i=sheetPriority.indexOf(k);return i<0?sheetPriority.length:i;};
@@ -701,15 +703,16 @@ function create(Context){
  function openContext(){
   if(ac)return;
   if(!Context)throw new Error('No audio');
-  ac=new Context();mix=ac.createGain();mix.gain.value=on ? .52 : 0;
-  bgmGain=ac.createGain();bgmGain.gain.value=MUSIC_LEVEL;
+  ac=new Context();mix=ac.createGain();mix.gain.value=on?FX_LEVEL*mixer.effects:0;
+  bgmGain=ac.createGain();bgmGain.gain.value=MUSIC_LEVEL*mixer.music;
+  vox=ac.createGain();vox.gain.value=on?FX_LEVEL*mixer.voices:0;
   let output=ac.destination;
   if(ac.createDynamicsCompressor){
    const limit=ac.createDynamicsCompressor(),out=ac.createGain();
    limit.threshold.value=-9;limit.knee.value=6;limit.ratio.value=12;limit.attack.value=.003;limit.release.value=.18;
    out.gain.value=TRIM;limit.connect(out);out.connect(ac.destination);output=limit;recordOut=out;
   }
-  mix.connect(output);bgmGain.connect(output);
+  mix.connect(output);bgmGain.connect(output);vox.connect(output);
   if(ac.createDelay&&ac.createBiquadFilter&&ac.createGain){
    try{
     spaceIn=ac.createGain();spaceIn.gain.value=1;
@@ -735,20 +738,36 @@ function create(Context){
    musicContextFailed=false;syncMusic();
   });
  }
+ // Effects and voices share the Sound switch, each at its own level.
+ function openSound(){
+  if(!ac)return;
+  mix.gain.setTargetAtTime(on?FX_LEVEL*mixer.effects:0,ac.currentTime,.015);
+  vox.gain.setTargetAtTime(on?FX_LEVEL*mixer.voices:0,ac.currentTime,.015);
+ }
+ function setVolume(kind,value){
+  if(!(kind in mixer)||!Number.isFinite(value))return;
+  mixer[kind]=Math.min(1,Math.max(0,value));
+  if(kind!=='music')return openSound();
+  if(bgmGain){
+   bgmGain.gain.cancelScheduledValues(ac.currentTime);
+   bgmGain.gain.setTargetAtTime(MUSIC_LEVEL*mixer.music,ac.currentTime,.015);
+  }
+  if(bgm&&bgm!==wiredPlayer)bgm.volume=.28*mixer.music;
+ }
  async function toggle(){
   const id=++ticket;on=!on;
   if(!on){
    cancelDialogue();flush();
-   mix?.gain.setTargetAtTime(0,ac.currentTime,.015);
+   openSound();
    return false;
   }
   try{
    openContext();
    if(!motor){buildEngine();prepareEffects();}
-   mix.gain.setTargetAtTime(.52,ac.currentTime,.015);
+   openSound();
    await resumeContext();
    loadSamples();
-  }catch(_){if(id===ticket){on=false;flush();mix?.gain.setTargetAtTime(0,ac.currentTime,.015);musicContextFailed=true;syncMusic();}}
+  }catch(_){if(id===ticket){on=false;flush();openSound();musicContextFailed=true;syncMusic();}}
   return on;
  }
  // One recorded loop at a time. The old engine remains audible while
@@ -890,11 +909,11 @@ function create(Context){
  function duckMusic(t,duration){
   if(bgmGain&&ac&&(synthNode||bgm&&bgm===wiredPlayer)){
    bgmGain.gain.cancelScheduledValues(t);
-   bgmGain.gain.setTargetAtTime(MUSIC_DUCK,t,.04);
-   bgmGain.gain.setTargetAtTime(MUSIC_LEVEL,t+Math.max(1.35,duration-.15),.18);
+   bgmGain.gain.setTargetAtTime(MUSIC_DUCK*mixer.music,t,.04);
+   bgmGain.gain.setTargetAtTime(MUSIC_LEVEL*mixer.music,t+Math.max(1.35,duration-.15),.18);
   }else if(bgm&&musicOn){
-   const el=bgm;el.volume=.10;
-   if(typeof setTimeout==='function')setTimeout(()=>{if(bgm===el&&musicOn&&el!==wiredPlayer)el.volume=.28;},Math.max(1400,duration*1000));
+   const el=bgm;el.volume=.10*mixer.music;
+   if(typeof setTimeout==='function')setTimeout(()=>{if(bgm===el&&musicOn&&el!==wiredPlayer)el.volume=.28*mixer.music;},Math.max(1400,duration*1000));
   }
  }
  // Dialogue is streamed on demand. Discard a late download if the scene changes.
@@ -915,7 +934,7 @@ function create(Context){
   if(!buffers['vo-'+name])return false;
   lastVoice=ac.currentTime+Math.max(0,(buffers['vo-'+name].duration||0)-1.1);
   if(musicOn)duckMusic(ac.currentTime,buffers['vo-'+name].duration||0);
-  return playBuffer('vo-'+name,mix,.92);
+  return playBuffer('vo-'+name,vox,.92);
  }
  function voice(name){
   if(!on||ac?.state!=='running')return false;
@@ -982,7 +1001,7 @@ function create(Context){
    dropMedia();
    try{
     if(wiredPlayer){bgm=wiredPlayer;bgm.src=trackUrl(key);}
-    else{bgm=new root.Audio(trackUrl(key));bgm.volume=.28;}
+    else{bgm=new root.Audio(trackUrl(key));bgm.volume=.28*mixer.music;}
     bgm.loop=true;mediaKey=key;
    }
    catch(_){musicOn=false;return;}
@@ -1101,7 +1120,7 @@ function create(Context){
   else{stopSynthBgm();pauseMedia();}
   return musicOn;
  }
- return {toggle,toggleMusic,setStation,preview,signalFx,nightFx,warmNight,highlight,recordBus,get skipping(){return !!skip;},get trackKey(){return bgmTrack;},set onTrack(fn){onTrack=fn;},setArena,setDuel,setBoss,setHidden,voice,dialogue,cancelDialogue,engine,effect,fire,get enabled(){return on;},get musicEnabled(){return musicOn;}};
+ return {toggle,toggleMusic,setVolume,setStation,preview,signalFx,nightFx,warmNight,highlight,recordBus,get skipping(){return !!skip;},get trackKey(){return bgmTrack;},set onTrack(fn){onTrack=fn;},setArena,setDuel,setBoss,setHidden,voice,dialogue,cancelDialogue,engine,effect,fire,get enabled(){return on;},get musicEnabled(){return musicOn;}};
 }
 if(typeof DedicatedWorkerGlobalScope!=='undefined'&&root instanceof DedicatedWorkerGlobalScope){
  root.onmessage=({data})=>{

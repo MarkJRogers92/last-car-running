@@ -31,10 +31,12 @@ function create($,cast,drivers,book,audio,save,current,fit,pin){
   desk.setAttribute('data-playing','false');
   text('playTape',recovered(tape)?'▶ Play tape':'▶ Radio tip');
  }
+ let loudness=1;
+ function setVoice(v){loudness=v;if(clip)clip.volume=v;}
  function listen(key){
   if(!root.Audio)return;
   audio?.preview?.(true);
-  const media=clip=new root.Audio('signal/vo-'+key+'.mp3?v=76');
+  const media=clip=new root.Audio('signal/vo-'+key+'.mp3?v=76');media.volume=loudness;
   desk.setAttribute('data-playing','true');text('playTape','■ Stop');
   const failed=()=>{if(clip===media){stop();text('airSave','Couldn’t load this recording. The transcript is still here.');}};
   media.onended=()=>{
@@ -211,7 +213,7 @@ function create($,cast,drivers,book,audio,save,current,fit,pin){
  };
  desk.oncancel=e=>{e.preventDefault();close();};
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&up)stop();});
- return {counts,show,close,key,pad,strip,get open(){return up;}};
+ return {setVoice,counts,show,close,key,pad,strip,get open(){return up;}};
 }
 root.LCRTapes={create};
 })(typeof window==='object'?window:globalThis);

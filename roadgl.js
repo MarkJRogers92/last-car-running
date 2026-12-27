@@ -53,6 +53,12 @@ float castBeam(vec2 q,float z,int i){
  float x=q.x-lamps[i].x;
  if(x< -6.||x>455.||lamps[i].z==0.)return 0.;
  vec4 kit=optics[i];
+ // Each side of the car is lit by the lamp on it. When that one is broken, the
+ // other spills across the middle and fades, so the light has no hard edge.
+ float mask=mod(floor(kit.w),4.);
+ if(mask>2.5)return 0.;
+ float broken=q.y<0.?mod(mask,2.):mod(floor(mask/2.),2.);
+ float lamp=mix(1.,-1.,broken);
  if(kit.x>0.){
   // Cut off at the bonnet, then fan to a pair of broad overlapping pools.
   // Reject most fragments before evaluating the luminous hot spot.
@@ -62,19 +68,17 @@ float castBeam(vec2 q,float z,int i){
   float reach=smoothstep(-4.,24.,x)*(1.-smoothstep(82.,end,x));
   float height=z-lamps[i].y-kit.y+x*.058;
   float cutoff=1.-smoothstep(3.,17.+x*.058,height);
-  float u=(abs(q.y)-kit.x-.034*x)/(6.3+.222*x);
+  float u=(abs(q.y)-lamp*(kit.x+.034*x))/(6.3+.222*x);
   float cone=.87*exp(-u*u*1.78)+.32*exp(-u*u*.52);
-  float mask=mod(floor(kit.w),4.),dead=q.y<0.?mod(mask,2.):mod(floor(mask/2.),2.);
-  float beam=min(1.14,cone)*reach*cutoff*(1.-dead)*(1.-smoothstep(22.,68.,-height))*lamps[i].z;
+  float beam=min(1.14,cone)*reach*cutoff*(1.-smoothstep(22.,68.,-height))*lamps[i].z;
   return beam*(1.+.26*high);
  }
  float high=step(4.,optics[i].w),end=mix(285.,395.,high);
  if(x>end)return 0.;
- float mask=mod(floor(optics[i].w),4.),dead=q.y<0.?mod(mask,2.):mod(floor(mask/2.),2.);
  float width=11.+max(0.,x)*mix(.23,.30,high);
- float across=(abs(q.y)-9.)/width;
+ float across=(abs(q.y)-lamp*9.)/width;
  float beam=exp(-across*across*2.1)*smoothstep(-6.,34.,x)*(1.-smoothstep(10.,end,x));
- return beam*(1.-dead)*lamps[i].z*(1.-smoothstep(6.,68.,abs(z-lamps[i].y)))*(1.+.26*high);
+ return beam*lamps[i].z*(1.-smoothstep(6.,68.,abs(z-lamps[i].y)))*(1.+.26*high);
 }
 float headlights(vec2 p,float z,int i){return castBeam(vehicleSpace(p,i),z,i);}
 vec3 lightPool(vec2 p,vec2 xy,vec3 tint,float size){

@@ -120,6 +120,8 @@ function create($,garage,career,pick,save){
  }
  // A deliberate preview never changes the saved game mix.
  const voice=$('fileVoice');
+ let loudness=1;
+ function setVoice(v){loudness=v;if(preview)preview.volume=v;}
  function stopPreview(){
   if(preview){preview.pause();preview=null;}
   voice.textContent='▶ Voice';
@@ -129,6 +131,7 @@ function create($,garage,career,pick,save){
   const cue=chapter===0&&at===invite?'rematch':['grudge','duel','win'][chapter];
   if(!root.Audio)return;
   const clip=preview=new root.Audio(cue==='rematch'?'radio/vo-rematch'+at+'.mp3?v=74':'drivers/vo-'+cue+at+'.mp3?v=73');
+  clip.volume=loudness;
   clip.onended=()=>{if(preview===clip)stopPreview();};
   voice.textContent='■ Stop';
   clip.play().catch(()=>{if(preview===clip){stopPreview();voice.textContent='Retry';}});
@@ -260,7 +263,7 @@ function create($,garage,career,pick,save){
   $('victoryUnlock').textContent=n===1?'New chapter and '+d.outfit+' outfit in Bad Blood':n===2?'Ending unlocked in Bad Blood':'Win '+n+' with '+garage[i].name;
   $('victoryCard').hidden=false;
  }
- return {ticket,report,badge,portrait,opponent,broadcast,endBulletin,browse,stopPreview,key,pad,start,call,tick,finish,
+ return {setVoice,ticket,report,badge,portrait,opponent,broadcast,endBulletin,browse,stopPreview,key,pad,start,call,tick,finish,
   drive:()=>pick(at),get invite(){return invite;},get selected(){return at;},get open(){return !files.hidden;}};
 }
 root.LCRDrivers={cast,create};
