@@ -4812,10 +4812,11 @@ function draw(g,s,o){
  if(!fossil&&!lot&&!iron&&!suburbs&&!pier&&!field)overhead();
  const {left=0,right=1540,top=0,bottom=930}=s.bounds||{};
  // Anchor tiles to the same grid at the outer wall and in the interior.
+ const land=s.full?root.LCRHills?.landOf(s):null,risen=(x,y)=>!!land&&root.LCRHills.height(land,x,y)>.05;
  const T=55,xx=left+Math.floor((cam.x-left)/T)*T,yy=top+Math.floor((cam.y-top)/T)*T;
  for(let y=Math.max(top,yy-825);y<Math.min(bottom,yy+880);y+=T)for(let x=Math.max(left,xx-825);x<Math.min(right,xx+880);x+=T){
   const v=(Math.imul(x+11,15611)^Math.imul(y+67,701))>>>0,beam=floorLight(x+T/2,y+T/2,p);
-  const d=Math.hypot(x-cam.x,y-cam.y);if(d>(s.full?820:915))continue;
+  const d=Math.hypot(x-cam.x,y-cam.y);if(d>(s.full?820:915)||risen(x+T/2,y+T/2))continue;
   const cover=s.full?limit((820-d)/165,0,1):1;
   const isLane=(y>=110&&y<=170)||(y>=750&&y<=812);
   if(pier){
@@ -4872,7 +4873,12 @@ function draw(g,s,o){
  }
  }
  const core=!s.full||visible(770,465,1090);
- if(s.full&&!gpu)root.LCRStreets.pavement({s,face,visible});
+ if(s.full&&!gpu){
+  const land=root.LCRHills?.landOf(s);
+  // On real hills the land brings its own roads. The painted lines stay on level ground.
+  if(land)root.LCRHills.sketch(land,{s,face,visible,x:cam.x,y:cam.y});
+  root.LCRStreets.pavement({s,face:land?(pts,...look)=>{if(root.LCRHills.height(land,pts[0][0],pts[0][1])<.05)face(pts,...look);}:face,visible});
+ }
  if(core){
   if(lot)lotGround(s.full);else if(fossil)fossilPaint();else if(!iron&&!suburbs&&!pier&&!field)dockPaint();
   if(admission)wetRoad();

@@ -284,7 +284,7 @@ vec3 lampLight(sampler2D map,vec2 at){vec2 q=texture(map,at).gb;return q.x*vec3(
 // is the point on it and `lean` how steeply it climbs each way.
 const background=(baked,hill=false)=>common+skyline+(baked?'uniform sampler2D glowMap,beamMap;':groundLight)+`
 uniform sampler2D mirror,street,plan;
-${hill?'in vec3 spot;in vec2 lean;in vec4 clip;vec2 uv;':'in vec2 uv;'}
+${hill?'uniform float flip;in vec3 spot;in vec2 lean;in vec4 clip;vec2 uv;':'in vec2 uv;'}
 out vec4 frag;
 vec3 surface(vec2 p,float depth,vec3 ray){
  ${hill?'vec3 upward=normalize(vec3(-lean,1.));float climb=length(lean),incidence=max(.03,-dot(ray,upward));':'float incidence=-ray.z;'}
@@ -304,7 +304,7 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  if(wide&&lane<1.)skin=mix(detailAt(p,verge),skin,lane);
  float soak=venue==0?.10:venue==2?-.05:.02;
  float water=smoothstep(.44-weather.x*.22,.62-weather.x*.22,wear+soak+(.5-skin.b)*.22*fine);
- ${hill?'water*=1.-smoothstep(.02,.13,climb);':''}
+ ${hill?'water*=1.-smoothstep(.06,.26,climb);':''}
  vec3 base=venue==0?vec3(.150,.140,.190):venue==1?vec3(.112,.160,.196):venue==3?vec3(.142,.118,.118):venue==6?vec3(.128,.136,.158):venue==4?vec3(.118,.128,.166):venue==5?vec3(.135,.125,.158):vec3(.235,.148,.172);
  if(wide){
   vec3 apron=venue==0?vec3(.118,.104,.158):venue==1?vec3(.096,.190,.150):venue==3?vec3(.185,.120,.098):venue==6?vec3(.128,.158,.108):venue==4?vec3(.088,.150,.118):venue==5?vec3(.176,.142,.153):vec3(.330,.176,.130);
@@ -393,7 +393,7 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  if(optics[0].x>0.&&!sea)bend*=mix(1.08,.60,water)*vec2(1.,1.-.23*fine);
  vec4 reflection=vec4(0.);
  for(int i=0;i<3;i++){vec4 m=texture(mirror,uv+bend*(.45+.55*float(i)));reflection+=vec4(m.rgb*m.a,m.a)*(i==1?.4:.3);}
- ${hill?'reflection=vec4(0.);':''}
+ ${hill?'// Level ground mirrors the street. The first few feet of a slope lose it,\n // and the rest shines with the sky alone.\n reflection*=flip<0.?0.:(1.-smoothstep(1.,20.,spot.z))*(1.-smoothstep(.06,.26,climb));':''}
  vec3 up=normalize(vec3(ray.xy+warp*.22,incidence+.02));
  vec3 above=skyAt(up,mix(5.2,2.2,water))*(1.-dim*.78);
  if(!wide&&venue==0)above=haze*1.19*(1.-dim*.78);
@@ -433,9 +433,8 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  return mix(color,air,clamp(fog,0.,1.));
 }
 ${hill?`void main(){
- vec3 way=spot-eye;float t=length(way);
+ vec3 way=spot-vec3(eye.xy,eye.z*flip);float t=length(way);uv=clip.xy/clip.w*.5+.5;
  if(t>2840.)discard;
- uv=clip.xy/clip.w*.5+.5;
  frag=vec4(surface(spot.xy,t,way/t),1.);
 }`:`void main(){
  vec2 axis=(uv*2.-1.-lens.xy)/lens.zw;
@@ -451,10 +450,11 @@ ${hill?`void main(){
 const hillVS=common+`
 layout(location=0) in vec3 pos;
 layout(location=1) in vec2 rise;
+uniform float flip;
 out vec3 spot;out vec2 lean;out vec4 clip;
 void main(){
  spot=pos;lean=rise;
- vec3 d=pos-eye;
+ vec3 d=vec3(pos.xy,pos.z*flip)-eye;
  float a=dot(d.xy,forward),side=dot(d.xy,vec2(-forward.y,forward.x));
  float up=a*tilt.x+d.z*tilt.y,depth=a*tilt.y-d.z*tilt.x;
  gl_Position=vec4(lens.xy*depth+vec2(side,up)*lens.zw,1.00355*depth-12.,depth);
@@ -2970,6 +2970,13 @@ function pipeline(gl){
  function submit(b){
   gl.bindVertexArray(b.vao);gl.drawArrays(gl.TRIANGLES,0,b.n/stride);
  }
+ function slopes(flip){
+  if(!active||!land||!hills?.n)return;
+  gl.useProgram(hills.look.p);gl.uniform1f(hills.look.flip,flip);
+  // The mirror cannot be read while it is being painted.
+  gl.uniform1i(hills.look.mirror,flip<0?3:1);
+  gl.bindVertexArray(hills.vao);gl.drawElements(gl.TRIANGLES,hills.n,gl.UNSIGNED_INT,0);
+ }
  let renderedFrames=0;
  function finish(){
   // Compact maps have pickups too, but no street scenery pass.
@@ -2987,6 +2994,7 @@ function pipeline(gl){
   gl.useProgram(scene.p);gl.uniform1f(scene.flip,-1);sceneryPass(false,true);submit(solids);
   stock?.draw(-1);
   if(showroom||spare)garage.draw(-1);
+  slopes(-1);
   // Flames burn in the puddles too.
   if(films){films.load();films.draw(-1);gl.disable(gl.BLEND);gl.depthMask(true);}
   if(wetSmooth){
@@ -3001,7 +3009,7 @@ function pipeline(gl){
   gl.useProgram(scene.p);gl.uniform1f(scene.flip,1);sceneryPass(false);submit(solids);
   stock?.draw(1);
   if(showroom||spare)garage.draw(1);
-  if(active&&land&&hills?.n){gl.useProgram(hills.look.p);gl.bindVertexArray(hills.vao);gl.drawElements(gl.TRIANGLES,hills.n,gl.UNSIGNED_INT,0);}
+  slopes(1);
   gl.depthMask(false);
   gl.useProgram(road.p);gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);
   gl.useProgram(scene.p);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);

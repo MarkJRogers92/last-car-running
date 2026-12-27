@@ -12,7 +12,10 @@ function draw(s,{face,halo,sign,visible,additiveFace,quiet,item,veil}){
  const announced=!c&&s.time<b.starts,contested=!c&&b.owner===-2;
  const color=announced?cream:contested?'#ff7b56':!c&&b.owner===0?'#6effd5':gold;
  const pulse=quiet?1:.78+.18*Math.cos(s.time*5);
- const u=Math.cos(a),v=Math.sin(a),at=(i,j,k)=>[x+i*u-j*v,y+i*v+j*u,z+k];
+ const u=Math.cos(a),v=Math.sin(a),A=root.LCRArenas,lie=A?.rolling?.(s)?A.terrainAt(s,x,y):null;
+ // On a hill the whole vehicle lies along the slope.
+ const rise=lie?lie.gx*u+lie.gy*v:0,tilt=lie?lie.gy*u-lie.gx*v:0;
+ const at=(i,j,k)=>[x+i*u-j*v,y+i*v+j*u,z+k+i*rise+j*tilt];
  const dist=Math.hypot(x-p.x,y-p.y),near=dist<610;
  const ground=(angle,d)=>{
   const X=x+d*Math.cos(angle),Y=y+d*Math.sin(angle);

@@ -59,12 +59,44 @@ function drape(q,pts,emit){
 // The ground as triangles, wherever it leaves the old flat level.
 function mesh(q){
  const {nx,ny,z,gx,gy,cell}=q,v=new Float32Array(nx*ny*5),order=[];
- for(let k=0;k<nx*ny;k++){v[k*5]=q.x+k%nx*cell;v[k*5+1]=q.y+Math.floor(k/nx)*cell;v[k*5+2]=z[k];v[k*5+3]=gx[k];v[k*5+4]=gy[k];}
+ for(let k=0;k<nx*ny;k++){v[k*5]=q.x+k%nx*cell;v[k*5+1]=q.y+Math.floor(k/nx)*cell;v[k*5+2]=z[k];
+  // Where a bank meets level ground it starts out level, so no line shows.
+  if(z[k]){v[k*5+3]=gx[k];v[k*5+4]=gy[k];}}
  for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
   const k=j*nx+i;
   if(z[k]||z[k+1]||z[k+nx]||z[k+nx+1])order.push(k,k+1,k+nx+1,k,k+nx+1,k+nx);
  }
  return {verts:v,order:new Uint32Array(order)};
+}
+// The land for browsers without WebGL, which sort whole shapes by distance.
+// Coarse squares of grass, then the roads over them in small strips, so none
+// reaches from in front of a car to behind it.
+function sketch(q,{s,face,visible,x,y,reach=1500}){
+ const n=2,size=q.cell*n,at=(X,Y,up)=>[X,Y,height(q,X,Y)+up],far=(X,Y)=>Math.hypot(X-x,Y-y)>reach;
+ const col=v=>Math.max(0,Math.min(q.nx-1,Math.floor((v-q.x)/size)*n)),row=v=>Math.max(0,Math.min(q.ny-1,Math.floor((v-q.y)/size)*n));
+ for(let j=row(y-reach);j<Math.min(q.ny-n,row(y+reach));j+=n)for(let i=col(x-reach);i<Math.min(q.nx-n,col(x+reach));i+=n){
+  const X=q.x+i*q.cell,Y=q.y+j*q.cell;
+  if(far(X+size/2,Y+size/2)||!visible(X+size/2,Y+size/2,size))continue;
+  const p=[at(X,Y,0),at(X+size,Y,0),at(X+size,Y+size,0),at(X,Y+size,0)];
+  if(!p.some(v=>v[2]>.05))continue;
+  const gx=(p[1][2]+p[2][2]-p[0][2]-p[3][2])/2/size,gy=(p[3][2]+p[2][2]-p[0][2]-p[1][2])/2/size;
+  face(p,(i+j)/n%2?'#2c493f':'#2f4d42',Math.max(.5,Math.min(1.5,1-gx*1.1+gy*.9)),false,1,190);
+ }
+ for(const r of s.roads)for(let k=0;k+3<r.pts.length;k+=2){
+  const [a,b,c,d]=r.pts.slice(k,k+4),len=Math.hypot(c-a,d-b),m=Math.max(1,Math.round(len/60));if(len<1)continue;
+  const u=(c-a)/len,v=(d-b)/len,point=(t,w,up)=>at(a+u*t-v*w,b+v*t+u*w,up);
+  const strip=(t,e,l,w,up,...look)=>face([point(t,l,up),point(e,l,up),point(e,w,up),point(t,w,up)],...look);
+  for(let i=0;i<m;i++){
+   const t=i*len/m,e=(i+1)*len/m,X=a+u*(t+e)/2,Y=b+v*(t+e)/2,h=r.width/2;
+   if(far(X,Y)||!visible(X,Y,h+60)||height(q,X,Y)<.05)continue;
+   const rise=(point(e,0,0)[2]-point(t,0,0)[2])/(e-t),light=Math.max(.6,Math.min(1.4,1-rise*(u*1.1-v*.9)));
+   const lanes=Math.max(1,Math.round(r.width/65));
+   for(let w=0;w<lanes;w++)strip(t,e,-h+w*r.width/lanes,-h+(w+1)*r.width/lanes,.4,i%2?'#343c40':'#373f43',light,false,1,75);
+   if(Math.hypot(X-x,Y-y)>950)continue;
+   for(const w of [-h+9,h-9])strip(t,e,w-1.5,w+1.5,.8,'#aeb7a2',light,false,.6,60);
+   if(i%2)strip(t,(t+e)/2,-2,2,.8,'#d5cfa9',light,false,.8,60);
+  }
+ }
 }
 // A see-through picture of the hills for the maps: light from the top left,
 // a paler wash with height and a thin line at every `step` of it.
@@ -84,5 +116,5 @@ function relief(q,n=3){
  }
  return {w,h,data};
 }
-return {landOf,height,level,drape,mesh,relief};
+return {landOf,height,level,drape,mesh,sketch,relief};
 });
