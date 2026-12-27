@@ -136,7 +136,7 @@ function joint(i){
  return {x:31+109/3*i,z:286-13*(i/6)**2-11*neck**1.6-4.2*tail**1.6,k:1-.10*tail-.05*neck};
 }
 function bones(out,q){
- const k=q.size/1000,z=q.z||0,put=(m,x,h,o)=>out.push({m:'landmark-'+m,x:q.x+x*k,y:q.y,z:z+h*k,a:0,mesh:q.mesh,slim:70*k,...o});
+ const k=q.size/1000,z=q.z||0,put=(m,x,h,o)=>out.push({m:'landmark-'+m,x:q.x+x*k,y:q.y,z:z+h*k,a:0,mesh:q.mesh,slim:30*k,...o});
  for(let i=-2;i<3;i++){
   const big=k*(1-.0125*Math.abs(i)**1.25),a=[-.014,.02,0,-.018,.012][i+2];
   put('ribs',109*i,0,{k:big,a});put('ribfoot',109*i,0,{k:big,a});
@@ -146,7 +146,7 @@ function bones(out,q){
   put('vertebra',b.x,b.z,{k:k*b.k*(1+.04*Math.sin(i*2.7)),q:[0,Math.sin(pitch),0,Math.cos(pitch)]});
  }
  // Turned to face the traffic coming in from the west, nose down.
- put('skull',-320,232,{k,q:[-Math.sin(.12),0,Math.cos(.12),0]});
+ put('skull',-320,232,{k,slim:70*k,q:[-Math.sin(.12),0,Math.cos(.12),0]});
 }
 // What hangs over a road is kept apart from what stands on the ground.
 let hung=null;
