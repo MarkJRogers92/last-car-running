@@ -11,7 +11,8 @@ const courses={
  drivein:{name:'Last Showing',gold:35,points:[[-447,465],[-447,-1450],[1730,-1450],[1730,2520],[3700,2520,1],[5590,2520]]},
  ironworks:{name:'Gantry Express',gold:29,points:[[-350,465],[-350,1950],[1950,1950],[3450,1950,1],[5000,1950],[5000,-1100]]},
  suburbs:{name:'Summit Run',gold:27,points:[[200,465],[200,148],[1700,148],[3650,465],[3650,-1950],[1350,-1950]]},
- pier:{name:'High Roller',gold:28,points:[[-1300,465],[-1300,2640],[500,2640],[3450,2640],[3450,465],[2050,465]]}
+ pier:{name:'High Roller',gold:28,points:[[-1300,465],[-1300,2640],[500,2640],[3450,2640],[3450,465],[2050,465]]},
+ airport:{name:'Final Approach',gold:28,points:[[-1100,300],[300,300],[300,1980],[2300,2800],[4300,2800],[4300,300]]}
 };
 const radius=142,interval=6,limit=60*180;
 function clock(ticks){

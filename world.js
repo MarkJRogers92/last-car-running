@@ -2,10 +2,10 @@
  node?{LCRDynamics:require('./dynamics.js'),LCRAirwaves:require('./airwaves.js'),LCRRace:require('./race.js'),LCRTraffic:require('./traffic.js'),LCRPanels:require('./panel-damage.js')}:root);if(typeof module==='object')module.exports=api;else root.Wreck=api;})(typeof globalThis==='undefined'?this:globalThis, function(Arenas,Shows,Signal,Collapse,ext){
 'use strict';
 const Dynamics=ext.LCRDynamics;
-const Impact=typeof module==='object'?require('./impact.js'):globalThis.LCRImpact;
+const Impact=typeof module==='object'?require('./impact.js'):globalThis.LCRImpact,Airfield=typeof module==='object'?require('./airfield.js'):globalThis.LCRAirfield;
 const WIDTH=1540,HEIGHT=930,TAU=2*Math.PI,HAIRPIN=1.92,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),gap=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b)),dir=a=>[Math.cos(a),Math.sin(a)];
 const block={left:0,top:0,right:WIDTH,bottom:HEIGHT,width:WIDTH,height:HEIGHT};
-const bounds=s=>s.bounds||block, advanced=s=>!!(s.chapter||s.full||s.arena==='pier');
+const bounds=s=>s.bounds||block, advanced=s=>!!(s.chapter||s.full||s.arena==='pier'||s.arena==='airport');
 const floorAt=(s,x,y)=>s.hills?.length?Arenas.terrainAt(s,x,y).z:0;
 const onDeck=(c,p)=>c.deck>=0&&c.deck===p.bridge;
 const sameStreet=(a,b)=>a.deck===b.deck||Math.abs((a.roadZ||0)-(b.roadZ||0))<18;
@@ -152,7 +152,8 @@ const ARENAS=[
  {id:'drivein',name:'Dead Air Drive-In'},
  {id:'ironworks',name:'Ironworks Scrapyard'},
  {id:'suburbs',name:'Hillcrest Suburbs'},
- {id:'pier',name:'Blackwater Pier'}
+ {id:'pier',name:'Blackwater Pier'},
+ {id:'airport',name:'Redeye Airport'}
 ];
 const fossilRoad=[[220,165],[480,165],[755,165],[1070,165],[1320,165],
  [1320,755],[1030,755],[750,755],[460,755],[220,755],
@@ -255,7 +256,8 @@ const lanes={
  'meltdown':[[310,142,1],[1230,788,-1]],
  'hillcrest':[[310,148,1],[1230,782,-1]],
  'boss':[[310,148,1],[1230,782,-1]],
- 'pier':[[330,130,1],[1210,790,-1]]
+ 'pier':[[330,130,1],[1210,790,-1]],
+ 'airport':[[330,130,1],[1210,800,-1]]
 };
 // Lighter vehicles have faster standard guns. Heavy cars still win a ram.
 const hangTime=.86,driftGrip=[.32,.13,.17,.26,.20,.11,.16,.28,.19,.32,.10],gunDelay=[.185,.28,.235,.2,.24,.32,.275,.185,.24,.18,.34];
@@ -356,6 +358,19 @@ function create(choice=0,arena='mall',match='classic',size='compact',round=0,rem
    rect(191,213,36,36,'crate','repair'),rect(1313,681,36,36,'crate','weapon')
   ];
  }
+ // A small airport is one gate: a jet at its stand, with bag rooms either side.
+ if(arena==='airport'){
+  s.arena=arena;s.seed=3131;
+  if(full){s.props=[];s.pickups=[];}
+  else s.props=[
+   rect(566,432,408,66,'wall'),rect(716,330,46,46,'wall'),rect(716,554,46,46,'wall'),
+   rect(330,226,62,156,'wall'),rect(330,382,62,166,'gate','boost'),rect(330,548,62,156,'wall'),
+   rect(1148,226,62,156,'wall'),rect(1148,382,62,166,'gate','weapon'),rect(1148,548,62,156,'wall'),
+   rect(520,236,118,48,'kiosk'),rect(900,646,118,48,'kiosk'),
+   rect(500,620,36,36,'crate','weapon'),rect(1004,276,36,36,'crate','repair'),
+   rect(196,214,36,36,'crate','repair'),rect(1310,680,36,36,'crate','weapon')
+  ];
+ }
  if(drive||iron||suburbs||arena==='fossil'){
   const f=suburbs?suburbsFields():iron?ironFields():drive?driveFields():fossilFields();
   s.arena=arena;s.props=f.props;s.pickups=f.pickups;s.seed=suburbs?2626:iron?1907:drive?8730:9617;spots=f.spots;
@@ -383,7 +398,7 @@ function create(choice=0,arena='mall',match='classic',size='compact',round=0,rem
  // their own car, even if the player has chosen that same model.
  const guests=GARAGE.map((_,i)=>i).filter(k=>k!==choice&&k!==featured);
  if(full){
-  const offset=({mall:0,fossil:1,drivein:2,ironworks:3,suburbs:4,pier:5}[arena]+2*round)%guests.length;
+  const offset=({mall:0,fossil:1,drivein:2,ironworks:3,suburbs:4,pier:5,airport:6}[arena]+2*round)%guests.length;
   guests.push(...guests.splice(0,offset));
  }
  // Keep the featured driver and rotate only the guest needed for a rematch.
@@ -400,10 +415,11 @@ function create(choice=0,arena='mall',match='classic',size='compact',round=0,rem
   s.vendetta=rival.id;
   rival.vendetta=true;
  }
- if(s.chapter||full||arena==='pier'){
-  const set=s.chapter||(arena==='mall'?'lost-property':arena==='ironworks'?'meltdown':arena==='suburbs'?'hillcrest':arena==='drivein'?'dead-air':arena==='pier'?'pier':'last-admission');
-  s.pads=arena==='pier'&&full?[]:lanes[set].map(([x,y,dir])=>({x,y,dir}));
-  for(const [x,y,kind] of arena==='pier'&&full?[]:caches[set])s.pickups.push({x,y,kind,ready:0,permanent:true});
+ const coast=arena==='pier'||arena==='airport';
+ if(s.chapter||full||coast){
+  const set=s.chapter||(arena==='mall'?'lost-property':arena==='ironworks'?'meltdown':arena==='suburbs'?'hillcrest':arena==='drivein'?'dead-air':coast?arena:'last-admission');
+  s.pads=coast&&full?[]:lanes[set].map(([x,y,dir])=>({x,y,dir}));
+  for(const [x,y,kind] of coast&&full?[]:caches[set])s.pickups.push({x,y,kind,ready:0,permanent:true});
   for(const c of s.cars)Object.assign(c,{z:0,flight:0,charge:0,breaker:false,seeker:0,scatter:0,napalm:0,mortar:0,rail:0,remote:0,armedRemote:0,overdrive:0,cloak:0,juggernaut:0,empStall:0,ramBoost:0,spotted:0,burning:0,frozen:0,shield:0,shieldCool:0,burnTick:0,energyCool:0});
  }
  if(match==='onslaught'){s.onslaught=true;s.wave=1;s.waveTimer=0;}
@@ -469,7 +485,8 @@ const caches={
  'meltdown':[[250,300,'seeker'],[545,660,'scatter'],[1000,260,'scatter'],[1280,620,'seeker']],
  'hillcrest':[[250,295,'seeker'],[540,660,'scatter'],[995,260,'scatter'],[1280,630,'seeker']],
  'boss':[[250,295,'seeker'],[540,660,'scatter'],[995,260,'scatter'],[1280,630,'seeker']],
- 'pier':[[260,330,'seeker'],[490,690,'scatter'],[1045,230,'scatter'],[1265,580,'seeker']]
+ 'pier':[[260,330,'seeker'],[490,690,'scatter'],[1045,230,'scatter'],[1265,580,'seeker']],
+ 'airport':[[256,330,'seeker'],[470,700,'scatter'],[1070,226,'scatter'],[1276,585,'seeker']]
 };
 function refillTime(s,kind){return advanced(s)?supplies[kind].refill:19;}
 // The arena supplies the possible sites. Stock only a spread of them for
@@ -637,7 +654,7 @@ function forwardTarget(s,c,range,cone,bullet=false){
   if(c===t||!t.hp||allies(s,c.id,t.id)||protectedCar(s,t)||!sameStreet(c,t))continue;
   if(bullet&&(t.backAt||Math.abs((t.z||0)-(c.z||0))>18))continue;
   const dx=t.x-c.x,dy=t.y-c.y,dist=Math.hypot(dx,dy);
-  if(advanced(s)&&t.cloak>0&&dist>95)continue;
+  if(hidden(s,t,dist))continue;
   const angle=Math.abs(gap(Math.atan2(dy,dx),c.a));
   if(dist>range||angle>cone||angle*325+dist>=cost||coverBetween(s,c,t))continue;
   cost=angle*325+dist;best=t;
@@ -767,7 +784,7 @@ function dispatch(s){
 }
 function deliveries(s){
  if(s.time>=s.nextDrop){
-  s.nextDrop=s.time+40;dispatch(s);s.delivery++;
+  s.nextDrop=s.time+40*(Impact.rules(s).drop||1);dispatch(s);s.delivery++;
  }
  const q=s.drop;
  if(q&&!q.landed&&s.time>=q.ready){
@@ -810,7 +827,7 @@ function damage(s,c,n,sx=c.x,sy=c.y){
    c.lostWheel=(front?2:0)+(left?1:0);
    const pile=s.night.wrecks||(s.night.wrecks=[]);
    pile.push({id:c.id,type:c.type,t:s.time,x:c.x,y:c.y,z:c.z||0,floor:c.roadZ||0,deck:c.deck??-1,
-    a:c.a,vx:c.vx,vy:c.vy,paint:c.paint,lost:c.lostWheel});
+    a:c.a,vx:c.vx,vy:c.vy,paint:c.paint,lost:c.lostWheel,...(c.fit?{fit:c.fit}:{})});
   }
   Impact.leave(s,c);
   if(c.returns>0){
@@ -1069,7 +1086,7 @@ function fillGrid(s,spots,history,count){
   const spot=gridSpot(s,spots);if(!spot)break;
   const house=!guests.length,type=house?s.cars[0].type:guests.shift(),[x,y,a]=spot,spec=GARAGE[type],z=floorAt(s,x,y);
   const c={...s.cars[0],id:s.cars.length,type,spec,x,y,a,z,roadZ:z,hp:spec.hp,maxHp:spec.hp};
-  for(const key of ['paint','plate','glow','flame','horn','wrap'])delete c[key];
+  for(const key of ['paint','plate','glow','flame','horn','wrap','fit'])delete c[key];
   if(house)Object.assign(c,{house:true,rivalName:'Pace Car',paint:'#eef2ec',glow:'#ff9028',plate:'PACE'});
   s.cars.push(c);
  }
@@ -1271,6 +1288,21 @@ function clearLane(s,x,y,u,v){
  }return true;
 }
 const admissionRoad=[...fossilRoad.slice(0,10),[440,455],[646,455],[646,300],[646,623],[1060,455],[889,274],[889,670]];
+// Backing away from the same wreck twice means the line past it is closed,
+// often by a wall behind it. Go round by whichever side has room.
+function roundWreck(s,c,goal){
+ const last=c.jam;c.jam={x:c.x,y:c.y,t:s.time};
+ if(!last||s.time-last.t>5||Math.hypot(c.x-last.x,c.y-last.y)>80)return;
+ let h=null,best=115;
+ for(const q of s.hulks){const d=Math.hypot(q.x-c.x,q.y-c.y);if(d<best){best=d;h=q;}}
+ if(!h)return;
+ const a=Math.atan2(h.y-c.y,h.x-c.x),lean=gap(Math.atan2(goal.y-c.y,goal.x-c.x),a)<0?-1:1;
+ for(const side of [lean,-lean]){
+  const x=h.x-Math.sin(a)*side*96,y=h.y+Math.cos(a)*side*96;
+  if(!Arenas.passable(s,c,{x,y},24)||s.hulks.some(q=>q!==h&&Math.hypot(q.x-x,q.y-y)<70))continue;
+  c.around={x,y,until:s.time+2.4};return;
+ }
+}
 function waypoint(s,c,target){
  if(s.full)return Arenas.route(s,c,target);
  if(clearLane(s,c.x,c.y,target.x,target.y)){c.way=null;return target;}
@@ -1465,13 +1497,25 @@ function cutIn(s,c,t,style,d){
  const q={x:t.x+t.vx*lead-(t.y-c.y)*side,y:t.y+t.vy*lead+(t.x-c.x)*side};
  if(Arenas.passable(s,c,q,28)&&clearLane(s,c.x,c.y,q.x,q.y))return q;
 }
+// A cloak hides a car from anybody who is not beside it. Fog hides every car
+// that keeps quiet, and rivals then search where they last had it.
+const hidden=(s,q,d)=>{
+ if(advanced(s)&&q.cloak>0&&d>95)return true;
+ const sight=s.element&&Impact.rules(s).sight;
+ return !!sight&&d>sight&&!(q.seenUntil>s.time);
+};
+function lastSeen(s,c,q){
+ const old=c.lost;
+ if(!old||old.id!==q.id||s.time>old.until||Math.hypot(old.x-c.x,old.y-c.y)<130)c.lost={id:q.id,x:q.x,y:q.y,until:s.time+5};
+ return {...q,x:c.lost.x,y:c.lost.y,vx:0,vy:0};
+}
 function opponent(s,c){
  // A grudge uses one of the allowed hunter slots, even at long range.
  const eligible=!s.hunters||s.hunters.includes(c.id);
- if(!allies(s,0,c.id)&&!protectedCar(s,s.cars[0])&&(c.vendetta||s.full&&c.id===s.chaser)&&(!s.vendetta||eligible)&&s.cars[0].hp&&!(s.cars[0].cloak>0&&Math.hypot(s.cars[0].x-c.x,s.cars[0].y-c.y)>95))return s.cars[0];
+ if(!allies(s,0,c.id)&&!protectedCar(s,s.cars[0])&&(c.vendetta||s.full&&c.id===s.chaser)&&(!s.vendetta||eligible)&&s.cars[0].hp&&!(s.cars[0].cloak>0&&Math.hypot(s.cars[0].x-c.x,s.cars[0].y-c.y)>95)&&!(s.element&&hidden(s,s.cars[0],Math.hypot(s.cars[0].x-c.x,s.cars[0].y-c.y))))return s.cars[0];
  const distance=q=>Math.hypot(q.x-c.x,q.y-c.y);
  const enemy=q=>q.id!==c.id&&q.hp>0&&!allies(s,c.id,q.id)&&!protectedCar(s,q);
- const visible=s.cars.filter(q=>enemy(q)&&!(advanced(s)&&q.cloak>0&&distance(q)>95));
+ const visible=s.cars.filter(q=>enemy(q)&&!hidden(s,q,distance(q)));
  let pool=visible.length?visible:s.cars.filter(enemy);
  if(!eligible&&(pool.length>1||s.vendetta))pool=pool.filter(q=>q.id);
  if(s.vendetta&&advanced(s)&&s.cars[0].cloak>0&&distance(s.cars[0])>95)pool=pool.filter(q=>q.id);
@@ -1813,12 +1857,13 @@ function ai(s,c){
   c.chargeUp={id:nearest.id,until:s.time+.62};
   return {gas:.35};
  }
+ const veiled=!!s.element&&hidden(s,nearest,d);
  let goal=nearest;
  const diversion=s.full?detour(s,c,d):c.hp<c.maxHp*(advanced(s)?.43:.47)&&s.pickups.find(p=>!(p.deck>=0)&&p.kind==='repair'&&p.ready<=s.time&&Math.hypot(p.x-c.x,p.y-c.y)<440&&!lineBlocked(s,c.x,c.y,p.x,p.y));
  if(c.deck>=0)goal=Arenas.route(s,c,nearest);
  else if(diversion)goal=s.full?Arenas.route(s,c,diversion):diversion;
- else goal=(advanced(s)&&(passExit(s,c,nearest,d)||nearbySupply(s,c,d)))||waypoint(s,c,s.full?intercept(s,c,nearest):nearest);
- const style=s.night&&s.full?driving[c.type]:null;
+ else goal=(advanced(s)&&(passExit(s,c,nearest,d)||nearbySupply(s,c,d)))||waypoint(s,c,veiled?lastSeen(s,c,nearest):s.full?intercept(s,c,nearest):nearest);
+ const style=s.night&&s.full&&!veiled?driving[c.type]:null;
  if(style&&!diversion&&!c.exit&&c.deck<0&&nearest.deck<0&&s.time>2.5&&d<355){
   goal=cutIn(s,c,nearest,style,d)||goal;
  }
@@ -1826,7 +1871,7 @@ function ai(s,c){
  // their nose, and resume pursuit the moment they turn or pass the opening.
  let ambush=false;
  const trap=c.tactic==='Ambusher';
- if(!s.mutators?.bumper&&s.full&&!diversion&&!c.exit&&c.deck<0&&nearest.deck<0&&d>185&&d<510&&
+ if(!s.mutators?.bumper&&s.full&&!veiled&&!diversion&&!c.exit&&c.deck<0&&nearest.deck<0&&d>185&&d<510&&
     dx*nearest.vx+dy*nearest.vy < (trap?-85:-115)*d&&Math.abs(dx*nearest.vy-dy*nearest.vx)>(trap?32:52)*d){
   const lead=d/700;
   const point={x:nearest.x+nearest.vx*lead,y:nearest.y+nearest.vy*lead};
@@ -1862,10 +1907,14 @@ function ai(s,c){
  // somebody's bumper looks up late, so the player can lead them into it.
  const danger=s.show?Shows?.flee(s,c,({easy:.7,normal:.85}[s.skill]||1)*(d<270?.5:1)):null;
  if(danger){goal=danger;ambush=false;}
+ if(c.around){
+  if(s.time>c.around.until||danger||Math.hypot(c.around.x-c.x,c.around.y-c.y)<34)c.around=null;
+  else{goal=c.around;ambush=false;}
+ }
  const aim=gap(Math.atan2(goal.y-c.y,goal.x-c.x),c.a);
  // Reverse for a finite interval, then reacquire the route. Reverse steering
  // must compensate for the sign change in the vehicle's own steering model.
- if(c.stuck>.5&&!(s.time<(c.recoveryUntil||0))){c.stuck=0;c.recoveryUntil=s.time+.58;}
+ if(c.stuck>.5&&!(s.time<(c.recoveryUntil||0))){c.stuck=0;c.recoveryUntil=s.time+.58;if(s.full&&s.hulks?.length)roundWreck(s,c,goal);}
  const escape=s.time<(c.recoveryUntil||0);
  // The van punishes a tailgater with the existing Confetti decoy.
  if(c.rivalName&&c.type===2&&!escape&&!c.exit&&d<215&&Math.abs(gap(face,c.a))>2.72&&
@@ -1898,7 +1947,7 @@ function ai(s,c){
  const aimFace=gap(face+spread,c.a);
  // A planted charge waits for somebody to drive near it.
  const armed=gun==='remote'&&c.armedRemote&&s.remotes?.some(b=>b.owner===c.id);
- let trigger=armed?s.remotes.some(b=>b.owner===c.id&&s.cars.some(q=>q.id!==c.id&&q.hp>0&&!immune(s,q,c.id)&&Math.abs((q.z||0)-(b.z||0))<=28&&Math.hypot(q.x-b.x,q.y-b.y)<105)):!!laneProp||(d<range&&(ambush?Math.abs(aim)<.15:Math.abs(aimFace)<(gun==='seeker'?.50:.31)));
+ let trigger=armed?s.remotes.some(b=>b.owner===c.id&&s.cars.some(q=>q.id!==c.id&&q.hp>0&&!immune(s,q,c.id)&&Math.abs((q.z||0)-(b.z||0))<=28&&Math.hypot(q.x-b.x,q.y-b.y)<105)):!!laneProp||(!veiled&&d<range&&(ambush?Math.abs(aim)<.15:Math.abs(aimFace)<(gun==='seeker'?.50:.31)));
  const canEnergy=s.full&&c.hp>0&&!(c.frozen>0)&&!(c.empStall>0)&&!(c.energyCool>0);
  const canShield=canEnergy&&c.boost>=45&&!shieldWait(c);
  let wantShield=canShield&&(avoid&&read.taken>c.hp*.25||s.shots.some(b=>b.lock===c.id)||(c.hit>0&&c.hp<c.maxHp*(counter==='fire'?.86:.55)));
@@ -1970,7 +2019,7 @@ function routeBonus(s,h,dt){
   }
  }
 }
-function stepHazards(s,dt,strike){
+function stepHazards(s,dt,strike,jets){
  if(!s.hazards?.length)return;
  for(const h of s.hazards){
   if(h.kind==='wheel'){
@@ -2055,6 +2104,7 @@ function stepHazards(s,dt,strike){
     }
    }
   }
+  else if(h.kind==='jet'){Airfield?.step(s,h,dt,jets);continue;}
   if(h.route)routeBonus(s,h,dt);
  }
 }
@@ -2219,7 +2269,9 @@ function step(s,inputs,dt,onImpact){
   }
  };
  dt=clamp(dt,0,.04);s.time+=dt;
- if(s.weather||s.explore&&!s.sprint)s.weather=Impact.weather(s);
+ if(s.weather||s.element||s.explore&&!s.sprint)s.weather=Impact.weather(s);
+ const sky=Impact.rules(s),wind=sky.gust?Impact.gust(s):null,shotsBefore=s.shots.length;
+ if(wind&&wind.n!==s.gusts){s.gusts=wind.n;event(s,'gust',s.cars[0].x,s.cars[0].y,0);}
  if(s.air)Signal?.tick(s);
  if(s.full&&!s.explore&&!s.convoy&&!s.race){deliveries(s);assignChase(s);}
  if(s.skill&&!s.explore&&!s.fuse&&!s.convoy&&!s.race)assignHunters(s);
@@ -2273,7 +2325,7 @@ function step(s,inputs,dt,onImpact){
    }
    c.frozen=Math.max(0,(c.frozen||0)-dt);
    c.overdrive=Math.max(0,(c.overdrive||0)-(s.waveTimer>0&&perk(s,c,'warpath')?0:dt));
-   c.cloak=Math.max(0,(c.cloak||0)-dt);
+   c.cloak=Math.max(0,(c.cloak||0)-dt*(sky.cloak||1));
    c.juggernaut=Math.max(0,(c.juggernaut||0)-dt);
    c.spotted=Math.max(0,(c.spotted||0)-dt);
    c.energyCool=Math.max(0,(c.energyCool||0)-dt);
@@ -2303,7 +2355,8 @@ function step(s,inputs,dt,onImpact){
    if(c.comet<=0){c.comet=.24;spawnFire(s,c.x-Math.cos(c.a)*34,c.y-Math.sin(c.a)*34,c.z||0,0,{r:44,life:2.6,safe:true});}
   }
   if(!s.mutators?.bumper&&perk(s,c,'wingman'))wingman(s,c,dt);
-  const regenRate=(c.spotted>0?8.5:17)*(1+.4*perk(s,c,'tank'));
+  const regenRate=(c.spotted>0?8.5:17)*(1+.4*perk(s,c,'tank'))*(sky.boost||1);
+  if(sky.sight&&boosting)c.seenUntil=s.time+1.2;
   c.boost=clamp(c.boost+dt*(boosting?(od?0:-43):regenRate),0,100);
   const holding=!c.id&&inputs.holdBrake&&mq.gas<0;
   const travel=c.vx*Math.cos(c.a)+c.vy*Math.sin(c.a);
@@ -2342,7 +2395,7 @@ function step(s,inputs,dt,onImpact){
    // Heavy chassis settle more slowly and resist sliding on ordinary turns.
    const shift=dt&&forward>35?clamp((forward-fw)/(dt*650),-1,1):0;
    c.load=(c.load||0)+(shift-(c.load||0))*(1-Math.exp(-dt*11/Math.sqrt(spec.mass)));
-   const grip=(1+.16*(spec.mass-1))*(1-.17*c.load)*Dynamics.grip(surface,s.weather)*(1+counter*1.55);
+   const grip=(1+.16*(spec.mass-1))*(1-.17*c.load)*Dynamics.grip(surface,s.weather)*(sky.grip||1)*(1+counter*1.55);
    const slip=mq.drift?(advanced(s)?driftGrip[c.type]:.22):.004;
    const lateral=lateralSpeed*Math.pow(slip,dt*grip);
    c.vx=fw*ux-lateral*uy;c.vy=fw*uy+lateral*ux;
@@ -2354,6 +2407,11 @@ function step(s,inputs,dt,onImpact){
   }else c.airPitch=(c.airPitch||0)*Math.exp(-dt*5.5);
   if(!air&&!(c.deck>=0))for(const z of s.zones)if(Math.hypot(c.x-z.x,c.y-z.y)<z.r+18){c.vx*=Math.pow(.14,dt);c.vy*=Math.pow(.14,dt);}
   if(!c.id&&s.tricks)ext.LCRAirwaves.drive(s,boosting);
+  if(wind?.force&&!(c.safeUntil>s.time)&&!(c.deck>=0)){
+   // Mostly sideways. Along the road it is only a stiff breeze.
+   const push=wind.force*300*dt*(air?.45:1)/Math.sqrt(spec.mass),side=(Math.sin(wind.a)*ux-Math.cos(wind.a)*uy)*push,along=(Math.cos(wind.a)*ux+Math.sin(wind.a)*uy)*push*.22;
+   c.vx+=along*ux-side*uy;c.vy+=along*uy+side*ux;
+  }
   const ox=c.x,oy=c.y; c.x=clamp(c.x+c.vx*dt,left+22,right-22);c.y=clamp(c.y+c.vy*dt,top+22,bottom-22);
   if(s.full)Arenas.roadHeight(s,c,ox,oy,dt);
   if(c.bigAir){delete c.bigAir;charge(s,c);c.slamDue=true;event(s,'bigair',c.x,c.y,c.id);}
@@ -2936,11 +2994,12 @@ function step(s,inputs,dt,onImpact){
    }
   }
  }
+ if(sky.sight)for(let i=shotsBefore;i<s.shots.length;i++){const c=s.cars[s.shots[i].owner];if(c)c.seenUntil=s.time+2.5;}
  resolveBlasts();
  s.shots=s.shots.filter(b=>b.life>0);
  if(s.fires?.length){
   for(const f of s.fires){
-   f.life-=dt;
+   f.life-=dt*(sky.burn||1);
    if(f.life<=0)continue;
    for(const c of s.cars){
     if(!c.hp||Math.abs((c.z||0)-(f.z||0))>16||Math.hypot(c.x-f.x,c.y-f.y)>f.r+14)continue;
@@ -2958,7 +3017,11 @@ function step(s,inputs,dt,onImpact){
   s.arcs=s.arcs.filter(a=>a.life>0);
  }
  if(s.night?.sites)Collapse?.tick(s,strike);
- stepHazards(s,dt,strike);
+ stepHazards(s,dt,strike,s.arena==='airport'&&{
+  strike:(c,n,x,y,kind)=>strike(c,n,-1,x,y,kind,false),event:(type,x,y,id)=>event(s,type,x,y,id),
+  fling:(c,rise)=>{c.airVz=Math.max(c.airVz||0,Math.sqrt(1040*rise));},charge:c=>charge(s,c),
+  shoved:(c,x,y)=>Impact.hazard(s,c,'tram',x,y,strike),spark:(x,y)=>burst(s,x,y,'#cfe2f4',5)
+ });
  if(s.hazards?.length)s.hazards=s.hazards.filter(h=>h.kind!=='wheel'||h.life>0);
  // Resolve set-piece map effects queued in this step
  for(let i=s.events.length-1;i>=0;i--){
@@ -3047,5 +3110,5 @@ function step(s,inputs,dt,onImpact){
  if(s.matchRules&&!s.convoy&&!s.race)advanceMatch(s);
  if(s.broadcast&&!s.broadcast.done&&s.matchRules.done)ext.LCRTraffic.finishRadio(s);
 }
-return {WIDTH,HEIGHT,bounds,easeIn,GARAGE,ARENAS,SKILLS,MUTATORS,WEAPONS,PERKS,RARES,BOSSES,bossForWave,perkOffer,takePerk,energyCost,shieldWait,canPopShield,create,stockArena,startRush,startFuse,setupMatch,step,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,triggerWeapon,remoteDanger,shotGun,shotAge,gunColor,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep,shotHeading,coverBetween,allies,ramForecast,Dynamics};
+return {WIDTH,HEIGHT,bounds,easeIn,GARAGE,ARENAS,SKILLS,MUTATORS,WEAPONS,PERKS,RARES,BOSSES,bossForWave,perkOffer,takePerk,energyCost,shieldWait,canPopShield,create,stockArena,startRush,startFuse,setupMatch,step,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,triggerWeapon,remoteDanger,shotGun,shotAge,gunColor,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep,shotHeading,coverBetween,allies,ramForecast,Dynamics,Weather:Impact};
 });

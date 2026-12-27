@@ -1,9 +1,9 @@
 // Full-sized arenas share the original central set pieces. Coordinates can
 // extend west and north of that block. One unit always means the same thing.
 (function(root,factory){
- const api=factory();
+ const api=factory(typeof module==='object'?require('./airfield.js'):root.LCRAirfield);
  if(typeof module==='object')module.exports=api;else root.LCRArenas=api;
-})(typeof globalThis==='object'?globalThis:this,function(){
+})(typeof globalThis==='object'?globalThis:this,function(Airfield){
 'use strict';
 const layouts={
  fossil:{title:'Fossil Falls',bounds:[-3400,-2800,5000,3800],build:park},
@@ -11,7 +11,8 @@ const layouts={
  mall:{title:'Mall After Midnight',bounds:[-2700,-2500,4300,3500],build:mall},
  ironworks:{title:'Ironworks Scrapyard',bounds:[-3400,-2500,5400,3500],build:ironworks},
  suburbs:{title:'Hillcrest Suburbs',bounds:[-3400,-2600,5000,3400],build:suburbs},
- pier:{title:'Blackwater Pier',bounds:[-3000,-2400,4600,3400],build:pier}
+ pier:{title:'Blackwater Pier',bounds:[-3000,-2400,4600,3400],build:pier},
+ airport:{title:'Redeye Airport',bounds:[-3600,-2500,4800,3350],build:airport}
 };
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const boxDistance=(x,y,p)=>Math.hypot(x-clamp(x,p.x,p.x+p.w),y-clamp(y,p.y,p.y+p.h));
@@ -79,7 +80,15 @@ function setup(s,arena,round=0){
  const start=(...spots)=>s.starts.push(spots);
  const hazard=(h)=>s.hazards.push(h);
  const setpiece=(x,y,trigger,name,drop)=>s.props.push({x:x-22,y:y-22,w:44,h:44,kind:'crate',feature:'setpiece',trigger,name,drop,hp:42,broken:false});
- cfg.build({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,plateau,slope,setpiece});
+ // A parked airliner: the model, and only the parts of it that touch the road
+ // are solid. Its wings reach over the driver.
+ const airliner=(x,y,a,name='')=>{
+  landmark('airliner',x,y,0,Airfield.SIZE.length,a,name);
+  for(const [X,Y,w,h,high] of Airfield.parked(x,y,a))wall(X,Y,w,h,'jet','',high);
+ };
+ // Concrete that is not a road. Tyres hold on it as they do on asphalt.
+ const apron=(x,y,w,h)=>(s.aprons??=[]).push({x,y,w,h});
+ cfg.build({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,plateau,slope,setpiece,airliner,apron});
  // Low roadside structures are separate from the permanent buildings. Each
  // footprint is also used for shots, rams, navigation and the pause map.
  for(const [visual,x,y,w,h] of breakables[arena]){
@@ -99,10 +108,10 @@ function setup(s,arena,round=0){
  // Known routes also appear as destinations on the paused map.
  const feature=s.hazards.find(h=>h.route);
  if(feature){
-  const moving=feature.kind==='tram';
+  const moving=feature.kind==='tram',jet=feature.kind==='jet';
   // Aim for the middle of the safe draft, including after a turnaround.
-  s.attraction={moving,get x(){return moving?feature.cx-197*feature.dir:feature.x;},
-   y:feature.y,title:feature.route,tip:feature.tip,color:feature.color};
+  s.attraction={moving:moving||jet,get x(){return moving?feature.cx-197*feature.dir:feature.x;},
+   get y(){return feature.y;},title:feature.route,tip:feature.tip,color:feature.color};
  }
  const line=s.starts[round%s.starts.length];
  for(let i=0;i<s.cars.length;i++){
@@ -115,6 +124,10 @@ function setup(s,arena,round=0){
 // Authored clear of the roads' main lanes, pickups and starting grids.
 // Thin panels give the driver room to go around or smash through them.
 const breakables={
+ airport:[['sign',-1330,486,120,30],['fence',-520,486,200,30],['barrier',-60,480,65,30],['barrier',480,480,65,30],
+  ['store',960,486,160,30],['fence',1560,486,200,30],['pump',3620,-1400,30,30],['pump',3790,-1400,30,30],
+  ['sign',-2080,-1070,110,30],['fence',1240,-1060,200,30],['fence',2560,1190,200,30],['sign',3330,-60,110,30],
+  ['barrier',-2480,1240,65,30],['fence',-1500,1770,200,30],['fence',960,1770,200,30],['sign',2430,2150,110,30]],
  pier:[['sign',-2460,623,120,30],['fence',-1200,635,190,30],['sign',1240,636,100,30],
   ['fence',2780,635,180,30],['barrier',-1500,1160,65,30],['barrier',-1390,1160,65,30],
   ['sign',680,-850,120,30],['fence',2750,-1560,190,30],['barrier',1620,2780,65,30]],
@@ -456,6 +469,73 @@ function pier({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,p
  start([-1935,465,0],[-250,465,Math.PI],[3180,-1450,Math.PI],[1700,2490,-1.57]);
  start([4020,465,Math.PI],[1600,465,0],[-1300,-1450,0],[3450,2210,1.57]);
  start([-1300,2400,-1.57],[-1300,1210,1.57],[3340,2640,Math.PI],[1700,-1450,0]);
+}
+// Redeye Airport. Everything north of the terminal is for passengers, and all
+// that lies south of it belongs to the planes.
+function airport({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,plateau,slope,setpiece,airliner,apron}){
+ marker(-2450,-1950,'CARGO ROW');marker(300,-1950,'LONG STAY');marker(3300,-1950,'HOTEL STRIP');
+ marker(-2450,-250,'AIR MAIL');marker(-700,300,'DEPARTURES');marker(1300,300,'TERMINAL C');marker(3350,-250,'CONTROL TOWER');
+ marker(-2450,1150,'HANGAR 9');marker(-600,1300,'GATES B1 TO B9');marker(1300,1300,'GATES C1 TO C9');marker(3350,1150,'FUEL FARM');
+ marker(-700,2250,'TAXIWAY ALPHA');marker(1300,2800,'RUNWAY 31');marker(-2560,2800,'HOLDING POINT');marker(3560,2800,'RUNWAY 13');
+ road(280,-3100,300,4300,300);
+ road(220,-3100,-900,4300,-900);road(220,-3100,-1950,4300,-1950);
+ road(260,-3100,1980,4300,1980);road(380,-3100,2800,4300,2800);
+ for(const x of [-3100,4300])road(220,x,-1950,x,2800);
+ for(const x of [-1800,300,2300])road(200,x,-1950,x,2800);
+ for(const x of [-2560,3560])road(230,x,1980,x,2800);
+ apron(-1700,950,3900,900);apron(-3000,440,1100,1410);apron(2400,440,1800,1410);apron(-3000,-1840,1100,830);
+ bridge(300,-900,false,'Cargo Flyover');bridge(2300,300,true,'Arrivals Flyover');
+ // The top deck of the long-stay car park is one long jump from the street.
+ slope(480,-1660,380,460,'x',0,70);plateau(860,-1660,760,460,70,'terrace','LONG STAY');slope(1620,-1660,380,460,'x',70,0);
+ // Bags leave the terminal by two tunnels. So can you. Hangar 9 and the
+ // freight shed open the same way.
+ shortcut(-1560,570,1710,380,'station','TERMINAL B',true,'overdrive');
+ shortcut(450,570,1640,380,'station','TERMINAL C',true,'rail');
+ shortcut(-2960,640,1010,400,'depot','HANGAR 9',true,'mortar');
+ shortcut(-2950,-1600,1010,360,'depot','FREIGHT 4',true,'cloak');
+ wall(-1560,-1770,640,330,'depot','SKY FREIGHT');wall(-1560,-1320,640,230,'service','CUSTOMS');
+ wall(-790,-1770,850,320,'garage','CAR HIRE');wall(-790,-1330,380,240,'service','CAB OFFICE');wall(-310,-1330,370,200,'shop','LOST LUGGAGE');
+ wall(2550,-1770,730,330,'motel','REDEYE INN');wall(2550,-1320,730,230,'diner','JET LAG DINER');
+ wall(3430,-1770,630,300,'gas','AIRSIDE GAS');wall(3430,-1310,630,220,'shop','TRAVEL SHOP');
+ wall(-2560,-2420,640,290,'depot','AIR MAIL DEPOT');wall(-1460,-2420,820,290,'depot','BONDED STORE');wall(-160,-2420,760,290,'garage','VALET');
+ wall(1040,-2420,820,290,'motel','LAYOVER LODGE');wall(2600,-2420,760,290,'food','CATERING');
+ wall(-2900,-690,860,290,'depot','AIR MAIL');wall(-2900,-290,860,260,'garage','CREW ROOM');
+ wall(-1560,-690,620,300,'station','ARRIVALS');wall(-1560,-280,620,250,'shop','DUTY FREE');
+ wall(-800,-690,340,660,'arcade','TRANSIT LOUNGE');wall(-330,-690,500,660,'food','FOOD HALL');
+ wall(440,-690,640,300,'cinema','IN FLIGHT MOVIES');wall(440,-280,640,250,'record','SKY CLUB');
+ wall(1220,-690,840,300,'station','RAIL LINK');wall(1220,-280,840,250,'shop','GATE GIFTS');
+ wall(2560,-690,440,660,'service','FIRE STATION');wall(3640,-690,460,290,'radio','TOWER RADIO');wall(3640,-280,460,250,'depot','STAFF ONLY');
+ wall(3190,-500,260,260,'plinth','CONTROL TOWER',18);landmark('tower',3320,-370,18,760,0,'Control Tower');
+ // Four jets wait at their gates, one stands outside its hangar, and an old
+ // one never left. The wings pass over a car, the engines do not.
+ airliner(-1240,1320,-Math.PI/2,'GATE B2');airliner(-190,1320,-Math.PI/2,'GATE B7');
+ airliner(760,1320,-Math.PI/2,'GATE C3');airliner(1810,1320,-Math.PI/2,'GATE C8');
+ airliner(-2240,1450,-Math.PI/2,'HANGAR 9');airliner(-560,2360,0,'OLD 31');
+ wall(-2980,1330,400,380,'depot','ENGINE SHOP');
+ for(const [x,y] of [[3000,760],[3270,760],[3000,1030],[3270,1030]]){wall(x-96,y-96,192,192,'plinth','FUEL FARM',10);landmark('fueltank',x,y,10,200,0,'Fuel Farm');}
+ wall(2540,600,260,520,'service','FUEL OFFICE');wall(2540,1330,620,330,'depot','GROUND CREW');
+ wall(1330,2290,150,150,'plinth','RADAR',14);landmark('radar',1405,2365,14,330,0,'Radar');
+ wall(-1500,3090,600,190,'service','FIRE TRAINING');wall(900,3090,660,190,'depot','SNOW PLOWS');wall(2900,3090,520,190,'depot','RUNWAY STORES');
+ supply('HSFBRH',-2700,300,-1330,300,-420,300,1020,300,3000,300,4000,300);
+ supply('RBSHOB',-2900,2800,-1200,2800,0,2800,1250,2800,2700,2800,4060,2800);
+ // The radar mast stands beside the east road until somebody shoots its winch.
+ wall(3930,1455,90,90,'plinth','',12);landmark('mast',3975,1500,12,480,0,'Radar Mast');
+ supply('HFSNHM',-2900,1980,-1180,1980,-100,1980,1300,1980,2800,1980,4080,1980);
+ supply('BSFRB',-2600,-900,-1330,-900,1560,-900,2800,-900,3850,-900);
+ supply('SHNBFR',-2650,-1950,-980,-1950,860,-1950,1560,-1950,3000,-1950,4060,-1950);
+ supply('FBHS',-3100,-1420,-3100,-330,-3100,1180,-3100,2420);supply('NBRF',4300,-1420,4300,-330,4300,1180,4300,2420);
+ supply('RHBN',-1800,-1420,-1800,-430,-1800,1230,-1800,2400);supply('BSHL',300,-1430,300,-330,300,1400,300,2400);supply('FRBS',2300,-1420,2300,-640,2300,1400,2300,2400);
+ supply('RB',1240,-1430,-700,1560);supply('CJ',-2560,2400,3560,2400);supply('DD',-1000,1080,1280,1080);
+ caches(-2480,-1760,-860,-1210,2180,-1160,3360,-1180,-1980,-200,3080,-160,-2060,620,120,1090,2480,1220,3420,1600,-1300,2360,2500,2360);
+ barrels(-2470,-1110,2500,-1390,-1650,545,2170,1500,3450,880,3450,960,2860,1180,-2480,1780,420,2320);
+ pad(-1250,-900,1);pad(1500,-900,1);pad(3500,-1950,-1);pad(-500,-1950,1);pad(3600,300,-1);pad(-2500,300,1);pad(1700,300,-1);pad(700,2690,1);
+ link(-3360,-2260,4570,1500);
+ setpiece(1080,1690,'arcBurst','GROUND POWER UNIT','cloak');
+ hazard({kind:'jet',phase:0,x:0,y:0,route:'Under the Wing',tip:'Drive under a moving wing for boost and a Breaker. Stay out of the jet blast.',color:'#8fd8ff'});
+ hazard({kind:'jet',phase:.5,x:0,y:0});
+ start([-2100,300,0],[-420,300,Math.PI],[3780,-1950,Math.PI],[300,1650,-1.57]);
+ start([3900,300,Math.PI],[1330,300,0],[-1800,-1500,1.57],[2300,1600,-1.57]);
+ start([-1800,2350,-1.57],[-1800,900,1.57],[2900,-900,Math.PI],[300,-1500,1.57]);
 }
 function ironworks({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,setpiece}){
  marker(-2320,-1600,'SLAG BASIN');marker(800,-1600,'BLAST FURNACE');marker(3450,-1600,'SMOKESTACK ROW');

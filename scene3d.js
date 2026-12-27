@@ -1,6 +1,6 @@
 (function(root){
 'use strict';
-let gpu,horizon=1180,fullMap=false,dash=1;
+let gpu,horizon=1180,fullMap=false,dash=1,frameTime=1/60;
 // Where the hood camera sits: ahead of the car's middle, and above the road.
 const HOOD=[9,20];
 const NEAR=7,TAU=2*Math.PI,limit=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -54,6 +54,7 @@ function box(x,y,a,b,z,d,c){polyBox([[x,y,z],[x+a,y,z],[x+a,y+b,z],[x,y+b,z],[x,
 // Keep a small margin for fascia, door trim and the width of the near plane.
 function obstructs(p){
  if(!cam.chase||p.broken)return false;
+ if(p.mesh==='airliner')return screened({x:p.x,y:p.y,z:p.z,a:p.angle});
  if(p.style==='ramp'){
   if(p.bridge===cam.deck)return false;
   const b=cam.bridges[p.bridge];
@@ -88,8 +89,10 @@ function hides(c){
  }
  return lo<=hi&&top>cam.z+hi*((cam.driverZ||0)+6-cam.z);
 }
-function sheerness(c,dt=1){
- const last=sheer.get(c),aim=hides(c)?.24:1;
+// A plane does the same. Its wings pass over the car, and so over the view.
+const screened=q=>!!cam.chase&&!!root.LCRAirfield?.screens(q,[cam.x,cam.y,cam.z],[cam.driverX,cam.driverY,(cam.driverZ||0)+6]);
+function sheerness(c,dt=1,hidden=hides(c)){
+ const last=sheer.get(c),aim=hidden?.24:1;
  const k=last===undefined?aim:aim<last?Math.max(aim,last-dt/.18):Math.min(aim,last+dt/.35);
  sheer.set(c,k);return k;
 }
@@ -288,7 +291,7 @@ const fossilAsphalt=['#444949','#4b4b48','#474343','#414548','#50514b'];
 // The Canvas path has no panorama texture. Draw a horizon in angular
 // coordinates, so the skyline and the driver's view turn together.
 function distantLights(s,edge){
- const park=s.arena==='fossil',pier=s.arena==='pier',mill=s.arena==='ironworks',desert=s.arena==='drivein',town=s.arena==='suburbs';
+ const park=s.arena==='fossil',pier=s.arena==='pier',mill=s.arena==='ironworks',desert=s.arena==='drivein',town=s.arena==='suburbs'||s.arena==='airport';
  const peak=desert||park,ink=desert?'#702937':park?'#102b39':pier?'#162537':mill?'#361c21':town?'#171932':'#271433';
  if(edge<0||!Number.isFinite(edge))return;
  if(park){
@@ -894,13 +897,13 @@ function kickedShard(s,p,time,x,y){
 function restPart(key){
  const piece=landed.get(key);
  if(!piece)return false;
- if(piece.wheel)looseTire(piece.type,piece.wheel,piece.spin);
+ if(piece.wheel)looseTire(piece.type,piece.wheel,piece.spin,piece.id,piece.paint);
  else if(visible(piece.x,piece.y,10))drawShard(piece);
  return true;
 }
-function looseTire(type,at,spin){
+function looseTire(type,at,spin,id,paint){
  const car=root.LCRCars?.[type];
- if(gpu&&car){gpu.wheel?.(type,at,spin);return;}
+ if(gpu&&car){gpu.wheel?.(type,at,spin,id,id&&tone(paint||paintwork[type]));return;}
  const r=car?.radius||8,side=(car?.width||6.5)*.5;
  const ring=(outer,scale)=>wheelRings[10].map(([x,z])=>[
   at[0]+at[3]*x*scale+at[6]*outer+at[9]*(r+z*scale),
@@ -995,14 +998,67 @@ function wreckParts(c,q,time,quiet,s,distant=false){
    const X=[Math.cos(h),Math.sin(h),0],Y=[-X[1]*Math.cos(tip),X[0]*Math.cos(tip),Math.sin(tip)],Z=[X[1]*Math.sin(tip),-X[0]*Math.sin(tip),Math.cos(tip)];
    const up=car.radius*Math.cos(tip)+car.width*.5*Math.sin(tip),r=car.radius;
    const wheel=[x-Z[0]*r,y-Z[1]*r,z+up-Z[2]*r,...X,...Y,...Z],spin=-d/r;
-   if(rest)landed.set(o,{wheel,type:c.type,spin});
-   if(s)looseTire(c.type,wheel,spin);else gpu?.wheel?.(c.type,wheel,spin);
+   const id=fitOf(c)?.wheels;
+   if(rest)landed.set(o,{wheel,type:c.type,spin,id,paint:c.paint});
+   if(s)looseTire(c.type,wheel,spin,id,c.paint);else gpu?.wheel?.(c.type,wheel,spin);
    return;
   }
   const spin=(1-Math.exp(-1.7*age))*(6+i*1.7),z=floor+toss(age,70+chance(i+c.id)*95,14+(s?Math.max(0,q.z-q.floor):0));
   scrap(x,y,z,2.4+chance(i*3+c.id)*3.6,o.a+spin,z>floor+1?spin*1.6:.12,i%3===0?c.paint||paintwork[c.type]:i%3===1?'#3a3337':'#5e5350',1,i,rest?o:null);
  });
  gpu?.body?.(false);
+}
+// Bolt-on parts are only for looks, so the match keeps no record of them. Watch
+// the damage it does keep, and let each part go once, at the hit that did it.
+const boltLog=new WeakMap();
+// Each rival drives a set of their own. Only the drawing knows about it.
+const fitOf=c=>c.fit||(c.id&&!c.bossKind?root.LCRFittings?.RIVALS[c.type]:null);
+function watchBolts(s){
+ const F=root.LCRFittings;if(!F)return;
+ let log=boltLog.get(s);
+ for(const c of s.cars){
+  const fit=fitOf(c);if(!fit)continue;
+  if(!log){log={cars:new Map(),pieces:[]};boltLog.set(s,log);}
+  let q=log.cars.get(c.id);
+  if(!q||s.time<q.time||!q.alive&&c.hp>0){
+   if(q&&s.time<q.time)log.pieces=log.pieces.filter(p=>p.t<=s.time);
+   q={gone:{},fresh:true};log.cars.set(c.id,q);
+  }
+  const lost=F.lost(c),ca=Math.cos(c.a),sa=Math.sin(c.a);
+  for(const kind of F.kinds){
+   if(!lost[kind]||q.gone[kind]||!fit[kind])continue;
+   q.gone[kind]=true;
+   // Jumping into the middle of a match or a replay, the part is long gone.
+   if(q.fresh)continue;
+   const size=F.extent(c.type,kind,fit[kind]),[x,y,z]=size.middle,side=(c.id+log.pieces.length)%2?1:-1;
+   const push={ram:[90,side*36],wing:[-78,side*30],lamps:[-34,side*62],pipes:[-20,side*84]}[kind];
+   log.pieces.push({t:s.time,type:c.type,kind,id:fit[kind],x:c.x+ca*x-sa*y,y:c.y+sa*x+ca*y,z:(c.z||0)+z,floor:c.roadZ||0,deck:c.deck??-1,a:c.a,
+    vx:c.vx*.5+ca*push[0]-sa*push[1],vy:c.vy*.5+sa*push[0]+ca*push[1],up:kind==='lamps'||kind==='wing'?118:74,turn:side*(kind==='ram'?Math.PI*2.5:Math.PI*3),
+    rest:kind==='ram'?size.half[0]:size.half[2],paint:c.paint||paintwork[c.type]});
+   if(log.pieces.length>16)log.pieces.shift();
+  }
+  q.time=s.time;q.alive=c.hp>0;q.fresh=false;
+ }
+}
+const tone=color=>{const v=parseInt(color.slice(1),16);return [(v>>16)/255,((v>>8)&255)/255,(v&255)/255];};
+function tornBolts(s,time,quiet){
+ for(const p of boltLog.get(s)?.pieces||[]){
+  if(p.t>time||!visible(p.x,p.y,220))continue;
+  const age=quiet?4:time-p.t,run=(1-Math.exp(-1.9*age))/1.9,spin=p.turn*(1-Math.exp(-1.6*age))/(1-Math.exp(-1.6*3));
+  const x=p.x+p.vx*run,y=p.y+p.vy*run,over=age>3?p.turn:spin,a=p.a+spin*.23;
+  const z=fragmentFloor(s,p,x,y)+.3+p.rest+(age>3?0:toss(age,p.up,Math.max(0,p.z-p.floor-p.rest)));
+  const c=Math.cos(a),n=Math.sin(a),k=Math.cos(over),h=Math.sin(over);
+  gpu?.part?.(p.type,p.kind,p.id,[x,y,z,c*k,n*k,-h,-n,c,0,c*h,n*h,k],tone(p.paint));
+ }
+}
+// What a car still wears. A wreck keeps its wheels.
+function bolted(c){
+ const F=root.LCRFittings;
+ const fit=fitOf(c);
+ if(!F||!fit||BOSS_KITS[c.bossKind])return null;
+ const gone=c.hp>0?boltLog.get(scene)?.cars.get(c.id)?.gone||{}:F.lost(c),on={};
+ for(const kind of F.kinds)if(fit[kind]&&!gone[kind]&&F.has(kind,fit[kind]))on[kind]=fit[kind];
+ return on;
 }
 // Limit glare over the driver's line of sight. Shock rings, incoming
 // indicators, fire boundaries and other gameplay warnings stay intact.
@@ -1068,6 +1124,7 @@ function fireball(d,time,calm){
 }
 function drawScorch(s,flashes,time){
  const store=scorchMap.get(s),list=store?.list||recordScorch(s,flashes);
+ tornBolts(s,time,flashes===null);
  if(s.night)nightScrap(s,time,flashes===null);
  else for(const c of s.cars)if(c.hp<=0&&!c.sunk&&store?.down[c.id]&&visible(c.x,c.y,140))wreckParts(c,store.down[c.id],time,flashes===null);
  for(const d of list){
@@ -1169,7 +1226,7 @@ function gatherLights(s,flashes,time,quiet,calm){
   else if(h.kind==='lightning'&&h.state==='active')push(h.x,h.y,(h.baseZ||0)+24,300,'#7ceeff',2.2*fx,8);
   else if(h.kind==='spotlight'&&h.cx!==undefined)push(h.cx,h.cy,(h.baseZ||0)+30,200,'#ffe89a',1.0,5);
  }
- root.LCRShowFX?.lights(s,push,time,fx);
+ root.LCRShowFX?.lights(s,push,time,fx);root.LCRAirfieldFX?.lights(s,push,time,fx);
  for(const k of s.strikes||[])push(k.x,k.y,18+(k.z||0),k.r*2.4,k.kind==='survey'?'#ffb22f':'#ff5a1f',.45,7.4);
  for(const c of s.cars)if(c.hp>0&&c.bossAct)push(c.x,c.y,30+(c.z||0),c.bossAct.r*1.7,c.bossKind==='kiln'?'#ff6a1f':c.bossKind==='tide'?'#36f5e6':c.bossKind==='warden'?'#5c7dff':'#ffb22f',c.bossKind==='surveyor'?.7:1.25,8.2);
  if(s.sprint?.gate||s.race?.gate){
@@ -1239,18 +1296,34 @@ function mistBanks(s,calm){
 function wrapAir(d,period){return d-period*Math.floor(.5+d/period);}
 // The weather to draw and what drifts past the lens. An arena's second mood
 // changes both. The match keeps its own weather for grip.
-const skyNumber={fossil:1,drivein:2,ironworks:3,suburbs:4,pier:5};
+const skyNumber={fossil:1,drivein:2,ironworks:3,suburbs:4,pier:5,airport:6};
 function skyOf(s){
  const n=skyNumber[s.arena]||0,Sky=root.LCRSky,second=Sky?.hour(s)?Sky.mood(n,1):null;
  return {wx:second?Sky.weather(s,n):s.weather,second};
 }
+// Wind you can see: streaks and grit that cross the road the way it blows.
+function gusts(s,calm){
+ const g=s.element&&root.LCRImpact?.gust(s);if(!g)return;
+ const time=s.time||0,ca=Math.cos(g.a),sa=Math.sin(g.a),force=g.warn?.30:.45+.55*g.force,speed=g.warn?330:760;
+ const count=Math.floor((g.warn?44:120)*(calm?.5:1)*(1-fxLevel*.23)),long=(g.warn?20:58);
+ for(let i=0;i<count;i++){
+  const [u,v,q,k]=weatherField[i*3%weatherField.length],go=time*speed*(.8+.4*k);
+  const x=wrapAir(u*1.4-cam.x+ca*go,700),y=wrapAir(v*1.4-cam.y+sa*go,700),d=Math.hypot(x,y);
+  if(d<46||d>340||x*F[0]+y*F[1]<20)continue;
+  const wx=cam.x+x,wy=cam.y+y,ground=s.hills?.length&&root.LCRArenas?.terrainAt?root.LCRArenas.terrainAt(s,wx,wy).z:0;
+  const z=ground+3+k*k*58,wave=Math.sin(time*5+i)*2.2,fade=Math.min(1,(340-d)/90,(d-46)/40)*force*(.22+.34*k),r=.16+d*.0011;
+  additiveFace([[wx-ca*long,wy-sa*long,z-wave*.5],[wx,wy,z+r],[wx+ca*7,wy+sa*7,z+wave*.12],[wx,wy,z-r]],'#dfe9f2',fade);
+  if(soft&&i%7===0&&!calm)gpu.puff(SMOKE,20+(i%12),wx,wy,ground+7,17+22*k,k*6,.62,.58,.52,.16*force,0,ground);
+ }
+}
 function weather(s,p,storm,calm,still){
+ gusts(s,calm);
  const {wx,second}=skyOf(s),falls=second?.falls;
  if(falls==='snow'||falls==='mist')return falls==='snow'?snowfall(s,p,calm,still):mistBanks(s,calm);
- const mill=!second&&s.arena==='ironworks',sand=second?falls==='dust':s.arena==='drivein',bugs=second?falls==='bugs':s.arena==='suburbs',pier=s.arena==='pier',park=s.arena==='fossil';
+ const mill=!second&&s.arena==='ironworks',sand=second?falls==='dust':s.arena==='drivein'||s.arena==='airport',bugs=second?falls==='bugs':s.arena==='suburbs',pier=s.arena==='pier',park=s.arena==='fossil';
  const wet=!(bugs||mill||sand),time=s.time||0;
- const ink=second?(wet?'#a9c6dc':bugs?'#eeff85':pier?'#ffe2b0':'#a9bddb'):pier?'#b3eaff':park?'#9adff3':mill?'#ff8944':sand?'#ffd39a':bugs?'#eeff85':'#ebbde2';
- const density=second&&sand?.30:wx?(wet?wx.rain:1-.7*wx.storm):1;
+ const ink=second&&s.arena==='airport'?'#ffcf95':second?(wet?'#a9c6dc':bugs?'#eeff85':pier?'#ffe2b0':'#a9bddb'):pier?'#b3eaff':park?'#9adff3':mill?'#ff8944':s.arena==='airport'?'#cfe0ff':sand?'#ffd39a':bugs?'#eeff85':'#ebbde2';
+ const density=s.arena==='airport'?second?1.4:.34:second&&sand?.30:wx?(wet?wx.rain:1-.7*wx.storm):1;
  const count=Math.floor((bugs?168:sand?194:mill?260:park?365:490)*density*(calm?.43:1)*(1-fxLevel*.23));
  const dx=still?0:p.vx||0,dy=still?0:p.vy||0;
  const windX=pier?-59:bugs?0:sand?48:19,windY=bugs?0:pier?-49:sand?-24:-13;
@@ -1299,7 +1372,7 @@ function stormFlash(s,mode,reduce){
  const {wx}=skyOf(s);
  if(wx)return mode==='playing'&&!reduce?limit(wx.lightning||0,0,1):0;
  if(mode!=='playing'||reduce||s.arena==='drivein')return 0;
- const period=s.arena==='pier'?13.4:s.arena==='fossil'?15.1:s.arena==='suburbs'?19.3:s.arena==='ironworks'?21.5:16.7;
+ const period=s.arena==='pier'?13.4:s.arena==='fossil'?15.1:s.arena==='suburbs'?19.3:s.arena==='ironworks'?21.5:s.arena==='airport'?24.7:16.7;
  const gain=s.arena==='pier'?1.12:s.arena==='ironworks'?.65:1;
  const t=s.time%period;
  if(t>.12&&t<=.22)return (t-.12)/.10*.78*gain;
@@ -1620,11 +1693,13 @@ function streetcar(h,time){
 function showKit(s,quiet,calm){
  return {s,cam,F,R,face,box,scrap,blaze,chance,toss,visible,additiveFace,time:s.time,quiet,calm,
   puff:soft?gpu.puff:null,smooth:gpu?.smooth,halo:(at,r,col,k)=>gpu?.halo(at,r,col,k,true),
+  item:gpu?.item,shade:gpu?.shade,sign,veil:gpu?.veil,sheer:q=>cam.replay?1:sheerness(q,frameTime,screened(q)),
   floor:(x,y)=>s.hills?.length?root.LCRArenas?.terrainAt?.(s,x,y).z||0:0};
 }
 function drawHazards(s,time,quiet){
  if(!s.hazards?.length)return;
  for(const h of s.hazards){
+  if(h.kind==='jet'){root.LCRAirfieldFX?.taxi(showKit(s,quiet,fxLevel>1),h);continue;}
   const rx=h.cx??h.x,ry=h.cy??h.y,rad=h.r||70,hz=s.hills?.length&&root.LCRArenas?.terrainAt?root.LCRArenas.terrainAt(s,rx,ry).z:0;
   if(!visible(rx,ry,h.route?390:rad+140))continue;
   const ring=(r,z)=>UNIT[36].map(([u,v])=>[rx+r*u,ry+r*v,hz+z]);
@@ -1769,11 +1844,28 @@ function drawProp(p,props,admission,time,quiet){
  if(p.feature==='setpiece'){
   const {x,y,w:a,h:b}=p,X=x+a/2,Y=y+b/2,bz=p.baseZ||0;
   if(p.broken){ground(x-6,y-6,a+12,b+12,bz+.35,'#1e1614',1,false,.75);return;}
-  box(x,y,a,b,bz,54,'#3e4356');
-  box(x+4,y+4,a-8,b-8,bz+54,10,'#ffaa38');
-  box(x+10,y+10,a-20,b-20,bz+10,36,'#ff5d38');
-  gpu?.halo([X,Y,bz+42],48,'#ffaa38',.48,true);
-  sign('DESTROY · '+p.name,X,Y,bz+76,'#ffdf70',.72,props,540);
+  // A generator on skids: louvred doors, a hazard band, a coil that glows and
+  // a stack on top. It hums, so the glow breathes.
+  const beat=quiet?.7:.55+.45*Math.sin(time*5.2+x);
+  box(x-3,y+4,a+6,7,bz,5,'#23252f');box(x-3,y+b-11,a+6,7,bz,5,'#23252f');
+  box(x,y,a,b,bz+5,38,'#4b5268');box(x-1.5,y-1.5,a+3,b+3,bz+43,4,'#2b2f3e');
+  for(const [X1,Y1,u,v] of [[X,y,0,-1],[X,y+b,0,1],[x,Y,-1,0],[x+a,Y,1,0]]){
+   if((cam.x-X1)*u+(cam.y-Y1)*v<0)continue;
+   const at=(t,z,d)=>[X1-v*t+u*d,Y1+u*t+v*d,bz+z],half=a/2;
+   const pane=(t0,t1,z0,z1,d,c,k=1,lit=false)=>face([at(t0,z0,d),at(t1,z0,d),at(t1,z1,d),at(t0,z1,d)],c,k,false,1,-d*.3,lit);
+   pane(-half,half,7,14,.5,'#ffb438');
+   for(let i=0;i<6;i++){const t=-half+i*a/6;face([at(t,7,.9),at(t+4,7,.9),at(t+8,14,.9),at(t+4,14,.9)],'#1b1c24',1,false,1,-.4);}
+   if(u){pane(-15,15,17,40,.5,'#252a38');for(let z=19;z<39;z+=4)pane(-13,13,z,z+1.6,1,'#8790a6',.86);}
+   else{pane(-17,-2,17,40,.5,'#5c647d');pane(1,17,17,40,.5,'#5c647d');pane(-5,-3.4,26,31,1.1,'#d9dce6');pane(3,15,27,37,1,'#141826');pane(4,4+10*(quiet?.7:.5+.4*Math.sin(time*3)),30,33,1.4,'#7dff9c',1,true);pane(5,8,20,23,1.2,'#ff4a35',.6+.4*beat,true);}
+  }
+  for(let i=0;i<4;i++){
+   const z=bz+48+i*5,r=12.5-i*.6,ring=(n,q,e)=>[X-5+Math.cos(n*TAU/8)*q,Y+Math.sin(n*TAU/8)*q,z+e];
+   for(let n=0;n<8;n++)face([ring(n,r,0),ring(n+1,r,0),ring(n+1,r,3),ring(n,r,3)],i%2?'#ff8b3a':'#ffc55c',i%2?.55+.45*beat:.95,false,1,0,!!(i%2));
+   face(Array.from({length:8},(_,n)=>ring(n,r,3)),'#a86832',.9);
+  }
+  box(X+10,Y-4,7,7,bz+47,24,'#23252f');box(X+8.6,Y-5.4,9.8,9.8,bz+71,2.6,'#737b92');
+  gpu?.halo([X-5,Y,bz+58],54,'#ffaa38',.30+.26*beat,true);
+  sign('DESTROY · '+p.name,X,Y,bz+86,'#ffdf70',.72,props,540);
   return;
  }
  if(p.feature==='backdrop')return photoSet(p,props);
@@ -1996,7 +2088,7 @@ function tireSurface(s,c,m,x,y){
   m.sx=x;m.sy=y;m.deck=c.deck;
   const wet=!s.arena||s.arena==='mall'||s.arena==='pier'||s.arena==='fossil';
   const loose=c.deck<0&&s.roads?.length&&P&&P.roadGap(s,x,y)>(P.PAVED[s.arena||'mall']??0)+5
-   &&!root.LCRStreets?.bays?.(s).some(b=>x>=b.x&&y>=b.y&&x<b.x+b.w&&y<b.y+b.h);
+   &&![...root.LCRStreets?.bays?.(s)||[],...s.aprons||[]].some(b=>x>=b.x&&y>=b.y&&x<b.x+b.w&&y<b.y+b.h);
   m.surface=loose?'dirt':wet?'wet':'dry';
  }
  return m.surface;
@@ -2755,6 +2847,16 @@ function scrape(c,tip,time,hot){
    [x+c.vx*.029,y+c.vy*.029,z+1]],i%2?'#ff772d':hot,1-t);
  }
 }
+function plainBolts(c,worn,tr){
+ const F=root.LCRFittings,paint=c.paint||paintwork[c.type];
+ for(const kind in worn){
+  if(kind==='wheels')continue;
+  for(const q of F.plain(c.type,kind,worn[kind])){
+   const n=q.n[0],l=.62+.38*n[2]+.16*Math.abs(n[0]);
+   face(q.p.map(p=>tr(...p)),q.f===F.FINISH.coat?paint:q.hex,l,false,1,-3,q.f===F.FINISH.lamp);
+  }
+ }
+}
 function model(c,time,props,admission,chapter,boosting,quiet,calm){
  const hatch=c.type===3,hearse=c.type===4,rig=c.type===5,fare=c.type===8,tilt=c.type===9,bus=c.type===10;
  const info=root.LCRCars?.[c.type],L=info?Math.max(Math.abs(info.lo[0]),Math.abs(info.hi[0])):[29,37,33,25,35,38,37.7,37.6,34,36,39][c.type]||29,W=info?Math.max(Math.abs(info.lo[1]),Math.abs(info.hi[1])):[15,18,17,15.8,16.5,19.5,18.1,18,19,18.5,21][c.type]||15,ca=Math.cos(c.a),sa=Math.sin(c.a),hp=c.hp/c.maxHp,paint=hp<=0?'#41343c':hp<.32?(rig?'#6b3522':hearse?'#3a2558':c.type===1?'#8f623e':c.type===2?'#514357':hatch?'#454937':fare?'#524d39':tilt?'#59384e':bus?'#542d32':'#5f2e35'):c.paint||paintwork[c.type];
@@ -2773,7 +2875,13 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
  // builds a body from flat panels is the fallback for Canvas and older cards.
  const hanging=hangingSide(c,stage);
  const hinged=hanging?hinge(c,tr,W,time,calm||quiet,roll):null;
- const ride=BOSS_KITS[c.bossKind]?null:gpu?.car?.(c.type,pose(c,m,stage,tr,axle,hinged));
+ const worn=bolted(c),posed=pose(c,m,stage,tr,axle,hinged);posed.fit=worn;
+ const ride=BOSS_KITS[c.bossKind]?null:gpu?.car?.(c.type,posed);
+ if(worn&&c.hp>0){
+  if(worn.lamps)for(const [x,y,z,size,color] of root.LCRFittings.glows(c.type,worn.lamps))gpu?.halo(tr(x,y,z),size,color,.42,true);
+  // Canvas and older cards get the same shapes from fewer faces.
+  if(!ride)plainBolts(c,worn,tr);
+ }
  // Local camera coordinates let us skip the hidden sides of solid fittings.
  const along=(cam.x-c.x)*ca+(cam.y-c.y)*sa;
  const eyeX=along*nose+(cam.z-lift-10-m.bob)*rise;
@@ -4486,8 +4594,8 @@ function prepare(s){
 }
 let vigCache={ctx:null,w:0,h:0,soft:false,grad:null};
 function draw(g,s,o){
- fullMap=!!s.full;dash=o.dash||1;ctx=g;w=o.w;h=o.h;cx=w/2;cy=h*.45;f=Math.min(w*.95,h*1.0);faces=[];labels=[];
- const fossil=s.arena==='fossil',admission=s.chapter==='last-admission'||s.full&&fossil,lot=s.arena==='drivein',iron=s.arena==='ironworks',suburbs=s.arena==='suburbs',pier=s.arena==='pier';
+ fullMap=!!s.full;dash=o.dash||1;frameTime=o.dt||1/60;ctx=g;w=o.w;h=o.h;cx=w/2;cy=h*.45;f=Math.min(w*.95,h*1.0);faces=[];labels=[];
+ const fossil=s.arena==='fossil',admission=s.chapter==='last-admission'||s.full&&fossil,lot=s.arena==='drivein',iron=s.arena==='ironworks',suburbs=s.arena==='suburbs',field=s.arena==='airport',pier=s.arena==='pier';
  // A guest is the rival you ride along with after your own car is out.
  const guest=o.guest||0,p=s.cars[guest],isGarage=o.mode==='garage', carAngle=p.a,aspect=w/Math.max(h,1);
  const a=isGarage?carAngle-.76+(o.orbit||0):carAngle;
@@ -4618,16 +4726,16 @@ function draw(g,s,o){
  const lights=o.mode==='garage'?[]:gatherLights(s,o.flashes,s.time,o.reduce,calm);
  const dim=s.mutators?.blackout?.75:Math.max((s.air?.dim||0)*(calm?.38:.86),faceLights(s,calm)*.39);
  gpu=root.LCRRoad?.begin({ctx,w,h,cx,cy,f,F,sp,cp,cam,s,boosting:o.boosting,lights,storm,calm:calm||o.reduce,dt:o.dt,time:o.reduce?0:s.time||0,dim,mode:o.mode,pressure:fxLevel,photo:o.photo},bake);
- soft=!!gpu?.films?.()&&!isGarage;scene=s;
+ soft=!!gpu?.films?.()&&!isGarage;scene=s;if(!isGarage)watchBolts(s);
  // WebGL blends completely into the horizon at 2,820 units. Keep the
  // bounds check outside that band, even on the broadest streets.
  horizon=s.full?(gpu?2860:1580):1180;
  if(gpu){
-  if(!fossil&&!lot&&!iron&&!suburbs&&!pier)overhead();
+  if(!fossil&&!lot&&!iron&&!suburbs&&!pier&&!field)overhead();
  }else{
- const bg=ctx.createLinearGradient(0,0,0,h);bg.addColorStop(0,pier?'#10172d':suburbs?'#0a0f22':iron?'#1c0d0e':lot?'#221039':fossil?'#0d1930':s.full?'#120e2b':'#0c0d11');bg.addColorStop(.44,pier?'#42516d':suburbs?'#2b3048':iron?'#7a311a':lot?'#ef7055':admission?'#578399':fossil?'#394047':s.full?'#643966':'#262125');bg.addColorStop(1,'#131215');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+ const bg=ctx.createLinearGradient(0,0,0,h);bg.addColorStop(0,field?'#0a1230':pier?'#10172d':suburbs?'#0a0f22':iron?'#1c0d0e':lot?'#221039':fossil?'#0d1930':s.full?'#120e2b':'#0c0d11');bg.addColorStop(.44,field?'#39456f':pier?'#42516d':suburbs?'#2b3048':iron?'#7a311a':lot?'#ef7055':admission?'#578399':fossil?'#394047':s.full?'#643966':'#262125');bg.addColorStop(1,'#131215');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
  if(fossil||lot||pier||suburbs||s.full&&!iron){
-  const az=lot?-.69:pier?1.0:suburbs?.54:fossil?.31:-.42;
+  const az=lot?-.69:pier?1.0:suburbs?.54:fossil?.31:field?-.57:-.42;
   const angle=ang(az,cam.a),px=cx+f*Math.tan(limit(angle,-1.5,1.5)),py=h*.16,r=Math.min(w,h)*.24;
   ctx.fillStyle=lot?'#ffe2d378':'#e5efff99';
   for(let i=0;i<78;i++){
@@ -4647,11 +4755,11 @@ function draw(g,s,o){
   // The floor continues under distant buildings beyond the detailed tiles.
   const edge=cy-f*sp/cp,base=ctx.createLinearGradient(0,edge,0,edge+f*.105);
   distantLights(s,edge);
-  base.addColorStop(0,pier?'#22414c':suburbs?'#202638':iron?'#3b231e':lot?'#51323b':fossil?'#213241':'#262938');
-  base.addColorStop(1,pier?'#172d38':suburbs?'#151b2a':iron?'#241614':lot?'#302332':fossil?'#182732':'#26262e');
+  base.addColorStop(0,field?'#2c3340':pier?'#22414c':suburbs?'#202638':iron?'#3b231e':lot?'#51323b':fossil?'#213241':'#262938');
+  base.addColorStop(1,field?'#1c222c':pier?'#172d38':suburbs?'#151b2a':iron?'#241614':lot?'#302332':fossil?'#182732':'#26262e');
   ctx.fillStyle=base;ctx.fillRect(0,edge,w,Math.max(0,h-edge));
  }
- if(!fossil&&!lot&&!iron&&!suburbs&&!pier)overhead();
+ if(!fossil&&!lot&&!iron&&!suburbs&&!pier&&!field)overhead();
  const {left=0,right=1540,top=0,bottom=930}=s.bounds||{};
  // Anchor tiles to the same grid at the outer wall and in the interior.
  const T=55,xx=left+Math.floor((cam.x-left)/T)*T,yy=top+Math.floor((cam.y-top)/T)*T;
@@ -4672,6 +4780,12 @@ function draw(g,s,o){
    const color=y>=370&&y<560?'#59342b':['#362827','#3d2c2a','#342525','#42302d'][v%4];
    ground(x,y,Math.min(T,right-x),Math.min(T,bottom-y),0,color,beam,true,cover);
    if(d<420)ground(x+v%26,y+v%44,5+v%22,2,.04,'#9e6042',1,true,.35);
+   continue;
+  }
+  if(field){
+   const color=['#2b352f','#2e3831','#29332f','#303931'][v%4];
+   ground(x,y,Math.min(T,right-x),Math.min(T,bottom-y),0,color,beam,true,cover);
+   if(d<420)ground(x+v%26,y+v%44,3+v%14,1.4,.04,'#6f7a4e',1,true,.4);
    continue;
   }
   if(lot){
@@ -4700,7 +4814,7 @@ function draw(g,s,o){
   if(v%5===0){ground(x+8,y+7,3,33,.022,'#1d1c27',1,true,.38);ground(x+21,y+6,3,33,.023,'#1d1c27',1,true,.38);}
   }
  }
- if(!fossil&&!lot&&!iron&&!pier)for(const [x,y,c] of [[235,430,'#c07562'],[490,465,'#906359'],[1325,455,'#6b8e75'],[790,445,'#528095'],[745,808,'#ca8958']]){
+ if(!fossil&&!lot&&!iron&&!pier&&!field)for(const [x,y,c] of [[235,430,'#c07562'],[490,465,'#906359'],[1325,455,'#6b8e75'],[790,445,'#528095'],[745,808,'#ca8958']]){
   for(let j=4;j>=1;j--){
    const a=j*26,b=j*33,ring=Array.from({length:8},(_,i)=>{const t=i*TAU/8;return [x+a*Math.cos(t),y+b*Math.sin(t),.035];});
    face(ring,c,1,true,.049);
@@ -4710,7 +4824,7 @@ function draw(g,s,o){
  const core=!s.full||visible(770,465,1090);
  if(s.full&&!gpu)root.LCRStreets.pavement({s,face,visible});
  if(core){
-  if(lot)lotGround(s.full);else if(fossil)fossilPaint();else if(!iron&&!suburbs&&!pier)dockPaint();
+  if(lot)lotGround(s.full);else if(fossil)fossilPaint();else if(!iron&&!suburbs&&!pier&&!field)dockPaint();
   if(admission)wetRoad();
  }
  for(const pad of s.pads||[])if(!s.full||visible(pad.x,pad.y,180))jumpLane(pad,o.reduce?0:s.time,s.props);
@@ -4743,7 +4857,7 @@ function draw(g,s,o){
   if(s.sprint?.gate||s.race?.gate)sprintGate(s,(s.sprint||s.race).gate);
   if(s.sprint?.echo)sprintGhost(s,s.sprint.echo,calm);
  }
- if(!isGarage&&(s.broadcast||s.convoy))root.LCRTrafficFX?.draw(s,{face,halo,sign,visible,quiet:o.reduce||calm});
+ if(!isGarage&&(s.broadcast||s.convoy))root.LCRTrafficFX?.draw(s,{face,halo,sign,visible,item:gpu?.item,veil:gpu?.veil,quiet:o.reduce||calm});
  if(!isGarage&&!o.photo&&!cam.replay)for(const q of s.pickups)if(!s.full||visible(q.x,q.y,45))supplyStand(q,s,o.reduce||calm);
  gpu?.body(true);
  const hulks=s.hulks||[];
@@ -4766,7 +4880,7 @@ function draw(g,s,o){
  const hideScreen=core&&lot&&s.props.some(q=>q.feature?.startsWith('screen-')&&obstructs(q));
  if(core&&!hideScreen){
   if(lot)movieScreen(s.props.find(q=>q.feature==='screen-door'),o.reduce?0:s.time,fall);
-  else if(fossil)fossilFixtures(admission,s.full);else if(!iron&&!pier)fixtures(s.full);
+  else if(fossil)fossilFixtures(admission,s.full);else if(!iron&&!pier&&!field)fixtures(s.full);
  }
  if(s.air?.active&&!isGarage)signalStreet(s,calm,obstructs);
  for(const p of s.props)if(!p.style&&p.feature!=='signal'&&p.feature!=='shutter'&&p.feature!=='breakable'&&p.feature!=='pump'&&!obstructs(p)&&(!s.full||visible(p.x+p.w/2,p.y+p.h/2,Math.max(p.w,p.h)+58)))drawProp(p,s.props,admission,s.time,o.reduce);
@@ -4810,7 +4924,7 @@ function draw(g,s,o){
  drawArcs(s,s.time,o.reduce);
  combatEffects(o.flashes||[],s.time,o.reduce,calm);
  if((o.mode==='playing'||o.photo)&&!o.reduce&&(s.full||s.arena))weather(s,p,storm,calm,o.photo||cam.replay);
- if(!fossil&&!lot&&!iron&&!suburbs&&!pier)sign(s.full?'CLOCK COURT':'FOOD COURT',765,375,67,'#a8cde7',1.05,s.props);
+ if(!fossil&&!lot&&!iron&&!suburbs&&!pier&&!field)sign(s.full?'CLOCK COURT':'FOOD COURT',765,375,67,'#a8cde7',1.05,s.props);
  // Gather the instanced models only after the street obstacles and traps
  // have submitted this frame's poses. Compact maps collect them in finish().
  if(gpu&&s.full)gpu.scenery(visible,obstructs,o.dt,fallenMesh);

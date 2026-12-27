@@ -13,7 +13,7 @@ uniform vec3 eye;
 uniform vec2 forward,tilt;
 uniform vec4 lens;  // clip-space principal point, 2f / viewport
 uniform bool wide;
-uniform int venue;  // mall, park, drive-in, ironworks, suburbs
+uniform int venue;  // mall, park, drive-in, ironworks, suburbs, pier, airport
 uniform vec3 haze;
 uniform int carCount;
 uniform vec4 car[12],lamps[12]; // position, direction / half-length, height, alive, boost
@@ -124,6 +124,10 @@ vec3 localLight(vec2 p){
   lightPool(p,vec2(1700,2460),vec3(.08,.30,.34),350.)+
   lightPool(p,vec2(-1300,2640),vec3(.35,.14,.08),300.)+
   lightPool(p,vec2(3450,2640),vec3(.26,.09,.24),300.);
+ if(venue==6)return lightPool(p,vec2(-700,440),vec3(.40,.27,.12),420.)+
+  lightPool(p,vec2(1270,440),vec3(.40,.27,.12),420.)+
+  lightPool(p,vec2(-2450,1120),vec3(.34,.22,.10),330.)+
+  lightPool(p,vec2(3320,-190),vec3(.08,.30,.28),330.);
  if(venue==4)return lightPool(p,vec2(-1900,465),vec3(.34,.22,.09),310.)+
   lightPool(p,vec2(650,465),vec3(.38,.20,.08),290.)+
   lightPool(p,vec2(2550,-1550),vec3(.12,.28,.36),340.);
@@ -239,7 +243,7 @@ vec3 skyAt(vec3 ray,float blur){
  vec3 bolt=venue==2||venue==3?vec3(.45,.26,.20):vec3(.32,.38,.62);
  float z=ray.z,fan=0.;
  if(z>.118&&z<.78&&venue!=3){
-  vec2 side=venue==5?vec2(-.292,.956):venue==1?vec2(.38,.925):vec2(.45,.893);
+  vec2 side=venue==5?vec2(-.292,.956):venue==6?vec2(.52,.854):venue==1?vec2(.38,.925):vec2(.45,.893);
   float u=dot(side,ray.xy);
   float kink=abs(fract(z*8.5)-.5)*.051+abs(fract(z*26.)-.5)*.023+sin(z*275.)*.0029;
   float dx=u+.15*(z-.36)+kink-.018;
@@ -297,19 +301,19 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  if(wide&&lane<1.)skin=mix(detailAt(p,verge),skin,lane);
  float soak=venue==0?.10:venue==2?-.05:.02;
  float water=smoothstep(.44-weather.x*.22,.62-weather.x*.22,wear+soak+(.5-skin.b)*.22*fine);
- vec3 base=venue==0?vec3(.150,.140,.190):venue==1?vec3(.112,.160,.196):venue==3?vec3(.142,.118,.118):venue==4?vec3(.118,.128,.166):venue==5?vec3(.135,.125,.158):vec3(.235,.148,.172);
+ vec3 base=venue==0?vec3(.150,.140,.190):venue==1?vec3(.112,.160,.196):venue==3?vec3(.142,.118,.118):venue==6?vec3(.128,.136,.158):venue==4?vec3(.118,.128,.166):venue==5?vec3(.135,.125,.158):vec3(.235,.148,.172);
  if(wide){
-  vec3 apron=venue==0?vec3(.118,.104,.158):venue==1?vec3(.096,.190,.150):venue==3?vec3(.185,.120,.098):venue==4?vec3(.088,.150,.118):venue==5?vec3(.176,.142,.153):vec3(.330,.176,.130);
-  vec3 earth=venue==1?vec3(.225,.205,.165):venue==2?vec3(.40,.235,.17):venue==3?vec3(.125,.088,.078):venue==4?vec3(.165,.150,.135):vec3(.16,.14,.15);
+  vec3 apron=venue==0?vec3(.118,.104,.158):venue==1?vec3(.096,.190,.150):venue==3?vec3(.185,.120,.098):venue==6?vec3(.128,.158,.108):venue==4?vec3(.088,.150,.118):venue==5?vec3(.176,.142,.153):vec3(.330,.176,.130);
+  vec3 earth=venue==1?vec3(.225,.205,.165):venue==2?vec3(.40,.235,.17):venue==3?vec3(.125,.088,.078):venue==4?vec3(.165,.150,.135):venue==6?vec3(.190,.165,.125):vec3(.16,.14,.15);
   apron=mix(apron,earth,dirt*.72*(1.-lane));
-  if(yard>0.)base=mix(base,venue==2?vec3(.250,.165,.180):vec3(.128,.126,.150),yard);
+  if(yard>0.)base=mix(base,venue==2?vec3(.250,.165,.180):venue==6?vec3(.205,.208,.214):vec3(.128,.126,.150),yard);
   if(pave>0.){
    // Slabs laid in courses, with a band of darker stone every sixth row.
    float size=venue==0?30.:venue==4?34.:26.;
    vec2 q=p/size;q.x+=venue==0?0.:.5*mod(floor(q.y),2.);
    vec2 cell=floor(q),side=(.5-abs(fract(q)-.5))*size;
    float tone=noiseAt(cell*3.7+.5),far=clamp(1.25-depth/950.,0.,1.),soft=.35+depth*.0024;
-   vec3 slab=venue==0?vec3(.232,.205,.268):venue==1?vec3(.225,.235,.212):venue==2?vec3(.420,.285,.235):venue==3?vec3(.255,.190,.168):venue==4?vec3(.245,.252,.285):vec3(.238,.226,.250);
+   vec3 slab=venue==0?vec3(.232,.205,.268):venue==1?vec3(.225,.235,.212):venue==2?vec3(.420,.285,.235):venue==3?vec3(.255,.190,.168):venue==4?vec3(.245,.252,.285):venue==6?vec3(.262,.258,.252):vec3(.238,.226,.250);
    if(venue==0){
     slab*=mix(1.,.80,mod(cell.x+cell.y,2.)*far);
     if(mod(cell.x,6.)==0.||mod(cell.y,6.)==0.)slab=mix(slab,vec3(.150,.225,.262),.75*far);
@@ -833,7 +837,7 @@ out vec2 radial;
 out vec2 st;
 out float crush;
 void main(){
- bool wheel=axle.z>0.;
+ bool wheel=axle.z>0.,bolt=axle.z==0.&&axle.w<0.;
  vec3 p=pos/(wheel?16000.:400.),n=nrm;
  crush=0.;radial=p.xz;
  if(wheel){
@@ -842,11 +846,11 @@ void main(){
   n=vec3(n.x*c-n.z*s,n.y*side,n.x*s+n.z*c);
   p=vec3(p.x*e-p.y*h+axle.x,p.x*h+p.y*e+axle.y,p.z+axle.z);
   n=vec3(n.x*e-n.y*h,n.x*h+n.y*e,n.z);
- }else if(dent.z!=0.){
+ }else if(!bolt&&dent.z!=0.){
   crush=clamp((p.x-dent.x)/dent.y,0.,1.)*clamp(p.y*dent.z/dent.w,0.,1.)*clamp((p.z-5.)/5.,0.,1.);
   p+=push*crush;
  }
- if(!wheel){
+ if(!wheel&&!bolt){
   vec2 place=vec2(p.x/max(1.,damage.z),p.y/max(1.,damage.w));
   for(int i=0;i<8;i++){
    if(dents[i].z==0.)continue;
@@ -858,7 +862,7 @@ void main(){
   float top=smoothstep(13.,21.,p.z),inside=top*clamp(roof,0.,1.);
   p.z-=inside*(1.8+3.2*clamp((p.z-13.)/14.,0.,1.));
  }
- if(!wheel&&damage.x>0.){
+ if(!wheel&&!bolt&&damage.x>0.){
   // A broad ridge near the nose. The front edge shortens, the centre
   // buckles high and the two fenders keep their original silhouette.
   float u=smoothstep(damage.z*.38,damage.z,p.x);
@@ -870,7 +874,7 @@ void main(){
   n=normalize(n+vec3((u-.60)*2.,p.y*.039,0.)*width*k);
   crush=max(crush,k*.64);
  }
- if(!wheel&&hinged>.5){
+ if(!wheel&&!bolt&&hinged>.5){
   // The bus sign is a separate textured part of the original body.
   float reach=6.15-p.x,thickness=-p.y-17.94;
   p.x=6.15-reach*cos(paddle.x)+thickness*sin(paddle.x);
@@ -999,7 +1003,7 @@ void main(){
  if(d<7.)discard;
  float range=wide?length(world.xy-eye.xy):d;
  if(wide&&range>=2820.)discard;
- bool body=axle.z<=0.;
+ bool bolt=axle.z==0.&&axle.w<0.,body=axle.z<=0.&&!bolt;
  bool panel=state.w!=0.&&local.y*state.w>8.&&local.x>door.x&&local.x<door.y&&local.z>door.z&&local.z<door.w;
  if(axle.z<0.&&!panel)discard;
  vec3 view=normalize(eye-world);
@@ -1024,7 +1028,9 @@ void main(){
   // Crumpled sheet metal keeps its paint but loses its smooth face.
   if(crush>0.)n+=crush*1.5*vec3(noiseAt(local.xz*.5+29.)-.5,noiseAt(local.yz*.7+11.)-.5,noiseAt(local.xy*.6+53.)-.5);
  }else{
+  // Bolted parts and special wheels carry their finish in place of a picture.
   n=normal;col=color;
+  if(st.x>.4&&st.x<.6)col*=coat*(state.x>2.5?.62:1.);
  }
  // Wear follows whichever way the panel faces, so patches never stretch.
  vec3 way=abs(normalize(cross(dFdx(local),dFdy(local))));
@@ -1087,7 +1093,9 @@ void main(){
    mask=vec3(0.);gloss=lip*.3;
   }
  }else{
-  metal=smoothstep(.34,.55,bright);
+  bool own=st.x>.4&&st.x<.6;
+  metal=own||st.x>.6?0.:bolt?step(.1,st.x):smoothstep(.34,.55,bright);
+  gloss=own?1.:bolt&&st.x<.1?.30:0.;
  }
  float sun=daylight(world,range);
  vec3 windowLight=district(world.xy).rgb*(1.-dim*.87);
@@ -1187,7 +1195,7 @@ void main(){
    lit=mix(lit,tinted,mask.b);
   }
  }
- if(!body&&range<275.){
+ if(!body&&!bolt&&range<275.){
   // A turned lip, concentric rubber ribs and angled tread, all in wheel
   // coordinates so the grooves rotate and steer with their axle.
   float radius=length(radial),pixel=fwidth(radius);
@@ -1214,6 +1222,7 @@ void main(){
   hot+=vec3(.55,.30,.20)*on*state.y*(rear&&red?1.:0.);
   lit=mix(lit,col*light*.32+hot*(1.+hdr*.55)+around(r,rough)*.12,lamp);
  }
+ if(!body&&st.x>.6)lit=mix(lit*.4,col*(1.05+hdr*.85)*(1.-.35*f),state.z);
  // Under a red sky a warm car sinks into the backdrop. A cool light from
  // behind draws its outline there. Every other venue has contrast enough.
  if(wide&&(venue==2||venue==3)&&hour==0&&wreck.x<=0.){
@@ -1422,9 +1431,11 @@ layout(location=5) in vec4 dye;
 uniform float flip,unit;
 out vec3 world,normal;
 out vec2 uv;
+out float rise;
 flat out vec4 tint;
 vec3 spin(vec3 v){return v+2.*cross(turn.xyz,cross(turn.xyz,v)+turn.w*v);}
 void main(){
+ rise=pos.z*unit;
  world=place.xyz+spin(pos*(unit*place.w));
  vec3 n=vec3(fold,1.-abs(fold.x)-abs(fold.y));
  float under=max(-n.z,0.);
@@ -1440,6 +1451,7 @@ uniform float flip,hdr,smoothed,finishKind,reflectionReach; // scenery 0, collec
 uniform sampler2D skin,street;
 in vec3 world,normal;
 in vec2 uv;
+in float rise;
 flat in vec4 tint;
 out vec4 frag;
 void main(){
@@ -1481,6 +1493,8 @@ void main(){
   }
  }
  vec3 base=mix(c.rgb,c.rgb*tint.rgb,coat),n=normalize(normal),viewDir=normalize(eye-world);
+ // Grass is darkest where it meets the soil, so a clump sits in the ground.
+ if(finishKind==3.)base*=mix(.30,1.18,smoothstep(0.,11.,rise));
  if(finishKind==2.){
   // Only the yellow rails take the supply color. Leave the latches, black
   // stripes and white chevrons alone so the crate reads from all sides.
@@ -1523,7 +1537,7 @@ void main(){
  frag=vec4(col,thin);
 }`;
 const moodOf=s=>root.LCRSky.mood(venueIndex(s),root.LCRSky.hour(s));
-const venueIndex=s=>s.arena==='pier'?5:s.arena==='suburbs'?4:s.arena==='ironworks'?3:s.arena==='drivein'?2:s.arena==='fossil'?1:0;
+const venueIndex=s=>s.arena==='airport'?6:s.arena==='pier'?5:s.arena==='suburbs'?4:s.arena==='ironworks'?3:s.arena==='drivein'?2:s.arena==='fossil'?1:0;
 function pipeline(gl){
  const colors=new Map(),stride=10;
  function program(vertex,fragment){
@@ -2164,7 +2178,7 @@ function pipeline(gl){
  const painters=[null,null];
  let painted=-1;
  function paintSky(venue,hour){
-  const id=venue+6*hour;
+  const id=venue+7*hour;
   if(painted===id)return;
   painted=id;
   gl.activeTexture(gl.TEXTURE9);
@@ -2417,7 +2431,8 @@ function pipeline(gl){
   const carCount=Math.min(s.cars.length,cars.length/4);
   for(let i=0;i<carCount;i++){
    const c=s.cars[i],j=i*4;
-   const visibleCar=c&&(c.hp>0||!s.hulks);
+   // The garage shows one car, so it gets the only shadow and the only lamps.
+   const visibleCar=c&&(c.hp>0||!s.hulks)&&(i===0||mode!=='garage');
    cars[j]=visibleCar?c.x:-1e4;cars[j+1]=visibleCar?c.y:-1e4;
    cars[j+2]=Math.cos(c?.a||0);cars[j+3]=Math.sin(c?.a||0);
    lamps[j]=[29,37,33,25,35,38,37.7,37.6,34.2,37,39][c?.type]||29;
@@ -2557,6 +2572,22 @@ function pipeline(gl){
    });
    return model;
   }
+  // Parts bolted on in the garage are made in code the first time a car wears
+  // one. A special wheel stands in for the car's own.
+  function fitted(type,model,kind,id){
+   const key=kind+':'+id,kept=model.fits??=new Map();
+   let part=kept.get(key);
+   if(part!==undefined)return part;
+   const q=root.LCRFittings?.mesh(type,kind,id);
+   if(!q){kept.set(key,null);return null;}
+   const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,q.data,gl.STATIC_DRAW);
+   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,q.order,gl.STATIC_DRAW);
+   for(const [slot,n,kind,normal,offset] of [[0,3,gl.SHORT,false,0],[1,1,gl.UNSIGNED_SHORT,true,6],[2,3,gl.BYTE,true,8],[3,3,gl.UNSIGNED_BYTE,true,11]]){gl.enableVertexAttribArray(slot);gl.vertexAttribPointer(slot,n,kind,normal,16,offset);}
+   gl.bindVertexArray(null);
+   part={vao,count:q.count,middle:q.middle};kept.set(key,part);
+   return part;
+  }
   function add(type,pose){
    const model=ensure(type);
    if(!model||model.left||model.failed)return null;
@@ -2564,10 +2595,18 @@ function pipeline(gl){
    return model.car;
   }
   // A wheel that has come off, placed on its own.
-  function wheel(type,at,spin){
+  function wheel(type,at,spin,id,coat){
    const model=ensure(type);
    if(!model||model.left||model.failed)return;
-   loose[spare++]=[model,at,spin];
+   loose[spare++]=[model,at,spin,id&&fitted(type,model,'wheels',id)||model.wheel,false,coat];
+  }
+  // The same for a bolted part. `at` places its middle.
+  function part(type,kind,id,at,coat){
+   const model=ensure(type),q=model&&!model.left&&!model.failed&&fitted(type,model,kind,id);
+   if(!q)return;
+   const [x,y,z]=q.middle,to=at.slice();
+   for(let i=0;i<3;i++)to[i]-=at[3+i]*x+at[6+i]*y+at[9+i]*z;
+   loose[spare++]=[model,to,0,q,true,coat];
   }
   // A car between the lens and the player is see-through. It waits until the
   // rest of the scene is down. A depth-only pass first keeps its far side from
@@ -2591,9 +2630,11 @@ function pipeline(gl){
    gl.uniform1i(look.mirror,flip<0?3:1);
    gl.uniform4f(look.dent,0,0,0,0);gl.uniform4f(look.wreck,0,0,0,0);gl.uniform4f(look.state,3,0,0,0);
    for(let i=0;i<spare;i++){
-    const [model,at,spin]=loose[i];
-    gl.uniform3fv(look.at,at);gl.uniform2f(look.roll,spin,0);gl.uniform4f(look.axle,0,.001,model.car.radius,model.car.width);
-    gl.bindVertexArray(model.wheel.vao);gl.drawElements(gl.TRIANGLES,model.wheel.count,gl.UNSIGNED_SHORT,0);
+    const [model,at,spin,shape,bolt,coat]=loose[i];
+    if(coat)gl.uniform3fv(look.coat,coat);
+    gl.uniform3fv(look.at,at);gl.uniform2f(look.roll,spin,0);
+    if(bolt)gl.uniform4f(look.axle,0,0,0,-1);else gl.uniform4f(look.axle,0,.001,model.car.radius,model.car.width);
+    gl.bindVertexArray(shape.vao);gl.drawElements(gl.TRIANGLES,shape.count,gl.UNSIGNED_SHORT,0);
    }
    for(let i=0;i<showroom;i++)if(flip<0||!(queue[i][1].veil<1))whole(...queue[i]);
    gl.activeTexture(gl.TEXTURE1);gl.useProgram(scene.p);
@@ -2630,24 +2671,35 @@ function pipeline(gl){
      gl.uniform3fv(look.at,o.panel);gl.uniform4f(look.axle,o.torn,0,-1,0);
      gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,offset);
     }
-    gl.uniform3fv(look.at,o.road);gl.bindVertexArray(model.wheel.vao);
+    const fit=o.fit;let tyre=model.wheel;
+    if(fit){
+     gl.uniform4f(look.axle,0,0,0,-1);
+     for(const kind in fit){
+      const q=fitted(type,model,kind,fit[kind]);
+      if(!q)continue;
+      if(kind==='wheels'){tyre=q;continue;}
+      gl.uniform3fv(look.at,o.body);
+      gl.bindVertexArray(q.vao);gl.drawElements(gl.TRIANGLES,q.count,gl.UNSIGNED_SHORT,0);
+     }
+    }
+    gl.uniform3fv(look.at,o.road);gl.bindVertexArray(tyre.vao);
     const [rear,front,out]=car.axles;
     for(let i=0;i<4;i++){
      if(i===o.lost)continue;
      gl.uniform2f(look.roll,o.spin,i>1?o.steer:0);
      const wheels=o.wheels,wi=i*3,wx=i>1?front:rear,wy=i%2?-out:out;
      gl.uniform4f(look.axle,wx+(wheels?.[wi]||0),wy+(wheels?.[wi+1]||0),car.radius+(wheels?.[wi+2]||0),car.width);
-     gl.drawElements(gl.TRIANGLES,model.wheel.count,gl.UNSIGNED_SHORT,0);
+     gl.drawElements(gl.TRIANGLES,tyre.count,gl.UNSIGNED_SHORT,0);
     }
   }
   // A model that cannot be made is not worth waiting for: it is drawn instead.
   const waiting=types=>types.map(ensure).some(m=>m&&m.left&&!m.failed);
-  return {look,add,wheel,draw,sheer,waiting};
+  return {look,add,wheel,part,draw,sheer,waiting};
  }
  function propModels(){
   // The two scenery kits arrive independently. Combat names have their own prefix
   // and item() only requests them when their separate file has arrived.
-  const packs=()=>[root.LCRPropModels,root.LCRYardModels,root.LCRCombatModels,root.LCRSignalModels,root.LCRLandmarkModels].filter(Boolean),kit=root.LCRPropModels;
+  const packs=()=>[root.LCRPropModels,root.LCRYardModels,root.LCRCombatModels,root.LCRSignalModels,root.LCRLandmarkModels,root.LCRAirportModels].filter(Boolean),kit=root.LCRPropModels;
   if(!kit||typeof Image!=='function'||typeof atob!=='function')return null;
   const look=program(propVS,propFS),SIZE=12,MOST=4096;
   gl.uniform1i(look.skin,14);gl.uniform1f(look.hdr,post?1:0);
@@ -2687,10 +2739,11 @@ function pipeline(gl){
     if(name.startsWith('signal-')&&root.LCRSignalModels===undefined)return null;
     if(name.startsWith('landmark-')&&root.LCRLandmarkModels===undefined)return null;
     if(name.startsWith('combat-')&&root.LCRCombatModels===undefined)return null;
+    if(name.startsWith('air-')&&root.LCRAirportModels===undefined)return null;
     if(root.LCRYardModels!==undefined)models.set(name,null);
     return null;
    }
-   const sheet=pack===kit?'kit':'yard',skin=q.leafy?picture(sheet+' leaf',pack.leaf):picture(q.skin?name:sheet,q.skin||pack.kit,!q.skin),far=q.far?picture(name+' far',q.far):skin;
+   const sheet=pack===kit?'kit':pack===root.LCRAirportModels?'air':'yard',skin=q.leafy?picture(sheet+' leaf',pack.leaf):picture(q.skin?name:sheet,q.skin||pack.kit,!q.skin),far=q.far?picture(name+' far',q.far):skin;
    m={name,unit:q.unit,finish:name==='combat-cargo'?2:q.prize||name==='signal-cassette'?1:q.leafy?q.leafy+2:0,skins:[skin,far],lod:q.lod.map(([rows,order,count],i)=>{
     const vao=gl.createVertexArray();gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,bytes(rows),gl.STATIC_DRAW);
@@ -2718,7 +2771,8 @@ function pipeline(gl){
    if(d2>(2821+r)*(2821+r)||depth<=0||side>depth*view.right+r*1.6||-side>depth*view.left+r*1.6){o.fade=undefined;return;}
    const d=Math.sqrt(d2),reach=o.reach||Math.min(2821,900+r*40);
    const fresh=view.reset||o.fade===undefined,near=d-r<reach*(fresh||!o.fade?1:1.05),clear=near&&!(o.own&&obstructs(o.own));
-   o.fade=fresh?+clear:clear?Math.min(1,o.fade+dt/.4):Math.max(0,o.fade-dt/(near?.15:.4));
+   const rest=near&&o.thin||0;
+   o.fade=fresh?clear?1:rest:clear?Math.min(1,o.fade+dt/.4):Math.max(rest,o.fade-dt/(near?.15:.4));
    const presence=o.fade*(o.show??1);
    if(presence<=.03)return;
    // Keep hero geometry close up. Thin distant silhouettes enter the
@@ -2750,8 +2804,8 @@ function pipeline(gl){
   // These objects have already passed the scene's visibility check. Draw
   // exactly the current frame, including the instant a crate breaks.
   function item(name,x,y,z,a,k=1,q,paint){
-   const route=name.startsWith('signal-');
-   if(route?!root.LCRSignalModels:!root.LCRCombatModels)return false;
+   const air=name.startsWith('air-'),route=air||name.startsWith('signal-');
+   if(air?!root.LCRAirportModels:route?!root.LCRSignalModels:!root.LCRCombatModels)return false;
    const m=get(route?name:'combat-'+name);
    if(!ready(m))return false;
    let dye;
@@ -2913,7 +2967,7 @@ function pipeline(gl){
  function waiting(s){
   return root.LCRMaterials===undefined||matLoaded&&!fine&&!matFailed||
    root.LCREffects===undefined||!!films?.waiting()||
-   !!garage?.waiting(carTypes(s))||
+   !!garage?.waiting(carTypes(s))||fetchAirport(s)||
    !!s.full&&(root.LCRPropModels===undefined||root.LCRYardModels===undefined||resident!==s.mapName||!!stock?.waiting(standing,s)||!!stock?.waiting(root.LCRProps?.layout(s)||[],s));
  }
  function progress(s){
@@ -2921,7 +2975,7 @@ function pipeline(gl){
   const done=(root.LCRMaterials!==undefined&&(!matLoaded||fine||matFailed)?1:0)+
    (root.LCREffects!==undefined&&!films?.waiting()?1:0)+
    (!garage?.waiting(carTypes(s))?1:0)+
-   (s.full&&root.LCRPropModels!==undefined&&root.LCRYardModels!==undefined&&resident===s.mapName&&!stock?.waiting(standing,s)&&!stock?.waiting(root.LCRProps?.layout(s)||[],s)?1:0);
+   (s.full&&!fetchAirport(s)&&root.LCRPropModels!==undefined&&root.LCRYardModels!==undefined&&resident===s.mapName&&!stock?.waiting(standing,s)&&!stock?.waiting(root.LCRProps?.layout(s)||[],s)?1:0);
   return [done,total];
  }
  // The display canvas stays full size even when the HDR pass scales back.
@@ -2931,7 +2985,7 @@ function pipeline(gl){
    samples:post?.samples||0,mirrorW,mirrorH,mirrorSamples:wetSmooth?Math.min(wetMost,4):0,
    reflectionReach:view.reflectionReach,pressure:view.pressure,detail:!!fine,particles:!!films?.ready()};
  }
- return {begin,prepare,face,finish,panel,quality,scenery,syncAssets,waiting,progress,shade,item(...args){return stock?.item(...args);},loose(list){stock?.loose(list);},sharpness:()=>fineScreen()?scale:1,car(type,pose){return garage?garage.add(type,pose):null;},wheel(type,at,spin){garage?.wheel(type,at,spin);},
+ return {begin,prepare,face,finish,panel,quality,scenery,syncAssets,waiting,progress,shade,item(...args){return stock?.item(...args);},loose(list){stock?.loose(list);},sharpness:()=>fineScreen()?scale:1,car(type,pose){return garage?garage.add(type,pose):null;},wheel(...args){garage?.wheel(...args);},part(...args){garage?.part(...args);},
   // Fire and smoke are ready to draw.
   smooth,films:()=>!!films?.ready(),puff(...p){if(veil<1){p[10]*=veil;p[11]*=veil;}films.add(...p);},veil(k){veil=k;if(k<1)veiled=true;},body(on,finish=1){material=on?finish:0;},
   add(pts,color,alpha,clip=7){face(pts,color,1,Math.min(.99,alpha),0,true,clip,false,false,true);},
@@ -2953,6 +3007,17 @@ function fetchCar(type){
  }
  return cars[type];
 }
+// Only the airport needs its own scenery, so only its players fetch it.
+let airAsked=false;
+function fetchAirport(s){
+ if(s.arena!=='airport'||!s.full)return false;
+ if(root.LCRAirportModels===undefined&&!airAsked){
+  airAsked=true;
+  const tag=root.document.createElement('script'),settle=()=>{root.LCRAirportModels??=0;renderer?.syncAssets?.();redraw();};
+  tag.onload=tag.onerror=settle;tag.src='airport-models.js?v=94';root.document.head?.append(tag);
+ }
+ return root.LCRAirportModels===undefined;
+}
 const carTypes=s=>(s.cars||[]).filter(c=>!c.bossKind||c.bossKind==='tide').map(c=>c.type);
 const carsComing=s=>carTypes(s).map(fetchCar).includes(undefined);
 canvas.addEventListener('webglcontextlost',event=>{
@@ -2970,7 +3035,7 @@ function ready(s,build,frame){
    renderer=pipeline(gl);
   }
   // The whole grid, so the rivals are on their way while the menu is still up.
-  carTypes(s).forEach(fetchCar);
+  carTypes(s).forEach(fetchCar);fetchAirport(s);
   if(s.full)renderer.prepare(s,group=>build(s,renderer,group));
   if(frame)renderer.begin(frame);
   return renderer;
@@ -2995,14 +3060,14 @@ root.LCRRoad={
  // False on Canvas and older cards, which draw the plain shapes anyway.
  waiting(s){
   if(lost)return false;
-  if(!renderer)return root.LCRMaterials===undefined||root.LCREffects===undefined||carsComing(s)||(!!s.full&&(root.LCRPropModels===undefined||root.LCRYardModels===undefined));
+  if(!renderer)return root.LCRMaterials===undefined||root.LCREffects===undefined||carsComing(s)||fetchAirport(s)||(!!s.full&&(root.LCRPropModels===undefined||root.LCRYardModels===undefined));
   return !!renderer.waiting(s);
  },
  progress(s){
   if(lost)return [s.full?4:3,s.full?4:3];
   if(!renderer){
    const total=s.full?4:3;
-   const done=(root.LCRMaterials!==undefined?1:0)+(root.LCREffects!==undefined?1:0)+(carsComing(s)?0:1)+(s.full&&root.LCRPropModels!==undefined&&root.LCRYardModels!==undefined?1:0);
+   const done=(root.LCRMaterials!==undefined?1:0)+(root.LCREffects!==undefined?1:0)+(carsComing(s)?0:1)+(s.full&&!fetchAirport(s)&&root.LCRPropModels!==undefined&&root.LCRYardModels!==undefined?1:0);
    return [done,total];
   }
   return renderer.progress(s);
