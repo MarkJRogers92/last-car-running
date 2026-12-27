@@ -105,7 +105,7 @@ function loadCareer(){
 // compared, so they make way. What they unlocked still counts, in `past`.
 function resetGround(c){
  if(c.ground===GROUND)return c;
- for(const id of ['fossil','drivein','suburbs']){
+ for(const id of ['fossil','drivein','suburbs','ironworks']){
   const old=c.sprints[id];
   if(old){
    c.past.sprint.push(id);

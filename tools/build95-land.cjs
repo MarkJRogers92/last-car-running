@@ -93,7 +93,34 @@ suburbs:{margin:900,steep:.42,
  roll:44,
  floor:s=>[[-60,-60,1660,1050],...spans(s)],
  // The street the Elmwood house falls on.
- level:s=>[...steady(s),[-1690,-1960,480,300],[860,1680,200,540]]}};
+ level:s=>[...steady(s),[-1690,-1960,480,300],[860,1680,200,540]]},
+// Heaps of slag and scrap. The scrap yards are the hills, and the grid of wide
+// roads climbs over their shoulders between the level foundry floors.
+ironworks:{margin:900,steep:.44,
+ ridges:[
+  // North road.
+  [-740,-2350,-740,-1450,640,280],[130,-2350,130,-1400,660,270],[2235,-2350,2235,-1400,540,240],[-1900,-2350,-1880,-1950,440,140],[3270,-2350,3290,-1950,460,170],
+  // The avenue south of the furnaces.
+  [870,-1180,870,-560,540,220],[2235,-1200,2235,-250,580,250],[-2330,-1230,-2310,-980,420,150],[-700,-1250,-680,-1000,420,140],[4250,-1240,4270,-990,440,170],
+  // Foundry road, west and east of the core.
+  [-2400,-60,-2400,700,640,265],[4280,-100,4300,700,660,275],[2230,280,2240,650,400,140],
+  // The road past the monument.
+  [1470,1150,1470,2080,540,240],[-2330,1830,-2310,2080,420,150],[260,1830,280,2080,420,150],[4500,1830,4520,2080,440,170],
+  // South road.
+  [-2150,2850,-2120,3300,560,230],[-1000,2350,-980,3300,660,285],[2700,2350,2720,3300,660,285],[4250,2880,4270,3300,540,215],[250,2880,270,3300,460,170],[1560,2880,1580,3300,440,150],
+  // West road.
+  [-3350,-1450,-2900,-1430,600,240],[-3350,-40,-2650,-20,640,265],[-3350,860,-2750,840,520,190],[-3350,2480,-2900,2500,620,250],
+  // The streets that run north to south.
+  [-2300,-10,-1550,10,560,235],[-1850,2470,-1100,2460,600,255],[-500,-620,-200,-610,440,160],[-520,1480,-190,1490,440,170],[-900,2500,-220,2480,560,215],
+  [1800,-600,2150,-590,480,200],[1700,1420,2090,1410,480,205],[1800,2540,2250,2530,520,205],[3280,-1560,3620,-1540,440,170],[3280,860,3620,850,440,165],[3200,2640,3600,2620,480,190],
+  // East road.
+  [4850,-1550,5350,-1530,600,240],[4750,30,5350,20,640,265],[4800,1500,5350,1520,560,220],[4850,2520,5350,2540,600,245],
+  // Past the fence.
+  [-4100,-1900,-4000,2900,620,260],[6000,-1900,6100,2900,620,260],[-2200,-3200,4200,-3240,620,260],[-2200,4050,4200,4100,620,250]],
+ roll:40,join:40,
+ floor:s=>[[-60,-60,1660,1050],...spans(s)],
+ // The trestle over the foundry road, and the gantry with the lane it drops on.
+ level:s=>[...steady(s),[-1510,130,660,660],[2840,-560,880,430]]}};
 const hash=(i,j)=>{let h=Math.imul(i,374761393)^Math.imul(j,668265263);h=Math.imul(h^h>>>13,1274126177);return ((h^h>>>16)>>>0)/4294967296;};
 const noise=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),u=ease(x-i),v=ease(y-j);
  return (hash(i,j)*(1-u)+hash(i+1,j)*u)*(1-v)+(hash(i,j+1)*(1-u)+hash(i+1,j+1)*u)*v;};
@@ -118,10 +145,10 @@ function make(id){
   z[i]=top+sum+plan.roll*ease((noise(x/610+7,y/610+3)-.2)*1.5)+8*noise(x/210,y/210);
  }
  const inside=(q,x,y)=>Math.hypot(x-clamp(x,q[0],q[0]+q[2]),y-clamp(y,q[1],q[1]+q[3]));
- // Buildings that touch share one level.
+ // Buildings that touch share one level. So do close neighbours, where a plan asks.
  const floors=plan.floor(s).map(q=>({boxes:[q],z:0})),pads=[];
  for(const q of plan.level(s)){
-  const hit=pads.filter(p=>p.boxes.some(r=>q[0]<r[0]+r[2]&&q[0]+q[2]>r[0]&&q[1]<r[1]+r[3]&&q[1]+q[3]>r[1]));
+  const e=plan.join||0,hit=pads.filter(p=>p.boxes.some(r=>q[0]-e<r[0]+r[2]&&q[0]+q[2]+e>r[0]&&q[1]-e<r[1]+r[3]&&q[1]+q[3]+e>r[1]));
   const merged={boxes:[q,...hit.flatMap(p=>p.boxes)]};
   for(const p of hit)pads.splice(pads.indexOf(p),1);
   pads.push(merged);

@@ -127,11 +127,12 @@ function target(s,i,t){
  const a=p.a+(rnd(s)-.5)*2.6,d=170+rnd(s)*380;
  return {x:p.x+p.vx*t*.6+Math.cos(a)*d,y:p.y+p.vy*t*.6+Math.sin(a)*d,z:null};
 }
+const corners=(s,x,y,w,h)=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>Arenas.terrainAt(s,x+u*w/2,y+v*h/2).z);
 // A container needs open, level ground that no route or pickup depends on.
 function roomFor(s,x,y,w,h){
  const l=x-w/2,t=y-h/2,gap=(p,m)=>l-m<p.x+(p.w||0)&&l+w+m>p.x&&t-m<p.y+(p.h||0)&&t+h+m>p.y;
- // On real hills it needs a level spot too, or a corner would hang in the air.
- if(Arenas?.rolling?.(s)){const z=[[0,0],[1,0],[1,1],[0,1]].map(([u,v])=>Arenas.terrainAt(s,l+w*u,t+h*v).z);if(Math.max(...z)-Math.min(...z)>9)return false;}
+ // On real hills it needs a fairly level spot too.
+ if(Arenas?.rolling?.(s)){const z=corners(s,x,y,w,h);if(Math.max(...z)-Math.min(...z)>17)return false;}
  return inside(s,x,y,120)&&!s.props.some(p=>!p.broken&&gap(p,40))&&!s.pickups.some(p=>gap(p,42))&&
   !(s.portals||[]).some(p=>gap(p,120))&&!(s.pads||[]).some(p=>gap(p,150))&&!(s.hazards||[]).some(p=>p.kind!=='wheel'&&Math.hypot(p.x-x,p.y-y)<(p.r||60)+90);
 }
@@ -174,10 +175,13 @@ function step(s,dt,api){
   const rock=q.kind==='eruption',fall=rock?BOMB.fall:2.1;
   if(q.left>0&&s.time>=q.due){
    const i=q.count=(q.count||0)+1;q.left--;q.due=s.time+(rock?.48:.9);
-   for(let n=0;n<26;n++){
+   // Level spots are rarer in the hills, so it looks longer there.
+   const hills=!rock&&!!Arenas?.rolling?.(s);
+   for(let n=0;n<(hills?90:26);n++){
     const o=target(s,n<8?i-1:2,fall),w=i%2?104:48,h=i%2?48:104;
     if(!inside(s,o.x,o.y,60)||(rock?walled(s,o.x,o.y,8):o.z!==null||!roomFor(s,o.x,o.y,w,h)||q.marks.some(k=>Math.hypot(k.x-o.x,k.y-o.y)<150)))continue;
-    q.marks.push({x:o.x,y:o.y,z:o.z??api.floor(o.x,o.y),r:rock?BOMB.r:92,from:s.time,at:s.time+fall,...(rock?{}:{w,h})});break;
+    // It digs in on the high side, so no corner hangs in the air.
+    q.marks.push({x:o.x,y:o.y,z:hills?Math.min(...corners(s,o.x,o.y,w,h)):o.z??api.floor(o.x,o.y),r:rock?BOMB.r:92,from:s.time,at:s.time+fall,...(rock?{}:{w,h})});break;
    }
   }
   for(const k of q.marks)if(!k.down&&s.time>=k.at){

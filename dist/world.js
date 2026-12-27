@@ -739,6 +739,8 @@ function guide(s,shot,dt){
 }
 function spawnFire(s,x,y,z,owner,extra){
  if(!s.fires)s.fires=[];
+ // Nothing burns inside a hill.
+ if(s.full&&Arenas.rolling?.(s))z=Math.max(z||0,floorAt(s,x,y));
  s.fires.push({x,y,z:z||0,r:52,life:5.5,born:s.time,owner,...extra});
  if(s.fires.length>12)s.fires.shift();
 }
@@ -2678,17 +2680,17 @@ function step(s,inputs,dt,onImpact){
     burst(s,c.x,c.y,'#5fffe5',22);event(s,'riptide',c.x,c.y,c.id);
    }
    if(c.type===7){
-    const cfR=oc?320:240;
+    const cfR=oc?320:240,rolls=!(c.deck>=0)&&Arenas.rolling?.(s),along=(x,y)=>rolls?floorAt(s,x,y):c.z||0;
     for(const side of [-1,1]){
      let x=c.x,y=c.y;
      for(let d=40;d<=cfR;d+=40){
       const tx=c.x-uy*d*side,ty=c.y+ux*d*side;
       if(lineBlocked(s,c.x,c.y,tx,ty)||queryProps(s,tx,ty,tx,ty,8).some(p=>!p.broken&&intersects(tx,ty,p,8)))break;
       x=tx;y=ty;
-      if(advanced(s)&&d%80===0)spawnFire(s,x,y,c.z,c.id,{safe:true,life:2.4,r:39});
+      if(advanced(s)&&d%80===0)spawnFire(s,x,y,along(x,y),c.id,{safe:true,life:2.4,r:39});
       burst(s,x,y,'#ff8b39',3);
      }
-     s.arcs.push({x1:c.x,y1:c.y,z1:14+(c.z||0),x2:x,y2:y,z2:14+(c.z||0),color:'#ff762f',life:.34});
+     s.arcs.push({x1:c.x,y1:c.y,z1:14+(c.z||0),x2:x,y2:y,z2:14+along(x,y),color:'#ff762f',life:.34});
     }
     for(const r of s.cars){
      if(!r.hp||r===c||immune(s,r,c.id)||!sameStreet(c,r)||apart(s,r,c)>32)continue;

@@ -3,7 +3,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const {W,A,setup}=require('./game-harness.cjs');
 const H=require('../dist/hills.js'),S=require('../dist/sprint.js'),Routes=require('../dist/routes.js');
-const HILLY=['fossil','drivein','suburbs'],arena=(id='fossil',car=0)=>W.create(car,id,'classic','full');
+const HILLY=['fossil','drivein','suburbs','ironworks'],arena=(id='fossil',car=0)=>W.create(car,id,'classic','full');
 const ground=(s,x,y)=>A.terrainAt(s,x,y).z;
 // Put a car on the ground at (x,y), pointing and moving along a.
 function stand(s,c,x,y,a=0,v=0){
@@ -45,7 +45,7 @@ test('buildings, bridges, water and jump pads keep level ground',()=>{for(const 
  const s=arena(id);
  for(const p of s.props){
   // Woods and rocks belong on a hillside. Everything built does not.
-  if(p.bridge!==undefined||Math.max(p.w,p.h)<140||['forest','pine','stone','cliff'].includes(p.style))continue;
+  if(p.bridge!==undefined||Math.max(p.w,p.h)<140||['forest','pine','stone','cliff','scrap'].includes(p.style))continue;
   const z=[[0,0],[1,0],[1,1],[0,1],[.5,.5]].map(([u,v])=>ground(s,p.x+p.w*u,p.y+p.h*v));
   assert.ok(Math.max(...z)-Math.min(...z)<2.5,(p.name||p.style)+' at '+p.x+','+p.y+' tilts by '+(Math.max(...z)-Math.min(...z)));
   assert.ok(Math.abs((p.baseZ||0)-z[4])<2.5,'stands on the ground');
@@ -324,6 +324,19 @@ test('hazards that move or reach across a slope judge a car by the ground it is 
  s.hazards=[{kind:'spotlight',x:x-220,y,cx:x,cy:y,r:100,orbit:220,speed:1e-6,phase:0}];at(0);c.z+=90;c.airVz=1;W.step(s,{},1/60);
  assert.ok(!(c.spotted>0),'jumping over the light still works');
 }});
+
+test('the crane sets its containers down on the hillside, not over it',()=>{
+ const Shows=require('../dist/shows.js');let n=0;
+ for(let seed=1;seed<7;seed++){
+  const s=arena('ironworks',seed);W.setupMatch(s,6,0,true);s.shows=Shows.setup(seed);s.shows.next=5;
+  for(let i=0;i<60*20;i++){W.step(s,{gas:.6,steer:Math.sin(i/50+seed)*.5},1/60);s.events.length=0;s.cars[0].hp=100;}
+  for(const p of s.props)if(p.feature==='container'){
+   n++;const z=[[0,0],[1,0],[1,1],[0,1]].map(([u,v])=>ground(s,p.x+p.w*u,p.y+p.h*v));
+   assert.ok(p.baseZ<=Math.min(...z)+.5,'a corner hangs');assert.ok(Math.max(...z)-p.baseZ<18,'buried');
+  }
+ }
+ assert.ok(n>=20,'enough of them come down: '+n);
+});
 
 test('what streets.js draws every frame stands on the hill, not under it',()=>{for(const id of HILLY){
  const {source}=require('./game-harness.cjs'),vm=require('node:vm');

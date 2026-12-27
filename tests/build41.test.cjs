@@ -89,7 +89,7 @@ test('events wait for bosses, wave breaks and the closing seconds',()=>{
 });
 test('the warning line speaks only when the player is in danger',()=>{
  const s=match('ironworks'),p=s.cars[0];W.step(s,{},1/60);
- s.show.marks=[{x:p.x+900,y:p.y,z:0,r:92,from:s.time,at:s.time+1}];p.vx=p.vy=0;assert.equal(Shows.cue(s),'');
+ s.show.marks=[{x:p.x+900,y:p.y,z:p.z,r:92,from:s.time,at:s.time+1}];p.vx=p.vy=0;assert.equal(Shows.cue(s),'');
  s.show.marks[0].x=p.x+20;assert.match(Shows.cue(s),/MOVE/);
  p.hp=0;assert.equal(Shows.cue(s),'');
 });
