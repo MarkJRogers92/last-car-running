@@ -292,6 +292,8 @@ test('a browser without WebGL still draws the hills and the roads over them',()=
  assert.deepEqual([...new Set(faces.map(f=>f.bias))].sort((a,b)=>b-a),[190,75,60]);
  faces.length=0;H.sketch(land,{s,x:900,y:465,reach:300,visible:()=>true,face:(...a)=>faces.push(a)});
  assert.equal(faces.length,0,'level ground keeps its own tiles');
+ const shades=(id,x)=>{const q=arena(id),all=new Set();H.sketch(H.landOf(q),{s:q,x,y:465,visible:()=>true,face:(p,c)=>all.add(c)});return all;};
+ const sand=shades('drivein',-2900);assert.ok(sand.size>4&&!sand.has('#2c493f'),'no grass in the desert');assert.ok(shades('fossil',-2700).has('#2c493f'));
 });
 
 test('a blast on a hill lights the ground at its own height',()=>{

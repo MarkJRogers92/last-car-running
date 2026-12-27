@@ -79,7 +79,9 @@ function mesh(q){
 // The land for browsers without WebGL, which sort whole shapes by distance.
 // Coarse squares of grass, then the roads over them in small strips, so none
 // reaches from in front of a car to behind it.
+const GRASS={soil:['#2c493f','#2f4d42'],road:['#343c40','#373f43']},SAND={soil:['#5b3c39','#613f3b'],road:['#45343b','#49373e']};
 function sketch(q,{s,face,visible,x,y,reach=1500}){
+ const look=s.arena==='drivein'?SAND:GRASS;
  const n=2,size=q.cell*n,at=(X,Y,up)=>[X,Y,height(q,X,Y)+up],far=(X,Y)=>Math.hypot(X-x,Y-y)>reach;
  const col=v=>Math.max(0,Math.min(q.nx-1,Math.floor((v-q.x)/size)*n)),row=v=>Math.max(0,Math.min(q.ny-1,Math.floor((v-q.y)/size)*n));
  for(let j=row(y-reach);j<Math.min(q.ny-n,row(y+reach));j+=n)for(let i=col(x-reach);i<Math.min(q.nx-n,col(x+reach));i+=n){
@@ -88,7 +90,7 @@ function sketch(q,{s,face,visible,x,y,reach=1500}){
   const p=[at(X,Y,0),at(X+size,Y,0),at(X+size,Y+size,0),at(X,Y+size,0)];
   if(!p.some(v=>v[2]>.05))continue;
   const gx=(p[1][2]+p[2][2]-p[0][2]-p[3][2])/2/size,gy=(p[3][2]+p[2][2]-p[0][2]-p[1][2])/2/size;
-  face(p,(i+j)/n%2?'#2c493f':'#2f4d42',Math.max(.5,Math.min(1.5,1-gx*1.1+gy*.9)),false,1,190);
+  face(p,look.soil[(i+j)/n%2?0:1],Math.max(.5,Math.min(1.5,1-gx*1.1+gy*.9)),false,1,190);
  }
  for(const r of s.roads)for(let k=0;k+3<r.pts.length;k+=2){
   const [a,b,c,d]=r.pts.slice(k,k+4),len=Math.hypot(c-a,d-b),m=Math.max(1,Math.round(len/60));if(len<1)continue;
@@ -99,7 +101,7 @@ function sketch(q,{s,face,visible,x,y,reach=1500}){
    if(far(X,Y)||!visible(X,Y,h+60)||height(q,X,Y)<.05)continue;
    const rise=(point(e,0,0)[2]-point(t,0,0)[2])/(e-t),light=Math.max(.6,Math.min(1.4,1-rise*(u*1.1-v*.9)));
    const lanes=Math.max(1,Math.round(r.width/65));
-   for(let w=0;w<lanes;w++)strip(t,e,-h+w*r.width/lanes,-h+(w+1)*r.width/lanes,.4,i%2?'#343c40':'#373f43',light,false,1,75);
+   for(let w=0;w<lanes;w++)strip(t,e,-h+w*r.width/lanes,-h+(w+1)*r.width/lanes,.4,look.road[i%2?0:1],light,false,1,75);
    if(Math.hypot(X-x,Y-y)>950)continue;
    for(const w of [-h+9,h-9])strip(t,e,w-1.5,w+1.5,.8,'#aeb7a2',light,false,.6,60);
    if(i%2)strip(t,(t+e)/2,-2,2,.8,'#d5cfa9',light,false,.8,60);

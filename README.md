@@ -6,14 +6,14 @@ Take on up to eleven opponents across seven arenas. Be the last car running.
 
 ## Build 95 · Real hills
 
-**Fossil Falls has hills now.** The ground itself rolls, and the roads, grass and pavements bend with it. The highest road is 28 m up by the game's own measure, well above the shop roofs.
+**Fossil Falls and the Dead Air Drive-In have hills now.** The ground itself rolls, and the roads, grass, sand and pavements bend with it. Fossil Falls' highest road is 28 m up by the game's own measure, well above the shop roofs. The Drive-In has desert dunes: every main road crosses several.
 
-- Take a crest fast and all four wheels leave the ground. Slow down and the car hugs the road.
-- Climbing costs some speed. Coming down gives it back.
+- Take a crest fast and all four wheels leave the ground. Slow down and the car hugs the road. Land hard and you feel it: dust, sparks and a jolt.
+- Climbing costs some speed, and you hear the engine strain. Coming down gives the speed back.
 - Hills stop shots, sights and rivals' eyes. Hide behind one, or fight from the top.
 - The steepest banks show bare rock, and both skies light the slopes. The radar and the big map shade the hills and draw a line at every step of height.
-- Buildings, bridges, jump pads and the volcano still stand on level ground, and the hills are the same every match.
-- Your Fossil Falls times start over, because the old ones were set on the flat. Everything they unlocked stays, and so do your saved routes.
+- Buildings, bridges, jump pads, the volcano and the movie screen still stand on level ground, and the hills are the same every match.
+- Your times in these two arenas start over, because the old ones were set on the flat. Everything they unlocked stays, and so do your saved routes.
 
 ## Build 94 · Final boarding
 
