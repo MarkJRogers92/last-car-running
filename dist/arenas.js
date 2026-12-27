@@ -1,9 +1,10 @@
 // Full-sized arenas share the original central set pieces. Coordinates can
 // extend west and north of that block. One unit always means the same thing.
 (function(root,factory){
- const api=factory(typeof module==='object'?require('./airfield.js'):root.LCRAirfield);
+ const node=typeof module==='object';
+ const api=factory(node?require('./airfield.js'):root.LCRAirfield,node?require('./land.js'):root.LCRLand);
  if(typeof module==='object')module.exports=api;else root.LCRArenas=api;
-})(typeof globalThis==='object'?globalThis:this,function(Airfield){
+})(typeof globalThis==='object'?globalThis:this,function(Airfield,Land){
 'use strict';
 const layouts={
  fossil:{title:'Fossil Falls',bounds:[-3400,-2800,5000,3800],build:park},
@@ -88,6 +89,7 @@ function setup(s,arena,round=0){
  };
  // Concrete that is not a road. Tyres hold on it as they do on asphalt.
  const apron=(x,y,w,h)=>(s.aprons??=[]).push({x,y,w,h});
+ const land=ground(arena);if(land)s.hills.push({kind:'land',x:land.x,y:land.y,w:land.w,h:land.h,land});
  cfg.build({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,plateau,slope,setpiece,airliner,apron});
  // Low roadside structures are separate from the permanent buildings. Each
  // footprint is also used for shots, rams, navigation and the pause map.
@@ -732,13 +734,41 @@ function bridgeUV(p,b){
 function elevation(b,u){
  return clamp((b.reach-Math.abs(u))/(b.reach-b.half),0,1)*b.rise;
 }
+// Ground that rolls: heights on a grid, made by tools/build95-land.cjs. Each
+// cell is two flat triangles, cut from its first corner to its last, and the
+// drawn surface uses the same two, so nothing floats or sinks. The slope runs
+// smoothly from corner to corner, so a car does not rock over the grid.
+const grounds=new Map();
+function ground(arena){
+ if(grounds.has(arena))return grounds.get(arena);
+ const q=Land?.[arena];let land=null;
+ if(q){
+  const raw=atob(q.data),{nx,ny,cell}=q,z=new Float32Array(nx*ny),gx=new Float32Array(nx*ny),gy=new Float32Array(nx*ny);
+  for(let i=0;i<z.length;i++)z[i]=(raw.charCodeAt(2*i)+256*raw.charCodeAt(2*i+1))*q.unit;
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+   const k=j*nx+i,l=i?k-1:k,r=i<nx-1?k+1:k,t=j?k-nx:k,b=j<ny-1?k+nx:k;
+   gx[k]=(z[r]-z[l])/(cell*(r-l));gy[k]=(z[b]-z[t])/(cell*(b-t)/nx);
+  }
+  land={x:q.x,y:q.y,w:(nx-1)*cell,h:(ny-1)*cell,cell,nx,ny,z,gx,gy};
+ }
+ grounds.set(arena,land);return land;
+}
+function landHeight(q,x,y){
+ const u=(x-q.x)/q.cell,v=(y-q.y)/q.cell,i=Math.min(q.nx-2,Math.floor(u)),j=Math.min(q.ny-2,Math.floor(v)),a=u-i,b=v-j,k=j*q.nx+i,z=q.z;
+ return a>b?z[k]+a*(z[k+1]-z[k])+b*(z[k+q.nx+1]-z[k+1]):z[k]+b*(z[k+q.nx]-z[k])+a*(z[k+q.nx+1]-z[k+q.nx]);
+}
+function landSlope(q,f,x,y){
+ const u=(x-q.x)/q.cell,v=(y-q.y)/q.cell,i=Math.min(q.nx-2,Math.floor(u)),j=Math.min(q.ny-2,Math.floor(v)),a=u-i,b=v-j,k=j*q.nx+i;
+ return (f[k]*(1-a)+f[k+1]*a)*(1-b)+(f[k+q.nx]*(1-a)+f[k+q.nx+1]*a)*b;
+}
 function terrainAt(s,x,y){
  if(!s.hills?.length)return {z:0,gx:0,gy:0,hill:null};
  let bestZ=0,bestGx=0,bestGy=0,bestHill=null;
  for(const h of s.hills){
   if(x<h.x||x>h.x+h.w||y<h.y||y>h.y+h.h)continue;
   let z=0,gx=0,gy=0;
-  if(h.kind==='plateau'){z=h.z;}
+  if(h.kind==='land'){z=landHeight(h.land,x,y);gx=landSlope(h.land,h.land.gx,x,y);gy=landSlope(h.land,h.land.gy,x,y);}
+  else if(h.kind==='plateau'){z=h.z;}
   else if(h.kind==='slope'){
    const t=clamp(h.axis==='x'?(x-h.x)/h.w:(y-h.y)/h.h,0,1);
    z=h.z0+(h.z1-h.z0)*t;
@@ -1059,5 +1089,5 @@ function route(s,c,target){
  c.way={x:p.x,y:p.y,approach:p.approach};c.wayId=target.id;c.routeUntil=s.time+.42;
  return c.way;
 }
-return {setup,layouts,terrainAt,roadHeight,trackShot,linkRide,district,path,route,passable,boxDistance,bridgeUV,elevation};
+return {setup,layouts,terrainAt,heightOf:landHeight,roadHeight,trackShot,linkRide,district,path,route,passable,boxDistance,bridgeUV,elevation};
 });

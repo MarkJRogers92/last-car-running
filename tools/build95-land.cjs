@@ -1,0 +1,132 @@
+// Makes the height map of an arena with real hills and writes dist/land.js.
+//   node tools/build95-land.cjs [preview.ppm]
+// Hand-placed ridges plus a little natural roll, levelled under everything
+// that needs level ground, with the roads graded through them.
+'use strict';
+const fs=require('fs'),path=require('path'),dist=path.join(__dirname,'../dist/');
+globalThis.LCRLand=undefined;
+const A=require(dist+'arenas.js'),W=require(dist+'world.js');
+const CELL=50,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+// Ridges: a line from a to b, how far its foot reaches, and its height.
+const PLAN={fossil:{margin:900,steep:.44,
+ ridges:[
+  // West road: a long climb with the crest over the main road.
+  [-2430,150,-2360,700,760,265],[-2650,-700,-2400,-300,700,210],
+  // The west rim road, one crest north and one south of the main road.
+  [-3150,-520,-2850,-480,720,235],[-3150,2230,-2850,2310,820,225],
+  // Lodge hill, over the first north-south road.
+  [-1900,1000,-1500,1060,560,205],[-1980,2370,-1500,2300,560,190],
+  // The gorge's east side.
+  [3950,250,3990,700,560,250],[4600,-420,4400,-330,760,260],[4640,1170,4400,1230,640,230],
+  // South of the falls: the midway crest and the back road.
+  [760,1560,800,1880,620,215],[1290,2700,1290,3000,520,120],[-560,2850,-760,3200,640,215],
+  // Second north-south road, between the plaza and the gorge.
+  [2000,1130,2330,1170,560,220],
+  // North side: quarry hill, the lake shore road and raptor camp.
+  [640,-1080,760,-560,620,235],[560,-2080,620,-1700,720,250],[-2360,-2500,-2300,-2200,640,180],
+  [3390,-1700,3390,-1500,560,150],[2050,-1500,2250,-1420,560,170],
+  // Outside the fence, so the edge of the map is not a table.
+  [-4100,-1800,-3900,1200,620,260],[5500,-1500,5600,2500,620,280],[-1500,-3500,2500,-3560,640,250],[-800,4480,3200,4520,620,240]],
+ roll:14,
+ // Kept exactly at the old ground level.
+ floor:s=>[[-60,-60,1660,1050],...s.bridges.map(b=>b.vertical?[b.x-190,b.y-b.reach-150,380,2*b.reach+300]:[b.x-b.reach-150,b.y-190,2*b.reach+300,380])],
+ // Level, at whatever height suits them.
+ level:s=>[
+  ...s.props.filter(p=>p.kind==='wall'&&p.bridge===undefined&&!['forest','pine','stone','foot'].includes(p.style)).map(p=>[p.x-46,p.y-46,p.w+92,p.h+92]),
+  ...s.props.filter(p=>p.feature==='shutter'||p.feature==='setpiece').map(p=>[p.x-60,p.y-60,p.w+120,p.h+120]),
+  [2440,240,700,460],[-830,200,190,540]]}};
+const hash=(i,j)=>{let h=Math.imul(i,374761393)^Math.imul(j,668265263);h=Math.imul(h^h>>>13,1274126177);return ((h^h>>>16)>>>0)/4294967296;};
+const noise=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),u=ease(x-i),v=ease(y-j);
+ return (hash(i,j)*(1-u)+hash(i+1,j)*u)*(1-v)+(hash(i,j+1)*(1-u)+hash(i+1,j+1)*u)*v;};
+function make(id){
+ const plan=PLAN[id],s=W.create(0,id,'classic','full',0),b=s.bounds;
+ const x0=Math.floor((b.left-plan.margin)/CELL)*CELL,y0=Math.floor((b.top-plan.margin)/CELL)*CELL;
+ const nx=Math.ceil((b.right+plan.margin-x0)/CELL)+1,ny=Math.ceil((b.bottom+plan.margin-y0)/CELL)+1,n=nx*ny;
+ const X=i=>x0+i%nx*CELL,Y=i=>y0+Math.floor(i/nx)*CELL;
+ let z=new Float64Array(n);
+ // A ridge rises at an even grade, with a foot that eases in and a tight crest.
+ const side=d=>d>=1?0:d>.72?(1-d)**2/(2*.28)*1.19:d<.09?1-(d*d/.18+.0)*1.19-.0:clamp((.72-d)*1.19+.28*.5*1.19,0,1);
+ const top=side(.0901),bump=d=>d<.09?top+(.09*.5-(d*d)/(.18))*1.19:side(d);
+ const peak=bump(0);
+ for(let i=0;i<n;i++){
+  const x=X(i),y=Y(i);let sum=0;
+  for(const [ax,ay,bx,by,r,h] of plan.ridges){
+   const dx=bx-ax,dy=by-ay,t=clamp(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1),0,1);
+   const wob=1+.16*(noise(x/330+ax,y/330)-.5),d=Math.hypot(x-ax-dx*t,y-ay-dy*t)*wob/r;
+   if(d<1)sum=Math.hypot(sum,h*bump(d)/peak);
+  }
+  z[i]=sum+plan.roll*ease((noise(x/420+7,y/420+3)-.25)*1.6);
+ }
+ const inside=(q,x,y)=>Math.hypot(x-clamp(x,q[0],q[0]+q[2]),y-clamp(y,q[1],q[1]+q[3]));
+ // Buildings that touch share one level.
+ const floors=plan.floor(s).map(q=>({boxes:[q],z:0})),pads=[];
+ for(const q of plan.level(s)){
+  const hit=pads.filter(p=>p.boxes.some(r=>q[0]<r[0]+r[2]&&q[0]+q[2]>r[0]&&q[1]<r[1]+r[3]&&q[1]+q[3]>r[1]));
+  const merged={boxes:[q,...hit.flatMap(p=>p.boxes)]};
+  for(const p of hit)pads.splice(pads.indexOf(p),1);
+  pads.push(merged);
+ }
+ const sample=(f,x,y)=>{const u=clamp((x-x0)/CELL,0,nx-1.001),v=clamp((y-y0)/CELL,0,ny-1.001),i=Math.floor(u),j=Math.floor(v),a=u-i,c=v-j,k=j*nx+i;
+  return (f[k]*(1-a)+f[k+1]*a)*(1-c)+(f[k+nx]*(1-a)+f[k+nx+1]*a)*c;};
+ for(const p of pads){
+  const touches=floors.some(f=>f.boxes.some(q=>p.boxes.some(r=>q[0]<r[0]+r[2]&&q[0]+q[2]>r[0]&&q[1]<r[1]+r[3]&&q[1]+q[3]>r[1])));
+  let sum=0,count=0;
+  for(const q of p.boxes)for(let a=.1;a<1;a+=.2)for(let c=.1;c<1;c+=.2){sum+=sample(z,q[0]+q[2]*a,q[1]+q[3]*c);count++;}
+  p.z=touches||s.props.some(w=>w.style==='lake'&&p.boxes.some(q=>w.x>=q[0]&&w.y>=q[1]&&w.x+w.w<=q[0]+q[2]&&w.y+w.h<=q[1]+q[3]))?0:Math.round(sum/count*.8);
+ }
+ const all=[...floors,...pads],reach=p=>300;
+ const near=all.map(p=>{const d=new Float32Array(n);for(let i=0;i<n;i++){let m=1e9;for(const q of p.boxes)m=Math.min(m,inside(q,X(i),Y(i)));d[i]=m;}return d;});
+ const hold=new Float64Array(n).fill(-1);
+ all.forEach((p,k)=>{for(let i=0;i<n;i++)if(near[k][i]<=CELL*.75)hold[i]=p.z;});
+ const settle=()=>{for(let i=0;i<n;i++)if(hold[i]>=0)z[i]=hold[i];};
+ for(let i=0;i<n;i++){let w=0,sum=0,most=0;all.forEach((p,k)=>{const t=1-near[k][i]/reach(p);if(t>0){const q=ease(t)**1.2;w+=q*q;sum+=q*q*p.z;most=Math.max(most,q);}});if(w)z[i]=z[i]*(1-most)+sum/w*most;}
+ settle();
+ // Roads are cut and banked: level from kerb to kerb, blended at the shoulder.
+ const lanes=[];
+ for(const {width,pts} of s.roads)for(let j=0;j<pts.length-2;j+=2){const [x,y,c,d]=pts.slice(j,j+4),len=Math.hypot(c-x,d-y);if(len>1)lanes.push({x,y,len,u:(c-x)/len,v:(d-y)/len,r:width/2});}
+ const grade=()=>{
+  const before=z.slice();
+  for(let i=0;i<n;i++){
+   if(hold[i]>=0)continue;
+   let w=0,sum=0,most=0;
+   for(const t of lanes){
+    const dx=X(i)-t.x,dy=Y(i)-t.y,k=clamp(dx*t.u+dy*t.v,0,t.len),d=Math.hypot(dx-t.u*k,dy-t.v*k),f=1-ease((d-t.r-10)/150);
+    if(f<=0)continue;
+    const q=f*f/(1+d/90);w+=q;sum+=q*sample(before,t.x+t.u*k,t.y+t.v*k);most=Math.max(most,f);
+   }
+   if(w)z[i]=before[i]*(1-most)+sum/w*most;
+  }
+ };
+ const limit=steep=>{for(let pass=0;pass<60;pass++){let moved=0;
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const k=j*nx+i;if(hold[k]>=0)continue;let lo=-1e9,hi=1e9;
+   for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++)if((a||b)&&i+a>=0&&i+a<nx&&j+b>=0&&j+b<ny){const q=z[k+b*nx+a],m=steep*CELL*Math.hypot(a,b);lo=Math.max(lo,q-m);hi=Math.min(hi,q+m);}
+   const want=lo>hi?(lo+hi)/2:clamp(z[k],lo,hi);if(Math.abs(want-z[k])>.01){moved++;z[k]+=(want-z[k])*.9;}}
+  if(!moved)break;}};
+ const soften=()=>{const c=z.slice();for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const k=j*nx+i;if(hold[k]>=0)continue;z[k]=(4*c[k]+2*(c[k-1]+c[k+1]+c[k-nx]+c[k+nx])+c[k-nx-1]+c[k-nx+1]+c[k+nx-1]+c[k+nx+1])/16;}};
+ grade();limit(plan.steep);soften();grade();limit(plan.steep*.95);soften();
+ // The ground far outside runs out flat, where the painted distance begins.
+ for(let i=0;i<n;i++){const x=X(i),y=Y(i),e=Math.min(x-x0,y-y0,x0+(nx-1)*CELL-x,y0+(ny-1)*CELL-y);z[i]=Math.max(0,z[i]*ease(e/520));}
+ const data=Buffer.alloc(n*2);
+ let most=0,tall=0;
+ for(let i=0;i<n;i++){const q=Math.round(z[i]*50);z[i]=q/50;data.writeUInt16LE(q,i*2);tall=Math.max(tall,z[i]);}
+ for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const k=j*nx+i;most=Math.max(most,Math.hypot(z[k+1]-z[k-1],z[k+nx]-z[k-nx])/(2*CELL));}
+ return {id,s,z,x0,y0,nx,ny,lanes,pads,sample:(x,y)=>sample(z,x,y),tall,most,text:data.toString('base64')};
+}
+const made=Object.keys(PLAN).map(make);
+fs.writeFileSync(dist+'land.js','// Heights of the ground, made by tools/build95-land.cjs. Do not edit.\n(function(root){\nconst land={\n'+
+ made.map(m=>` ${m.id}:{x:${m.x0},y:${m.y0},cell:${CELL},nx:${m.nx},ny:${m.ny},unit:.02,data:'${m.text}'}`).join(',\n')+
+ "\n};\nif(typeof module==='object')module.exports=land;else root.LCRLand=land;\n})(typeof globalThis==='object'?globalThis:this);\n");
+for(const m of made){
+ console.log(m.id,m.nx+'x'+m.ny,'tallest',m.tall.toFixed(0),'steepest',m.most.toFixed(2),'KB',(m.text.length/1024).toFixed(0));
+ for(const t of m.lanes)if(t.len>600){let row='',peak=0,g=0,prev=null;for(let k=0;k<=t.len;k+=50){const h=m.sample(t.x+t.u*k,t.y+t.v*k);if(prev!==null)g=Math.max(g,Math.abs(h-prev)/50);prev=h;peak=Math.max(peak,h);if(k%150<50)row+=' ▁▂▃▄▅▆▇█'[Math.min(8,Math.ceil(h/33))];}
+  console.log([t.x,t.y].join().padEnd(12),'len',t.len.toFixed(0).padEnd(5),'top',peak.toFixed(0).padStart(3),'grade',g.toFixed(2),row);}
+ const out=process.argv[2];
+ if(out){const k=.16,b=m.s.bounds,w=Math.round((m.nx-1)*CELL*k),h=Math.round((m.ny-1)*CELL*k),px=Buffer.alloc(w*h*3);
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){const x=m.x0+i/k,y=m.y0+j/k,q=m.sample(x,y),gx=(m.sample(x+20,y)-m.sample(x-20,y))/40,gy=(m.sample(x,y+20)-m.sample(x,y-20))/40;
+   let c=[70+q*.5,110+q*.35,80+q*.3].map(v=>v*(1+1.4*(gx*-.7+gy*-.5)));
+   if(m.lanes.some(t=>{const dx=x-t.x,dy=y-t.y,a=dx*t.u+dy*t.v;return a>-5&&a<t.len+5&&Math.abs(dx*t.v-dy*t.u)<t.r;}))c=c.map(v=>v*.55+30);
+   const p=m.s.props.find(p=>p.kind==='wall'&&x>p.x&&x<p.x+p.w&&y>p.y&&y<p.y+p.h);if(p)c=['forest','pine','stone'].includes(p.style)?c.map((v,i)=>v*.7+[0,30,0][i]):[190,90,70];
+   if(x<b.left||x>b.right||y<b.top||y>b.bottom)c=c.map(v=>v*.6);
+   c.forEach((v,q)=>px[(j*w+i)*3+q]=clamp(v,0,255));}
+  fs.writeFileSync(out,Buffer.concat([Buffer.from(`P6 ${w} ${h} 255\n`),px]));}
+}

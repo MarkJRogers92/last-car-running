@@ -279,12 +279,15 @@ vec3 keyTint(){return keyCol;}
 // Warm and cool lamp light, from the same map that paints it on the road.
 vec3 lampLight(sampler2D map,vec2 at){vec2 q=texture(map,at).gb;return q.x*vec3(.95,.52,.20)+q.y*vec3(.14,.62,.95);}
 `;
-const background=baked=>common+skyline+(baked?'uniform sampler2D glowMap,beamMap;':groundLight)+`
+// The ground, written once. `baked` is the flat sheet behind everything, with
+// its light worked out beforehand. `hill` is the surface of real hills: `spot`
+// is the point on it and `lean` how steeply it climbs each way.
+const background=(baked,hill=false)=>common+skyline+(baked?'uniform sampler2D glowMap,beamMap;':groundLight)+`
 uniform sampler2D mirror,street,plan;
-in vec2 uv;
+${hill?'in vec3 spot;in vec2 lean;in vec4 clip;vec2 uv;':'in vec2 uv;'}
 out vec4 frag;
 vec3 surface(vec2 p,float depth,vec3 ray){
- float incidence=-ray.z;
+ ${hill?'vec3 upward=normalize(vec3(-lean,1.));float climb=length(lean),incidence=max(.03,-dot(ray,upward));':'float incidence=-ray.z;'}
  // Roads and verges are real materials. Broad noise breaks up the repeat and
  // decides where rain has collected; low stones flood first.
  float grit=noiseAt(p*.62),wear=noiseAt(p*.094)*.50+noiseAt(p*.031)*.28+noiseAt(p*.0117)*.22;
@@ -301,6 +304,7 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  if(wide&&lane<1.)skin=mix(detailAt(p,verge),skin,lane);
  float soak=venue==0?.10:venue==2?-.05:.02;
  float water=smoothstep(.44-weather.x*.22,.62-weather.x*.22,wear+soak+(.5-skin.b)*.22*fine);
+ ${hill?'water*=1.-smoothstep(.02,.13,climb);':''}
  vec3 base=venue==0?vec3(.150,.140,.190):venue==1?vec3(.112,.160,.196):venue==3?vec3(.142,.118,.118):venue==6?vec3(.128,.136,.158):venue==4?vec3(.118,.128,.166):venue==5?vec3(.135,.125,.158):vec3(.235,.148,.172);
  if(wide){
   vec3 apron=venue==0?vec3(.118,.104,.158):venue==1?vec3(.096,.190,.150):venue==3?vec3(.185,.120,.098):venue==6?vec3(.128,.158,.108):venue==4?vec3(.088,.150,.118):venue==5?vec3(.176,.142,.153):vec3(.330,.176,.130);
@@ -389,6 +393,7 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  if(optics[0].x>0.&&!sea)bend*=mix(1.08,.60,water)*vec2(1.,1.-.23*fine);
  vec4 reflection=vec4(0.);
  for(int i=0;i<3;i++){vec4 m=texture(mirror,uv+bend*(.45+.55*float(i)));reflection+=vec4(m.rgb*m.a,m.a)*(i==1?.4:.3);}
+ ${hill?'reflection=vec4(0.);':''}
  vec3 up=normalize(vec3(ray.xy+warp*.22,incidence+.02));
  vec3 above=skyAt(up,mix(5.2,2.2,water))*(1.-dim*.78);
  if(!wide&&venue==0)above=haze*1.19*(1.-dim*.78);
@@ -397,10 +402,11 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  float gloss=clamp(wet*(.12+water*.52+.52*fresnel),0.,.92);
  if(optics[0].x>0.&&!sea)gloss=min(.89,gloss+.085*reflection.a*fresnel*water);
  vec4 shop=district(p);
- float sun=daylight(vec3(p,0.),depth);
+ float sun=daylight(${hill?'spot':'vec3(p,0.)'},depth);
  vec3 color=mix(base*(.76+.24*sun)*(1.-dim*.58),reflected,gloss);
  vec3 key=keyWay();
- vec3 bump=normalize(vec3(slope*1.3,1.));
+ vec3 bump=normalize(vec3(slope*1.3${hill?'-lean*1.5':''},1.));
+ ${hill?'// Turned to the sky or away from it, so a bank reads at night.\n color*=clamp(1.+dot(lean,-normalize(key.xy+1e-4))*1.35,.45,1.65);':''}
  color+=base*keyTint()*max(0.,dot(bump,key))*.62*sun*(1.-dim*.78);
  float relief=clamp(1.+dot(slope,vec2(.6,-.5)),.55,1.6);
  vec4 glow,beam;
@@ -426,7 +432,12 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  if(weather.z>.01)fog*=.82+.28*noiseAt(p*.0017+vec2(time*.022,time*.009));
  return mix(color,air,clamp(fog,0.,1.));
 }
-void main(){
+${hill?`void main(){
+ vec3 way=spot-eye;float t=length(way);
+ if(t>2840.)discard;
+ uv=clip.xy/clip.w*.5+.5;
+ frag=vec4(surface(spot.xy,t,way/t),1.);
+}`:`void main(){
  vec2 axis=(uv*2.-1.-lens.xy)/lens.zw;
  vec3 ray=normalize(vec3(forward*(tilt.y+axis.y*tilt.x)+vec2(-forward.y,forward.x)*axis.x,axis.y*tilt.y-tilt.x));
  float t=eye.z/max(.001,-ray.z);
@@ -434,6 +445,20 @@ void main(){
  if(ray.z>-.001||t>(wide?2840.:1390.))c=horizonColor(ray)*(1.-.30*studio);
  else c=surface(eye.xy+ray.xy*t,t,ray);
  frag=vec4(c,1.);
+}`}`;
+// The surface of real hills. It sits a hair further back than it is, so what
+// is painted on it wins at any distance.
+const hillVS=common+`
+layout(location=0) in vec3 pos;
+layout(location=1) in vec2 rise;
+out vec3 spot;out vec2 lean;out vec4 clip;
+void main(){
+ spot=pos;lean=rise;
+ vec3 d=pos-eye;
+ float a=dot(d.xy,forward),side=dot(d.xy,vec2(-forward.y,forward.x));
+ float up=a*tilt.x+d.z*tilt.y,depth=a*tilt.y-d.z*tilt.x;
+ gl_Position=vec4(lens.xy*depth+vec2(side,up)*lens.zw,1.00355*depth-12.,depth);
+ clip=gl_Position;
 }`;
 const geomVS=common+`
 layout(location=0) in vec3 pos;
@@ -1915,8 +1940,26 @@ function pipeline(gl){
  // One resident arena. Each range is a whole block or landmark. Keep the
  // original order in both passes and reuse GPU storage on a change of map.
  const blocks=batch(),glows=batch();
- let recording=false,resident=null,shadowed=0,active=false,standing=[];
+ let recording=false,laying=false,resident=null,shadowed=0,active=false,standing=[];
  const ranges=[],fading=[];
+ // The land under a map with real hills, or null on flat ground.
+ let land=null,hills=null;
+ function hillside(s){
+  land=root.LCRHills?.landOf(s)||null;
+  if(!land)return;
+  if(!hills){
+   const look=program(hillVS,background(false,true));
+   hills={look,vao:gl.createVertexArray(),verts:gl.createBuffer(),order:gl.createBuffer(),n:0};
+   looks.push(look);
+  }
+  const m=root.LCRHills.mesh(land);
+  gl.bindVertexArray(hills.vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER,hills.verts);gl.bufferData(gl.ARRAY_BUFFER,m.verts,gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,20,0);
+  gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,2,gl.FLOAT,false,20,12);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,hills.order);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.order,gl.STATIC_DRAW);
+  gl.bindVertexArray(null);hills.n=m.order.length;
+ }
  // During the scene, units 4 and 5 are idle until the final glow composite.
  // Reuse them for one resident arena. Neither image is remade while driving.
  const lightField=staticLighting();
@@ -2094,6 +2137,7 @@ function pipeline(gl){
    const count=blocks.n/stride-a,lights=glows.n/stride-b;
    if(count||lights)ranges.push({x,y,r,a,b,count,lights,footprint,standin,only,mesh,box:bounds(a,b)});
   };
+  hillside(s);
   standing=[...(root.LCRProps?.fixed(s)||[]),...(root.LCRProps?.cover?.(s)||[])];
   sheets=new Map();try{build(group);}finally{recording=false;sheets=null;}
   standing.push(...(root.LCRDressing?.potted||[]));stock?.fill(standing);
@@ -2461,7 +2505,16 @@ function pipeline(gl){
    gl.uniform1f(u.fine,fine);gl.uniform1fv(u.span,spans);
   }
  }
+ // Fixed scenery is recorded as if the map were flat, then laid on the land.
+ // Signs and soft shades are single squares, so they are never cut.
+ let whole=false;
  function face(pts,color,light,opacity,bias,emissive,clip,halo=false,deck=false,additive=false){
+  if(recording&&land&&!laying){
+   laying=true;
+   const put=p=>face(p,color,light,opacity,bias,emissive,clip,halo,deck,additive),up=p=>[p[0],p[1],p[2]+root.LCRHills.height(land,p[0],p[1])];
+   try{if(halo||whole)put(pts.map(up));else root.LCRHills.drape(land,pts,put);}finally{laying=false;}
+   return;
+  }
   // Fittings overlap, so they thin out faster than the one skin of the body.
   if(!recording)opacity*=veil*veil;
   if(opacity<=0||pts.length<3)return;
@@ -2902,7 +2955,7 @@ function pipeline(gl){
  // A soft patch of shade on the ground, long ways along `a`.
  function shade(x,y,z,a,long,wide,alpha=.5){
   const c=Math.cos(a),n=Math.sin(a),b=recording?glows:glass,from=b.n;
-  face([[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>[x+c*u*long-n*v*wide,y+n*u*long+c*v*wide,z+.45]),'#05060c',1,alpha,0,false,0);
+  whole=true;face([[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>[x+c*u*long-n*v*wide,y+n*u*long+c*v*wide,z+.45]),'#05060c',1,alpha,0,false,0);whole=false;
   for(let i=0;i<6;i++){b.verts[from+i*stride+8]=[0,1,2,0,2,3][i];b.verts[from+i*stride+9]=20;}
  }
  function submit(b){
@@ -2939,6 +2992,7 @@ function pipeline(gl){
   gl.useProgram(scene.p);gl.uniform1f(scene.flip,1);sceneryPass(false);submit(solids);
   stock?.draw(1);
   if(showroom||spare)garage.draw(1);
+  if(active&&land&&hills?.n){gl.useProgram(hills.look.p);gl.bindVertexArray(hills.vao);gl.drawElements(gl.TRIANGLES,hills.n,gl.UNSIGNED_INT,0);}
   gl.depthMask(false);
   gl.useProgram(road.p);gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);
   gl.useProgram(scene.p);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
@@ -2956,7 +3010,7 @@ function pipeline(gl){
   const uv=panels.get(name);
   if(!uv)return;
   const b=recording?blocks:veil<1?glass:solids,offset=b.n;
-  face(pts,'#ffffff',1,1,-2,false,clip);
+  whole=true;face(pts,'#ffffff',1,1,-2,false,clip);whole=false;
   for(let i=0;i<6;i++){
    const j=offset+i*stride,q=uv[[0,1,2,0,2,3][i]];
    b.verts[j+3]=q[0];b.verts[j+4]=q[1];b.verts[j+9]=4;

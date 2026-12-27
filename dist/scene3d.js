@@ -4582,8 +4582,10 @@ function halo(point,r,color,opacity){if(gpu&&view(point)[2]>NEAR)gpu.halo(point,
 function bake(s,renderer,group){
  const previous=gpu;
  gpu=renderer;
+ // On real hills the streets are drawn as if flat and laid on the land after.
+ const flat=root.LCRHills?.level(s)||{s,own:p=>p};
  try{
-  root.LCRStreets.draw({s,group,face,deckFace,box,ground,cam:null,visible:()=>true,
+  root.LCRStreets.draw({s:flat.s,group:(x,y,r,emit,footprint,...rest)=>group(x,y,r,emit,footprint&&flat.own(footprint),...rest),face,deckFace,box,ground,cam:null,visible:()=>true,
    hardware:true,halo:renderer.halo,skin:kind=>renderer.body(kind>0,kind),panel:(pts,name)=>renderer.panel(pts,name,NEAR),time:0});
  }finally{gpu=previous;}
 }

@@ -116,10 +116,23 @@ function open(s,x,y,r,gap=r*.55,deck=false){
  return true;
 }
 
+// On real hills everything is placed as if the map were flat, then stood on
+// the land. A wide piece settles a little, so no edge of it hangs in the air.
+function stood(s,make){
+ const v=root.LCRHills?.level(s);
+ if(!v||v.s===s)return make(s);
+ const list=make(v.s);
+ for(const o of list){
+  const z=groundAt(s,o.x,o.y),r=Math.min(40,(o.r||0)*.7);
+  const low=r?Math.min(...[[r,0],[-r,0],[0,r],[0,-r]].map(([u,w])=>groundAt(s,o.x+u,o.y+w))):z;
+  o.z=(o.z||0)+z-(z-low)*.6;if(o.own)o.own=v.own(o.own);
+ }
+ return list;
+}
 let kept=null;
 function fixed(s){
  if(kept?.key===s.mapName)return kept.list;
- const list=place(s);
+ const list=stood(s,place);
  kept={key:s.mapName,list};return list;
 }
 function place(s){
@@ -369,6 +382,9 @@ for(const [a,b] of [['bowling','cinema'],['rink','cinema'],['service','garage'],
 let sheet=null;
 function layout(s){
  if(sheet?.key===s.mapName)return sheet.list;
+ const list=stood(s,arrange);sheet={key:s.mapName,list};return list;
+}
+function arrange(s){
  const where=venue(s),list=[];
  const solid=s.props.filter(p=>p.style!=='foot');
  // Allow a car to run wide without collecting an entire row of furniture.
@@ -425,7 +441,7 @@ function layout(s){
  // Rows of speaker posts in front of the drive-in screen.
  if(where==='drivein')for(const [x,y,a] of [[2010,430,0],[4260,610,0],[-3280,620,0],[-2700,300,0]])for(const d of [-1,1])for(let i=0;i<4;i++)put('speaker',x+i*96,y+d*84,a,1,pickOf(AWNINGS,i/4));
  dress(s,free,put);
- sheet={key:s.mapName,list};return list;
+ return list;
 }
 // The turnaround beside each parked plane: steps at the door, bags at the hold.
 function ramp(s,put){
@@ -559,6 +575,9 @@ const SPROUT={turf:[.84,.80,.84],fern:[.84,.82,.86],meadow:[.92,.90,.96],weeds:[
 let grown=null;
 function cover(s){
  if(grown?.key===s.mapName)return grown.list;
+ const list=stood(s,sow);grown={key:s.mapName,list};return list;
+}
+function sow(s){
  const where=venue(s),b=s.bounds,{step,bare,soil,paved,keep}=COVER[where],list=[],walk=PAVED[where];
  const yards=s.props.map(p=>[p,apron(s,p)]).filter(q=>q[1]),lots=[...root.LCRStreets?.bays?.(s)||[],...s.aprons||[]];
  const lakes=s.props.filter(p=>p.style==='lake');
@@ -584,7 +603,7 @@ function cover(s){
   const c=.84+.3*roll(j,i,8),leaf=SPROUT[m],lean=leaf?roll(j,i,9)-.5:0,shift=[1+.34*lean,1+.06*lean,1-.42*lean];
   list.push({m,x,y,z:groundAt(s,x,y)+.2,a:n*40%TAU,k,dye:SOIL[where].map((v,q)=>v*c*(leaf?leaf[q]*shift[q]:1)),reach:1050});
  }
- grown={key:s.mapName,list};return list;
+ return list;
 }
 // Knocked pieces belong to one match. A replay shares the match's props array,
 // so it finds the same pieces where they came to rest.
