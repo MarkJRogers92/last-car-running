@@ -4,7 +4,8 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),vm=requir
 const {source}=require('./game-harness.cjs');
 // The models come in two files. Both must keep the same promises.
 const pack=(()=>{const w={};for(const f of ['prop-models.js','yard-models.js'])vm.runInNewContext(source(f),{window:w});return {kit:w.LCRPropModels.kit,models:{...w.LCRPropModels.models,...w.LCRYardModels.models}};})();
-const placed=Object.entries(pack.models).filter(([,m])=>m.lod.length===3);
+// Bushes and trees are loose sprays of leaves on purpose: tests/build92.test.cjs has their rules.
+const placed=Object.entries(pack.models).filter(([,m])=>m.lod.length===3&&!m.leafy);
 
 // Corners of one level as [x,y,z], and its triangles.
 function shape([verts,index]){
@@ -24,7 +25,7 @@ function torn({at,tri}){
 }
 
 test('distant models are whole: no rips, and the same size as the near one',()=>{
- assert.equal(placed.length,22);
+ assert.equal(placed.length,19);
  for(const [name,m] of placed){
   assert.match(m.far,/^data:image\/webp;base64,/,name);
   const box=l=>[0,1,2].map(k=>{const q=l.at.map(p=>p[k]);return [q.reduce((a,b)=>Math.min(a,b)),q.reduce((a,b)=>Math.max(a,b))];});

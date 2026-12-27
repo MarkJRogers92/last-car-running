@@ -8,7 +8,7 @@ const source=f=>fs.readFileSync(path.join(dist,f),'utf8');
 const carSource=()=>Array.from({length:W.GARAGE.length},(_,i)=>fs.readFileSync(path.join(process.env.CARS||dist,'car-'+i+'.js'),'utf8')).join('\n');
 
 // `focus` lets the page know which button is lit, the way a browser does.
-function setup({saved={},focus=false,pad=null,reduce=false,coarse=false,render=false,audio=null,sprint=true,night=true,fullscreen=false}={}){
+function setup({saved={},focus=false,pad=null,reduce=false,coarse=false,render=false,audio=null,sprint=true,night=true,fullscreen=false,pointer=false}={}){
  const els=new Map(),storage=new Map(Object.entries(saved)),listeners={},pageListeners={};let next=null,now=0;
  const draws=[],rumbles=[];
  const g=new Proxy({},{get:(o,k)=>k in o?o[k]:/Gradient$/.test(String(k))?()=>({addColorStop(){}}):k==='measureText'?t=>({width:t.length*7}):()=>{},set:(o,k,v)=>(o[k]=v,true)});
@@ -26,7 +26,13 @@ function setup({saved={},focus=false,pad=null,reduce=false,coarse=false,render=f
  // `fullscreen` gives the page a screen to fill, the way a computer does.
  if(fullscreen)Object.assign(win.document,{fullscreenEnabled:true,fullscreenElement:null,documentElement:{requestFullscreen(){win.document.fullscreenElement=this;send('fullscreenchange',{},pageListeners);return Promise.resolve();}},
   exitFullscreen(){this.fullscreenElement=null;send('fullscreenchange',{},pageListeners);return Promise.resolve();}});
- if(render)win.LCR3D={draw(_g,s,o){draws.push({calm:o.calm,reduce:o.reduce,shake:o.shake,mode:o.mode,time:s.time,rear:o.rear,hood:o.hood});return {heading:0};}};
+ // `pointer` lets the canvas capture the mouse. 'refuse' is a browser that says no.
+ if(pointer){
+  id('view').requestPointerLock=function(){if(pointer==='refuse')return Promise.reject(new Error('no'));if(win.document.pointerLockElement!==this){win.document.pointerLockElement=this;send('pointerlockchange',{},pageListeners);}return Promise.resolve();};
+  win.document.pointerLockElement=null;
+  win.document.exitPointerLock=()=>{if(!win.document.pointerLockElement)return;win.document.pointerLockElement=null;send('pointerlockchange',{},pageListeners);};
+ }
+ if(render)win.LCR3D={draw(_g,s,o){draws.push({calm:o.calm,reduce:o.reduce,shake:o.shake,mode:o.mode,time:s.time,rear:o.rear,hood:o.hood,lookX:o.lookX,lookY:o.lookY,guest:o.guest});return {heading:0};}};
  if(audio)win.LCRAudio={create:()=>audio};
  win.window=win;win.globalThis=win;
  const ctx=vm.createContext(win);

@@ -1274,7 +1274,7 @@ void main(){
  gl_Position=vec4(lens.xy*depth+vec2(side,up)*lens.zw,(wide?1.0034:1.009)*depth-12.,depth);
 }`;
 const propFS=common+skyline+`
-uniform float flip,hdr,smoothed,finishKind,reflectionReach; // scenery 0, collectible 1, supply crate 2
+uniform float flip,hdr,smoothed,finishKind,reflectionReach; // scenery 0, collectible 1, supply crate 2, ground cover 3, bush 4, tree 5
 uniform sampler2D skin,street;
 in vec3 world,normal;
 in vec2 uv;
@@ -1296,7 +1296,20 @@ void main(){
  }
  vec4 c=texture(skin,uv);
  // Alpha says what a texel is: a light, a fixed colour, or paint to be tinted.
- float lamp=1.-smoothstep(.53,.70,c.a),coat=smoothstep(.79,.96,c.a);
+ float lamp=1.-smoothstep(.53,.70,c.a),coat=smoothstep(.79,.96,c.a),gloss=1.;
+ if(finishKind>2.5){
+  // On a leaf sheet alpha is the gap between leaves instead. Averaging thins
+  // it out with distance, so far leaves are given back what they lost.
+  vec2 texel=uv*vec2(textureSize(skin,0)),du=dFdx(texel),dv=dFdy(texel);
+  float hole=(c.a-.1)/.9*(1.+.17*clamp(.5*log2(max(dot(du,du),dot(dv,dv))),0.,5.));
+  // A spray of leaves seen edge-on would be a streak. The core stands behind it.
+  if(finishKind>3.5&&uv.x<.75)hole*=smoothstep(.06,.32,abs(dot(normalize(cross(dFdx(world),dFdy(world))),normalize(eye-world))));
+  hole=smoothed>0.?clamp((hole-.5)/max(fwidth(hole),.06)+.5,0.,1.):step(.5,hole);
+  thin*=hole;
+  if(thin<.12)discard;
+  lamp=0.;gloss=.28;
+  coat=finishKind>4.5&&uv.x>.875&&uv.y>.5?0.:1.;
+ }
  vec3 base=mix(c.rgb,c.rgb*tint.rgb,coat),n=normalize(normal),viewDir=normalize(eye-world);
  if(finishKind==2.){
   // Only the yellow rails take the supply color. Leave the latches, black
@@ -1320,8 +1333,8 @@ void main(){
  // Rain leaves a sheen, strongest at a glancing angle.
  vec3 r=reflect(-viewDir,n);
  float edge=1.-clamp(dot(viewDir,n),0.,1.);edge*=edge;edge*=edge;
- col+=tone*pow(max(0.,dot(r,key)),16.)*.16*sun;
- if(r.z>-.02)col+=skyAt(r,5.)*(.04+.30*edge)*.55;
+ col+=tone*pow(max(0.,dot(r,key)),16.)*.16*sun*gloss;
+ if(r.z>-.02)col+=skyAt(r,5.)*(.04+.30*edge)*.55*gloss;
  col+=vec3(.14,.18,.28)*storm*(.4+.6*max(0.,n.z));
  // Lamplight through a window is never pure yellow.
  vec3 shine=vec3(c.rg,max(c.b,.50*min(c.r,c.g)));
@@ -1350,7 +1363,7 @@ function pipeline(gl){
   gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
   const u={p};
-  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','optics','carCount','flashPos','flashCol','storm','weather','roof','brokenLamps','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','damage','paddle','state','door','coat','wrap','shade','grimeLevel','reflectionReach','skin','bump','parts','glowMap','beamMap','films','wreck','struck','veil','unit','plan','smoothed','shadeMap','spillMap'])u[name]=gl.getUniformLocation(p,name);
+  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','optics','carCount','flashPos','flashCol','storm','weather','roof','brokenLamps','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','damage','paddle','state','door','coat','wrap','shade','grimeLevel','reflectionReach','finishKind','skin','bump','parts','glowMap','beamMap','films','wreck','struck','veil','unit','plan','smoothed','shadeMap','spillMap'])u[name]=gl.getUniformLocation(p,name);
   u.dents=gl.getUniformLocation(p,'dents[0]');
   gl.useProgram(p);gl.uniform1i(u.shadeMap,4);gl.uniform1i(u.spillMap,5);
   gl.uniform1i(u.grain,0);gl.uniform1i(u.mirror,1);gl.uniform1i(u.signs,2);gl.uniform1i(u.street,3);gl.uniform1i(u.plan,15);gl.uniform1i(u.dome,9);gl.uniform1i(u.detail,10);gl.uniform1i(u.glowMap,11);gl.uniform1i(u.beamMap,12);gl.uniform1i(u.films,13);gl.uniform1f(u.presence,1);
@@ -2487,8 +2500,8 @@ function pipeline(gl){
     if(root.LCRYardModels!==undefined)models.set(name,null);
     return null;
    }
-   const skin=picture(q.skin?name:pack===kit?'kit':'yard',q.skin||pack.kit,!q.skin),far=q.far?picture(name+' far',q.far):skin;
-   m={name,unit:q.unit,finish:name==='combat-cargo'?2:q.prize||name==='signal-cassette'?1:0,skins:[skin,far],lod:q.lod.map(([rows,order,count],i)=>{
+   const sheet=pack===kit?'kit':'yard',skin=q.leafy?picture(sheet+' leaf',pack.leaf):picture(q.skin?name:sheet,q.skin||pack.kit,!q.skin),far=q.far?picture(name+' far',q.far):skin;
+   m={name,unit:q.unit,finish:name==='combat-cargo'?2:q.prize||name==='signal-cassette'?1:q.leafy?q.leafy+2:0,skins:[skin,far],lod:q.lod.map(([rows,order,count],i)=>{
     const vao=gl.createVertexArray();gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,bytes(rows),gl.STATIC_DRAW);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,bytes(order),gl.STATIC_DRAW);

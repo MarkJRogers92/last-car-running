@@ -11,7 +11,7 @@ function setup(){
  const run=s=>vm.runInContext(s,context);const key=(k,type='keydown')=>(listeners[type]||[]).forEach(f=>f({key:k,repeat:false,preventDefault(){}}));return {run,ids,key,touchButtons};
 }
 test('garage explicitly shows how to fire and where shots go; help lists every input family',()=>{
- assert.match(html,/<kbd>Space<\/kbd>[\s\S]*straight ahead/i);
+ assert.match(html,/<kbd[^>]*>Space<\/kbd>[\s\S]*straight ahead/i);
  for(const word of ['Keyboard','Controller','Touch','Brake','Drift','Special','Camera'])assert.match(html,new RegExp(word,'i'));
  assert.match(html,/<button id="controls"[^>]*>Controls<\/button>/);
 });

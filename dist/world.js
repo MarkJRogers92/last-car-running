@@ -1210,7 +1210,9 @@ function easeIn(s,until=30){
 }
 function advanceMatch(s){
  const rules=s.matchRules;
- if(rules.done)return;
+ // Somebody who is out can stay and watch. Rivals still come back from a
+ // respawn, but the crown, the duel and the result are settled.
+ if(rules.done&&!s.watching)return;
  for(const c of s.cars)if(c.backAt&&s.time>=c.backAt){
   const spot=gridSpot(s,rules.spots);if(!spot)continue;
   const [x,y,heading]=spot,a=Number.isFinite(heading)?heading:Math.atan2(s.cars[0].y-y,s.cars[0].x-x),z=floorAt(s,x,y);
@@ -1221,6 +1223,7 @@ function advanceMatch(s){
   s.checkHunters=s.checkChase=0;
   event(s,'respawn',x,y,c.id);
  }
+ if(rules.done)return;
  const field=s.cars.filter(contender);
  if(rules.bounties)crownTick(s,field.length);
  for(const d of rules.drivers)if(d.foe!==null&&!contender(s.cars[d.foe]))d.foe=null;

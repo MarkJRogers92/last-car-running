@@ -4,6 +4,14 @@ Take on up to eleven opponents across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 92 · Your keys, your view
+
+- **Settings → Keys** lets you change every driving key. Each action takes two keys. If a key is already in use, the two actions swap. **Tab** is now a second Boost key, so tapping Shift no longer has to bring up Sticky Keys on Windows.
+- **Settings → Mouse look** turns your head with the mouse in the Chase and Hood cameras. The view eases back behind the car about a second after you stop. It stays centred while you hold Fire, and shots still go where the car points. It starts off. Press **Esc** to free the pointer, which also pauses.
+- Wrecked for good? Pick **Watch the finish** to follow the cars that are left. **←** and **→** change cars, and **Esc** goes back to your results. Your score and records are already settled.
+- Trees, hedges, bushes, ferns, grass and fallen leaves are redrawn with real leaves. The scenery download is a little smaller.
+- Supply crates now show their steel corners and navy panels, and pickups catch the light. That finish was in the files but never switched on.
+
 ## Build 91 · At the wheel
 
 This one is for playing at a computer.
