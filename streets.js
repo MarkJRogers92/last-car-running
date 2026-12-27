@@ -707,24 +707,35 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   if(item.mesh==='stall')stall(item);
   for(const f of placed(item))face(f.pts,f.color,f.brightness,false,1,f.bias,f.lit);
   const {x,y,mesh}=item;
-  if(mesh==='gallery'||mesh==='ribcage'){
-   const shop=mesh==='gallery',u=x+(shop?-51:18),z=shop?214:237,width=shop?208:151;
-   box(u-5,y-width/2-3,10,width+6,z-19,38,shop?'#38183f':'#443a28');
-   for(const t of [-1,1])stroke([u,y+t*62,z+15],[u,y+t*(shop?68:135),shop?258:282],3,shop?'#724178':'#795435');
-   for(const d of [-1,1])if(hardware||d*(cam.x-u)>=0)
-    board(facade(u,y,d,0),0,z,width,34,shop?'ORBIT GALLERY':'BONE RUN',6,shop?'#ffd1ee':'#a6fff3');
+  if(mesh==='gallery'){
+   const u=x-51,z=214,width=208;
+   box(u-5,y-width/2-3,10,width+6,z-19,38,'#38183f');
+   for(const t of [-1,1])stroke([u,y+t*62,z+15],[u,y+t*68,258],3,'#724178');
+   for(const d of [-1,1])if(hardware||d*(cam.x-u)>=0)board(facade(u,y,d,0),0,z,width,34,'ORBIT GALLERY',6,'#ffd1ee');
+  }
+ }
+ // The skull has the middle, so a sign hangs at each end over the lane coming in.
+ // These stay when the finer bones take the place of the plain ones.
+ function boneSigns({x,y}){
+  for(const d of [-1,1]){
+   const u=x+13+d*218,v=y-d*160,z=203;
+   box(u-4,v-63,8,126,z-16,32,'#443a28');
+   for(const [a,h] of [[-38,274],[38,251]])stroke([u,v-d*a,z+15],[u,v-d*a,h],2.2,'#795435');
+   if(hardware||d*(cam.x-u)>=0)board(facade(u,v,d,0),0,z,120,27,'BONE RUN',5,'#a6fff3');
   }
  }
  function tower(item){
   const {mesh,x,y,size,angle}=item;
   if(!visible(x,y,size*.56))return;
   if(!hardware&&!(mesh==='airliner'&&obstructs(item)))statue(item);
+  if(!hardware&&mesh==='ribcage')boneSigns(item);
   const north=cam.x<x?-1:1,at=facade(x,y,north,0);
   if(mesh==='gallery'){
    for(const d of [-1,1])for(const t of [-1,1])halo([x+d*153,y+t*305,165],58,'#ff4b91',.47);
   }
   if(mesh==='ribcage'){
-   for(const d of [-1,1])halo([x+d*218,y+310,173],49,'#ffc753',.55);
+   for(const d of [-1,1])for(const e of [-1,1])halo([x+d*218,y+e*310,173],49,'#ffc753',.5);
+   for(const d of [-1,1])halo([x-313,y+d*47,258],25,'#ffab3a',.55);
   }
   if(mesh==='burger'){
    halo([x,y,item.z+159],48,'#ff4a82',.54);
@@ -1631,16 +1642,23 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   if(p.broken&&fall<1)return shape(p,fall,face,halo,letter,links);
   let mesh=pieces.get(p);
   if(!mesh||mesh.broken!==p.broken||mesh.links!==links){
-   mesh={broken:p.broken,links,faces:[],lights:[],words:[]};
-   shape(p,fall,(...args)=>mesh.faces.push(args),(...args)=>mesh.lights.push(args),(...args)=>mesh.words.push(args),links);
+   mesh={broken:p.broken,links,faces:[],skins:new Map(),lights:[],words:[]};
+   // The pieces are built once and replayed, so each keeps the skin it was made with.
+   let kind=0;
+   shape(p,fall,(...args)=>{if(kind)mesh.skins.set(args,kind);mesh.faces.push(args);},(...args)=>mesh.lights.push(args),(...args)=>mesh.words.push(args),links,k=>{kind=k;});
    pieces.set(p,mesh);
   }
-  for(const args of mesh.faces)face(...args);
+  for(const args of mesh.faces){
+   const kind=mesh.skins.get(args);
+   if(kind)skin(kind);
+   face(...args);
+   if(kind)skin(0);
+  }
   for(const args of mesh.lights)halo(...args);
   for(const args of mesh.words)letter(...args);
  }
  function letter(pts,name){if(hardware)panel(pts,name);}
- function shape(p,fall,face,halo,letter,links){
+ function shape(p,fall,face,halo,letter,links,skin=()=>{}){
   const {x,y,w,h,visual}=p,bz=p.baseZ||0;
   const X=x+w/2,Y=y+h/2,half=w/2,depth=h/2;
   const ease=fall*fall*(3-2*fall);
@@ -1664,13 +1682,40 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   function panelAt(u,v,z,a,c,col,lit=false){
    plate([u,v,z],[u+a,v,z],[u+a,v,z+c],[u,v,z+c],col,lit);
   }
-  function bone(a,b,r,color){
-   const dv=b[1]-a[1],dz=b[2]-a[2],len=Math.max(1,Math.hypot(dv,dz));
-   const end=p=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>
-    [p[0]+u*r,p[1]-v*r*dz/len,p[2]+v*r*dv/len]);
-   const A=end(a),B=end(b);
-   for(let j=0;j<4;j++){const k=(j+1)%4;plate(A[j],A[k],B[k],B[j],color);}
-   plate(...A,color);plate(...B,color);
+  // A bone: six-sided rings along [u,v,z,radius], lit by the way each side faces.
+  function limb(path,colors){
+   const rings=path.map(([x,y,z,r],i)=>{
+    const a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)],d=[0,1,2].map(k=>b[k]-a[k]),l=Math.hypot(...d);
+    const flat=Math.abs(d[0])>.9*l,m=flat?[0,1,0]:[1,0,0],dot=(m[0]*d[0]+m[1]*d[1])/l/l,e=m.map((k,j)=>k-d[j]*dot),el=Math.hypot(...e),p=e.map(k=>k/el);
+    const q=[(d[1]*p[2]-d[2]*p[1])/l,(d[2]*p[0]-d[0]*p[2])/l,(d[0]*p[1]-d[1]*p[0])/l];
+    return Array.from({length:6},(_,j)=>{
+     const c=Math.cos(j*Math.PI/3),s=Math.sin(j*Math.PI/3),n=p.map((k,o)=>k*c+q[o]*s);
+     return {at:[x+n[0]*r,y+n[1]*r,z+n[2]*r],n};
+    });
+   });
+   for(let i=0;i<rings.length-1;i++)for(let j=0;j<6;j++){
+    const a=rings[i],b=rings[i+1],k=(j+1)%6,n=[0,1,2].map(o=>(a[j].n[o]+a[k].n[o])/2);
+    face([a[j],a[k],b[k],b[j]].map(o=>pt(...o.at)),Array.isArray(colors)?colors[i]:colors,.84+.26*n[2]-.10*n[1]+.07*n[0]);
+   }
+  }
+  // A gear standing in the plane of the gate: rim, teeth, spokes and hub.
+  function gear(cx,cz,r,teeth,turn,color,dark){
+   const at=(a,k,y)=>[cx+Math.cos(a)*k,y,cz+Math.sin(a)*k],put=(l,c,k)=>face(l.map(q=>pt(...q)),c,k);
+   const rim=r-3.2,hole=r*.62,step=TAU/teeth;
+   for(let j=0;j<teeth;j++){
+    const a=turn+j*step,b=a+step,m=a+step*.22,n=a+step*.66,lit=.78+.3*Math.sin(a+step/2);
+    for(const y of [-2.6,2.6]){
+     put([at(a,hole,y),at(a,rim,y),at(b,rim,y),at(b,hole,y)],color,.94);
+     put([at(m,rim-.3,y),at(m+.07,r,y),at(n-.07,r,y),at(n,rim-.3,y)],color,1.02);
+    }
+    put([at(m+.07,r,-2.6),at(n-.07,r,-2.6),at(n-.07,r,2.6),at(m+.07,r,2.6)],color,lit+.12);
+    put([at(a,hole,-2.6),at(b,hole,-2.6),at(b,hole,2.6),at(a,hole,2.6)],dark,1.5-lit);
+   }
+   for(const y of [-1.4,1.4])for(let j=0;j<3;j++){
+    const a=turn+j*Math.PI/3,c=Math.cos(a)*(hole+.6),s=Math.sin(a)*(hole+.6),e=r*.085,ex=-Math.sin(a)*e,ez=Math.cos(a)*e;
+    plate([cx-c+ex,y,cz-s+ez],[cx+c+ex,y,cz+s+ez],[cx+c-ex,y,cz+s-ez],[cx-c-ex,y,cz-s-ez],dark);
+   }
+   for(const y of [-3.4,3.4])for(const j of [0,3])plate(...[0,1,2,3].map(k=>at(turn+(j+k)*Math.PI/3,r*.25,y)),color);
   }
   // The same painted board on both faces of a slab from v to v+b.
   function words(name,u,v,z,a,b,c){
@@ -1768,11 +1813,17 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
     // Curved ribs meet the spine above the road. Each rib falls with its
     // own section of the frame.
     const mid=u+width/2,z=76+Math.sin((i+.5)/bays*Math.PI)*35;
-    const rib=[[mid,-29,2],[mid-4,-27,z*.56],[mid-8,-14,z*.88],
-     [mid-8,0,z],[mid-8,14,z*.88],[mid-4,27,z*.56],[mid,29,2]];
-    for(let j=0;j<rib.length-1;j++)bone(rib[j],rib[j+1],3.6,j%2?'#dfc595':'#bca178');
-    slab(u,-5,z-3,width,10,7,'#dfc595');
-    slab(mid-14,-8,z-5,13,16,11,'#d5bc87');
+    // One smooth run from foot to foot: thick where it stands, slim on top.
+    const rib=[];
+    for(let j=0;j<13;j++){
+     const t=j/6-1,a=Math.abs(t);
+     rib.push([mid-9*(1-a**3),30*Math.sign(t)*Math.sqrt(1-(1-a)**1.9),1+(z-1)*(1-a**2.7),2.7+2.7*a**1.5]);
+    }
+    limb(rib,['#8f7655','#b99c70','#d3bb8b','#dfc595','#e6d5ac','#e6d5ac','#e6d5ac','#e6d5ac','#dfc595','#d3bb8b','#b99c70','#8f7655']);
+    // A bone of the back sits on each rib, with its fin, and meets the next.
+    const c=mid-9,s=width/2;
+    limb([[c-s,0,z+2,2.2],[c-s+2,0,z+2,6],[c-4,0,z+2,4.4],[c+4,0,z+2,4.4],[c+s-2,0,z+2,6],[c+s,0,z+2,2.2]],'#d9c293');
+    limb([[c+3,0,z+5,3.4],[c-1,0,z+15,2.7],[c-6,0,z+24,2],[c-8,0,z+26,.3]],'#e6d5ac');
    }else if(visual==='screen'){
     slab(u+5,v,0,7,10,149,'#5a4653');
     slab(u,v,49,width,10,98,'#574955');
@@ -1792,9 +1843,21 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
     slab(u,v+1,2,width,8,5,'#8e6b64');
     for(const side of [-1,1]){
      const q=side<0?v-.3:v+10.3;
-     panelAt(u+5,q,8,width-10,z-11,'#345362');
-     panelAt(u+7,q+side*.6,12,width-14,3,'#e5a96b',true);
-     panelAt(u+width*.76,q+side*.6,20,2,13,'#b8b5a1');
+     if(hardware&&!p.broken){
+      // A lit shop behind real panes until somebody drives through it. Once it
+      // falls the glass goes dark: the room must not swing with the frame.
+      const n=visual==='store'?2:1,wide=(width-10)/n;
+      skin(SHOPGLASS);
+      for(let j=0;j<n;j++)panelAt(u+5+j*wide,q,8,wide,z-11,i%2?'#43406a':'#345362');
+      skin(0);
+      for(let j=0;j<n;j++){
+       panelAt(u+5+j*wide,q+side*.5,z-22,wide,2,'#54415a');
+       panelAt(u+4+(j+.5)*wide,q+side*.5,8,2,z-11,'#54415a');
+       if(j)panelAt(u+3.5+j*wide,q+side*.6,8,3,z-11,'#685268');
+      }
+     }else panelAt(u+5,q,8,width-10,z-11,'#345362');
+     panelAt(u+7,q+side*.6,hardware&&!p.broken?8.6:12,width-14,3,'#e5a96b',true);
+     panelAt(u+width*.76,q+side*.7,20,2,13,'#b8b5a1');
      if(p.broken){
       const edge=q+side*.8;
       plate([u+8,edge,18],[u+width*.35,edge,23],[u+width*.20,edge,z-5],
@@ -1804,20 +1867,31 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
      }
     }
     slab(u,v-2,z,width,14,6,visual==='store'?'#c16659':'#a7688d');
-    if(visual==='store')slab(u,v-8,z-5,width,20,4,'#e7a55e');
+    if(visual==='store'){
+     slab(u,v-8,z-5,width,20,4,'#e7a55e');
+     // A striped awning over the pavement on either side.
+     if(hardware)for(let j=0,n=8,wide=width/n;j<n;j++)for(const side of [-1,1]){
+      const top=side<0?v-2:v+12,out=side<0?v-17:v+27,a=u+j*wide,col=(j+i)%2?'#efd9b4':'#b8455a';
+      plate([a,top,z+3],[a+wide,top,z+3],[a+wide,out,z-9],[a,out,z-9],col);
+      plate([a,out,z-9],[a+wide,out,z-9],[a+wide,out,z-12],[a,out,z-12],(j+i)%2?'#d9bf97':'#96354a');
+     }
+    }
    }else if(visual==='machine'){
     slab(u,v,0,width,10,9,'#3a3435');
     slab(u+4,v,8,8,10,65,'#796459');
     slab(u+width-12,v,8,8,10,65,'#796459');
     slab(u,v,57,width,10,15,'#b27646');
+    // Three gears in mesh, open between their spokes, over a hazard plate.
+    const mid=u+width/2;
+    gear(mid,33,20,12,.13,'#dc8f3f','#8a5230');
     for(const side of [-1,1]){
-     const q=side<0?v-.4:v+10.4,mid=u+width/2;
-     for(let j=0;j<8;j++){
-      const a=j*TAU/8,b=(j+1)*TAU/8;
-      plate([mid,q,35],[mid+Math.cos(a)*19,q,35+Math.sin(a)*19],
-       [mid+Math.cos(b)*19,q,35+Math.sin(b)*19],[mid,q,35],j%2?'#a37950':'#6d5343');
-     }
+     gear(mid+side*29.4,33-side*5,11.4,7,side*.2,'#b9623a','#6f4433');
+     const q=side<0?v-.4:v+10.4;
      panelAt(u+5,q,62,width-10,3,'#ffd36c',true);
+     for(let j=0;j<5;j++){
+      const a=u+7+j*(width-14)/5,w=(width-14)/10;
+      plate([a,q,1.4],[a+w,q,1.4],[a+w+6,q,7.6],[a+6,q,7.6],'#f0b23e');
+     }
     }
    }else if(visual==='sign'){
     for(const k of [.16,.8])slab(u+width*k,v+2,0,width*.04,6,40,'#655561');
@@ -2235,6 +2309,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   }
   for(const b of s.bridges)bridge(b);
   for(const item of s.structures)group(item.x,item.y,item.size+20,()=>statue(item),null,root.LCRProps?.fine?.(item.mesh)||null,false,item.mesh);
+  for(const item of s.structures)if(item.mesh==='ribcage')group(item.x,item.y,item.size+20,()=>boneSigns(item),null,null,false,item.mesh);
   for(const t of lamps(s))group(t.x,t.y,125,()=>fixture(t),t.owner);
   if(mall)for(const h of s.hazards)if(h.kind==='tram')tramRails(h);
   if(iron)group(-1180,460,330,trestle);

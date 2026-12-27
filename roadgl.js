@@ -568,6 +568,56 @@ out vec4 frag;
 // Steel ribs, bricks and boards repeat every few pixels in the distance and
 // would beat against the pixel grid, so their pictures soften a little earlier.
 vec4 wallAt(vec2 p,int layer){return fine>0.?texture(detail,vec3(p.x,-p.y,0.)/span[layer]+vec3(0.,0.,layer),(layer==4?1.2:.6)*smoothstep(1.1,2.6,length(fwidth(p))*512./span[layer])):vec4(.5);}
+float cut(float a,float w){return smoothstep(-w,w,a);}
+float dice(vec2 p){return fract(sin(dot(p,vec2(12.99,78.23)))*43758.5);}
+// What stands on one stretch of shelf: q across and up from the board, w the
+// width of a pixel there. Each shop keeps to one line of goods and one family
+// of colours, or a street of windows turns into a colour chart.
+vec4 goods(vec2 q,float pick,float line,float hue,float w){
+ float a=fract(pick*37.7),b=fract(pick*91.3),on,shade=1.;
+ vec3 tone=.44+.33*cos(6.283*(hue+.26*(a-.5)+vec3(0.,.33,.67))),card=vec3(.86,.79,.64),mean=tone;
+ if(line<.34){
+  // Records, tapes and books: spines of uneven height, each with its label.
+  float k=floor(q.x/1.6),x=fract(q.x/1.6)-.5,r=dice(vec2(k,pick*61.)),tall=6.4+3.4*fract(r*7.3);
+  tone=.40+.34*cos(6.283*(hue+.55*(r-.5)+vec3(0.,.33,.67)));
+  on=cut(tall-q.y,w)*cut(.45-abs(x),w/1.6)*step(abs(k+.5),3.)*step(.14,r);
+  tone=mix(tone,card,.75*cut(.8-abs(q.y-tall*(.40+.3*fract(r*3.1))),w));
+  shade=1.12-.85*x*x*4.;
+ }else if(line<.51){
+  // Bottles and jars, bright down one side.
+  float k=floor(q.x/3.3),x=(fract(q.x/3.3)-.5)*3.3,r=dice(vec2(k,pick*47.)),tall=6.8+2.6*r;
+  float wide=mix(1.30,mix(.42,1.05,step(.62,r)),smoothstep(tall*.54,tall*.74,q.y));
+  on=cut(wide-abs(x),w)*cut(tall-q.y,w)*step(abs(k+.5),1.6)*step(.16,r);
+  tone=.42+.34*cos(6.283*(hue+.34*(r-.5)+vec3(0.,.33,.67)));
+  tone=mix(tone,card,.8*cut(1.05-abs(q.y-tall*.30),w));
+  tone=mix(tone,vec3(.16,.13,.15),cut(q.y-tall+.8,w));
+  shade=.72+.45*(1.-abs(x)/wide)+.95*cut(.13-abs(x+wide*.52),w);
+ }else if(line<.79){
+  // Boxes: a front with a printed label, a shaded side, sometimes a small one on top.
+  float big=5.6+2.6*a,wide=3.3+1.1*b,up=step(big,q.y),side=mix(wide,wide*.62,up),tall=mix(big,3.4*step(.42,b),up);
+  vec2 s=vec2(q.x-up*(a-.5)*2.,q.y-up*big);
+  on=cut(side-abs(s.x),w)*cut(tall-s.y,w)*step(.01,tall);
+  tone=mix(tone,tone.gbr,up);
+  float face=cut(side*.62-s.x,w);
+  tone=mix(tone,card,.85*face*cut(side*.42-abs(s.x+side*.19),w)*cut(tall*.17-abs(s.y-tall*.52),w));
+  tone=mix(tone,tone*.35,face*cut(tall*.035-abs(s.y-tall*.86),w));
+  shade=(.52+.50*face)*(.80+.30*s.y/max(.1,tall));
+ }else if(a<.58){
+  // A portable radio: two speakers, a lit dial and a handle.
+  vec2 s=q-vec2(0.,2.9);float r=length(vec2(abs(s.x)-2.4,s.y+.35));
+  on=max(cut(4.3-abs(s.x),w)*cut(2.8-abs(s.y),w),cut(.30-abs(length(vec2(s.x*.60,s.y-2.8))-1.9),w)*step(2.8,s.y));
+  tone=mix(tone,vec3(.05,.045,.075),cut(1.7-r,w));tone=mix(tone,vec3(.62,.60,.66),cut(.55-r,w));
+  tone=mix(tone,vec3(1.5,1.1,.5),cut(.34-abs(s.y-2.),w)*cut(2.7-abs(s.x),w));
+ }else{
+  // A beach ball.
+  vec2 s=q-vec2(0.,3.6);
+  on=cut(3.6-length(s),w);tone=mix(tone,card,cut(sin(atan(s.y+1.4,s.x)*4.+a*9.),.25));
+  shade=.55+.75*cut(2.2-length(s-vec2(-1.,1.2)),1.6);
+ }
+ // Too far to tell the pieces apart: a calm row, not a flicker.
+ float far=smoothstep(.9,2.4,w);
+ return vec4(mix(tone*shade,mean,far),mix(on,.46*step(q.y,7.2),far));
+}
 // A furnished room behind each pane of a shop window. The view ray is traced
 // to the walls of a box, so the shelves shift as you drive past.
 vec3 shopRoom(vec2 q,vec3 d,vec3 tint){
@@ -575,6 +625,7 @@ vec3 shopRoom(vec2 q,vec3 d,vec3 tint){
  float id=attr.z,kind=noiseAt(vec2(id*7.+.5,61.5));
  vec3 p=vec3(clamp(q,.0001,.9999)*size.xy,0.);
  d.xy=mix(d.xy,vec2(.0001),lessThan(abs(d.xy),vec2(.0001)));
+ float w=clamp(length(fwidth(p.xy))*.62,.05,4.);
  vec3 far=max(-p/d,(size-p)/d);
  float t=min(far.x,min(far.y,(size.z-p.z)/d.z));
  vec3 h=p+d*t,u=h/size;
@@ -584,14 +635,17 @@ vec3 shopRoom(vec2 q,vec3 d,vec3 tint){
   if(d.y>0.)c=vec3(.16)+step(abs(u.x-.5),.30)*step(abs(fract(u.z*3.)-.5),.16)*2.6;
   else c*=.62+.22*step(.5,fract(floor(u.x*6.)*.5+floor(u.z*6.)*.5));
  }else{
-  // Shelves of goods on the back wall, posters on the sides.
-  vec2 g=t==far.x?vec2(u.z*4.,u.y*3.):vec2(u.x*9.,u.y*5.);
-  vec2 cell=floor(g),f=fract(g);
-  float pick=noiseAt(cell+vec2(id*13.+.5,17.5));
-  vec3 goods=.52+.34*cos(6.283*(pick*2.+vec3(0.,.22,.50)));
-  float box=step(.14,f.x)*step(f.x,.62+.3*pick)*step(.10,f.y)*step(f.y,.45+.4*pick)*step(u.y,.84);
-  c=mix(c*(t==far.x?.7:1.),goods,box*step(.30,pick));
-  c*=1.-.55*step(f.y,.09)*step(u.y,.84);
+  // Shelves of goods along the back wall and the sides, each with a strip of
+  // light under the board above.
+  vec2 g=vec2(t==far.x?u.z*4.4:u.x*5.,u.y*5.),cell=floor(g),f=fract(g);
+  float pick=dice(cell+vec2(id*13.+.5,t==far.x?41.5:17.5)),line=dice(vec2(id*3.+.5,cell.y*step(.72,kind)+2.5));
+  c*=(t==far.x?.62:.86)*(.55+.60*f.y);
+  if(u.y<.80){
+   vec4 row=goods(vec2((f.x-.5)*10.4,(f.y-.10)*13.2),pick,line,dice(vec2(id*5.+.5,9.5)),w);
+   c=mix(c,row.rgb*(1.06+.40*f.y)*(t==far.x?.7:1.),row.a*step(.10,f.y)*step(.13,pick));
+   float board=cut(.10-f.y,w/13.2);
+   c=mix(c,vec3(.30,.215,.19)*(.7+.9*cut(f.y-.055,w/13.2)),board);
+  }
  }
  // Display furniture sits on a second plane in front of the shelves.
  // Its silhouette passes across the back wall as the driver moves.
@@ -607,8 +661,11 @@ vec3 shopRoom(vec2 q,vec3 d,vec3 tint){
     c=vec3(.07,.04,.119)+.084*lamp;
     if(uv.x>.365||abs(b.y-.36)<.016||abs(b.y-.711)<.022)c=pop*.87;
     if(uv.x<.315&&abs(b.y-.532)<.114){
-     float grid=abs(fract(uv.x*7.+b.y*6.)-.5);
-     c=pop*(.42+.58*step(grid,.24)*step(b.y,.55))+vec3(.035,.10,.14);
+     // A small creature made of squares, the same on both sides, over a floor.
+     vec2 bit=floor(vec2(uv.x*24.,(b.y-.418)*48.));
+     float ink=step(.47,dice(bit+floor(b.x*2.)*7.+id))*step(bit.x,4.)*step(2.,bit.y)*step(bit.y,8.);
+     c=mix(pop*mix(.16,.42,ink),pop*(.26+1.75*ink),1.-smoothstep(.6,1.6,w))+vec3(.02,.05,.08);
+     if(bit.y<1.)c=pop.bgr*.8;
     }
     if(uv.x<.045&&abs(b.y-.221)<.028)c=vec3(1.,.66,.20);
    }
@@ -1017,6 +1074,7 @@ out vec4 frag;
 // How much of the reflected world one pixel covers. Set before anything reads
 // a reflection: a single point of the skyline would sparkle on curved panels.
 float spread=0.;
+uniform vec2 vents;         // rear and front end of the slats, for a car that has them
 uniform vec4 cabin,seat;    // rear x, front x, sill and roof; half-width, driver x, bare panes, someone inside
 uniform vec3 skin3,hair3,suit3;
 uniform vec2 roll;          // the driver leans with the steering
@@ -1027,7 +1085,7 @@ float ball(vec3 o,vec3 d,vec3 c,vec3 size){
 }
 // The inside of the car, traced from the window inward: two seats, a wheel, the
 // driver, and daylight through the glass on the far side.
-vec4 inside(vec3 o,vec3 d,vec3 light){
+vec4 inside(vec3 o,vec3 d,vec3 light,float fine){
  light*=1.-.58*studio; // the showroom lamps stay outside
  float mid=(cabin.x+cabin.y)*.5,tall=cabin.w-cabin.z,k=tall/7.;
  vec3 low=vec3(cabin.x,-seat.x,cabin.z-9.*k),high=vec3(cabin.y,seat.x,cabin.w);
@@ -1041,7 +1099,7 @@ vec4 inside(vec3 o,vec3 d,vec3 light){
  if(at.x>cabin.y-.5&&at.z<cabin.z+.4&&at.z>cabin.z-3.*k)col+=vec3(.05,.30,.34)*(.35+.65*step(.5,fract(at.y*.6)))*state.z*.5; // dials
  float turn=clamp(roll.y,-.6,.6);
  vec3 head=vec3(seat.y,-seat.x*.46+turn*1.6*k,cabin.z+tall*.27);
- vec3 n=vec3(0.,0.,1.),paint=vec3(0.);float best=t,hit=0.;
+ vec3 n=vec3(0.,0.,1.),paint=vec3(0.),wheel=vec3(0.);float best=t,hit=0.,grip=0.;
  for(int i=0;i<2;i++){
   // Seat backs with their headrests, for the driver and an empty one.
   vec3 c=vec3(seat.y-3.6*k,seat.x*.46*float(i*2-1),cabin.z-3.4*k),z=vec3(1.5,3.7,5.2)*k;
@@ -1051,7 +1109,7 @@ vec4 inside(vec3 o,vec3 d,vec3 light){
   if(q>0.&&q<best){best=q;hit=1.;n=normalize((o+d*q-c)/(z*z));paint=vec3(.14,.095,.10);}
  }
  if(seat.w>0.){
-  vec3 c=head+vec3(-.7,0.,-4.9)*k,z=vec3(1.9,3.7,3.5)*k;float q=ball(o,d,c,z);
+  vec3 c=head+vec3(-.7,0.,-4.9)*k,z=vec3(1.9,3.0,3.5)*k;float q=ball(o,d,c,z); // narrower than the seat, or it outlines it
   if(q>0.&&q<best){best=q;hit=1.;n=normalize((o+d*q-c)/(z*z));paint=suit3;}
   z=vec3(1.75,1.62,2.05)*k;q=ball(o,d,head,z);
   if(q>0.&&q<best){best=q;hit=1.;vec3 h=o+d*q-head;n=normalize(h/(z*z));paint=h.z>1.05*k?hair3:skin3;
@@ -1062,13 +1120,20 @@ vec4 inside(vec3 o,vec3 d,vec3 light){
   // Hands and rim of the wheel, a thin ring just below the sill line.
   vec3 w=vec3(seat.y+4.6*k,-seat.x*.46,cabin.z-.7*k),up=normalize(vec3(-1.,0.,.42));
   float m=dot(w-o,up)/dot(d,up);vec3 g=o+d*m-w;float r=length(g);
-  if(m>0.&&m<best&&abs(r-2.7*k)<.36*k){best=m;hit=1.;n=-up;float a=atan(g.y,g.z)-turn*2.;paint=abs(abs(a)-1.05)<.30?skin3:vec3(.05);}
+  if(m>0.&&m<best){
+   // From the chase camera the rim is thinner than a pixel. Let it fade there
+   // instead of breaking into dots.
+   float soft=clamp(fine,.02,1.6*k),a=atan(g.y,g.z)-turn*2.;
+   grip=(1.-smoothstep(max(0.,.36*k-soft),.36*k+soft,abs(r-2.7*k)))*min(1.,.62*k/soft);
+   wheel=(abs(abs(a)-1.05)<.30?skin3*(light+.16)*.72:vec3(.030,.030,.034)*(light+.3));
+  }
  }
  if(hit>0.){
   float top=.5+.5*n.z,rim=pow(1.-abs(dot(n,d)),3.);
   col=paint*((light+.16)*(.42+1.05*top)+vec3(.10,.26,.30)*max(0.,n.x)*state.z)+light*rim*.16;clear=0.;
  }
- return vec4(col,clear);
+ col=mix(col,wheel,grip);
+ return vec4(col,clear*(1.-grip));
 }
 vec3 around(vec3 r,float rough){
  // What the lacquer sees: the real sky above, wet road below, and two long
@@ -1103,7 +1168,7 @@ void main(){
  if(axle.z<0.&&!panel)discard;
  vec3 view=normalize(eye-world);
  vec3 n,col,mask=vec3(0.);
- float seam=0.;
+ float seam=0.,slat=0.;
  if(body){
   n=texture(bump,st).xyz*2.-1.;
   // The picture of the surface is compressed in blocks, and lacquer magnifies
@@ -1119,7 +1184,17 @@ void main(){
   // Panes reflect as one smooth sheet; fine louvres would only shimmer.
   // Glass takes the shape of the pane itself. The noise in its picture only sparkles.
   vec3 pane=normalize(cross(dFdx(local),dFdy(local)));
-  if(mask.b>.5){n=dot(pane,n)<0.?-pane:pane;}
+  if(dot(pane,even)<0.)pane=-pane;
+  if(mask.b>.5&&local.x>vents.x&&local.x<vents.y&&abs(local.y)<10.8&&local.z>12.){
+   // Slats are black trim, not windows. Each sliver of glass would mirror
+   // another piece of sky, and at driving distance that is only noise.
+   n=normalize(texture(bump,st,3.).xyz*2.-1.+vec3(-.25,0.,.55));
+   col=max(vec3(.018,.017,.024),(col-.085)*vec3(1.55,1.55,1.75));
+   mask=vec3(0.);slat=1.;
+  }else if(mask.b>.5)n=pane;
+  // Where two pieces of the picture meet, the neighbour's edge bleeds in and
+  // points anywhere. A panel never faces that far from its own metal.
+  else n=mix(pane,normalize(n+vec3(1e-4)),smoothstep(.34,.66,dot(pane,normalize(n+vec3(1e-4)))));
   // Crumpled sheet metal keeps its paint but loses its smooth face.
   if(crush>0.)n+=crush*1.5*vec3(noiseAt(local.xz*.5+29.)-.5,noiseAt(local.yz*.7+11.)-.5,noiseAt(local.xy*.6+53.)-.5);
  }else{
@@ -1270,11 +1345,20 @@ void main(){
    if(flip>0.&&range<620.&&seat.x>0.&&way.z<.88&&local.x>cabin.x-3.&&local.x<cabin.y+3.&&local.z>cabin.z-2.){
     // Look in through the pane. A steep view is clear; a glancing one is all sky.
     vec3 way3=normalize(vec3(dot(-view,at[1]),dot(-view,at[2]),dot(-view,at[3])));
-    vec4 room=inside(local,way3,light);
+    vec4 room=inside(local,way3,light,max(length(dFdx(local)),length(dFdy(local))));
     vec3 beyond=skyAt(normalize(vec3(-view.xy,max(.05,-view.z))),4.)*.62+vec3(.02,.035,.05);
     room.rgb=mix(room.rgb,beyond,room.a);
     vec3 sheen=seen*(.10+.90*fresnel)+city*(.05+.20*belt+.55*fresnel)*(1.-.6*rough)+warm*glint*.9+rim*.5;
     tinted=mix(tinted,room.rgb*vec3(.74,.90,.94)+sheen,1.-smoothstep(430.,620.,range));
+   }
+   if(wide&&stage<2.&&studio<.5){
+    // From behind and above, a pane looks down on a dark floor and up at a dark
+    // sky. Two slanted bars of street light say that there is glass. They slide
+    // across as the car turns.
+    float slide=local.y*.62+local.z*.95+dot(normalize(at[1].xy),vec2(.8,.6))*13.,soft=max(.55,fwidth(slide)*1.2);
+    slide=fract(slide/27.)*27.;
+    float bars=smoothstep(4.-soft,4.+soft,slide)*(1.-smoothstep(9.5-soft,9.5+soft,slide))+.7*smoothstep(11.6-soft,11.6+soft,slide)*(1.-smoothstep(13.-soft,13.+soft,slide));
+    tinted+=(sheenCol*.55+city*.45+windowLight*.4)*bars*.26*(1.-smoothstep(300.,560.,range))*(1.-dim*.6);
    }
    if(stage>.5||damage.y>.12){
     float wear=damage.y>0.?damage.y:1.;
@@ -1647,7 +1731,7 @@ function pipeline(gl){
   gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
   const u={p};
-  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','optics','pose','carCount','flashPos','flashCol','storm','weather','roof','brokenLamps','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','hour','studio','airTo','airGlow','keyDir','keyCol','skyFill','groundTint','warmCol','sheenCol','cloudCol','snow','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','damage','paddle','state','door','coat','wrap','shade','grimeLevel','cabin','seat','skin3','hair3','suit3','reflectionReach','finishKind','skin','bump','parts','glowMap','beamMap','films','wreck','struck','veil','unit','plan','smoothed','shadeMap','spillMap'])u[name]=gl.getUniformLocation(p,name);
+  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','optics','pose','carCount','flashPos','flashCol','storm','weather','roof','brokenLamps','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','hour','studio','airTo','airGlow','keyDir','keyCol','skyFill','groundTint','warmCol','sheenCol','cloudCol','snow','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','damage','paddle','state','door','coat','wrap','shade','grimeLevel','cabin','vents','seat','skin3','hair3','suit3','reflectionReach','finishKind','skin','bump','parts','glowMap','beamMap','films','wreck','struck','veil','unit','plan','smoothed','shadeMap','spillMap'])u[name]=gl.getUniformLocation(p,name);
   u.dents=gl.getUniformLocation(p,'dents[0]');
   gl.useProgram(p);gl.uniform1i(u.shadeMap,4);gl.uniform1i(u.spillMap,5);
   gl.uniform1i(u.grain,0);gl.uniform1i(u.mirror,1);gl.uniform1i(u.signs,2);gl.uniform1i(u.street,3);gl.uniform1i(u.plan,15);gl.uniform1i(u.dome,9);gl.uniform1i(u.detail,10);gl.uniform1i(u.glowMap,11);gl.uniform1i(u.beamMap,12);gl.uniform1i(u.films,13);gl.uniform1f(u.presence,1);
@@ -1934,10 +2018,13 @@ function pipeline(gl){
    if(style)shopSign(g,x,y,name,color,bg,style);
    else{
     g.fillStyle=bg;g.fillRect(x,y,384,96);
-    g.fillStyle=color;g.fillRect(x+7,y+8,370,2);g.fillRect(x+7,y+86,370,2);
+    // A plate is all lettering: a frame line would only blur into it.
+    if(!plate){g.fillStyle=color;g.fillRect(x+7,y+8,370,2);g.fillRect(x+7,y+86,370,2);}
+    g.fillStyle=color;
     g.shadowColor=color;g.shadowBlur=i>=firstDecal?0:4;
-    g.font=decal?'900 92px Arial, sans-serif':plate?'900 76px Arial, sans-serif':'800 64px "Barlow Condensed", Arial, sans-serif';
+    g.font=decal?'900 92px Arial, sans-serif':plate?'800 104px "Barlow Condensed", Arial, sans-serif':'800 64px "Barlow Condensed", Arial, sans-serif';
     if(decal){g.save();g.translate(x+192,y+50);g.scale(1.38,1);g.fillText(name,0,0,243);g.restore();}
+    else if(plate){g.save();g.translate(x+192,y+53);const wide=Math.min(1.36,336/Math.max(1,g.measureText(name)?.width||1));g.scale(wide,1);g.fillText(name,0,0);g.restore();}
     else g.fillText(name,x+192,y+50,345);
     g.shadowBlur=0;
    }
@@ -2224,7 +2311,7 @@ function pipeline(gl){
    if(count||lights)ranges.push({x,y,r,a,b,count,lights,footprint,standin,only,mesh,box:bounds(a,b)});
   };
   hillside(s);
-  standing=[...(root.LCRProps?.fixed(s)||[]),...(root.LCRProps?.cover?.(s)||[])];
+  standing=[...(root.LCRProps?.fixed(s)||[]),...(root.LCRProps?.overhead?.(s)||[]),...(root.LCRProps?.cover?.(s)||[])];
   sheets=new Map();try{build(group);}finally{recording=false;sheets=null;}
   standing.push(...(root.LCRDressing?.potted||[]));stock?.fill(standing);
   for(const b of [blocks,glows]){
@@ -2253,7 +2340,7 @@ function pipeline(gl){
    }
   }
   if(fading.length>1)fading.sort((a,b)=>b.distance-a.distance);
-  stock?.choose(obstructs,dt);
+  stock?.choose(obstructs,dt,fallenMesh);
  }
  function sceneryPass(lights,reflected=false){
   if(!active)return;
@@ -2649,6 +2736,8 @@ function pipeline(gl){
   // half-width and the driver's place. A car with no glass has no entry.
   const cabins=[[-17,9,17,24.4,10.6,-3.5],[3,22,25.6,34.6,15,8],[4,18,28,39.5,15,8.5],[-19,7,17.4,25.6,11.6,-5],[-37,15,16.6,24.2,11.4,1.5],null,
    [-36,20,18.8,26,15.4,6],[-16,7,21.9,27.4,13,-3.5],[-19,14,14.6,25.6,14,1.5,1],[-20,10,14.2,19.4,10.4,-3],[-38,20,20,28.6,16.4,11]];
+  // Where black slats cover the back: rear end, front end.
+  const louvres=[[-26,-21.2],,,,,,,,,[-34,-13.9]];
   const people=[['#c98a62','#24161a','#c8232e'],['#d9a27c','#dba61c','#8a6a24'],['#8a5232','#b9b4ec','#3c4fd0'],['#4b4a36','#b9aa78','#86ab35'],['#efe2d8','#ece9f2','#46305c'],['#c47a4a','#e0551c','#4a3a30'],
    ['#b9754a','#2c2a34','#1fa09c'],['#c98452','#17131c','#df7418'],['#e2b08c','#edb91c','#a87c10'],['#e3b08e','#f4ecd4','#e42f7c'],['#7a4a2c','#d8d2c6','#6e5434']].map(q=>q.map(h=>{const v=parseInt(h.slice(1),16);return [v>>16,v>>8&255,v&255].map(x=>x/255*.8);}));
   const look=program(carVS,carFS),queue=[],loose=[];
@@ -2797,7 +2886,8 @@ function pipeline(gl){
      gl.uniform4f(look.wrap,(v>>16)/255,((v>>8)&255)/255,(v&255)/255,badge+1);
     }else gl.uniform4f(look.wrap,0,0,0,0);
     gl.uniform1f(look.shade,car.ref);gl.uniform1f(look.grimeLevel,o.dirt||0);
-    const type=root.LCRCars.indexOf(car),room=cabins[type],who=people[type];
+    const type=root.LCRCars.indexOf(car),room=cabins[type],who=people[type],slats=louvres[type]||[0,0];
+    gl.uniform2f(look.vents,slats[0],slats[1]);
     if(room){
      gl.uniform4f(look.cabin,room[0],room[1],room[2],room[3]);gl.uniform4f(look.seat,room[4],room[5],room[6]||0,o.alive||o.stage<4?1:0);
      gl.uniform3fv(look.skin3,who[0]);gl.uniform3fv(look.hair3,who[1]);gl.uniform3fv(look.suit3,who[2]);
@@ -2922,7 +3012,9 @@ function pipeline(gl){
    // Keep hero geometry close up. Thin distant silhouettes enter the
    // coarser mesh earlier when projected below about a twelfth of the view.
    const budget=1-.18*Math.min(1,Math.max(0,(d-r-540)/680));
-   const last=m.lod.length-1,step=q=>Math.min(last,d<(r*6.5+110)*q*budget?0:d<(r*15+200)*q*budget?1:2);
+   // A wide thing made of slim parts gives up its finest mesh sooner, but keeps
+   // the next one for as long as its full width can be seen.
+   const last=m.lod.length-1,slim=o.slim??r,step=q=>Math.min(last,d<(slim*6.5+110)*q*budget?0:d<(r*15+200)*q*budget?1:2);
    if(fresh||o.lod===undefined){o.lod=step(1);o.mix=1;}
    else if(o.mix>=1){
     // A little slack either way, so a car on the line does not flip back and forth.
@@ -3000,7 +3092,7 @@ function pipeline(gl){
     for(const o of list){o.fade=o.lod=undefined;if(!sectors)get(o.m);}
    },
    loose(list){extra=list;},
-   choose(obstructs,dt){
+   choose(obstructs,dt,fallen){
     for(const m of models.values())if(m)for(const l of m.lod)l.list.length=l.part.length=0;
     if(active){
      const local=sectors?sectors.select(view.x,view.y):fixed;
@@ -3008,7 +3100,8 @@ function pipeline(gl){
       requested=local;
       for(const o of sectors.assets(view.x,view.y))get(o.m);
      }
-     for(const o of local)pick(o,obstructs,dt);
+     // A landmark that is coming down is drawn by whatever moves it.
+     for(const o of local)if(fallen&&o.mesh===fallen)o.fade=undefined;else pick(o,obstructs,dt);
      for(const o of extra)pick(o,obstructs,dt);
     }
     for(const o of combat)add(o.level,o,o.part);
@@ -3206,7 +3299,7 @@ function fetchAirport(s){
  if(root.LCRAirportModels===undefined&&!airAsked){
   airAsked=true;
   const tag=root.document.createElement('script'),settle=()=>{root.LCRAirportModels??=0;renderer?.syncAssets?.();redraw();};
-  tag.onload=tag.onerror=settle;tag.src='airport-models.js?v=94';root.document.head?.append(tag);
+  tag.onload=tag.onerror=settle;tag.src='airport-models.js?v=96';root.document.head?.append(tag);
  }
  return root.LCRAirportModels===undefined;
 }

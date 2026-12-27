@@ -40,9 +40,9 @@ function kindOf(s,p){
 const FIRST={homes:'house',cabins:'cabin',caravans:'caravan',diner:'diner',lawn:'maple'};
 // The model that takes over from a plain block once it has loaded.
 // Landmark meshes that also have a placed model, and the size it was built at.
-const FINE={rex:468,palm:190,airliner:600,tower:760,radar:330,fueltank:200};
+const FINE={ribcage:1000,rex:468,palm:190,airliner:600,tower:760,radar:330,fueltank:200};
 const AIRPORT={airliner:'air-liner',tower:'air-tower',radar:'air-radar',fueltank:'air-fueltank'};
-const fine=mesh=>AIRPORT[mesh]||(FINE[mesh]?'landmark-'+mesh:null);
+const fine=mesh=>mesh==='ribcage'?'landmark-ribs':AIRPORT[mesh]||(FINE[mesh]?'landmark-'+mesh:null);
 // One model wears the colours of every airline: stripes and tail are stored pale.
 const LIVERIES=['#c8402a','#1f7f86','#d98a1c','#2f4f9e','#7a3a86','#3c7d4a'].map(rgb);
 const livery=(s,q)=>LIVERIES[Math.max(0,s.structures.filter(o=>o.mesh==='airliner').indexOf(q))%LIVERIES.length];
@@ -129,6 +129,33 @@ function stood(s,make){
  }
  return list;
 }
+// The Bone Run: five pairs of ribs and their footings, the backbone they hang
+// from, and the skull at the head of it. Set out as in tools/build96-bones.py.
+function joint(i){
+ const neck=Math.max(0,-6-i),tail=Math.max(0,i-6);
+ return {x:31+109/3*i,z:286-13*(i/6)**2-11*neck**1.6-4.2*tail**1.6,k:1-.10*tail-.05*neck};
+}
+function bones(out,q){
+ const k=q.size/1000,z=q.z||0,put=(m,x,h,o)=>out.push({m:'landmark-'+m,x:q.x+x*k,y:q.y,z:z+h*k,a:0,mesh:q.mesh,slim:30*k,...o});
+ for(let i=-2;i<3;i++){
+  const big=k*(1-.0125*Math.abs(i)**1.25),a=[-.014,.02,0,-.018,.012][i+2];
+  put('ribs',109*i,0,{k:big,a});put('ribfoot',109*i,0,{k:big,a});
+ }
+ for(let i=-8;i<12;i++){
+  const b=joint(i),pitch=-Math.atan2(joint(i+.5).z-joint(i-.5).z,109/3)/2;
+  put('vertebra',b.x,b.z,{k:k*b.k*(1+.04*Math.sin(i*2.7)),q:[0,Math.sin(pitch),0,Math.cos(pitch)]});
+ }
+ // Turned to face the traffic coming in from the west, nose down.
+ put('skull',-320,232,{k,slim:70*k,q:[-Math.sin(.12),0,Math.cos(.12),0]});
+}
+// What hangs over a road is kept apart from what stands on the ground.
+let hung=null;
+function overhead(s){
+ if(hung?.key!==s.mapName)hung={key:s.mapName,list:stood(s,v=>{
+  const out=[];for(const q of v.structures||[])if(q.mesh==='ribcage')bones(out,q);return out;
+ })};
+ return hung.list;
+}
 let kept=null;
 function fixed(s){
  if(kept?.key===s.mapName)return kept.list;
@@ -140,7 +167,7 @@ function place(s){
  // Drives and paths under the models, painted by the street baker.
  const pads=out.pads=[];
  // A landmark with a finer model stands exactly where its plain mesh does.
- for(const q of s.structures||[])if(FINE[q.mesh])out.push({m:fine(q.mesh),x:q.x,y:q.y,z:q.z,a:q.angle,k:q.size/FINE[q.mesh],...(q.mesh==='airliner'?{dye:livery(s,q),own:q,thin:.24}:{})});
+ for(const q of s.structures||[])if(FINE[q.mesh]&&q.mesh!=='ribcage')out.push({m:fine(q.mesh),x:q.x,y:q.y,z:q.z,a:q.angle,k:q.size/FINE[q.mesh],...(q.mesh==='airliner'?{dye:livery(s,q),own:q,thin:.24}:{})});
  // Old-world plants for the eight pots that stand round the Rex.
  for(const q of s.structures||[])if(q.mesh==='hatchery')
   for(const [i,x] of [-269,-197,91,161].entries())for(const d of [-1,1])out.push({m:'cycad',x:q.x+x*q.size/1000,y:q.y+d*145*q.size/1000,z:(q.z||0)+17,a:i*1.9+d,k:.82+.10*((i*3+d+1)%4)});
@@ -715,6 +742,6 @@ function nearby(s,x,y){
  }
  return grid.get(Math.floor(x/256)*4096+Math.floor(y/256))||[];
 }
-root.LCRProps={FINE,fine,livery,LIVERIES,fixed,layout,cover,spots,update,standin,kindOf,roadGap,towardRoad,runs,apron,PAVED};
+root.LCRProps={FINE,fine,livery,LIVERIES,fixed,overhead,layout,cover,spots,update,standin,kindOf,roadGap,towardRoad,runs,apron,PAVED};
 if(typeof module!=='undefined'&&module.exports)module.exports=root.LCRProps;
 })(typeof window!=='undefined'?window:globalThis);

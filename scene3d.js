@@ -4430,23 +4430,45 @@ function fragment(c,z,colors,still){
  const clear=nearFade(c.x,c.y);
  if(clear<=0)return;
  const paper=c.material==='confetti',panel=c.material==='panel',glass=c.material==='store'||c.material==='doors'||panel&&c.piece%3===2;
- const a=still?c.piece:c.spin??c.life*11+c.piece;
+ const a=still?c.piece:c.spin??c.life*11+c.piece,close=lensSize(c.x,c.y);
  const u=Math.cos(a),v=Math.sin(a),pitch=a*1.73;
- const long=c.k*(paper?.69:panel?.52:c.material==='fence'?1.42:1),wide=long*(paper?.37:.46);
- const tip=Math.sin(pitch),tilt=Math.cos(pitch);
- const pt=(i,j,d=0)=>[c.x+i*u*long-j*v*wide*tilt,c.y+i*v*long+j*u*wide*tilt,
-  Math.max((c.baseZ||0)+.45,z+j*wide*tip+d)];
+ const long=c.k*close*(paper?.69:panel?.62:c.material==='fence'?1.42:1),wide=long*(paper?.37:panel?.62:.46);
+ const tip=Math.sin(pitch),tilt=Math.cos(pitch),floor=(c.baseZ||0)+.45;
  const col=colors[c.piece%colors.length],opacity=Math.min(1,c.life*5)*(glass?.7:1)*clear;
- const left=pt(-1,-1),right=pt(1,-.72),peak=pt(paper?.88:.4,1);
- face([left,right,peak,pt(-.94,.84)],col,.86+.3*Math.abs(tilt),false,opacity,0,paper);
- if(!paper){
-  face([left,pt(0,-.28,1.4),right],glass?'#daffff':'#513f42',1,false,opacity);
-  if(!still&&c.piece%4===0&&z>(c.baseZ||0)+5){
-   const tail=[c.x-c.vx*.042,c.y-c.vy*.042,Math.max((c.baseZ||0)+1,z-(c.vz||0)*.042)];
-   additiveFace([pt(-.21,0),pt(.21,0),tail],glass?'#b9efff':'#ffb255',opacity*.75);
-  }
+ if(paper){
+  const pt=(i,j)=>[c.x+i*u*long-j*v*wide*tilt,c.y+i*v*long+j*u*wide*tilt,Math.max(floor,z+j*wide*tip)];
+  face([pt(-1,-1),pt(1,-.72),pt(.88,1),pt(-.94,.84)],col,.86+.3*Math.abs(tilt),false,opacity,0,true);
+  return;
+ }
+ chip([c.x,c.y,z],[u*long,v*long,0],[-v*wide*tilt,u*wide*tilt,wide*tip],col,opacity,floor,glass);
+ if(!still&&c.piece%4===0&&z>(c.baseZ||0)+5){
+  // A hot piece trails a hair of light, not a spike.
+  const len=.03*close,tail=[c.x-c.vx*len,c.y-c.vy*len,Math.max(floor,z-(c.vz||0)*len)],w=.13*long;
+  additiveFace([[c.x-v*w,c.y+u*w,Math.max(floor,z)],[c.x+v*w,c.y-u*w,Math.max(floor,z)],tail],glass?'#b9efff':'#ffb255',opacity*.6*close);
  }
 }
+// One flying piece: a plate creased down the middle, with a cut edge. Its two
+// halves catch the light differently, so it reads as bent metal while it turns.
+function chip(at,u,v,col,alpha,floor,glass){
+ const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],size=Math.hypot(...u)||1,flat=Math.hypot(...n)||1,k=size/flat;
+ const pt=(i,j,d)=>{const q=at.map((o,m)=>o+u[m]*i+v[m]*j+n[m]*k*d);q[2]=Math.max(floor,q[2]);return q;};
+ const a=pt(-1,-.72,-.16),b=pt(-.10,-1,.20),c=pt(.92,-.56,-.12),d=pt(.68,.70,-.20),e=pt(.05,1,.20),f=pt(-.82,.80,-.14);
+ const lit=(p,q,r)=>{
+  const x=q.map((o,m)=>o-p[m]),y=r.map((o,m)=>o-p[m]),w=[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]];
+  return Math.abs(w[0]*-.37+w[1]*.69+w[2]*.62)/(Math.hypot(...w)||1);
+ };
+ const one=lit(a,b,e),two=lit(b,c,d);
+ face([a,b,e,f],col,.34+.86*one,false,alpha,-2);
+ face([b,c,d,e],col,.34+.86*two,false,alpha,-2);
+ // The torn edge underneath.
+ const t=glass?-.10:-.17;
+ face([a,b,pt(-.10,-1,.20+t),pt(-1,-.72,-.16+t)],glass?'#daffff':'#8f8a8e',glass?1:.55,false,alpha,-2);
+ face([b,c,pt(.92,-.56,-.12+t),pt(-.10,-1,.20+t)],glass?'#daffff':'#8f8a8e',glass?1:.42,false,alpha,-2);
+ const flash=Math.max(one,two);
+ if(flash>.90)additiveFace(one>two?[a,b,e,f]:[b,c,d,e],glass?'#d8f4ff':'#fff0d2',alpha*Math.min(.42,(flash-.90)*4.2));
+}
+// Close to the lens a piece would look as large as a car. Hold its size there.
+function lensSize(x,y){return limit((Math.hypot(x-cam.x,y-cam.y)-20)/170,.28,1);}
 // A piece that flies at the lens thins out before it can fill the picture.
 function nearFade(x,y){return limit((Math.hypot(x-cam.x,y-cam.y)-42)/38,0,1);}
 function panelColors(s,c){
@@ -4463,15 +4485,13 @@ function shards(e,age,floor){
  const drag=(1-Math.exp(-1.9*age))/1.9;
  for(let i=0;i<count;i++){
   const a=i*2.399+seed,u=Math.cos(a),v=Math.sin(a);
-  const range=10+drag*(100+chance(seed+i)*190),size=gate?3.4+i%3*.7:1.7+i%3*.6;
-  const x=e.x+u*range,y=e.y+v*range,z=floor+2+toss(age,56+chance(seed+i*9)*112,e.z-floor);
+  const range=10+drag*(100+chance(seed+i)*190);
+  const x=e.x+u*range,y=e.y+v*range,size=(gate?3.4+i%3*.7:1.9+i%3*.7)*lensSize(x,y),z=floor+2+toss(age,56+chance(seed+i*9)*112,e.z-floor);
   const spin=a+drag*(9+i*3),c=Math.cos(spin)*size,d=Math.sin(spin)*size;
   const h=size*Math.sin(a+age*16),k=size*.58*Math.cos(a+age*16),alpha=limit((life-age)*5,0,1)*nearFade(x,y);
   if(alpha<=0)continue;
   const col=gate?i%2?'#c2401f':'#c9a56c':paint[i%3];
-  const head=[x+c,y+d,z+h],edge=[x-c,y-d,z-h],tip=[x-v*k,y+u*k,z+size*.57];
-  face([head,tip,edge,[x+v*k,y-u*k,z-size*.57]],col,.9,false,alpha*.86,-2);
-  if(Math.cos(spin*1.8)>.44)additiveFace([head,tip,edge],'#fff4d4',alpha*.78);
+  chip([x,y,z],[c,d,h],[-v*k,u*k,size*.57],col,alpha*.94,floor+.45,!gate&&i%3===2);
  }
 }
 function combatEffects(flashes,time,quiet,calm){
@@ -5045,9 +5065,8 @@ function draw(g,s,o){
   if(colors&&(q>3||c.material==='confetti')){
    fragment(c,z,colors,calm);
   }else if(q>4.8){
-   const clear=nearFade(c.x,c.y),r=q*.5,a=c.spin||0,u=Math.cos(a)*r,v=Math.sin(a)*r;
-   face([[c.x-u,c.y-v,z],[c.x+v*.5,c.y-u*.5,z+r],[c.x+u,c.y+v,z],[c.x-v*.55,c.y+u*.55,z-r*.55]],c.color,1.1,false,clear);
-   face([[c.x-u,c.y-v,z],[c.x+u,c.y+v,z],[c.x-v*.55,c.y+u*.55,z-r*.55]],'#59404a',.96,false,clear);
+   const r=q*.55*lensSize(c.x,c.y),a=c.spin||0,u=Math.cos(a)*r,v=Math.sin(a)*r,m=a*1.3+(c.x+c.y)*.01;
+   chip([c.x,c.y,z],[u,v,0],[-v*.7*Math.cos(m),u*.7*Math.cos(m),r*.7*Math.sin(m)],c.color,nearFade(c.x,c.y),(c.baseZ||0)+.3);
   }
   else {const dx=c.vx*.04,dy=c.vy*.04,r=q*.6;
    face([[c.x-dx,c.y-dy,z+2],[c.x-r,c.y,z],[c.x+r,c.y+r,z+r]],c.color,1.45,false,limit(c.life*3,0,1)*nearFade(c.x,c.y));}
