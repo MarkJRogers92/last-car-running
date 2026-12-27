@@ -2,7 +2,7 @@
 // Build 54: placed models, street furniture, pavements and the taller buildings.
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
 const {source,W}=require('./game-harness.cjs');
-globalThis.LCRArenas??=require('../dist/arenas.js');
+globalThis.LCRArenas??=require('../dist/arenas.js');globalThis.LCRHills??=require('../dist/hills.js');
 const P=require('../dist/props.js'),A=globalThis.LCRArenas;
 const maps=['mall','fossil','drivein','ironworks','suburbs','pier'],world=id=>W.create(0,id,'explore','full');
 // The models come in three files. All must keep the same promises.

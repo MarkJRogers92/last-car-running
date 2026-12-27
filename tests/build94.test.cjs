@@ -2,7 +2,7 @@
 // Build 94: bolt-on parts, weather that matters and Redeye Airport.
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {setup,source,W}=require('./game-harness.cjs');
-globalThis.LCRArenas??=require('../dist/arenas.js');
+globalThis.LCRArenas??=require('../dist/arenas.js');globalThis.LCRHills??=require('../dist/hills.js');
 const F=require('../dist/fittings.js');
 const plain=v=>JSON.parse(JSON.stringify(v));
 const step=(s,n,cmd={})=>{for(let i=0;i<n;i++)W.step(s,cmd,1/60);return s;};

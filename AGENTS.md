@@ -29,7 +29,7 @@ Plain HTML, CSS, and vanilla JavaScript. **No bundler, no package install, no bu
 | `docs/` | Driver guide (`after-hours-circuit.md`) and playtest docs |
 
 Script load order in `dist/index.html` must remain:
-`airfield.js` → `arenas.js` → `shows.js` → `world.js` → `sky.js` → `materials.js` → `effects.js` → `roadgl.js` → `prop-models.js` → `yard-models.js` → `landmarks.js` → `landmark-meshes.js` → `props.js` → `streets.js` → `dressing.js` → `show-fx.js` → `scene3d.js` → `sound.js` → `atlas.js` → `sprint.js` → `game.js`.
+`airfield.js` → `land.js` → `arenas.js` → `hills.js` → `shows.js` → `world.js` → `sky.js` → `materials.js` → `effects.js` → `roadgl.js` → `prop-models.js` → `yard-models.js` → `landmarks.js` → `landmark-meshes.js` → `props.js` → `streets.js` → `dressing.js` → `show-fx.js` → `scene3d.js` → `sound.js` → `atlas.js` → `sprint.js` → `game.js`.
 
 ## Run & Test
 

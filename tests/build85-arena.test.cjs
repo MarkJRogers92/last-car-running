@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {W,A,setup}=require('./game-harness.cjs');
-global.LCRArenas=A;global.LCRStreets=require('../dist/streets.js');
+global.LCRArenas=A;global.LCRHills=require('../dist/hills.js');global.LCRStreets=require('../dist/streets.js');
 const P=require('../dist/props.js');
 const guns=list=>list.filter(p=>W.supplies[p.kind].field);
 const key=p=>[p.kind,p.x,p.y,p.z||0].join('/');

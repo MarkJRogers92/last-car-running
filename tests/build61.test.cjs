@@ -2,7 +2,7 @@
 // Build 61: True Colours — looks at every piece of street furniture from all round, as a player would.
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
 const {source,W}=require('./game-harness.cjs');
-globalThis.LCRArenas??=require('../dist/arenas.js');
+globalThis.LCRArenas??=require('../dist/arenas.js');globalThis.LCRHills??=require('../dist/hills.js');
 const P=require('../dist/props.js');
 const packs=['prop-models.js','yard-models.js'].map(f=>{const w={};vm.runInNewContext(source(f),{window:w});return Object.values(w)[0];});
 const sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];

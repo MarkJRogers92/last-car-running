@@ -25,15 +25,21 @@ const PLAN={fossil:{margin:900,steep:.44,
   // North side: quarry hill, the lake shore road and raptor camp.
   [640,-1080,760,-560,620,235],[560,-2080,620,-1700,720,250],[-2360,-2500,-2300,-2200,640,180],
   [3390,-1700,3390,-1500,560,150],[2050,-1500,2250,-1420,560,170],
+  // Smaller rises along the outer roads, so no stretch stays flat for long.
+  [2850,-2760,2910,-2200,540,185],[4060,-2700,4000,-2080,560,205],[-1190,-2640,-1130,-2060,500,175],
+  [2690,1820,2720,2230,470,165],[4090,1800,4070,2230,450,165],[3960,3200,4010,3760,580,215],[2720,3160,2760,3700,500,175],
+  [-1230,2050,-1010,2110,450,155],[-3140,1230,-2860,1260,420,140],[160,3260,220,3740,520,170],[-2230,3300,-2180,3700,520,185],
   // Outside the fence, so the edge of the map is not a table.
   [-4100,-1800,-3900,1200,620,260],[5500,-1500,5600,2500,620,280],[-1500,-3500,2500,-3560,640,250],[-800,4480,3200,4520,620,240]],
- roll:14,
+ roll:44,
  // Kept exactly at the old ground level.
- floor:s=>[[-60,-60,1660,1050],...s.bridges.map(b=>b.vertical?[b.x-190,b.y-b.reach-150,380,2*b.reach+300]:[b.x-b.reach-150,b.y-190,2*b.reach+300,380])],
+ floor:s=>[[-60,-60,1660,1050],...s.bridges.map(b=>b.vertical?[b.x-310,b.y-b.reach-190,620,2*b.reach+380]:[b.x-b.reach-190,b.y-310,2*b.reach+380,620])],
  // Level, at whatever height suits them.
  level:s=>[
   ...s.props.filter(p=>p.kind==='wall'&&p.bridge===undefined&&!['forest','pine','stone','foot'].includes(p.style)).map(p=>[p.x-46,p.y-46,p.w+92,p.h+92]),
   ...s.props.filter(p=>p.feature==='shutter'||p.feature==='setpiece').map(p=>[p.x-60,p.y-60,p.w+120,p.h+120]),
+  // Jump ramps are painted on level road.
+  ...s.pads.map(p=>[p.x-120,p.y-64,240,128]),
   [2440,240,700,460],[-830,200,190,540]]}};
 const hash=(i,j)=>{let h=Math.imul(i,374761393)^Math.imul(j,668265263);h=Math.imul(h^h>>>13,1274126177);return ((h^h>>>16)>>>0)/4294967296;};
 const noise=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),u=ease(x-i),v=ease(y-j);
@@ -52,10 +58,10 @@ function make(id){
   const x=X(i),y=Y(i);let sum=0;
   for(const [ax,ay,bx,by,r,h] of plan.ridges){
    const dx=bx-ax,dy=by-ay,t=clamp(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1),0,1);
-   const wob=1+.16*(noise(x/330+ax,y/330)-.5),d=Math.hypot(x-ax-dx*t,y-ay-dy*t)*wob/r;
+   const wob=1+.34*(noise(x/470+ax,y/470)-.5)+.14*(noise(x/170,y/170+ay)-.5),d=Math.hypot(x-ax-dx*t,y-ay-dy*t)*wob/r;
    if(d<1)sum=Math.hypot(sum,h*bump(d)/peak);
   }
-  z[i]=sum+plan.roll*ease((noise(x/420+7,y/420+3)-.25)*1.6);
+  z[i]=sum+plan.roll*ease((noise(x/610+7,y/610+3)-.2)*1.5)+8*noise(x/210,y/210);
  }
  const inside=(q,x,y)=>Math.hypot(x-clamp(x,q[0],q[0]+q[2]),y-clamp(y,q[1],q[1]+q[3]));
  // Buildings that touch share one level.
@@ -72,12 +78,21 @@ function make(id){
   const touches=floors.some(f=>f.boxes.some(q=>p.boxes.some(r=>q[0]<r[0]+r[2]&&q[0]+q[2]>r[0]&&q[1]<r[1]+r[3]&&q[1]+q[3]>r[1])));
   let sum=0,count=0;
   for(const q of p.boxes)for(let a=.1;a<1;a+=.2)for(let c=.1;c<1;c+=.2){sum+=sample(z,q[0]+q[2]*a,q[1]+q[3]*c);count++;}
-  p.z=touches||s.props.some(w=>w.style==='lake'&&p.boxes.some(q=>w.x>=q[0]&&w.y>=q[1]&&w.x+w.w<=q[0]+q[2]&&w.y+w.h<=q[1]+q[3]))?0:Math.round(sum/count*.8);
+  p.fixed=touches||s.props.some(w=>w.style==='lake'&&p.boxes.some(q=>w.x>=q[0]&&w.y>=q[1]&&w.x+w.w<=q[0]+q[2]&&w.y+w.h<=q[1]+q[3]));
+  p.z=p.fixed?0:Math.round(sum/count*.8);
  }
+ // Neighbours settle until the bank between them can be driven.
+ const gap=(p,q)=>{let m=1e9;for(const a of p.boxes)for(const b of q.boxes)m=Math.min(m,Math.hypot(Math.max(0,a[0]-b[0]-b[2],b[0]-a[0]-a[2]),Math.max(0,a[1]-b[1]-b[3],b[1]-a[1]-a[3])));return Math.max(0,m-CELL*1.5);};
+ const next=[];for(const p of pads){for(const q of pads)if(p!==q){const d=gap(p,q);if(d<700)next.push([p,q,d*.4]);}for(const q of floors){const d=gap(p,q);if(d<700)next.push([p,q,d*.4]);}}
+ for(let pass=0;pass<40;pass++)for(const [p,q,most] of next)if(p.z>q.z+most)p.z=q.z+most;
  const all=[...floors,...pads],reach=p=>300;
  const near=all.map(p=>{const d=new Float32Array(n);for(let i=0;i<n;i++){let m=1e9;for(const q of p.boxes)m=Math.min(m,inside(q,X(i),Y(i)));d[i]=m;}return d;});
  const hold=new Float64Array(n).fill(-1);
  all.forEach((p,k)=>{for(let i=0;i<n;i++)if(near[k][i]<=CELL*.75)hold[i]=p.z;});
+ for(const p of pads)p.most=Math.min(...floors.map(q=>q.z+gap(p,q)*.4));
+ // Each building then floats to the level of the ground right around it.
+ const rings=all.map((p,k)=>{const ring=[],under=[];if(!floors.includes(p)&&!p.fixed)for(let i=0;i<n;i++){if(near[k][i]<=CELL*.75)under.push(i);else if(near[k][i]<=CELL*2.1&&hold[i]<0)ring.push(i);}return {ring,under};});
+ const float=()=>rings.forEach(({ring,under},k)=>{if(!under.length||!ring.length)return;let m=0;for(const i of ring)m+=z[i];m=Math.min(m/ring.length,all[k].most);all[k].z=m;for(const i of under)z[i]=hold[i]=m;});
  const settle=()=>{for(let i=0;i<n;i++)if(hold[i]>=0)z[i]=hold[i];};
  for(let i=0;i<n;i++){let w=0,sum=0,most=0;all.forEach((p,k)=>{const t=1-near[k][i]/reach(p);if(t>0){const q=ease(t)**1.2;w+=q*q;sum+=q*q*p.z;most=Math.max(most,q);}});if(w)z[i]=z[i]*(1-most)+sum/w*most;}
  settle();
@@ -101,9 +116,11 @@ function make(id){
   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const k=j*nx+i;if(hold[k]>=0)continue;let lo=-1e9,hi=1e9;
    for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++)if((a||b)&&i+a>=0&&i+a<nx&&j+b>=0&&j+b<ny){const q=z[k+b*nx+a],m=steep*CELL*Math.hypot(a,b);lo=Math.max(lo,q-m);hi=Math.min(hi,q+m);}
    const want=lo>hi?(lo+hi)/2:clamp(z[k],lo,hi);if(Math.abs(want-z[k])>.01){moved++;z[k]+=(want-z[k])*.9;}}
-  if(!moved)break;}};
- const soften=()=>{const c=z.slice();for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const k=j*nx+i;if(hold[k]>=0)continue;z[k]=(4*c[k]+2*(c[k-1]+c[k+1]+c[k-nx]+c[k+nx])+c[k-nx-1]+c[k-nx+1]+c[k+nx-1]+c[k+nx+1])/16;}};
- grade();limit(plan.steep);soften();grade();limit(plan.steep*.95);soften();
+  if(!moved)break;float();}};
+ // Hollows are rounded more than crests: a crest is there to be jumped.
+ const soften=()=>{const c=z.slice();for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const k=j*nx+i;if(hold[k]>=0)continue;const q=(4*c[k]+2*(c[k-1]+c[k+1]+c[k-nx]+c[k+nx])+c[k-nx-1]+c[k-nx+1]+c[k+nx-1]+c[k+nx+1])/16;z[k]=c[k]+(q-c[k])*(q<c[k]?.45:1);}};
+ for(let k=0;k<3;k++){grade();limit(plan.steep*(1-.04*k));soften();float();}
+ limit(plan.steep*.9);soften();float();soften();
  // The ground far outside runs out flat, where the painted distance begins.
  for(let i=0;i<n;i++){const x=X(i),y=Y(i),e=Math.min(x-x0,y-y0,x0+(nx-1)*CELL-x,y0+(ny-1)*CELL-y);z[i]=Math.max(0,z[i]*ease(e/520));}
  const data=Buffer.alloc(n*2);

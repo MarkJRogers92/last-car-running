@@ -38,7 +38,7 @@ test('cloaked Railgun and Mortar deal +35% ambush damage and report ambush kind'
 
 test('spatial prop grid matches linear checks across full maps and dynamic containers',()=>{
  const worldSrc=source('world.js').replace('return {WIDTH,HEIGHT,bounds,','return {lineBlocked,clearLane,coverBetween,WIDTH,HEIGHT,bounds,');
- const ctx={LCRArenas:require('../dist/arenas.js'),LCRShows:require('../dist/shows.js')};
+ const ctx={LCRArenas:require('../dist/arenas.js'),LCRHills:require('../dist/hills.js'),LCRShows:require('../dist/shows.js')};
  ctx.globalThis=ctx;
  vm.runInNewContext(worldSrc,ctx);
  const G=ctx.Wreck;
@@ -64,7 +64,7 @@ test('non-blocking script loading and per-car WebGL readiness',()=>{
   assert.match(html,new RegExp(`<script[^>]*async[^>]*onload="window\\.LCRRoad&&window\\.LCRRoad\\.syncAssets&&window\\.LCRRoad\\.syncAssets\\(\\)"[^>]*src="${f}\\.js\\?v=\\d+"`));
  }
  for(const f of ['arenas','world','roadgl','scene3d','sound','atlas','sprint','airwaves','panel-damage','traffic','traffic-fx','race','routes','game']){
-  const version='94';
+  const version='95';
   assert.match(html,new RegExp(`<script[^>]*defer[^>]*src="${f}\\.js\\?v=${version}"`));
  }
  const road=source('roadgl.js');
@@ -119,7 +119,7 @@ test('PWA manifest, service worker, and 44px coarse touch targets exist',()=>{
  assert.equal(manifest.display,'standalone');
  assert.equal(manifest.name,'Last Car Running');
  const sw=source('sw.js');
- assert.match(sw,/const CACHE='lcr-v94'/);
+ assert.match(sw,/const CACHE='lcr-v95'/);
  assert.match(sw,/addEventListener\('fetch'/);
  const css=source('style.css');
  assert.match(css,/@media\(pointer:coarse\)\{[\s\S]*#tactics button\{min-height:44px/);

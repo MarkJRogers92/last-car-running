@@ -23,7 +23,7 @@ for(const [map,landmark] of Object.entries(maps)){
  });
  test(map+' · projectiles break panels and pumps detonate only once',()=>{
   const s=W.create(0,map,'classic','full'),p=pieces(s).find(p=>p.visual===landmark);
-  s.shots=[{x:p.x+p.w/2,y:p.y-16,vx:0,vy:680,life:1,owner:0,breaker:true,bounces:0}];
+  s.shots=[{x:p.x+p.w/2,y:p.y-16,z:p.baseZ||0,vx:0,vy:680,life:1,owner:0,breaker:true,bounces:0}];
   W.step(s,{},1/30);
   assert.equal(p.broken,true);assert.ok(Number.isFinite(p.brokenAt));
   const pump=pieces(s).find(p=>p.visual==='pump');let blasts=0;

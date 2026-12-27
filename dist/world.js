@@ -7,6 +7,9 @@ const WIDTH=1540,HEIGHT=930,TAU=2*Math.PI,HAIRPIN=1.92,clamp=(x,a,b)=>Math.max(a
 const block={left:0,top:0,right:WIDTH,bottom:HEIGHT,width:WIDTH,height:HEIGHT};
 const bounds=s=>s.bounds||block, advanced=s=>!!(s.chapter||s.full||s.arena==='pier'||s.arena==='airport');
 const floorAt=(s,x,y)=>s.hills?.length?Arenas.terrainAt(s,x,y).z:0;
+// Height between two things. On rolling ground it is measured from the ground
+// under each, so a slope never puts neighbours out of each other's reach.
+const apart=(s,a,b)=>s.full&&Arenas.apart?Arenas.apart(s,a,b):Math.abs((a.z||0)-(b.z||0));
 const onDeck=(c,p)=>c.deck>=0&&c.deck===p.bridge;
 const sameStreet=(a,b)=>a.deck===b.deck||Math.abs((a.roadZ||0)-(b.roadZ||0))<18;
 const allies=(s,a,b)=>!!s.convoy&&ext.LCRTraffic.allied(s,a,b);
@@ -294,10 +297,12 @@ function stunt(s,c,q,ox,dt){
   c.flight=Math.max(0,c.flight-dt);
   const span=c.fling?.span||(c.hopArc?.48:hangTime);
   const t=c.flight/span;
-  const base=c.flightBaseZ||0;
+  const ground=s.full&&Arenas.rolling?.(s)?floorAt(s,c.x,c.y):null;
+  const base=ground===null?c.flightBaseZ||0:ground+((c.flightBaseZ||0)-ground)*t;
   const airMult=s.mutators?.lowgrav?1.45:1;
   const extra=perk(s,c,'stunt')*(c.hopArc?14:16);
   c.z=base+4*((c.fling?.rise||(c.hopArc?42:63))*airMult+extra)*t*(1-t);
+  if(ground!==null){c.z=Math.max(c.z,ground);c.roadZ=ground;}
   if(!c.flight){
    const wasHop=!!c.hopArc;
    delete c.hopArc;delete c.fling;
@@ -543,7 +548,7 @@ function triggerWeapon(c){
  return c.breaker&&!(gun==='remote'&&c.armedRemote)?'breaker':gun;
 }
 function remoteDanger(s,c){
- return !!(c.armedRemote&&s.remotes?.some(b=>b.owner===c.id&&Math.abs((c.z||0)-(b.z||0))<=28&&Math.hypot(c.x-b.x,c.y-b.y)<=supplies.remote.selfR));
+ return !!(c.armedRemote&&s.remotes?.some(b=>b.owner===c.id&&apart(s,c,b)<=28&&Math.hypot(c.x-b.x,c.y-b.y)<=supplies.remote.selfR));
 }
 const shotGun=q=>q.kind||(q.breaker?'breaker':q.power?'weapon':'standard');
 // Measure from the last bank so the line never continues through a wall.
@@ -624,7 +629,39 @@ function queryProps(s,x1,y1,x2,y2,pad=24){
 }
 // Rocket locks require actual projectile clearance, even for wooden crates
 // that navigation can choose to drive through.
+// On rolling ground a round flies straight and a hillside stops it, so the gun
+// tilts by itself: at whatever stands in the line of fire and can be seen, or
+// else just clear of the ground ahead. Mortars and napalm are lobbed, and
+// follow the land over any crest.
+function pitch(s,c,shot){
+ if(!s.full||!Arenas.rolling?.(s)||shot.deck>=0)return shot;
+ const z=shot.z=shot.z||0;
+ if(shot.kind==='mortar'||shot.kind==='napalm'){shot.lob=true;return shot;}
+ const speed=Math.hypot(shot.vx,shot.vy)||1,u=shot.vx/speed,v=shot.vy/speed;
+ let reach=Math.min(760,speed*shot.life+40),climb=null;
+ const mark=(t,wide)=>{
+  const dx=t.x-shot.x,dy=t.y-shot.y,along=dx*u+dy*v;
+  if(along<14||along>reach||Math.abs(dx*v-dy*u)>wide+along*.14||Arenas.crest(s,shot.x,shot.y,z,t.x,t.y,t.z||0,16))return false;
+  reach=along;climb=((t.z||0)-z)/along;return true;
+ };
+ for(const t of s.cars)if(t.id!==c.id&&t.hp>0&&!allies(s,c.id,t.id)&&mark(t,30))shot.aim=t.id;
+ if(s.convoy?.target&&mark(s.convoy.target,48))delete shot.aim;
+ if(climb===null)for(const p of queryProps(s,shot.x,shot.y,shot.x+u*420,shot.y+v*420,10))
+  if(!p.broken&&p.kind!=='wall'&&p.kind!=='fountain'&&p.bridge===undefined)mark({x:p.x+p.w/2,y:p.y+p.h/2,z:(p.baseZ||0)+4},Math.max(p.w,p.h)/2);
+ if(climb===null){climb=-.5;for(const d of [50,100,160,230])climb=Math.max(climb,(floorAt(s,shot.x+u*d,shot.y+v*d)-z)/d);climb=Math.min(climb,.5);}
+ shot.vz=clamp(climb,-.9,.9)*speed;
+ return shot;
+}
+function climbShot(s,shot,dt){
+ const t=shot.aim===undefined?null:s.cars[shot.lock??shot.aim],speed=Math.hypot(shot.vx,shot.vy)||1;
+ if(t?.hp>0){
+  const along=((t.x-shot.x)*shot.vx+(t.y-shot.y)*shot.vy)/speed;
+  if(along>10)shot.vz=clamp(((t.z||0)-shot.z)/along,-.9,.9)*speed;else delete shot.aim;
+ }
+ shot.z+=shot.vz*dt;
+}
 function coverBetween(s,source,target){
+ if(s.full&&Arenas.crest?.(s,source.x,source.y,source.z||0,target.x,target.y,target.z||0))return true;
  const dx=target.x-source.x,dy=target.y-source.y;
  if(s.hulks?.some(h=>Impact.through(h,source.x,source.y,target.x,target.y,source.z||0)))return true;
  for(const p of queryProps(s,source.x,source.y,target.x,target.y,3)){
@@ -652,7 +689,7 @@ function forwardTarget(s,c,range,cone,bullet=false){
  let best=null,cost=Infinity;
  for(const t of s.cars){
   if(c===t||!t.hp||allies(s,c.id,t.id)||protectedCar(s,t)||!sameStreet(c,t))continue;
-  if(bullet&&(t.backAt||Math.abs((t.z||0)-(c.z||0))>18))continue;
+  if(bullet&&(t.backAt||apart(s,t,c)>18))continue;
   const dx=t.x-c.x,dy=t.y-c.y,dist=Math.hypot(dx,dy);
   if(hidden(s,t,dist))continue;
   const angle=Math.abs(gap(Math.atan2(dy,dx),c.a));
@@ -683,7 +720,7 @@ function firePack(s,c,key,angle=c.a){
   if(ambush)shot.ambush=true;
   if(c.deck>=0)shot.deck=c.deck;
   if(lock)shot.lock=lock.id;
-  s.shots.push(shot);
+  s.shots.push(pitch(s,c,shot));
  }
  if(ambush)event(s,'ambush',c.x,c.y,c.id);
  event(s,key+'Fire',c.x,c.y,c.id);
@@ -865,7 +902,7 @@ function hitProp(s,p,n,vx,vy,onDetonate){if(p.broken||p.kind==='wall'||p.kind===
    burst(s,x,y,Signal.hardware[a.index][3],22,z,'sign');
    const hit=[];
    for(const c of s.cars){
-    if(!c.hp||c.id===by||c.shield>0||c.juggernaut>0||c.safeUntil>s.time||Math.abs((c.z||0)-z)>34)continue;
+    if(!c.hp||c.id===by||c.shield>0||c.juggernaut>0||c.safeUntil>s.time||apart(s,c,{x,y,z})>34)continue;
     const dx=c.x-x,dy=c.y-y,d=Math.hypot(dx,dy);
     if(d>315||lineBlocked(s,x,y,c.x,c.y))continue;
     const force=(1-d/420)/c.spec.mass,impulse=(p.model==='magnet'?-246:p.model==='hydrant'?228:145)*force/Math.max(1,d);
@@ -1264,7 +1301,7 @@ function outcome(s){if(s.explore)return null;
  return alive.length===1?'win':null;
 }
 function intersects(x,y,p,r=19){const px=clamp(x,p.x,p.x+p.w),py=clamp(y,p.y,p.y+p.h);return (x-px)**2+(y-py)**2<r*r;}
-function lineBlocked(s,x,y,tx,ty){const list=queryProps(s,x,y,tx,ty,22);const n=Math.ceil(Math.hypot(tx-x,ty-y)/47);for(let i=1;i<n;i++){const p=i/n,qx=x+(tx-x)*p,qy=y+(ty-y)*p;for(let j=0;j<list.length;j++){const q=list[j];if(!q.broken&&q.kind!=='crate'&&intersects(qx,qy,q,22))return true;}}return false;}
+function lineBlocked(s,x,y,tx,ty){if(s.full&&Arenas.rolling?.(s)&&Arenas.crest(s,x,y,floorAt(s,x,y),tx,ty,floorAt(s,tx,ty)))return true;const list=queryProps(s,x,y,tx,ty,22);const n=Math.ceil(Math.hypot(tx-x,ty-y)/47);for(let i=1;i<n;i++){const p=i/n,qx=x+(tx-x)*p,qy=y+(ty-y)*p;for(let j=0;j<list.length;j++){const q=list[j];if(!q.broken&&q.kind!=='crate'&&intersects(qx,qy,q,22))return true;}}return false;}
 // Routing treats shutters and boxes as break-through options, not dead ends.
 const mallRoad=[[285,150],[480,150],[1060,150],[1240,150],[1240,785],[1060,785],[480,785],[285,785],[290,465],[475,465],[1060,465],[1240,465],[665,340],[900,340],[680,574],[920,574]];
 function clearLane(s,x,y,u,v){
@@ -1947,7 +1984,7 @@ function ai(s,c){
  const aimFace=gap(face+spread,c.a);
  // A planted charge waits for somebody to drive near it.
  const armed=gun==='remote'&&c.armedRemote&&s.remotes?.some(b=>b.owner===c.id);
- let trigger=armed?s.remotes.some(b=>b.owner===c.id&&s.cars.some(q=>q.id!==c.id&&q.hp>0&&!immune(s,q,c.id)&&Math.abs((q.z||0)-(b.z||0))<=28&&Math.hypot(q.x-b.x,q.y-b.y)<105)):!!laneProp||(!veiled&&d<range&&(ambush?Math.abs(aim)<.15:Math.abs(aimFace)<(gun==='seeker'?.50:.31)));
+ let trigger=armed?s.remotes.some(b=>b.owner===c.id&&s.cars.some(q=>q.id!==c.id&&q.hp>0&&!immune(s,q,c.id)&&apart(s,q,b)<=28&&Math.hypot(q.x-b.x,q.y-b.y)<105)):!!laneProp||(!veiled&&d<range&&(ambush?Math.abs(aim)<.15:Math.abs(aimFace)<(gun==='seeker'?.50:.31)));
  const canEnergy=s.full&&c.hp>0&&!(c.frozen>0)&&!(c.empStall>0)&&!(c.energyCool>0);
  const canShield=canEnergy&&c.boost>=45&&!shieldWait(c);
  let wantShield=canShield&&(avoid&&read.taken>c.hp*.25||s.shots.some(b=>b.lock===c.id)||(c.hit>0&&c.hp<c.maxHp*(counter==='fire'?.86:.55)));
@@ -2071,7 +2108,7 @@ function stepHazards(s,dt,strike,jets){
     s.arcs.push({x1:h.x,y1:h.y,z1:floor+290,x2:h.x,y2:h.y,z2:floor+2,color:'#8ceeff',life:.38});
     event(s,'lightning',h.x,h.y);
     if(!s.explore)for(const c of s.cars){
-     if(!c.hp||Math.abs((c.z||0)-floor)>=45||Math.hypot(c.x-h.x,c.y-h.y)>(h.r||72))continue;
+     if(!c.hp||apart(s,c,{x:h.x,y:h.y,z:floor})>=45||Math.hypot(c.x-h.x,c.y-h.y)>(h.r||72))continue;
      if(Impact.hazard(s,c,'electric',h.x,h.y,strike))continue;
      strike(c,14,-1,h.x,h.y,'lightning',false);
      if(!(c.shield>0))c.empStall=Math.max(c.empStall||0,.9);
@@ -2120,7 +2157,7 @@ function wingman(s,c,dt){
  if(!mark){c.wing=.2;return;}
  c.wing=.42;
  const t=best/700,dx=mark.x+mark.vx*t-c.x,dy=mark.y+mark.vy*t-c.y,n=Math.max(1,Math.hypot(dx,dy));
- s.shots.push({x:c.x+dx/n*26,y:c.y+dy/n*26,vx:dx/n*700,vy:dy/n*700,life:.75,owner:c.id,power:false,bounces:0,drone:true,...(c.z?{z:c.z}:{}),...(c.deck>=0?{deck:c.deck}:{})});
+ s.shots.push(pitch(s,c,{x:c.x+dx/n*26,y:c.y+dy/n*26,vx:dx/n*700,vy:dy/n*700,life:.75,owner:c.id,power:false,bounces:0,drone:true,...(c.z?{z:c.z}:{}),...(c.deck>=0?{deck:c.deck}:{})}));
  event(s,'wingman',c.x,c.y,c.id);
 }
 function layMine(s,c,ux,uy,offset,life,kind){
@@ -2243,14 +2280,14 @@ function step(s,inputs,dt,onImpact){
   const onDet=queueBlast(owner,group);
   if(s.convoy&&s.convoy.team[owner]===1){
    const t=s.convoy.target,d=Math.hypot(t.x-x,t.y-y);
-   if(d<radius&&Math.abs((t.z||0)-(z||0))<35)ext.LCRTraffic.hitConvoy(s,owner,maxDmg*(1-d/(radius*1.25)));
+   if(d<radius&&apart(s,t,{x,y,z})<35)ext.LCRTraffic.hitConvoy(s,owner,maxDmg*(1-d/(radius*1.25)));
   }
-  if(s.hulks)for(const h of s.hulks)if(Math.abs(h.z-z)<=26){
+  if(s.hulks)for(const h of s.hulks)if(apart(s,h,{x,y,z})<=26){
    const d=Math.hypot(h.x-x,h.y-y);
    if(d<radius)Impact.hulkHit(s,h,maxDmg*(1-d/radius),owner,blasts,group);
   }
   for(const c of s.cars){
-   if(!c.hp||immune(s,c,owner)||Math.abs((c.z||0)-(z||0))>28)continue;
+   if(!c.hp||immune(s,c,owner)||apart(s,c,{x,y,z})>28)continue;
    const dx=c.x-x,dy=c.y-y,d=Math.hypot(dx,dy);
    if(d>radius)continue;
    const amt=Math.max(4,maxDmg*(1-d/(radius*1.25)));
@@ -2384,7 +2421,7 @@ function step(s,inputs,dt,onImpact){
   const maxMult=Math.max(c.fareRush>0?1.6:1,ramb?1.42:1,od&&!boosting?1.22:1,boosting?(od?1.66:1.48):1);
   const drive=(mq.gas||0)*spec.acc*dt*accMult;
   const f=holding?Math.sign(forward)*Math.max(0,Math.abs(forward)+drive):forward+drive;
-  const maxSpeed=(spec.max+(c.type===1&&advanced(s)?15:0))*(s.mutators?.hardcore?ext.LCRPanels.drag(c):1);
+  const maxSpeed=(spec.max+(c.type===1&&advanced(s)?15:0))*(s.mutators?.hardcore?ext.LCRPanels.drag(c):1)*(c.grade&&!(c.deck>=0)&&Arenas.rolling?.(s)?1-c.grade*(forward<0?-1:1)*(c.grade*forward>0?.42:.6):1);
   const fw=clamp(f*Math.pow(mq.gas?.52:.10,dt),-maxSpeed*.39,maxSpeed*maxMult);
   const surface=Dynamics.surface(s,c.x,c.y,s.weather),lateralSpeed=-c.vx*uy+c.vy*ux;c.surface=surface;
   const counter=handbrake&&forward>50&&lateralSpeed*steer>30?Math.abs(steer):0;
@@ -2420,7 +2457,7 @@ function step(s,inputs,dt,onImpact){
    const stunL=perk(s,c,'stunt'),slamR=(64+stunL*35)*(s.mutators?.lowgrav?1.4:1),slamD=(20+stunL*8)*(s.mutators?.lowgrav?1.35:1);
    burst(s,c.x,c.y,'#ffcf64',18);
    for(const r of s.cars){
-    if(r.id===c.id||!r.hp||immune(s,r,c.id)||Math.abs((r.z||0)-(c.z||0))>=28)continue;
+    if(r.id===c.id||!r.hp||immune(s,r,c.id)||apart(s,r,c)>=28)continue;
     const dx=r.x-c.x,dy=r.y-c.y,dist=Math.hypot(dx,dy);
     if(dist>slamR)continue;
     const n=Math.max(1,dist);
@@ -2534,6 +2571,7 @@ function step(s,inputs,dt,onImpact){
    if(ambush)shot.ambush=true;
    if(c.z)shot.z=c.z;
    if(c.deck>=0)shot.deck=c.deck;
+   pitch(s,c,shot);
    if(breaker){
     c.breaker=false;shot.breaker=true;
     event(s,'breaker',c.x,c.y,c.id);
@@ -2601,7 +2639,7 @@ function step(s,inputs,dt,onImpact){
     if(s.remotes?.length)for(const b of s.remotes)if(b.owner!==c.id&&!allies(s,b.owner,c.id)&&Math.hypot(b.x-c.x,b.y-c.y)<=empR){b.life=0;const ow=s.cars[b.owner];if(ow)ow.armedRemote=0;}
     if(!s.arcs)s.arcs=[];
     for(const r of s.cars){
-     if(r.id===c.id||!r.hp||immune(s,r,c.id)||Math.abs((r.z||0)-(c.z||0))>32)continue;
+     if(r.id===c.id||!r.hp||immune(s,r,c.id)||apart(s,r,c)>32)continue;
      const dx=r.x-c.x,dy=r.y-c.y,dist=Math.hypot(dx,dy);
      if(dist>empR)continue;
      const n=Math.max(1,dist);
@@ -2620,7 +2658,7 @@ function step(s,inputs,dt,onImpact){
    }
    if(c.type===6){
     const ripR=oc?310:245;
-    const reaches=r=>Math.abs((r.z||0)-(c.z||0))<32&&Math.hypot(r.x-c.x,r.y-c.y)<=ripR&&!lineBlocked(s,c.x,c.y,r.x,r.y);
+    const reaches=r=>apart(s,r,c)<32&&Math.hypot(r.x-c.x,r.y-c.y)<=ripR&&!lineBlocked(s,c.x,c.y,r.x,r.y);
     c.burning=c.burnTick=0;
     if(oc)c.hp=Math.min(c.maxHp,c.hp+18);
     s.fires=s.fires.filter(f=>!reaches(f));
@@ -2646,7 +2684,7 @@ function step(s,inputs,dt,onImpact){
      s.arcs.push({x1:c.x,y1:c.y,z1:14+(c.z||0),x2:x,y2:y,z2:14+(c.z||0),color:'#ff762f',life:.34});
     }
     for(const r of s.cars){
-     if(!r.hp||r===c||immune(s,r,c.id)||!sameStreet(c,r)||Math.abs((r.z||0)-(c.z||0))>32)continue;
+     if(!r.hp||r===c||immune(s,r,c.id)||!sameStreet(c,r)||apart(s,r,c)>32)continue;
      const dx=r.x-c.x,dy=r.y-c.y;
      if(Math.abs(dx*ux+dy*uy)>72||Math.abs(dy*ux-dx*uy)>cfR||lineBlocked(s,c.x,c.y,r.x,r.y))continue;
      strike(r,oc?30:22,c.id,c.x,c.y,'crossfire');
@@ -2701,11 +2739,11 @@ function step(s,inputs,dt,onImpact){
     const bolt={x:c.x+ux*31,y:c.y+uy*31,vx:ux*speed,vy:uy*speed,life,owner:c.id,power:false,bounces:0,kind:'freeze',z:c.z||0};
     if(c.deck>=0)bolt.deck=c.deck;
     if(guideTarget){bolt.lock=guideTarget.id;bolt.freezeGuide=true;}
-    s.shots.push(bolt);event(s,'freezeFire',c.x,c.y,c.id);
+    s.shots.push(pitch(s,c,bolt));event(s,'freezeFire',c.x,c.y,c.id);
    }else if(q.shield&&c.boost>=energyCost(s,c,'shield')&&!shieldWait(c)){
     c.boost=clamp(c.boost-energyCost(s,c,'shield'),0,100);c.shield=2.3+1.5*perk(s,c,'shell');c.energyCool=4.5;c.shieldCool=SHIELD_RECHARGE;c.burning=0;c.frozen=0;
     if(perk(s,c,'frost'))for(const r of s.cars){
-     if(!r.id||!r.hp||r.shield>0||r.juggernaut>0||Math.abs((r.z||0)-(c.z||0))>28||Math.hypot(r.x-c.x,r.y-c.y)>150)continue;
+     if(!r.id||!r.hp||r.shield>0||r.juggernaut>0||apart(s,r,c)>28||Math.hypot(r.x-c.x,r.y-c.y)>150)continue;
      if(r.burning>0&&perk(s,c,'thermal'))thermalShock(r);
      else{r.frozen=2.2;r.grudge=s.time+4;event(s,'freezeHit',r.x,r.y,r.id);}
     }
@@ -2743,6 +2781,7 @@ function step(s,inputs,dt,onImpact){
      const power=gun==='weapon';if(power)c.ammo--;
      const {speed,life}=WEAPONS[gun];
      const shot={x:c.x-ux*31,y:c.y-uy*31,vx:-ux*speed,vy:-uy*speed,life,owner:c.id,power,bounces:power?1:0,rear:true,...(ambush?{ambush:true}:{}),...(c.z?{z:c.z}:{}),...(c.deck>=0?{deck:c.deck}:{})};
+     pitch(s,c,shot);
      if(perk(s,c,'twin')){
       shot.twin=true;s.shots.push({...shot,x:shot.x+uy*9,y:shot.y-ux*9,twin:true});shot.x-=uy*9;shot.y+=ux*9;
      }
@@ -2753,7 +2792,7 @@ function step(s,inputs,dt,onImpact){
    }
   }
   for(const p of s.pickups){
-   if(p.expires<=s.time||Math.abs((c.z||0)-(p.z||0))>16||p.ready>s.time||Math.hypot(c.x-p.x,c.y-p.y)>35||c.hp<=0)continue;
+   if(p.expires<=s.time||apart(s,c,p)>16||p.ready>s.time||Math.hypot(c.x-p.x,c.y-p.y)>35||c.hp<=0)continue;
    const item=supplies[p.kind];
    if(s.mutators?.bumper&&item.field)continue;
    if(p.kind==='repair'&&c.hp>=c.maxHp-2||s.full&&p.kind==='boost'&&c.boost>=98)continue;
@@ -2782,7 +2821,7 @@ function step(s,inputs,dt,onImpact){
   if(s.full)Arenas.linkRide(s,c);
  }
  for(let i=0;i<s.cars.length;i++)for(let j=i+1;j<s.cars.length;j++){
-  const a=s.cars[i],b=s.cars[j];if(!a.hp||!b.hp||Math.abs((a.z||0)-(b.z||0))>35)continue;
+  const a=s.cars[i],b=s.cars[j];if(!a.hp||!b.hp||apart(s,a,b)>35)continue;
   const hitbox=Dynamics?.contact?.(a,b);if(!hitbox)continue;
   const {nx,ny,depth,pointX,pointY,sideA,sideB}=hitbox;
   if(s.fuse)passFuse(s,a,b);
@@ -2841,7 +2880,7 @@ function step(s,inputs,dt,onImpact){
  }
  Impact.pushHulks(s,dt,moveWreck,Dynamics.contact,blasts);
  if(!s.explore&&!s.fuse)Impact.intercept(s,dt,blasts,coverBetween,allies);
- for(const m of s.mines){if(m.life<=0)continue;m.life-=dt;for(const c of s.cars)if(c.hp&&Math.abs((c.z||0)-(m.z||0))<=14&&c.id!==m.owner&&!immune(s,c,m.owner)&&m.life>0&&Math.hypot(c.x-m.x,c.y-m.y)<(m.kind==='mine'?42:39)){
+ for(const m of s.mines){if(m.life<=0)continue;m.life-=dt;for(const c of s.cars)if(c.hp&&apart(s,c,m)<=14&&c.id!==m.owner&&!immune(s,c,m.owner)&&m.life>0&&Math.hypot(c.x-m.x,c.y-m.y)<(m.kind==='mine'?42:39)){
   if(m.kind==='mine'){
    const dx=c.x-m.x,dy=c.y-m.y,d=Math.max(1,Math.hypot(dx,dy));
    c.vx+=dx/d*180/c.spec.mass;c.vy+=dy/d*180/c.spec.mass;
@@ -2872,9 +2911,11 @@ function step(s,inputs,dt,onImpact){
   if(!shot.owner&&s.tricks)shot.firedAt??=s.time;
   if(shot.lock!==undefined)guide(s,shot,dt);
   const floorZ=s.full&&Arenas.terrainAt?Arenas.terrainAt(s,shot.x,shot.y).z:0;
-  if((shot.z||0)>floorZ&&!(shot.deck>=0))shot.z=Math.max(floorZ,shot.z-140*dt);
+  if(shot.vz!==undefined&&!(shot.deck>=0))climbShot(s,shot,dt);
+  else if((shot.z||0)>floorZ&&!(shot.deck>=0)&&!shot.lob)shot.z=Math.max(floorZ,shot.z-140*dt);
   shot.life-=dt;const x=shot.x,y=shot.y;shot.x+=shot.vx*dt;shot.y+=shot.vy*dt;
   if(s.full)Arenas.trackShot(s,shot,x,y);
+  if(shot.dug)burst(s,shot.x,shot.y,'#8d7a58',4,shot.z);
   const det=queueBlast(shot.owner);
   const canBank=shot.bounces>0;
   if(shot.x<left+3||shot.x>right-3||shot.y<top+3||shot.y>bottom-3){if(shot.bounces-->0){if(shot.x<left+3||shot.x>right-3)shot.vx*=-1;if(shot.y<top+3||shot.y>bottom-3)shot.vy*=-1;shot.x=x;shot.y=y;}else shot.life=0;}
@@ -2903,7 +2944,7 @@ function step(s,inputs,dt,onImpact){
   }
   if(shot.life>0)Impact.cover(s,shot,x,y,blasts);
   for(const c of s.cars){
-   if(shot.life<=0||c.hp<=0||c.id===shot.owner||immune(s,c,shot.owner)||Math.abs((shot.z||0)-(c.z||0))>18||Math.abs(c.x-shot.x)>84||Math.abs(c.y-shot.y)>84||!Impact.through(c,x,y,shot.x,shot.y,shot.z||0))continue;
+   if(shot.life<=0||c.hp<=0||c.id===shot.owner||immune(s,c,shot.owner)||(shot.lob?apart(s,shot,c)>18:Math.abs((shot.z||0)-(c.z||0))>(shot.vz===undefined?18:23))||Math.abs(c.x-shot.x)>84||Math.abs(c.y-shot.y)>84||!Impact.through(c,x,y,shot.x,shot.y,shot.z||0))continue;
    if(shot.kind==='rail'){
     if(shot.hitIds?.includes(c.id))continue;
     if(!shot.hitIds)shot.hitIds=[];
@@ -2914,7 +2955,7 @@ function step(s,inputs,dt,onImpact){
     s.arcs.push({x1:x,y1:y,z1:15+(shot.z||0),x2:c.x,y2:c.y,z2:15+(c.z||0),color:'#66e3ff',life:.28});
     let chain=null,bestD=190;
     for(const n of s.cars){
-     if(n.id===shot.owner||n.id===c.id||!n.hp||immune(s,n,shot.owner)||Math.abs((n.z||0)-(c.z||0))>28)continue;
+     if(n.id===shot.owner||n.id===c.id||!n.hp||immune(s,n,shot.owner)||apart(s,n,c)>28)continue;
      const nd=Math.hypot(n.x-c.x,n.y-c.y);
      if(nd<=bestD&&!coverBetween(s,c,n)){bestD=nd;chain=n;}
     }
@@ -3002,7 +3043,7 @@ function step(s,inputs,dt,onImpact){
    f.life-=dt*(sky.burn||1);
    if(f.life<=0)continue;
    for(const c of s.cars){
-    if(!c.hp||Math.abs((c.z||0)-(f.z||0))>16||Math.hypot(c.x-f.x,c.y-f.y)>f.r+14)continue;
+    if(!c.hp||apart(s,c,f)>16||Math.hypot(c.x-f.x,c.y-f.y)>f.r+14)continue;
     if(immune(s,c,f.owner)||c.id===f.owner&&(f.safe||f.life>4.9))continue;
     if(c.shield>0||c.juggernaut>0)continue;
     if(f.owner===0&&c.id&&c.frozen>0&&perk(s,s.cars[0],'thermal')){thermalShock(c);continue;}

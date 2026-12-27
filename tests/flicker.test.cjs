@@ -6,7 +6,7 @@ const {source,W}=require('./game-harness.cjs');
 // graphics card cannot tell which is in front. Collects the upright faces of a
 // map that streets.js places one by one (solid boxes meet only inside walls).
 function upright(id,models){
- const root={LCRArenas:require('../dist/arenas.js')};root.window=root;const box=vm.createContext(root);
+ const root={LCRArenas:require('../dist/arenas.js'),LCRHills:require('../dist/hills.js')};root.window=root;const box=vm.createContext(root);
  for(const f of ['landmark-meshes',...(models?['props']:[]),'streets','dressing'])vm.runInContext(source(f+'.js'),box);
  const s=W.create(0,id,'explore','full'),planes=new Map();
  const none=()=>{};

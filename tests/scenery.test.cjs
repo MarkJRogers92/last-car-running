@@ -4,7 +4,7 @@ const fs=require('node:fs'),vm=require('node:vm');
 const W=require('../dist/world.js'),A=require('../dist/arenas.js');
 
 function library(){
- const root=vm.createContext({LCRArenas:A});
+ const root=vm.createContext({LCRArenas:A,LCRHills:require('../dist/hills.js')});
  for(const f of ['landmark-meshes','streets']){
   vm.runInContext(fs.readFileSync(require.resolve('../dist/'+f+'.js'),'utf8'),root);
  }
@@ -123,6 +123,7 @@ test('each arena keeps complete side facades and only drops the footprint betwee
    assert.ok(groups.has(p),id+' '+p.style);
   }
   Object.assign(car,{x:building.x+building.w/2,y:building.y+building.h+23,a:0});
+  car.z=car.roadZ=A.terrainAt(s,car.x,car.y).z;
   const cam=draw(s);
   assert.equal(api.obstructs(building),false,id);
   const render=()=>{

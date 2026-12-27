@@ -2,7 +2,7 @@
 // Build 93: drivers behind glass, own fire, the last flat plants, two skies per arena and a lit turntable.
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
 const {setup,source,W}=require('./game-harness.cjs');
-globalThis.LCRArenas??=require('../dist/arenas.js');
+globalThis.LCRArenas??=require('../dist/arenas.js');globalThis.LCRHills??=require('../dist/hills.js');
 const P=require('../dist/props.js');
 const PREFS='lcr-prefs-v31',ARENAS=['mall','fossil','drivein','ironworks','suburbs','pier'];
 const Sky=(()=>{const box={};box.globalThis=box;vm.runInNewContext(source('sky.js'),box);return box.LCRSky;})();

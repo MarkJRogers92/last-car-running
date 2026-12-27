@@ -21,7 +21,7 @@ function modelRunner(){
 
 test('sky, surfaces, dressing and car models load before the scene that draws them',()=>{
  const html=source('index.html'),at=f=>html.indexOf('src="'+f+'.js?v=');
- assert.match(html,/BUILD 94/);
+ assert.match(html,/BUILD 95/);
  const order=['arenas','world','sky','materials','effects','roadgl','landmarks','landmark-meshes','streets','dressing','scene3d','sound','atlas','sprint','game'].map(at);
  assert.ok(order.every(i=>i>0));
  assert.deepEqual(order,[...order].sort((a,b)=>a-b));
@@ -99,7 +99,7 @@ test('dedicated boss bodies stay separate and Tidebreaker mounts equipment on it
 
 // Records the static scenery of a map, with or without the optional dressing.
 function scenery(id,dressed=true){
- const root={LCRArenas:require('../dist/arenas.js')};root.window=root;const box=vm.createContext(root);
+ const root={LCRArenas:require('../dist/arenas.js'),LCRHills:require('../dist/hills.js')};root.window=root;const box=vm.createContext(root);
  for(const f of ['landmark-meshes','streets',...(dressed?['dressing']:[])])vm.runInContext(source(f+'.js'),box);
  const s=W.create(0,id,'explore','full'),before=JSON.stringify(s),seen={triangles:0,groups:0,skins:new Set()};
  const finite=p=>{if(!p.flat(3).every(v=>typeof v!=='number'||Number.isFinite(v)))assert.fail('non-finite scenery');};

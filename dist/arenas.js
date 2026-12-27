@@ -803,13 +803,14 @@ function roadHeight(s,c,ox,oy,dt=1/60){
    if(b.vertical){c.x=b.x+side;c.vx*=-.18;}
    else{c.y=b.y+side;c.vy*=-.18;}
   }
-  c.z=c.roadZ=elevation(b,u);
+  c.z=c.roadZ=elevation(b,u);c.airVz=0;
   c.grade=c.z>0&&c.z<b.rise?-Math.sign(u)*b.rise/(b.reach-b.half)*(b.vertical?Math.sin(c.a):Math.cos(c.a)):0;
   return;
  }
  if(!s.hills?.length)return;
  const prev=terrainAt(s,ox,oy);
  let curr=terrainAt(s,c.x,c.y);
+ if(rolling(s)){rideLand(s,c,prev,curr,dt);return;}
  if(curr.z>(c.z||0)+22){
   const tx=terrainAt(s,c.x,oy).z<=(c.z||0)+22;
   const ty=terrainAt(s,ox,c.y).z<=(c.z||0)+22;
@@ -837,6 +838,54 @@ function roadHeight(s,c,ox,oy,dt=1/60){
   if(c.hp>0){c.vx-=curr.gx*165*dt;c.vy-=curr.gy*165*dt;}
  }
 }
+// Real hills. The wheels stay on the ground until it falls away faster than
+// the car can, which takes speed and a crest. Rolling down pays back what the
+// climb cost, along the way the wheels point.
+const FALL=300,PULL=300;
+const rolling=s=>s.hills?.[0]?.kind==='land';
+function rideLand(s,c,prev,curr,dt){
+ const z=c.z||0,rise=prev.gx*c.vx+prev.gy*c.vy;
+ if((c.airVz||0)!==0||z>curr.z+14){
+  if(!c.airVz)c.airVz=Math.min(0,rise)||-1e-3;
+  c.air=(c.air||0)+dt;
+  c.airVz-=(c.leap?FALL:520)*dt;c.z=z+c.airVz*dt;c.roadZ=curr.z;c.grade=0;
+  if(c.z<=curr.z&&c.leap&&c.air<.12)c.z=curr.z;
+  else if(c.z<=curr.z){
+   // How hard it lands depends on the slope that meets it.
+   const fall=c.airVz,hit=fall-(curr.gx*c.vx+curr.gy*c.vy),long=c.air;
+   if(c.leap?long>.75&&hit<-120:fall<-245)c.bigAir=true;
+   c.z=curr.z;c.airVz=0;c.air=0;delete c.leap;
+   if(hit<-70||long>.3)s.events.push({type:'land',car:c.id,x:c.x,y:c.y});
+  }
+  return;
+ }
+ const speed=Math.hypot(c.vx,c.vy);
+ if(speed>210&&c.hp>0){
+  // Where would the car be a moment from now if it left the road here?
+  const over=t=>prev.z+rise*t-FALL*.5*t*t-terrainAt(s,c.x+c.vx*t,c.y+c.vy*t).z;
+  if(over(.14)>1.1&&over(.3)>5){
+   c.airVz=rise||1e-3;c.air=0;c.leap=true;c.z=Math.max(curr.z,z+rise*dt);c.roadZ=curr.z;
+   if(over(.45)>11)s.events.push({type:'launch',car:c.id,x:c.x,y:c.y});
+   return;
+  }
+ }
+ c.z=c.roadZ=curr.z;c.air=0;
+ const ux=Math.cos(c.a),uy=Math.sin(c.a);
+ c.grade=curr.gx*ux+curr.gy*uy;
+ // Tyres hold a parked car, and most of a slope that runs across it.
+ if(c.hp>0&&speed>14){const along=c.grade*PULL*dt;c.vx-=ux*along;c.vy-=uy*along;}
+}
+// Does the ground come up between two points? Heights are at the bumper.
+function crest(s,x,y,z,u,v,w,lift=20){
+ if(!rolling(s))return false;
+ const n=Math.ceil(Math.hypot(u-x,v-y)/40);
+ for(let i=1;i<n;i++){const t=i/n;if(terrainAt(s,x+(u-x)*t,y+(v-y)*t).z>z+(w-z)*t+lift)return true;}
+ return false;
+}
+// How far something sits above the ground right under it, so that two cars on
+// one slope count as level with each other.
+const above=(s,q)=>(q.z||0)-(q.deck>=0?0:terrainAt(s,q.x,q.y).z);
+const apart=(s,a,b)=>rolling(s)?Math.abs(above(s,a)-above(s,b)):Math.abs((a.z||0)-(b.z||0));
 // Rounds fired along a grade follow the deck. A round fired sideways
 // can leave the railing and descend, without hitting a car underneath it.
 function trackShot(s,q,ox,oy){
@@ -854,6 +903,7 @@ function trackShot(s,q,ox,oy){
  }
  if(!s.hills?.length)return;
  const tz=terrainAt(s,q.x,q.y).z,oz=terrainAt(s,ox,oy).z,qz=q.z||0;
+ if(rolling(s)){if(q.lob)q.z=tz;else if(tz>qz+18){q.z=tz;q.life=0;q.dug=true;}return;}
  if(tz>qz+24){q.life=0;return;}
  if(Math.abs(tz-oz)<=22&&Math.abs(qz-oz)<=18)q.z=tz;
 }
@@ -884,7 +934,7 @@ function district(s,x,y){
 // A short-range visibility query for the driving graph. Gates and crates
 // are intentional shortcuts. Test a clearance box against the whole line.
 function passable(s,a,b,r=31){
- const dx=b.x-a.x,dy=b.y-a.y,hasHills=!!s.hills?.length;
+ const dx=b.x-a.x,dy=b.y-a.y,hasHills=!!s.hills?.length&&!rolling(s);
  if(hasHills){
   const len=Math.hypot(dx,dy),steps=Math.max(1,Math.ceil(len/45));
   let prevZ=terrainAt(s,a.x,a.y).z;
@@ -918,7 +968,8 @@ function grid(s){
  const cols=Math.floor(width/step),rows=Math.floor(height/step),n=cols*rows;
  const ox=left+(width-(cols-1)*step)/2,oy=top+(height-(rows-1)*step)/2;
  const pos=i=>({x:ox+i%cols*step,y:oy+Math.floor(i/cols)*step});
- const hasHills=!!s.hills?.length;
+ // Rolling ground can be driven anywhere, so only walls close it.
+ const hasHills=!!s.hills?.length&&!rolling(s);
  const zGrid=hasHills?new Float32Array(n):null;
  if(hasHills)for(let i=0;i<n;i++){const pt=pos(i);zGrid[i]=terrainAt(s,pt.x,pt.y).z;}
  const obstacles=s.props.filter(p=>p.kind==='wall'||p.kind==='fountain');
@@ -1089,5 +1140,5 @@ function route(s,c,target){
  c.way={x:p.x,y:p.y,approach:p.approach};c.wayId=target.id;c.routeUntil=s.time+.42;
  return c.way;
 }
-return {setup,layouts,terrainAt,heightOf:landHeight,roadHeight,trackShot,linkRide,district,path,route,passable,boxDistance,bridgeUV,elevation};
+return {setup,layouts,terrainAt,heightOf:landHeight,rolling,crest,above,apart,roadHeight,trackShot,linkRide,district,path,route,passable,boxDistance,bridgeUV,elevation};
 });
