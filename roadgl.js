@@ -22,7 +22,13 @@ uniform vec4 flashPos[8],flashCol[8]; // xyz, radius; rgb, intensity
 uniform float storm,time,dim;
 uniform vec4 weather; // wetness, rain, fog, storm
 uniform vec3 boostCol;
+uniform float studio; // 1 in the garage, where the car stands on a lit turntable
 uniform sampler2D grain;
+// The street behind the turntable keeps its colours but gives up the stage.
+float houseLights(vec2 p){return studio>0.?mix(1.,mix(1.,.66,smoothstep(74.,250.,distance(p,car[0].xy))),studio):1.;}
+// Bring strong light down as one colour. Squeezing red, green and blue on their
+// own is what used to turn an orange blast white.
+vec3 tame(vec3 c,float k){return c/(1.+max(c.r,max(c.g,c.b))*k);}
 // One explosion or one pair of headlights keeps its full strength. Where many
 // overlap, the total levels off instead of bleaching everything beneath it.
 float ceiling(float v,float knee,float room){return v<=knee?1.:(knee+room*(1.-exp(-(v-knee)/room)))/v;}
@@ -34,7 +40,22 @@ vec3 combatLight(vec2 p,float z){
   float t=max(0.,1.-length(vec3(p,z)-flashPos[i].xyz)/r);
   sum+=flashCol[i].rgb*flashCol[i].a*t*t;
  }
- return sum*(ceiling(max(sum.r,max(sum.g,sum.b)),1.75,.45));
+ return sum*(ceiling(max(sum.r,max(sum.g,sum.b)),1.30,.40));
+}
+// The same lights on a surface that faces somewhere. The near side catches the
+// blast, the far side keeps its own shade, so a car stays a car beside a fire.
+vec3 combatLit(vec3 p,vec3 n){
+ vec3 sum=vec3(0.);
+ for(int i=0;i<8;i++){
+  float r=flashPos[i].w;
+  if(r<=0.)break;
+  vec3 to=flashPos[i].xyz+vec3(0.,0.,12.)-p;
+  float d=length(to),t=max(0.,1.-d/r);
+  if(t<=0.)continue;
+  float near=smoothstep(10.,60.,d);
+  sum+=flashCol[i].rgb*flashCol[i].a*t*t*mix(.8,.16+1.08*max(0.,.22+.78*dot(n,to/max(d,1.))),near);
+ }
+ return sum*(ceiling(max(sum.r,max(sum.g,sum.b)),1.30,.40));
 }
 float noiseAt(vec2 p){return texture(grain,p/256.).r;}
 // The same noise with rounded crests, for ripples that must not look folded.
@@ -116,7 +137,7 @@ vec3 localLight(vec2 p){
 const groundLight=`
 void groundLight(vec2 p,out vec4 glow,out vec4 beam){
  vec3 cl=combatLight(p,0.);
-vec3 groundGlow=cl/(1.+cl*.75)+localLight(p)*.52*(1.-dim);
+vec3 groundGlow=tame(cl,.95)+localLight(p)*.52*(1.-dim);
  glow=vec4(groundGlow,1.);beam=vec4(0.);
  for(int i=0;i<carCount;i++){
   vec2 q=vehicleSpace(p,i);
@@ -167,7 +188,8 @@ void main(){
 // transform writes the map and tests every receiver, including elevated roads.
 const lightSpace=`
 uniform vec4 limits;
-vec3 keyWay(){return normalize(venue==1?vec3(.94,.31,.40):venue==2?vec3(.76,-.63,.24):venue==3?vec3(.80,.24,.42):venue==4?vec3(.83,.50,.48):venue==5?vec3(.63,.72,.38):vec3(.80,-.36,.45));}
+uniform vec3 keyDir;
+vec3 keyWay(){return normalize(keyDir);}
 vec3 projected(vec3 p){
  vec3 key=keyWay();
  return vec3((p.xy-p.z*(key.xy/key.z)-limits.xy)/limits.zw,1.-(p.z+32.)/1024.);
@@ -176,7 +198,6 @@ vec3 projected(vec3 p){
 const castVS=`#version 300 es
 precision highp float;
 precision highp int;
-uniform int venue;
 layout(location=0) in vec3 pos;
 `+lightSpace+`
 void main(){gl_Position=vec4(projected(pos)*2.-1.,1.);}
@@ -186,6 +207,11 @@ precision highp float;
 void main(){}
 `;
 const skyline=root.LCRSky.air+lightSpace+`
+uniform vec3 keyCol,skyFill,groundTint,warmCol,sheenCol;
+uniform vec4 cloudCol;
+uniform float snow;
+// Fresh snow at night. How much of it lies here is up to each surface.
+const vec3 fresh=vec3(.520,.590,.720);
 uniform highp sampler2DShadow shadeMap;
 uniform sampler2D spillMap;
 vec4 district(vec2 p){
@@ -236,17 +262,16 @@ vec3 horizonColor(vec3 ray){
   float wisps=rippleAt(clouds*vec2(7.8,12.1)-wind*1.7+drift*1.7+17.);
   float band=smoothstep(.085,.26,ray.z)*(1.-smoothstep(.57,.88,ray.z));
   float hazeLayer=smoothstep(.39,.78,.66*drift+.34*wisps)*band;
-  if(venue==1){
+  if(venue==1&&hour==0){
    float ribbons=smoothstep(.018,.16,col.g-col.r)*band;
    col+=vec3(.012,.119,.067)*ribbons*(drift+wisps-.86);
   }else{
-   vec3 cloud=venue==2?vec3(.83,.29,.20):venue==3?vec3(.58,.16,.065):venue==0?vec3(.46,.16,.41):vec3(.28,.37,.55);
-   col=mix(col,cloud,hazeLayer*.127);
+   col=mix(col,cloudCol.rgb,hazeLayer*cloudCol.a);
   }
  }
  return col;
 }
-vec3 keyTint(){return venue==1?vec3(.40,.62,.78):venue==2?vec3(1.25,.52,.24):venue==3?vec3(1.05,.42,.16):venue==4?vec3(.46,.56,.90):venue==5?vec3(.55,.94,.93):vec3(.62,.38,.74);}
+vec3 keyTint(){return keyCol;}
 // Warm and cool lamp light, from the same map that paints it on the road.
 vec3 lampLight(sampler2D map,vec2 at){vec2 q=texture(map,at).gb;return q.x*vec3(.95,.52,.20)+q.y*vec3(.14,.62,.95);}
 `;
@@ -316,10 +341,32 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  }
  base*=(.60+.80*skin.a)*(1.02+.52*wear)*(fine>0.?1.:.86+.28*grit);
  if(venue==0)base*=1.+.14*(texture(grain,(floor(p/28.)+.5)/256.,-16.).r-.5)*clamp(1.3-depth/700.,0.,1.);
+ base*=groundTint;
+ float lie=0.;
+ if(snow>0.&&!sea){
+  // It lies deep on open ground. On the road it lasts along the kerb and in
+  // worn patches between the wheel tracks, and the rain in the match melts it.
+  float kerb=1.-smoothstep(.55,.97,mark.r),patch_=smoothstep(.36,.60,wear+.30*(grit-.5));
+  lie=snow*mix(.96,min(.86,patch_*.66+kerb*.8)*(1.-.5*weather.x),lane);
+  base=mix(base,fresh*(.90+.20*grit)*(.86+.28*wear),lie);
+  water*=1.-lie;
+ }
  base*=mix(1.,.62,water*.8);
- vec2 slope=(skin.rg*2.-1.)*fine*(1.-water);
+ // The turntable: a dark polished disc let into the road, with a lit rim.
+ float disc=0.,rim=0.;
+ if(studio>0.){
+  float far=distance(p,car[0].xy),px=.35+depth*.0035;
+  disc=studio*(1.-smoothstep(58.-px,58.+px,far));
+  rim=studio*(1.-smoothstep(.55,.55+px,abs(far-59.6)));
+  float seam=studio*(1.-smoothstep(.10,.10+px*.7,abs(far-47.)))*.55;
+  float brushed=.86+.28*noiseAt(vec2(far*1.7,3.));
+  base=mix(base,vec3(.070,.072,.086)*brushed,disc);
+  base*=1.-.6*max(seam,studio*(1.-smoothstep(.9,.9+px,abs(far-58.3))));
+  water*=1.-disc;lie*=1.-disc;
+ }
+ vec2 slope=(skin.rg*2.-1.)*fine*(1.-water)*(1.-.75*lie)*(1.-disc);
  vec2 swell=vec2(rippleAt(p*.31+vec2(time*.18,time*.09)),rippleAt(p*vec2(.35,.07)+61.5+vec2(-time*.12,time*.15)))*.8+vec2(grit,noiseAt(p*vec2(.63,.11)))*.2-.5;
- if(water>.08&&!sea&&venue!=2&&venue!=3&&time>0.){
+ if(water>.08&&!sea&&(hour>0?weather.y>.3:venue!=2&&venue!=3)&&time>0.){
   vec2 cell=floor(p/42.),local=fract(p/42.)-.5;
   float seed=noiseAt(cell*13.7+.5);
   float ph=fract(time*.95+seed*7.1);
@@ -328,10 +375,11 @@ vec3 surface(vec2 p,float depth,vec3 ray){
   float ring=sin((d-ph*.42)*42.)*exp(-abs(d-ph*.42)*16.)*(1.-ph)*step(d,.48);
   swell+=normalize(local-off+1e-4)*ring*.42*water;
  }
- swell*=venue==0?.42:.8;
+ swell*=(venue==0?.42:.8)*(1.-.93*disc);
  vec2 warp=slope*.9+swell;
  if(sea)warp=vec2(sin(p.y*.23+p.x*.028-time*1.6),cos(p.y*.14-time*1.1+noiseAt(p*.031+vec2(time*.06,0.))*6.))*.7;
- float wet=sea?.91:mix((venue==0?.62:venue==1?.56:venue==3?.48:venue==4?.56:.36),.91,weather.x)*mix(.42,1.,lane);
+ float wet=sea?.91:mix((venue==0?.62:venue==1?.56:venue==3?.48:venue==4?.56:.36),.91,weather.x)*mix(.42,1.,lane)*(1.-.86*lie);
+ wet=mix(wet,.80,disc);
  // Three looks along the ripple blur a thin neon line instead of folding it.
  vec2 bend=warp*vec2(.008,.041)*(1.24-.80*water);
  if(optics[0].x>0.&&!sea)bend*=mix(1.08,.60,water)*vec2(1.,1.-.23*fine);
@@ -360,9 +408,15 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  color+=vec3(.22,.28,.42)*storm*(.25+.65*water);
  if(wide)color+=(mark.g*vec3(.36,.165,.05)+mark.b*vec3(.024,.174,.290))*(.62*relief+water*.36)*(1.-dim*.78);
  // Low beams rake across the surface, so its grain stands out in them.
- color+=vec3(.41,.385,.28)*(beam.x*(.30+.24*water)+1.5*(base.r+base.g+base.b)*max(.55*beam.x,beam.x-.75*dot(slope,beam.yz)));
+ color+=vec3(.41,.385,.28)*(beam.x*(.30+.24*water)+1.5*(1.-.66*lie)*(base.r+base.g+base.b)*max(.55*beam.x,beam.x-.75*dot(slope,beam.yz)));
  color*=glow.a;
- vec3 air=mist(normalize(ray.xy));
+ if(studio>0.){
+  // One lamp straight above, and the spill of the rim on the road round it.
+  float far=distance(p,car[0].xy);
+  color+=(base*1.5+.018)*vec3(1.,.96,.90)*studio*exp(-far*far/5200.);
+  color=color*houseLights(p)+vec3(1.,.72,.30)*(rim*1.9+studio*.10*exp(-abs(far-59.6)*.13)*(1.-.5*disc));
+ }
+ vec3 air=mist(normalize(ray.xy))*(1.-.30*studio);
  if(wide&&depth>1350.)air=mix(air,horizonColor(ray),smoothstep(1350.,2760.,depth));
  float fog=wide?smoothstep(mix(560.,270.,weather.z),mix(2700.,910.,weather.z),depth):.88*smoothstep(mix(335.,165.,weather.z),mix(1260.,560.,weather.z),depth);
  if(weather.z>.01)fog*=.82+.28*noiseAt(p*.0017+vec2(time*.022,time*.009));
@@ -373,7 +427,7 @@ void main(){
  vec3 ray=normalize(vec3(forward*(tilt.y+axis.y*tilt.x)+vec2(-forward.y,forward.x)*axis.x,axis.y*tilt.y-tilt.x));
  float t=eye.z/max(.001,-ray.z);
  vec3 c;
- if(ray.z>-.001||t>(wide?2840.:1390.))c=horizonColor(ray);
+ if(ray.z>-.001||t>(wide?2840.:1390.))c=horizonColor(ray)*(1.-.30*studio);
  else c=surface(eye.xy+ray.xy*t,t,ray);
  frag=vec4(c,1.);
 }`;
@@ -491,6 +545,8 @@ void main(){
  if(wide&&(rangeXY>=2820.||world.z<-.05))discard;
  float reflectionFade=flip<0.&&wide&&reflectionReach<2820.?1.-smoothstep(reflectionReach-160.,reflectionReach+160.,rangeXY):1.;
  if(reflectionFade<=.01)discard;
+ // Lines painted on the street stop at the turntable. Shadows and lamps do not.
+ if(studio>0.&&world.z<.44&&attr.y!=3.&&attr.y!=20.&&distance(world.xy,car[0].xy)<59.6)discard;
  // Depth-only cutaways require the same silhouette, without lighting.
  if(presence==0.){frag=vec4(0.);return;}
  if(attr.y==3.){
@@ -515,7 +571,7 @@ void main(){
   float light=0.;
   for(int i=0;i<carCount;i++)light+=headlights(world.xy,world.z,i);
   light*=ceiling(light,1.14,.3);
-  vec3 bounce=vec3(.65,.56,.41)*light+pools+combatLight(world.xy,world.z);
+  vec3 bounce=vec3(.65,.56,.41)*light+pools+combatLit(world,n);
   vec3 side=abs(n);
   vec2 plane=side.z>max(side.x,side.y)?world.xy:side.x>side.y?world.yz:world.xz;
   if(attr.y==8.||attr.y==9.){
@@ -563,7 +619,7 @@ void main(){
    vec3 r=reflect(-viewDir,n);
    float edge=1.-clamp(abs(dot(viewDir,n)),0.,1.);
    edge*=edge*edge;
-   vec3 sky=venue==2?vec3(.95,.43,.32):venue==3?vec3(1.,.55,.26):vec3(.38,.71,1.);
+   vec3 sky=hour>0?sheenCol*vec3(.54,.80,1.):venue==2?vec3(.95,.43,.32):venue==3?vec3(1.,.55,.26):vec3(.38,.71,1.);
    float strip=smoothstep(.90,1.,dot(r,vec3(-.37,.69,.62)));
    float horizon=1.-smoothstep(0.,.16,abs(r.z-.18));
    float sheen=smoothstep(.08,.74,r.z);
@@ -611,11 +667,16 @@ void main(){
     }
     base*=.30+1.40*skin.a;
    }
+   // Snow settles on roofs, kerbs and ledges. Paint on the road stays clear.
+   if(snow>0.&&n.z>.5&&(terrace||world.z>1.2)){
+    float cap=snow*smoothstep(.55,.86,n.z)*(terrace||layer==0||layer==6?smoothstep(.44,.66,mottling*.5+.5*noiseAt(plane*.031))*.72:.62+.34*smoothstep(.25,.55,mottling));
+    base=mix(base,fresh*(.90+.20*mottling),cap);bump=normalize(mix(bump,n,cap*.8));
+   }
    vec3 key=keyWay(),tone=keyTint();
    float sun=daylight(world+n*4.,rangeXY);
    // The moon or sun rakes across the relief, the sky fills from above, and
    // the nearest street lamps wash up the walls.
-   vec3 fill=(venue==0||venue==4?vec3(1.02,1.02,1.16):vec3(.92,.92,.98))*grime*(1.+.30*(bump.z-n.z))*(1.-dim*.75);
+   vec3 fill=(venue==0||venue==4?vec3(1.02,1.02,1.16):vec3(.92,.92,.98))*skyFill*grime*(1.+.30*(bump.z-n.z))*(1.-dim*.75);
    fill*=.74+.26*sun;
    fill+=tone*(1.08*sun*max(0.,dot(bump,key))-.095)*(1.-dim*.75);
    if(wide)fill+=lampLight(street,(world.xy-limits.xy)/limits.zw)*1.35*(1.-smoothstep(70.,250.,world.z))*(1.+dot(bump-n,vec3(.4,.3,.9)))*(1.-dim*.75);
@@ -659,6 +720,7 @@ void main(){
   if(flip<0.)opacity*=1.-fade;
   else col=mix(col,horizonColor(normalize(world-eye)),fade);
  }
+ col*=houseLights(world.xy);
  frag=vec4(col,opacity*presence*reflectionFade);
 }`;
 
@@ -724,7 +786,7 @@ void main(){
   col.r=mix(col.r,texture(src,uv-c*edge*.011).r,.6);
   col.b=mix(col.b,texture(src,uv+c*edge*.011).b,.6);
  }
- col+=texture(glow,uv).rgb*(bloom+mood.z*.26+mood.w*.30);
+ col+=texture(glow,uv).rgb*(bloom+mood.z*.26+mood.w*.10);
  float lum=dot(col,vec3(.2126,.7152,.0722));
  col=mix(col+lift*(1.-smoothstep(0.,.42,lum)),col*gain,smoothstep(0.,.62,lum));
  col=mix(vec3(dot(col,vec3(.2126,.7152,.0722))),col,1.10-mood.x*.28);
@@ -732,7 +794,7 @@ void main(){
  if(mood.y>0.){col=mix(col,col*vec3(.78,.94,1.22)+vec3(.02,.04,.09),mood.y*.42);}
  if(mood.z>0.){col*=mix(vec3(1.),vec3(1.12,1.03,.86),mood.z*.55);}
  // A hit on the player lights the edges. The fight in the middle stays clear.
- if(mood.w>0.){col+=vec3(.22,.19,.16)*mood.w*(.25+1.1*smoothstep(.18,.62,length(c)));}
+ if(mood.w>0.){col+=vec3(.26,.15,.09)*mood.w*smoothstep(.26,.70,length(c));}
  col=max(col,0.);
  // Untouched up to mid grey, then a shoulder that keeps hue in the highlights.
  float top=max(col.r,max(col.g,col.b));
@@ -853,16 +915,84 @@ in vec2 radial;
 in vec2 st;
 in float crush;
 out vec4 frag;
+// How much of the reflected world one pixel covers. Set before anything reads
+// a reflection: a single point of the skyline would sparkle on curved panels.
+float spread=0.;
+uniform vec4 cabin,seat;    // rear x, front x, sill and roof; half-width, driver x, bare panes, someone inside
+uniform vec3 skin3,hair3,suit3;
+uniform vec2 roll;          // the driver leans with the steering
+float ball(vec3 o,vec3 d,vec3 c,vec3 size){
+ o=(o-c)/size;d/=size;
+ float a=dot(d,d),b=dot(o,d),q=b*b-a*(dot(o,o)-1.);
+ return q<0.?-1.:(-b-sqrt(q))/a;
+}
+// The inside of the car, traced from the window inward: two seats, a wheel, the
+// driver, and daylight through the glass on the far side.
+vec4 inside(vec3 o,vec3 d,vec3 light){
+ light*=1.-.58*studio; // the showroom lamps stay outside
+ float mid=(cabin.x+cabin.y)*.5,tall=cabin.w-cabin.z,k=tall/7.;
+ vec3 low=vec3(cabin.x,-seat.x,cabin.z-9.*k),high=vec3(cabin.y,seat.x,cabin.w);
+ vec3 far=(mix(low,high,step(vec3(0.),d))-o)/(d+vec3(1e-5)*(step(vec3(0.),d)*2.-1.));
+ float t=max(0.,min(far.x,min(far.y,far.z)));
+ vec3 at=o+d*t;
+ bool pane=far.z>min(far.x,far.y)&&at.z>cabin.z+.4&&at.z<cabin.w-tall*.12;
+ vec3 trim=mix(vec3(.050,.045,.058),vec3(.105,.090,.105),smoothstep(low.z,high.z,at.z));
+ vec3 col=trim*(.60+light*.95);
+ float clear=pane?1.:0.;
+ if(at.x>cabin.y-.5&&at.z<cabin.z+.4&&at.z>cabin.z-3.*k)col+=vec3(.05,.30,.34)*(.35+.65*step(.5,fract(at.y*.6)))*state.z*.5; // dials
+ float turn=clamp(roll.y,-.6,.6);
+ vec3 head=vec3(seat.y,-seat.x*.46+turn*1.6*k,cabin.z+tall*.27);
+ vec3 n=vec3(0.,0.,1.),paint=vec3(0.);float best=t,hit=0.;
+ for(int i=0;i<2;i++){
+  // Seat backs with their headrests, for the driver and an empty one.
+  vec3 c=vec3(seat.y-3.6*k,seat.x*.46*float(i*2-1),cabin.z-3.4*k),z=vec3(1.5,3.7,5.2)*k;
+  float q=ball(o,d,c,z);
+  if(q>0.&&q<best){best=q;hit=1.;n=normalize((o+d*q-c)/(z*z));paint=vec3(.115,.075,.085);}
+  c.z=cabin.z+tall*.36;z=vec3(1.,1.9,1.35)*k;q=ball(o,d,c,z);
+  if(q>0.&&q<best){best=q;hit=1.;n=normalize((o+d*q-c)/(z*z));paint=vec3(.14,.095,.10);}
+ }
+ if(seat.w>0.){
+  vec3 c=head+vec3(-.7,0.,-4.9)*k,z=vec3(1.9,3.7,3.5)*k;float q=ball(o,d,c,z);
+  if(q>0.&&q<best){best=q;hit=1.;n=normalize((o+d*q-c)/(z*z));paint=suit3;}
+  z=vec3(1.75,1.62,2.05)*k;q=ball(o,d,head,z);
+  if(q>0.&&q<best){best=q;hit=1.;vec3 h=o+d*q-head;n=normalize(h/(z*z));paint=h.z>1.05*k?hair3:skin3;
+   if(h.x>.6*k&&h.z>-.05*k&&h.z<.62*k&&abs(abs(h.y)-.66*k)<.50*k)paint=vec3(.02,.02,.03);
+   else if(h.x>.6*k&&abs(h.z+.95*k)<.12*k&&abs(h.y)<.55*k)paint*=.45;}
+  c=head+vec3(-.62,0.,.42)*k;z=vec3(1.80,1.90,1.95)*k;q=ball(o,d,c,z);
+  if(q>0.&&q<best){vec3 h=o+d*q-head;if(h.x<.05*k||h.z>.92*k){best=q;hit=1.;n=normalize((o+d*q-c)/(z*z));paint=hair3;}}
+  // Hands and rim of the wheel, a thin ring just below the sill line.
+  vec3 w=vec3(seat.y+4.6*k,-seat.x*.46,cabin.z-.7*k),up=normalize(vec3(-1.,0.,.42));
+  float m=dot(w-o,up)/dot(d,up);vec3 g=o+d*m-w;float r=length(g);
+  if(m>0.&&m<best&&abs(r-2.7*k)<.36*k){best=m;hit=1.;n=-up;float a=atan(g.y,g.z)-turn*2.;paint=abs(abs(a)-1.05)<.30?skin3:vec3(.05);}
+ }
+ if(hit>0.){
+  float top=.5+.5*n.z,rim=pow(1.-abs(dot(n,d)),3.);
+  col=paint*((light+.16)*(.42+1.05*top)+vec3(.10,.26,.30)*max(0.,n.x)*state.z)+light*rim*.16;clear=0.;
+ }
+ return vec4(col,clear);
+}
 vec3 around(vec3 r,float rough){
  // What the lacquer sees: the real sky above, wet road below, and two long
  // rows of lamps that slide over the bodywork as the car turns.
  vec3 low=haze*.42+vec3(.012,.011,.02);
- vec3 c=r.z>-.03?skyAt(r,1.45+4.15*rough)*1.20:low;
+ float wide1=log2(1.+spread*vec2(textureSize(dome,0)).x*.24);
+ vec3 c=r.z>-.03?skyAt(r,max(1.45+4.15*rough,wide1))*1.20:low;
  c=mix(low,c,smoothstep(-.10-.6*rough,.03+.6*rough,r.z));
- vec3 tone=venue==2?vec3(1.,.66,.46):venue==3?vec3(1.,.68,.40):vec3(.70,.88,1.);
+ vec3 tone=sheenCol;
  float over=smoothstep(.30,.92,r.z);
- float lamp=smoothstep(.80,1.,sin(r.x*9.+.6))*smoothstep(.18,.5,r.z)*(1.-smoothstep(.72,.95,abs(r.y)));
- return c+tone*(.20*over+mix(1.05*lamp,.12*over,rough));
+ float lamp=(1.-smoothstep(.05,.30,spread))*smoothstep(.80,1.,sin(r.x*9.+.6))*smoothstep(.18,.5,r.z)*(1.-smoothstep(.72,.95,abs(r.y)));
+ c+=tone*(.20*over+mix(1.05*lamp,.12*over,rough));
+ if(studio>0.){
+  // Two long softboxes over the car and a low one by the camera. They stay
+  // put while the turntable turns, so their edges trace every curve.
+  float soft=.05+.55*rough+spread*2.2;
+  vec2 q=r.xy/max(r.z,.05);
+  q=vec2(dot(q,car[0].zw),dot(q,vec2(-car[0].w,car[0].z)));
+  float bars=(1.-smoothstep(1.9,1.9+soft*3.,abs(q.x-.1)))*(1.-smoothstep(.17,.17+soft,abs(abs(q.y)-.62)))*smoothstep(.05,.16,r.z);
+  float side=dot(r.xy,vec2(-forward.y,forward.x)),low=(1.-smoothstep(.035,.035+soft*.6,abs(r.z-.20)))*(1.-smoothstep(.34,.34+soft,abs(side+.42)))*step(dot(r.xy,forward),.35);
+  c=c*(1.-.35*studio)+studio*(vec3(1.,.985,.96)*bars*1.75+vec3(.86,.93,1.)*low*.85)*(1.-.55*rough);
+ }
+ return c;
 }
 void main(){
  float d=1./gl_FragCoord.w;
@@ -874,10 +1004,19 @@ void main(){
  if(axle.z<0.&&!panel)discard;
  vec3 view=normalize(eye-world);
  vec3 n,col,mask=vec3(0.);
+ float seam=0.;
  if(body){
   n=texture(bump,st).xyz*2.-1.;
+  // The picture of the surface is compressed in blocks, and lacquer magnifies
+  // them. Smooth it where the panel is smooth; keep every crease and louvre.
+  vec3 even=texture(bump,st,2.6).xyz*2.-1.;
+  float same=dot(normalize(even+vec3(1e-4)),normalize(n+vec3(1e-4)));
+  seam=1.-smoothstep(.80,.97,same);
+  n=mix(n,even,smoothstep(.955,.985,same));
   col=texture(skin,st).rgb;
   mask=texture(parts,st).rgb;
+  // One car's panes were painted dark but never marked as glass.
+  if(seat.z>0.&&mask.r<.3&&mask.g<.3&&local.z>cabin.z-.6&&local.z<cabin.w&&local.x>cabin.x&&local.x<cabin.y&&abs(local.y)>1.)mask.b=max(mask.b,1.-smoothstep(.11,.17,max(col.r,max(col.g,col.b))));
   // Panes reflect as one smooth sheet; fine louvres would only shimmer.
   // Glass takes the shape of the pane itself. The noise in its picture only sparkles.
   vec3 pane=normalize(cross(dFdx(local),dFdy(local)));
@@ -896,6 +1035,9 @@ void main(){
  // Where the bump map turns faster than the pixels can follow, soften the shine.
  vec3 bx=dFdx(n),by=dFdy(n);
  float rough=max(smoothstep(.02,.45,dot(bx,bx)+dot(by,by)),wide?smoothstep(760.,1750.,range)*.44:0.);
+ vec3 bounced=reflect(-view,n);
+ spread=min(2.,max(length(dFdx(bounced)),length(dFdy(bounced))));
+ rough=max(max(rough,.62*smoothstep(.10,.80,spread)),seam*.72);
  float bright=max(col.r,max(col.g,col.b));
  float stage=state.x;
  float gloss=0.,metal=0.;
@@ -963,14 +1105,23 @@ void main(){
  float beam=0.;
  for(int i=0;i<carCount;i++)beam+=headlights(world.xy,world.z,i);
  beam*=ceiling(beam,1.14,.3);
- vec3 fire=combatLight(world.xy,world.z);
- if(optics[0].x>0.)fire/=1.+fire*.44;
+ vec3 fire=combatLit(world,n);
+ fire=tame(fire,.80);
  vec3 key=normalize(vec3(-.37,.69,.62));
- vec3 warm=venue==2?vec3(1.,.74,.60):venue==3?vec3(1.,.76,.58):vec3(.86,.94,1.);
+ vec3 warm=warmCol;
  float up=n.z*.5+.5;
- vec3 light=mix(vec3(.27,.25,.33),vec3(.70,.72,.82),up*up)*(.9+sun*.1)*(1.-dim*.65)+warm*.46*max(0.,dot(n,key))*(1.-dim*.65)+vec3(.65,.56,.41)*beam+pools*1.4+fire;
+ vec3 light=mix(vec3(.27,.25,.33),vec3(.70,.72,.82),up*up)*skyFill*(.9+sun*.1)*(1.-dim*.65)+warm*.46*max(0.,dot(n,key))*(1.-dim*.65)+vec3(.65,.56,.41)*beam+pools*1.4+fire;
  light+=keyTint()*(.42*sun*max(0.,dot(n,keyWay())))*(1.-dim*.75);
  light+=vec3(.14,.18,.28)*storm*(.4+.6*max(0.,n.z));
+ if(studio>0.){
+  // White light from over the camera's shoulder shows the paint as it is. A
+  // cool one behind draws the roofline out of the dark street.
+  vec3 left=vec3(forward.y,-forward.x,0.),ahead=vec3(forward,0.);
+  float lead=max(0.,dot(n,normalize(left*.62-ahead*.70+vec3(0.,0.,.72)))),back=max(0.,dot(n,normalize(ahead*.75-left*.45+vec3(0.,0.,.50))));
+  light=mix(light,light*.42+vec3(.30,.30,.33)+vec3(1.,.97,.93)*(.74*lead+.20*max(0.,n.z))+vec3(.45,.66,1.)*.42*back,studio);
+  // Turned down for pale paint, the way a photographer would, so white keeps its shape.
+  light*=1.-.34*studio*smoothstep(.30,.85,dot(col,vec3(.30,.59,.11)));
+ }
  float nv=clamp(dot(n,view),0.,1.),f=1.-nv;
  float fresnel=f*f;fresnel*=fresnel*f;
  vec3 r=reflect(-view,n);
@@ -991,7 +1142,7 @@ void main(){
    float edge=max(abs(uv.x-.5),abs(uv.y-.5));
    if(edge<.5&&depth>8.){
     vec4 streetView=texture(mirror,uv);
-    float weight=streetView.a*(1.-smoothstep(.41,.5,edge))*(1.-smoothstep(280.,480.,range))*(1.-rough);
+    float weight=streetView.a*(1.-smoothstep(.41,.5,edge))*(1.-smoothstep(280.,480.,range))*(1.-rough)*(1.-smoothstep(.04,.20,spread));
     seen=mix(seen,streetView.rgb*1.32,.64*weight);
    }
   }
@@ -1000,7 +1151,7 @@ void main(){
   // Clear coat catches the same key as the building fronts. A narrow
   // horizon line reveals the change of curvature at a fender or door.
   float hot=pow(max(0.,dot(r,keyWay())),mix(114.,14.,rough))*sun;
-  float hairline=1.-smoothstep(.009,.038+rough*.09,abs(r.z-.11));
+  float hairline=(1.-smoothstep(.009+spread*.5,.038+rough*.09+spread,abs(r.z-.11)))/(1.+spread*9.);
   vec3 rim=keyTint()*hot*1.16+warm*(.12+.33*fresnel)*hairline*(1.-rough);
   float flake=(grit-.5)*.046*(1.-rough)*(1.-smoothstep(90.,245.,range));
   lit=mix(lit,deep*(.93+flake)+seen*(.31+.69*fresnel)+warm*glint*1.12+rim,gloss);
@@ -1012,6 +1163,15 @@ void main(){
    float belt=smoothstep(8.,24.,local.z);
    vec3 tinted=vec3(.017,.037,.065)*light+seen*(.36+.56*fresnel)+warm*glint*.77+rim*.42;
    tinted+=(city+windowLight*.35)*(.085+.36*belt)*(1.-.60*rough);
+   if(flip>0.&&range<620.&&seat.x>0.&&way.z<.88&&local.x>cabin.x-3.&&local.x<cabin.y+3.&&local.z>cabin.z-2.){
+    // Look in through the pane. A steep view is clear; a glancing one is all sky.
+    vec3 way3=normalize(vec3(dot(-view,at[1]),dot(-view,at[2]),dot(-view,at[3])));
+    vec4 room=inside(local,way3,light);
+    vec3 beyond=skyAt(normalize(vec3(-view.xy,max(.05,-view.z))),4.)*.62+vec3(.02,.035,.05);
+    room.rgb=mix(room.rgb,beyond,room.a);
+    vec3 sheen=seen*(.10+.90*fresnel)+city*(.05+.20*belt+.55*fresnel)*(1.-.6*rough)+warm*glint*.9+rim*.5;
+    tinted=mix(tinted,room.rgb*vec3(.74,.90,.94)+sheen,1.-smoothstep(430.,620.,range));
+   }
    if(stage>.5||damage.y>.12){
     float wear=damage.y>0.?damage.y:1.;
     // Cracks spread from one point low on each pane.
@@ -1056,7 +1216,7 @@ void main(){
  }
  // Under a red sky a warm car sinks into the backdrop. A cool light from
  // behind draws its outline there. Every other venue has contrast enough.
- if(wide&&(venue==2||venue==3)&&wreck.x<=0.){
+ if(wide&&(venue==2||venue==3)&&hour==0&&wreck.x<=0.){
   float back=pow(f,5.)*smoothstep(-.35,.45,n.z)*(1.-lamp)*(1.-.45*rough);
   lit+=vec3(.26,.66,1.08)*back*(body?1.:.45)*(1.-dim*.5);
  }
@@ -1139,7 +1299,7 @@ void main(){
  vec3 beam=vec3(0.);
  for(int i=0;i<carCount;i++)beam+=vec3(.65,.56,.41)*headlights(place.xy,place.z,i);
  vec3 flash=combatLight(place.xy,place.z);
- lightUp=keyTint()*.55+vec3(.30,.32,.42)+beam*.5+flash/(1.+flash*.6)*.75+vec3(.3,.36,.5)*storm;
+ lightUp=keyTint()*.55+vec3(.30,.32,.42)*skyFill+beam*.5+tame(flash,.6)*.75+vec3(.3,.36,.5)*storm;
    float fog=wide?smoothstep(mix(345.,190.,weather.z),mix(2630.,980.,weather.z),far)*.95:smoothstep(mix(145.,95.,weather.z),mix(1100.,530.,weather.z),far)*.8;
  air=mist(normalize(place.xy-eye.xy))*fog;
  color.rgb*=1.-fog;lightUp*=1.-fog*.4;fire*=1.-fog*.55;
@@ -1165,8 +1325,10 @@ void main(){
  float cover=v.r*color.a*base;
  // Thin edges let more light through than the thick middle.
  vec3 smoke=color.rgb*lightUp*(.34+1.10*v.g)+air;
+ // Fire deep inside lights the smoke around it.
+ if(fire>0.){vec2 q=clamp(vec2(at.x,-at.y)*.5+.5,.06,.94);float ember=textureLod(films,vec3((vec2(mod(play.x,8.),floor(play.x/8.))+q)/8.,play.z),3.).b;smoke+=vec3(.95,.27,.055)*ember*fire*(.25+.75*v.g)*.55;}
  float t=v.b*abs(fire)*base;
- vec3 hot=fire<0.?color.rgb*t*2.2+t*t*.8:vec3(1.30,.33,.04)*t+vec3(1.05,.78,.20)*t*t+vec3(.12,.25,.40)*t*t*t*t;
+ vec3 hot=fire<0.?color.rgb*t*2.2+t*t*.8:vec3(1.42,.27,.025)*t*(.35+.65*t)+vec3(.95,.74,.13)*t*t*t+vec3(.25,.42,.55)*pow(t,7.);
  vec3 c=smoke*cover*(1.-.55*min(1.,t))+hot*(.85+hdr*.35);
  if(cover+t<.003)discard;
  frag=vec4(c,cover);
@@ -1303,12 +1465,20 @@ void main(){
   vec2 texel=uv*vec2(textureSize(skin,0)),du=dFdx(texel),dv=dFdy(texel);
   float hole=(c.a-.1)/.9*(1.+.17*clamp(.5*log2(max(dot(du,du),dot(dv,dv))),0.,5.));
   // A spray of leaves seen edge-on would be a streak. The core stands behind it.
-  if(finishKind>3.5&&uv.x<.75)hole*=smoothstep(.06,.32,abs(dot(normalize(cross(dFdx(world),dFdy(world))),normalize(eye-world))));
+  bool spray=finishKind<5.5?uv.x<.75:uv.y<.75?uv.x<.75:uv.x>.875&&uv.y<.875;
+  if(finishKind>3.5&&spray)hole*=smoothstep(.06,.32,abs(dot(normalize(cross(dFdx(world),dFdy(world))),normalize(eye-world))));
   hole=smoothed>0.?clamp((hole-.5)/max(fwidth(hole),.06)+.5,0.,1.):step(.5,hole);
   thin*=hole;
   if(thin<.12)discard;
   lamp=0.;gloss=.28;
   coat=finishKind>4.5&&uv.x>.875&&uv.y>.5?0.:1.;
+  if(finishKind>5.5){
+   // Pots and palms: only the blossom is tinted, and the last corner is bulbs.
+   lamp=uv.x>.875&&uv.y>.875?1.:0.;
+   coat=uv.x>.875&&uv.y<.875&&uv.y>.75?1.:0.;
+   // Light comes through a leaf from behind.
+   if(uv.x<.5&&uv.y>.75)c.rgb*=1.+.35*max(0.,dot(normalize(world-eye),keyWay()));
+  }
  }
  vec3 base=mix(c.rgb,c.rgb*tint.rgb,coat),n=normalize(normal),viewDir=normalize(eye-world);
  if(finishKind==2.){
@@ -1317,13 +1487,14 @@ void main(){
   float rail=smoothstep(.11,.35,c.g-c.b)*smoothstep(.04,.17,c.r-c.g);
   base=mix(c.rgb,tint.rgb*c.r,rail);
  }
+ if(snow>0.&&(finishKind<.5||finishKind>2.5))base=mix(base,fresh*(.9+.2*noiseAt(world.xy*.13)),snow*(1.-lamp)*smoothstep(.42,.80,n.z+.22*(noiseAt(world.xy*.21+world.z*.1)-.5))*.88);
  float light=0.;
  for(int i=0;i<carCount;i++)light+=headlights(world.xy,world.z,i);
  light*=ceiling(light,1.14,.3);
- vec3 pools=localLight(world.xy)*(1.-dim*.75),bounce=vec3(.65,.56,.41)*light+pools+combatLight(world.xy,world.z);
+ vec3 pools=localLight(world.xy)*(1.-dim*.75),bounce=vec3(.65,.56,.41)*light+pools+combatLit(world,n);
  vec3 key=keyWay(),tone=keyTint();
  float sun=daylight(world,rangeXY);
- vec3 fill=(venue==0||venue==4?vec3(1.02,1.02,1.16):vec3(.92,.92,.98))*(.84+.26*n.z);
+ vec3 fill=(venue==0||venue==4?vec3(1.02,1.02,1.16):vec3(.92,.92,.98))*skyFill*(.84+.26*n.z);
  fill*=.80+.20*sun;
  fill+=tone*(1.08*sun*max(0.,dot(n,key))-.10);
  fill+=district(world.xy).rgb*.78*(1.-smoothstep(50.,180.,world.z));
@@ -1348,8 +1519,10 @@ void main(){
  vec2 out2=normalize(world.xy-eye.xy);
   col=mix(col,mist(out2),smoothstep(mix(345.,190.,weather.z),mix(2630.,980.,weather.z),rangeXY)*mix(.97,.86,lamp));
  if(rangeXY>1970.)col=mix(col,horizonColor(normalize(world-eye)),smoothstep(1970.,2820.,rangeXY));
+ col*=houseLights(world.xy);
  frag=vec4(col,thin);
 }`;
+const moodOf=s=>root.LCRSky.mood(venueIndex(s),root.LCRSky.hour(s));
 const venueIndex=s=>s.arena==='pier'?5:s.arena==='suburbs'?4:s.arena==='ironworks'?3:s.arena==='drivein'?2:s.arena==='fossil'?1:0;
 function pipeline(gl){
  const colors=new Map(),stride=10;
@@ -1363,7 +1536,7 @@ function pipeline(gl){
   gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
   const u={p};
-  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','optics','carCount','flashPos','flashCol','storm','weather','roof','brokenLamps','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','damage','paddle','state','door','coat','wrap','shade','grimeLevel','reflectionReach','finishKind','skin','bump','parts','glowMap','beamMap','films','wreck','struck','veil','unit','plan','smoothed','shadeMap','spillMap'])u[name]=gl.getUniformLocation(p,name);
+  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','optics','carCount','flashPos','flashCol','storm','weather','roof','brokenLamps','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','hour','studio','airTo','airGlow','keyDir','keyCol','skyFill','groundTint','warmCol','sheenCol','cloudCol','snow','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','damage','paddle','state','door','coat','wrap','shade','grimeLevel','cabin','seat','skin3','hair3','suit3','reflectionReach','finishKind','skin','bump','parts','glowMap','beamMap','films','wreck','struck','veil','unit','plan','smoothed','shadeMap','spillMap'])u[name]=gl.getUniformLocation(p,name);
   u.dents=gl.getUniformLocation(p,'dents[0]');
   gl.useProgram(p);gl.uniform1i(u.shadeMap,4);gl.uniform1i(u.spillMap,5);
   gl.uniform1i(u.grain,0);gl.uniform1i(u.mirror,1);gl.uniform1i(u.signs,2);gl.uniform1i(u.street,3);gl.uniform1i(u.plan,15);gl.uniform1i(u.dome,9);gl.uniform1i(u.detail,10);gl.uniform1i(u.glowMap,11);gl.uniform1i(u.beamMap,12);gl.uniform1i(u.films,13);gl.uniform1f(u.presence,1);
@@ -1444,16 +1617,8 @@ function pipeline(gl){
    gl.bindTexture(gl.TEXTURE_2D,from.tex);gl.uniform2f(u.px,1/from.w,1/from.h);
    gl.drawArrays(gl.TRIANGLES,0,3);
   };
-  // Shadow tint, highlight tint and glow strength for each venue.
-  const looks=[
-   [[.010,.004,.026],[1.03,.99,1.02],.80],
-   [[.000,.014,.026],[1.05,1.01,.95],.76],
-   [[.020,.002,.022],[1.06,.99,.96],.82],
-   [[.024,.006,.004],[1.07,.99,.91],.82],
-   [[.002,.008,.030],[1.05,1.00,.95],.76],
-   [[.002,.014,.020],[1.02,1.01,1.04],.84]
-  ];
-  function show(venue,rush,mood=[0,0,0,0]){
+  // `look` is the mood's shadow tint, highlight tint and glow strength.
+  function show(look,rush,mood=[0,0,0,0]){
    gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.BLEND);gl.bindVertexArray(null);
    gl.bindFramebuffer(gl.READ_FRAMEBUFFER,draw);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,full.fb);
    gl.blitFramebuffer(0,0,full.w,full.h,0,0,full.w,full.h,gl.COLOR_BUFFER_BIT,gl.NEAREST);
@@ -1465,7 +1630,7 @@ function pipeline(gl){
    gl.useProgram(up.p);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
    for(let i=chain.length-1;i;i--)pass(up,chain[i],chain[i-1]);
    gl.disable(gl.BLEND);
-   const [lift,gain,bloom]=looks[venue];
+   const [lift,gain,bloom]=look;
    gl.useProgram(out.p);gl.uniform3fv(out.lift,lift);gl.uniform3fv(out.gain,gain);
    gl.uniform1f(out.bloom,bloom*1.12);gl.uniform1f(out.rush,rush);gl.uniform4fv(out.mood,mood);
    gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,chain[0].tex);
@@ -1736,7 +1901,7 @@ function pipeline(gl){
  // One resident arena. Each range is a whole block or landmark. Keep the
  // original order in both passes and reuse GPU storage on a change of map.
  const blocks=batch(),glows=batch();
- let recording=false,resident=null,active=false,standing=[];
+ let recording=false,resident=null,shadowed=0,active=false,standing=[];
  const ranges=[],fading=[];
  // During the scene, units 4 and 5 are idle until the final glow composite.
  // Reuse them for one resident arena. Neither image is remade while driving.
@@ -1783,7 +1948,7 @@ function pipeline(gl){
    allocated=true;
    gl.viewport(0,0,edge,edge);gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
    gl.clear(gl.DEPTH_BUFFER_BIT);
-   gl.useProgram(cast.p);gl.uniform1i(cast.venue,venueIndex(s));
+   gl.useProgram(cast.p);gl.uniform3fv(cast.keyDir,moodOf(s).key);
    gl.uniform4f(cast.limits,b.left,b.top,b.width,b.height);
    gl.bindVertexArray(blocks.vao);
    // Leave out stand-in blocks, moving set pieces and anything that can fall.
@@ -1898,7 +2063,12 @@ function pipeline(gl){
  }
  function prepare(s,build){
   stock?.warmSignal(s);
-  if(resident===s.mapName){printPoster(s);return;}
+  const sunny=root.LCRSky.hour(s);
+  if(resident===s.mapName){
+   // The shadows of the same streets fall another way under another sky.
+   if(shadowed!==sunny){shadowed=sunny;lightField.bake(s);}
+   printPoster(s);return;
+  }
   printSigns(s);printPoster(s);
   ranges.length=0;material=0;recording=true;
   for(const b of [blocks,glows]){b.n=0;b.verts??=new Float32Array(stride*12288);}
@@ -1910,14 +2080,15 @@ function pipeline(gl){
    const count=blocks.n/stride-a,lights=glows.n/stride-b;
    if(count||lights)ranges.push({x,y,r,a,b,count,lights,footprint,standin,only,mesh,box:bounds(a,b)});
   };
-  standing=[...(root.LCRProps?.fixed(s)||[]),...(root.LCRProps?.cover?.(s)||[])];stock?.fill(standing);
+  standing=[...(root.LCRProps?.fixed(s)||[]),...(root.LCRProps?.cover?.(s)||[])];
   sheets=new Map();try{build(group);}finally{recording=false;sheets=null;}
+  standing.push(...(root.LCRDressing?.potted||[]));stock?.fill(standing);
   for(const b of [blocks,glows]){
    gl.bindBuffer(gl.ARRAY_BUFFER,b.buffer);
    if(b.n)gl.bufferData(gl.ARRAY_BUFFER,b.verts,gl.STATIC_DRAW,0,b.n);
    b.verts=null;
   }
-  lightField.bake(s);
+  lightField.bake(s);shadowed=sunny;
   resident=s.mapName;
  }
  // A block that comes between the lens and the driver fades out over a few
@@ -1974,8 +2145,8 @@ function pipeline(gl){
   }
   gl.uniform1f(scene.presence,1);
  }
- const fog=[[.106,.098,.172],[.149,.255,.347],[.317,.15,.215],[.25,.105,.095],[.114,.129,.212],[.090,.179,.223]];
- let material=0,look=0,rush=0,showroom=0,spare=0;
+ let air=moodOf({});
+ let material=0,rush=0,showroom=0,spare=0;
  // How solid the car being drawn is, with everything fixed to it.
  let veil=1,veiled=false;
  const mood=new Float32Array(4),boostRgb=new Float32Array(3);
@@ -1988,25 +2159,27 @@ function pipeline(gl){
   if(size!==scale){scale=size;smallW=0;}
  }
  // Paint the sky of a venue once and keep at most two domes in VRAM.
- const domeFb=gl.createFramebuffer(),domes=[null,null,null,null,null,null];
+ const domeFb=gl.createFramebuffer(),domes=Array(12).fill(null);
  const domeOrder=[];
- let painter=null,painted=-1;
- function paintSky(venue){
-  if(painted===venue)return;
-  painted=venue;
+ const painters=[null,null];
+ let painted=-1;
+ function paintSky(venue,hour){
+  const id=venue+6*hour;
+  if(painted===id)return;
+  painted=id;
   gl.activeTexture(gl.TEXTURE9);
-  const idx=domeOrder.indexOf(venue);
+  const idx=domeOrder.indexOf(id);
   if(idx>=0)domeOrder.splice(idx,1);
-  domeOrder.push(venue);
-  if(domes[venue]){gl.bindTexture(gl.TEXTURE_2D,domes[venue]);gl.activeTexture(gl.TEXTURE1);return;}
+  domeOrder.push(id);
+  if(domes[id]){gl.bindTexture(gl.TEXTURE_2D,domes[id]);gl.activeTexture(gl.TEXTURE1);return;}
   while(domeOrder.length>2){
    const old=domeOrder.shift();
    if(domes[old]){gl.deleteTexture(domes[old]);domes[old]=null;}
   }
-  painter??=program(screenVS,root.LCRSky.paint);
+  const painter=painters[hour]??=program(screenVS,root.LCRSky.paint[hour]);
   const sharp=(root.screen?.width||1280)*(root.devicePixelRatio||1)>1500?8192:4096;
   const w=Math.min(sharp,gl.getParameter(gl.MAX_TEXTURE_SIZE)),h=w/8;
-  const dome=gl.createTexture();domes[venue]=dome;
+  const dome=gl.createTexture();domes[id]=dome;
   gl.bindTexture(gl.TEXTURE_2D,dome);
   gl.texStorage2D(gl.TEXTURE_2D,Math.log2(w)+1,post?gl.R11F_G11F_B10F:gl.RGBA8,w,h);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
@@ -2015,7 +2188,7 @@ function pipeline(gl){
   gl.bindFramebuffer(gl.FRAMEBUFFER,domeFb);
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,dome,0);
   gl.viewport(0,0,w,h);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.bindVertexArray(null);
-  gl.useProgram(painter.p);gl.uniform1i(painter.venue,venue);gl.uniform3fv(painter.haze,fog[venue]);gl.uniform2f(painter.px,1/w,1/h);
+  gl.useProgram(painter.p);gl.uniform1i(painter.venue,venue);gl.uniform1i(painter.hour,hour);gl.uniform3fv(painter.haze,air.air);gl.uniform2fv(painter.airTo,air.to);gl.uniform3fv(painter.airGlow,air.glow);gl.uniform2f(painter.px,1/w,1/h);
   gl.enable(gl.SCISSOR_TEST);
   for(let i=0;i<8;i++){gl.scissor(0,i*h/8,w,h/8);gl.drawArrays(gl.TRIANGLES,0,3);gl.flush();}
   gl.disable(gl.SCISSOR_TEST);
@@ -2187,10 +2360,11 @@ function pipeline(gl){
  if(films)looks.push(films.look);
  try{garage=carModels();}catch(e){console.warn('Simple car models enabled.',e.message);}
  if(garage)looks.push(garage.look);
- let activeReflectionReach=0;
+ let activeReflectionReach=0,reached=0;
  function setReflectionReach(distance){
-  if(activeReflectionReach===distance)return;
-  activeReflectionReach=distance;
+  // A shader that joins later, with its models, has to be told as well.
+  if(activeReflectionReach===distance&&reached===looks.length)return;
+  activeReflectionReach=distance;reached=looks.length;
   for(const u of looks)if(u.reflectionReach){gl.useProgram(u.p);gl.uniform1f(u.reflectionReach,distance);}
  }
  function begin({ctx,w,h,f,cx,cy,F,sp,cp,cam,s,boosting,lights,storm,calm,pressure=0,photo=false,dt=0,time=0,dim=0,mode=''}){
@@ -2226,7 +2400,8 @@ function pipeline(gl){
   }
   for(const h of s.hulks||[])if(Math.abs(h.x-cam.x)+Math.abs(h.y-cam.y)<1100)shade(h.x-5,h.y-3,h.roadZ||0,h.a,39,21,.53);
   const venue=venueIndex(s);
-  look=venue;paintSky(venue);
+  const hour=root.LCRSky.hour(s),wx=root.LCRSky.weather(s,venue);
+  air=moodOf(s);paintSky(venue,hour);
   rush=calm||mode==='photo'||mode==='garage'?0:rush+((boosting?1:0)-rush)*Math.min(1,dt*7);
   if(rush<.004)rush=0;
   const p0=s.cars[0],hpFrac=p0&&p0.maxHp?p0.hp/p0.maxHp:1,lowA=!calm&&mode==='playing'&&p0?.hp>0&&hpFrac<.25?(1-hpFrac/.25)*(.65+.35*Math.sin(time*7)):0;
@@ -2260,11 +2435,14 @@ function pipeline(gl){
    gl.uniform2f(u.forward,F[0],F[1]);gl.uniform2f(u.tilt,sp,cp);
    gl.uniform4f(u.lens,2*cx/w-1,1-2*cy/h,2*f/w,2*f/h);
    if(s.full)gl.uniform4f(u.limits,s.bounds.left,s.bounds.top,s.bounds.width,s.bounds.height);
-   gl.uniform1i(u.venue,venue);gl.uniform1i(u.wide,s.full?1:0);gl.uniform3fv(u.haze,fog[venue]);
+   gl.uniform1i(u.venue,venue);gl.uniform1i(u.wide,s.full?1:0);gl.uniform3fv(u.haze,air.air);
+   gl.uniform1i(u.hour,hour);gl.uniform2fv(u.airTo,air.to);gl.uniform3fv(u.airGlow,air.glow);gl.uniform4fv(u.cloudCol,air.cloud);
+   gl.uniform3fv(u.keyDir,air.key);gl.uniform3fv(u.keyCol,air.tint);gl.uniform3fv(u.skyFill,air.fill);gl.uniform3fv(u.groundTint,air.ground);
+   gl.uniform3fv(u.warmCol,air.warm);gl.uniform3fv(u.sheenCol,air.sheen);gl.uniform1f(u.snow,air.snow);gl.uniform1f(u.studio,mode==='garage'?1:0);
    gl.uniform1i(u.carCount,carCount);gl.uniform4fv(u.car,cars);gl.uniform4fv(u.lamps,lamps);gl.uniform4fv(u.optics,optics);
    gl.uniform4fv(u.flashPos,flashPos);gl.uniform4fv(u.flashCol,flashCol);gl.uniform1f(u.storm,storm||0);
    gl.uniform1f(u.time,time||0);gl.uniform1f(u.dim,dim||0);gl.uniform3fv(u.boostCol,boostRgb);
-   const wx=s.weather||{};gl.uniform4f(u.weather,wx.wet||0,wx.rain||0,wx.fog||0,wx.storm||0);
+   gl.uniform4f(u.weather,wx.wet||0,wx.rain||0,wx.fog||0,wx.storm||0);
    gl.uniform1f(u.fine,fine);gl.uniform1fv(u.span,spans);
   }
  }
@@ -2309,6 +2487,12 @@ function pipeline(gl){
  // few settings per car change from frame to frame.
  function carModels(){
   if(typeof Image!=='function'||typeof atob!=='function')return null;
+  // Where each cabin is, in the model's own units: rear, front, sill, roof,
+  // half-width and the driver's place. A car with no glass has no entry.
+  const cabins=[[-17,9,17,24.4,10.6,-3.5],[3,22,25.6,34.6,15,8],[4,18,28,39.5,15,8.5],[-19,7,17.4,25.6,11.6,-5],[-37,15,16.6,24.2,11.4,1.5],null,
+   [-36,20,18.8,26,15.4,6],[-16,7,21.9,27.4,13,-3.5],[-19,14,14.6,25.6,14,1.5,1],[-20,10,14.2,19.4,10.4,-3],[-38,20,20,28.6,16.4,11]];
+  const people=[['#c98a62','#24161a','#c8232e'],['#d9a27c','#dba61c','#8a6a24'],['#8a5232','#b9b4ec','#3c4fd0'],['#4b4a36','#b9aa78','#86ab35'],['#efe2d8','#ece9f2','#46305c'],['#c47a4a','#e0551c','#4a3a30'],
+   ['#b9754a','#2c2a34','#1fa09c'],['#c98452','#17131c','#df7418'],['#e2b08c','#edb91c','#a87c10'],['#e3b08e','#f4ecd4','#e42f7c'],['#7a4a2c','#d8d2c6','#6e5434']].map(q=>q.map(h=>{const v=parseInt(h.slice(1),16);return [v>>16,v>>8&255,v&255].map(x=>x/255*.8);}));
   const look=program(carVS,carFS),queue=[],loose=[];
   gl.uniform1i(look.skin,6);gl.uniform1i(look.bump,7);gl.uniform1i(look.parts,8);gl.uniform1f(look.hdr,post?1:0);
   const bytes=s=>{const raw=atob(s),out=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);return out;};
@@ -2429,6 +2613,12 @@ function pipeline(gl){
      gl.uniform4f(look.wrap,(v>>16)/255,((v>>8)&255)/255,(v&255)/255,badge+1);
     }else gl.uniform4f(look.wrap,0,0,0,0);
     gl.uniform1f(look.shade,car.ref);gl.uniform1f(look.grimeLevel,o.dirt||0);
+    const type=root.LCRCars.indexOf(car),room=cabins[type],who=people[type];
+    if(room){
+     gl.uniform4f(look.cabin,room[0],room[1],room[2],room[3]);gl.uniform4f(look.seat,room[4],room[5],room[6]||0,o.alive||o.stage<4?1:0);
+     gl.uniform3fv(look.skin3,who[0]);gl.uniform3fv(look.hair3,who[1]);gl.uniform3fv(look.suit3,who[2]);
+    }else gl.uniform4f(look.seat,0,0,0,0);
+    gl.uniform2f(look.roll,0,o.steer||0);
     // Positions are stored as whole numbers, 400 to a game unit.
     gl.uniform4f(look.axle,0,0,0,0);gl.uniform4fv(look.dent,o.dent);gl.uniform3fv(look.push,o.push);
     gl.uniform1f(look.roof,o.roof||0);gl.uniform1i(look.brokenLamps,o.lamps||0);
@@ -2705,7 +2895,7 @@ function pipeline(gl){
   if(veiled)garage?.sheer();
   fadePass();
   gl.depthMask(true);gl.disable(gl.BLEND);gl.bindVertexArray(null);
-  post?.show(look,rush,mood);
+  post?.show(air.look,rush,mood);
   renderedFrames++;
  }
  function panel(pts,name,clip){
@@ -2800,6 +2990,8 @@ root.LCRRoad={
  prepare(s,build){ready(s,build);},
  begin(options,build){return ready(options.s,build,options);},
  syncAssets(){renderer?.syncAssets?.();},
+ // True once this machine has turned out to draw the simple Canvas picture.
+ plain(){return lost;},
  // False on Canvas and older cards, which draw the plain shapes anyway.
  waiting(s){
   if(lost)return false;

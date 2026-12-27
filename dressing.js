@@ -30,8 +30,12 @@ function random(seed){
  return r;
 }
 
+// Models that stand on the roofs. The renderer places them with the others.
+const potted=[];
 function draw({s,face,box,stroke,group,halo}){
+ potted.length=0;
  if(!group||!s?.full)return;
+ let roofOf=null;
  const arena=themes[s.arena]?s.arena:'mall',T=themes[arena];
  const quad=(pts,c,k=1,lit=false,bias=0)=>face(pts,c,k,false,1,bias,lit);
  // Upright n-sided drum or cone.
@@ -190,7 +194,11 @@ function draw({s,face,box,stroke,group,halo}){
    B(-20,-4,40,9,0,9,d);
   }else if(kind==='planter'){
    B(-27,-10,54,20,0,11,'#57465a');
-   for(let i=0;i<4;i++){const q=P(-19+i*13,r.range(-3,3),0);drum(q[0],q[1],z+9,z+9+r.range(13,24),8,0,5,r.pick(['#356a54','#417a5c','#2f5b55']),false,i);}
+   // Real shrubs, the same as down in the street, sunk to the rim of the box.
+   for(let i=0;i<3;i++){
+    const [x,y]=P(-16+i*16,r.range(-2,2),8.5),k=r.range(.42,.56);
+    potted.push({m:'shrub',x,y,z:z+9.5,a:r.range(0,TAU),k,dye:[.80*r.range(.9,1.1),.96*r.range(.9,1.1),.90],own:roofOf});
+   }
   }
  }
 
@@ -576,7 +584,7 @@ function draw({s,face,box,stroke,group,halo}){
    if(cabin){cabinTrim(p,r,height);return;}
    const rz=(p.baseZ||0)+height+(stacked?29:4);
    parapet(p,r,height,rz);
-   roof(p,r,height,rz);
+   roofOf=p;roof(p,r,height,rz);
   },p,root.LCRProps?.standin(s,p));
  }
  skyline();
@@ -963,5 +971,5 @@ function draw({s,face,box,stroke,group,halo}){
   }
  }
 }
-root.LCRDressing={draw};
+root.LCRDressing={draw,potted};
 })(globalThis);
