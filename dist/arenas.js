@@ -99,7 +99,11 @@ function setup(s,arena,round=0){
    visual,hp:pump?12:visual==='fence'?24:visual==='sign'?20:38,broken:false});
  }
  if(s.hills.length){
-  for(const p of s.props)if(p.bridge===undefined)p.baseZ=terrainAt(s,p.x+p.w/2,p.y+p.h/2).z;
+  for(const p of s.props)if(p.bridge===undefined){
+   const q=terrainAt(s,p.x+p.w/2,p.y+p.h/2);
+   // On a slope a small thing sits into the bank, so no edge hangs in the air.
+   p.baseZ=q.z-(rolling(s)&&p.w<60&&p.h<60?Math.hypot(q.gx,q.gy)*Math.max(p.w,p.h)*.4:0);
+  }
   // Open water stops cars on the shore and on every deck raised above it.
   for(const p of s.props)if(p.style==='water'){p.baseZ=45;p.height=2000;}
   for(const q of s.pickups)if(q.deck===undefined)q.z=terrainAt(s,q.x,q.y).z;

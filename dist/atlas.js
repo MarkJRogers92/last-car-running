@@ -267,6 +267,20 @@ function danger(g,s,X,Y,k,tactical=false){
  }
  g.restore();
 }
+// The rolling ground, drawn once per arena and laid over the roads on both maps.
+const reliefs=new WeakMap();
+function hillPicture(s){
+ const q=root.LCRHills?.landOf(s);if(!q)return null;
+ if(!reliefs.has(q)){
+  let c=null;
+  if(typeof root.OffscreenCanvas==='function'){
+   const r=root.LCRHills.relief(q),g=(c=new root.OffscreenCanvas(r.w,r.h)).getContext('2d');
+   if(g?.createImageData){const pic=g.createImageData(r.w,r.h);pic.data.set(r.data);g.putImageData(pic,0,0);}else c=null;
+  }
+  reliefs.set(q,c&&{c,x:q.x,y:q.y,w:q.w,h:q.h});
+ }
+ return reliefs.get(q);
+}
 function tactical(g,s){
  const {left,top,width,height}=s.bounds;
  g.save();
@@ -287,6 +301,7 @@ function tactical(g,s){
   track(g,r.pts,'#565660',r.width+5);track(g,r.pts,'#343542',r.width);
   g.setLineDash([31,29]);track(g,r.pts,'#ac965b',2);g.setLineDash([]);
  }
+ const hill=hillPicture(s);if(hill)g.drawImage(hill.c,hill.x,hill.y,hill.w,hill.h);
  for(const p of s.props){
   if((p.feature==='barrel'||p.feature==='pump')&&!p.broken){dot(g,p.x+p.w/2,p.y+p.h/2,16,'#ff5d38');dot(g,p.x+p.w/2,p.y+p.h/2,8,'#ffdf55');continue;}
   if(!p.style||p.style==='ramp'||p.style==='jet')continue;
@@ -410,6 +425,7 @@ function map(g,s,v,ox,oy,k,width,height,big){
    g.setLineDash([5,5]);track(g,path,'#aaa38e83',.85);g.setLineDash([]);
   }
  }
+ const hill=hillPicture(s);if(hill)g.drawImage(hill.c,X(hill.x),Y(hill.y),hill.w*k,hill.h*k);
  planes(g,s,X,Y,k);
  for(const q of s.props){
   if(q.broken||q.kind==='crate'||q.style==='jet')continue;

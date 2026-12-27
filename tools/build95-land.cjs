@@ -37,7 +37,7 @@ const PLAN={fossil:{margin:900,steep:.44,
  // Level, at whatever height suits them.
  level:s=>[
   ...s.props.filter(p=>p.kind==='wall'&&p.bridge===undefined&&!['forest','pine','stone','foot'].includes(p.style)).map(p=>[p.x-46,p.y-46,p.w+92,p.h+92]),
-  ...s.props.filter(p=>p.feature==='shutter'||p.feature==='setpiece').map(p=>[p.x-60,p.y-60,p.w+120,p.h+120]),
+  ...s.props.filter(p=>p.kind==='gate'||p.feature==='shutter'||p.feature==='setpiece').map(p=>[p.x-60,p.y-60,p.w+120,p.h+120]),
   // Jump ramps are painted on level road.
   ...s.pads.map(p=>[p.x-120,p.y-64,240,128]),
   [2440,240,700,460],[-830,200,190,540]]}};
@@ -88,10 +88,12 @@ function make(id){
  const all=[...floors,...pads],reach=p=>300;
  const near=all.map(p=>{const d=new Float32Array(n);for(let i=0;i<n;i++){let m=1e9;for(const q of p.boxes)m=Math.min(m,inside(q,X(i),Y(i)));d[i]=m;}return d;});
  const hold=new Float64Array(n).fill(-1);
- all.forEach((p,k)=>{for(let i=0;i<n;i++)if(near[k][i]<=CELL*.75)hold[i]=p.z;});
+ // Where two of them meet, the nearer one has the say.
+ const owner=new Int32Array(n).fill(-1);
+ for(let i=0;i<n;i++)all.forEach((p,k)=>{if(near[k][i]<=CELL*.75&&(owner[i]<0||near[k][i]<near[owner[i]][i])){owner[i]=k;hold[i]=p.z;}});
  for(const p of pads)p.most=Math.min(...floors.map(q=>q.z+gap(p,q)*.4));
  // Each building then floats to the level of the ground right around it.
- const rings=all.map((p,k)=>{const ring=[],under=[];if(!floors.includes(p)&&!p.fixed)for(let i=0;i<n;i++){if(near[k][i]<=CELL*.75)under.push(i);else if(near[k][i]<=CELL*2.1&&hold[i]<0)ring.push(i);}return {ring,under};});
+ const rings=all.map((p,k)=>{const ring=[],under=[];if(!floors.includes(p)&&!p.fixed)for(let i=0;i<n;i++){if(owner[i]===k)under.push(i);else if(near[k][i]<=CELL*2.1&&hold[i]<0)ring.push(i);}return {ring,under};});
  const float=()=>rings.forEach(({ring,under},k)=>{if(!under.length||!ring.length)return;let m=0;for(const i of ring)m+=z[i];m=Math.min(m/ring.length,all[k].most);all[k].z=m;for(const i of under)z[i]=hold[i]=m;});
  const settle=()=>{for(let i=0;i<n;i++)if(hold[i]>=0)z[i]=hold[i];};
  for(let i=0;i<n;i++){let w=0,sum=0,most=0;all.forEach((p,k)=>{const t=1-near[k][i]/reach(p);if(t>0){const q=ease(t)**1.2;w+=q*q;sum+=q*q*p.z;most=Math.max(most,q);}});if(w)z[i]=z[i]*(1-most)+sum/w*most;}

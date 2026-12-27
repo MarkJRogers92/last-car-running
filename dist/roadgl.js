@@ -489,7 +489,7 @@ void main(){
   gl_Position.z-=.00032*depth;
  }
  // A soft shadow lying on the ground.
- if(info.z==20.)uvLight=vec2(info.y==1.||info.y==2.?1.:-1.,info.y>1.?1.:-1.);
+ if(info.z==20.)uvLight=vec2(floor(info.y)*.5-1.,fract(info.y)*4.-1.);
 }`;
 const geomFS=common+skyline+`
 uniform float flip,presence,hdr,reflectionReach;
@@ -2954,9 +2954,18 @@ function pipeline(gl){
  }
  // A soft patch of shade on the ground, long ways along `a`.
  function shade(x,y,z,a,long,wide,alpha=.5){
-  const c=Math.cos(a),n=Math.sin(a),b=recording?glows:glass,from=b.n;
-  whole=true;face([[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>[x+c*u*long-n*v*wide,y+n*u*long+c*v*wide,z+.45]),'#05060c',1,alpha,0,false,0);whole=false;
-  for(let i=0;i<6;i++){b.verts[from+i*stride+8]=[0,1,2,0,2,3][i];b.verts[from+i*stride+9]=20;}
+  const c=Math.cos(a),n=Math.sin(a),b=recording?glows:glass,H=root.LCRHills;
+  const floor=land?H.height(land,x,y):0,lies=land&&(recording||Math.abs(z-floor)<14);
+  const at=(u,v)=>{const X=x+c*u*long-n*v*wide,Y=y+n*u*long+c*v*wide;return [X,Y,z+.45+(lies?H.height(land,X,Y)-(recording?0:floor):0)];};
+  // On a slope the patch is made of smaller ones, each knowing its place in the
+  // whole: half-steps from one side to the other, the second in eighths.
+  const flat=!lies||[[-1,-1],[1,-1],[1,1],[-1,1],[0,0]].every(q=>Math.abs(at(...q)[2]-at(0,0)[2])<.05),m=flat?1:long>34?4:2,k=flat?1:wide>34?4:2;
+  laying=true;
+  try{for(let i=0;i<m;i++)for(let j=0;j<k;j++){
+   const from=b.n,corner=[[i,j],[i+1,j],[i+1,j+1],[i,j+1]].map(([p,q])=>[p*2/m-1,q*2/k-1]);
+   face(corner.map(q=>at(...q)),'#05060c',1,alpha,0,false,0);
+   for(let e=0;e<6&&b.n>from;e++){const q=corner[[0,1,2,0,2,3][e]];b.verts[from+e*stride+8]=(q[0]+1)*2+(q[1]+1)/4;b.verts[from+e*stride+9]=20;}
+  }}finally{laying=false;}
  }
  function submit(b){
   gl.bindVertexArray(b.vao);gl.drawArrays(gl.TRIANGLES,0,b.n/stride);

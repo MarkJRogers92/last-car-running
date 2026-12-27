@@ -66,5 +66,23 @@ function mesh(q){
  }
  return {verts:v,order:new Uint32Array(order)};
 }
-return {landOf,height,level,drape,mesh};
+// A see-through picture of the hills for the maps: light from the top left,
+// a paler wash with height and a thin line at every `step` of it.
+const steps=70;
+function relief(q,n=3){
+ const w=(q.nx-1)*n,h=(q.ny-1)*n,data=new Uint8ClampedArray(w*h*4);
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+  const u=(i+.5)/n,v=(j+.5)/n,a=Math.floor(u),b=Math.floor(v),k=b*q.nx+a,p=u-a,r=v-b;
+  const mix=t=>(t[k]*(1-p)+t[k+1]*p)*(1-r)+(t[k+q.nx]*(1-p)+t[k+q.nx+1]*p)*r;
+  const z=mix(q.z);if(z<1)continue;
+  const gx=mix(q.gx),gy=mix(q.gy),light=(gx+gy)*.9+z*.0005,at=(j*w+i)*4;
+  const off=Math.abs(z/steps-Math.round(z/steps))*steps,run=Math.hypot(gx,gy)*q.cell/n;
+  const line=z>steps*.5?Math.max(0,1-off/(run*.75+.4)):0;
+  const shade=light>0?255:0,alpha=Math.min(.3,Math.abs(light)*.55);
+  const all=line*.34+alpha*(1-line*.34);
+  data[at]=data[at+1]=data[at+2]=(255*line*.34+shade*alpha*(1-line*.34))/(all||1);data[at+3]=all*255;
+ }
+ return {w,h,data};
+}
+return {landOf,height,level,drape,mesh,relief};
 });

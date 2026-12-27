@@ -92,11 +92,29 @@ function meetRecord(raw){
  }
  return {wins,times,radio:count(raw?.radio)};
 }
-function loadCareer(){
- try{const raw=window.localStorage?.getItem(CAREER_KEY);if(raw){const d=JSON.parse(raw);if(d&&typeof d==='object')return {signal:Signal?Signal.read(d.signal):d.signal,crowns:Number.isSafeInteger(d.crowns)&&d.crowns>0?d.crowns:0,fuseWins:Number.isSafeInteger(d.fuseWins)&&d.fuseWins>0?d.fuseWins:0,sprints:Sprint?Sprint.records(d.sprints,W.GARAGE.length):(d.sprints&&typeof d.sprints==='object'&&!Array.isArray(d.sprints)?d.sprints:{}),driverWins:carCounts(d.driverWins),driverOutfits:carCounts(d.driverOutfits),mastery:carCounts(d.mastery),signatures:carCounts(d.signatures),meets:meetRecord(d.meets),defeats:carCounts(d.defeats),rushBest:Number.isSafeInteger(d.rushBest)?limit(d.rushBest,0,3):0,mutWins:Number.isSafeInteger(d.mutWins)&&d.mutWins>0?d.mutWins:0,bestScore:d.bestScore||0,totalWrecks:d.totalWrecks||0,bestWave:d.bestWave||0,clearedCars:Array.isArray(d.clearedCars)?d.clearedCars:[],arenaRanks:d.arenaRanks||{},lesson:d.lesson===true,grudges:loadGrudges(d.grudges),rematches:loadGrudges(d.rematches),records:recordBook(d.records),rivals:loadRivals(d.rivals),daily:d.daily&&typeof d.daily==='object'?d.daily:null};}}catch(_){}
- return {signal:Signal?.read(),crowns:0,fuseWins:0,sprints:{},driverWins:carCounts(),driverOutfits:carCounts(),mastery:carCounts(),signatures:carCounts(),meets:meetRecord(),defeats:carCounts(),rushBest:0,mutWins:0,bestScore:0,totalWrecks:0,bestWave:0,clearedCars:[],arenaRanks:{},lesson:false,grudges:{},rematches:{},records:recordBook(),rivals:loadRivals(),daily:null};
+const GROUND=95,goldRun=(id,r)=>!!Sprint&&[r,r?.rev].some(q=>q?.splits&&Sprint.medal(id,q.splits.at(-1))==='Gold');
+function pastRuns(raw){
+ const list=a=>Array.isArray(a)?[...new Set(a.filter(id=>W.ARENAS.some(q=>q.id===id)))]:[];
+ return {sprint:list(raw?.sprint),gold:list(raw?.gold)};
 }
-let career=loadCareer();
+function loadCareer(){
+ try{const raw=window.localStorage?.getItem(CAREER_KEY);if(raw){const d=JSON.parse(raw);if(d&&typeof d==='object')return {signal:Signal?Signal.read(d.signal):d.signal,crowns:Number.isSafeInteger(d.crowns)&&d.crowns>0?d.crowns:0,fuseWins:Number.isSafeInteger(d.fuseWins)&&d.fuseWins>0?d.fuseWins:0,sprints:Sprint?Sprint.records(d.sprints,W.GARAGE.length):(d.sprints&&typeof d.sprints==='object'&&!Array.isArray(d.sprints)?d.sprints:{}),driverWins:carCounts(d.driverWins),driverOutfits:carCounts(d.driverOutfits),mastery:carCounts(d.mastery),signatures:carCounts(d.signatures),meets:meetRecord(d.meets),defeats:carCounts(d.defeats),rushBest:Number.isSafeInteger(d.rushBest)?limit(d.rushBest,0,3):0,mutWins:Number.isSafeInteger(d.mutWins)&&d.mutWins>0?d.mutWins:0,bestScore:d.bestScore||0,totalWrecks:d.totalWrecks||0,bestWave:d.bestWave||0,clearedCars:Array.isArray(d.clearedCars)?d.clearedCars:[],arenaRanks:d.arenaRanks||{},lesson:d.lesson===true,grudges:loadGrudges(d.grudges),rematches:loadGrudges(d.rematches),records:recordBook(d.records),rivals:loadRivals(d.rivals),daily:d.daily&&typeof d.daily==='object'?d.daily:null,ground:d.ground===GROUND?GROUND:0,past:pastRuns(d.past)};}}catch(_){}
+ return {signal:Signal?.read(),crowns:0,fuseWins:0,sprints:{},driverWins:carCounts(),driverOutfits:carCounts(),mastery:carCounts(),signatures:carCounts(),meets:meetRecord(),defeats:carCounts(),rushBest:0,mutWins:0,bestScore:0,totalWrecks:0,bestWave:0,clearedCars:[],arenaRanks:{},lesson:false,grudges:{},rematches:{},records:recordBook(),rivals:loadRivals(),daily:null,ground:GROUND,past:pastRuns()};
+}
+// Fossil Falls was flat until Build 95. Times set there can no longer be
+// compared, so they make way. What they unlocked still counts, in `past`.
+function resetGround(c){
+ if(c.ground===GROUND)return c;
+ const old=c.sprints.fossil;
+ if(old){
+  c.past.sprint.push('fossil');
+  if(goldRun('fossil',old))c.past.gold.push('fossil');
+  delete c.sprints.fossil;
+ }
+ for(const key of Object.keys(c.meets.times))if(key.startsWith('fossil-'))delete c.meets.times[key];
+ c.ground=GROUND;return c;
+}
+let career=resetGround(loadCareer());
 const drivers=window.LCRDrivers?.create($,W.GARAGE,career,pick,saveCareer);
 const archive=window.LCRTapes?.create($,window.LCRDrivers?.cast,drivers,career.signal,audio,saveCareer,
  ()=>({arena,choice,state,mode,full:full&&!rivalMatch}),
@@ -171,8 +189,8 @@ const ranked=(c,set)=>Object.values(c.arenaRanks).filter(r=>set.includes(r)).len
 const feats={
  even:{have:c=>c.records?.filter(q=>q.settled>0).length||0,text:n=>n===1?'Get even in a rematch':'Get even with '+n+' different rematch rivals'},
  crown:{have:c=>c.crowns,text:n=>n===1?'Win a crown bounty':'Win '+n+' crown bounties'},
- sprint:{have:c=>Object.keys(c.sprints||{}).length,text:n=>n===1?'Finish a Night Sprint':'Finish Night Sprint in '+(n===6?'six':n)+' arenas'},
- sprintGold:{have:c=>!Sprint?0:Object.entries(c.sprints||{}).filter(([id,r])=>[r,r?.rev].some(q=>q?.splits&&Sprint.medal(id,q.splits.at(-1))==='Gold')).length,text:n=>n>1?'Earn Sprint Gold in '+n+' arenas':'Earn Gold in a Night Sprint'},
+ sprint:{have:c=>new Set([...Object.keys(c.sprints||{}),...c.past?.sprint||[]]).size,text:n=>n===1?'Finish a Night Sprint':'Finish Night Sprint in '+(n===6?'six':n)+' arenas'},
+ sprintGold:{have:c=>!Sprint?0:new Set([...Object.keys(c.sprints||{}).filter(id=>goldRun(id,c.sprints[id])),...c.past?.gold||[]]).size,text:n=>n>1?'Earn Sprint Gold in '+n+' arenas':'Earn Gold in a Night Sprint'},
  rush:{have:c=>c.rushBest||0,text:()=>'Clear Boss Rush'},
  mutWin:{have:c=>c.mutWins||0,text:()=>'Win a match with any mutator'},
  lesson:{have:c=>Number(c.lesson),text:()=>'Finish the driving lesson'},

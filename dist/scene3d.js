@@ -29,7 +29,31 @@ function view(v){const x=v[0]-cam.x,y=v[1]-cam.y,z=v[2]-cam.z,a=x*F[0]+y*F[1];re
 function clip(vs){const out=[];for(let i=0;i<vs.length;i++){const a=vs[i],b=vs[(i+1)%vs.length],ok=a[2]>=NEAR,next=b[2]>=NEAR;if(ok)out.push(a);if(ok!==next){const t=(NEAR-a[2])/(b[2]-a[2]);out.push([ease(a[0],b[0],t),ease(a[1],b[1],t),NEAR]);}}return out;}
 function screen(p){return [cx+p[0]*f/p[2],cy-p[1]*f/p[2]];}
 function trace(points){ctx.beginPath();for(let i=0;i<points.length;i++){const p=points[i];if(i)ctx.lineTo(p[0],p[1]);else ctx.moveTo(p[0],p[1]);}ctx.closePath();}
+// Marks on the road are drawn as if it were level around (x,y), at height z. On
+// rolling ground each one is cut along the height map and laid on the slope.
+let hug=null;
+function rolls(x,y,z){
+ const H=root.LCRHills,land=scene&&H?.landOf(scene);
+ return land&&Math.abs(H.height(land,x,y)-z)<9?land:null;
+}
+function pressed(pts,x,y,z){
+ const land=rolls(x,y,z),out=[];
+ if(!land)return [pts];
+ root.LCRHills.drape(land,pts.map(p=>[p[0],p[1],p[2]-z]),q=>out.push(Object.freeze(q)));
+ return out;
+}
+function lay(x,y,z,draw){
+ const land=rolls(x,y,z);
+ if(!land)return draw();
+ hug={land,z};
+ try{draw();}finally{hug=null;}
+}
+function bend(pts,draw){
+ const q=hug;hug=null;
+ try{root.LCRHills.drape(q.land,pts.map(p=>[p[0],p[1],p[2]-q.z]),draw);}finally{hug=q;}
+}
 function face(pts,c,light=1,instant=false,opacity=1,bias=0,emissive=false){
+ if(hug)return bend(pts,p=>face(p,c,light,instant,opacity,bias,emissive));
  if(gpu)return gpu.face(pts,c,light,opacity,bias,emissive,NEAR);
  let vs=pts.map(view);if(vs.every(x=>x[2]<NEAR)||vs.every(x=>x[2]>horizon+20))return;if(vs.some(x=>x[2]<NEAR))vs=clip(vs);if(vs.length<3)return;const d=vs.reduce((sum,v)=>sum+v[2],0)/vs.length;const a=vs.map(screen);if(a.every(p=>p[0]<-6)||a.every(p=>p[0]>w+6)||a.every(p=>p[1]<-6)||a.every(p=>p[1]>h+6))return;
  if(fullMap){
@@ -710,6 +734,7 @@ function drumPanels(X,Y,bz){
  for(const [r,a] of [[2.1,.7],[1.2,3.8]])face(UNIT[10].map(([u,v])=>[X+7.5*Math.cos(a)+r*u,Y+7.5*Math.sin(a)+r*v,bz+30]),'#b9a48c',1,false,1,-1);
 }
 function additiveFace(pts,col,alpha){
+ if(hug)return bend(pts,p=>additiveFace(p,col,alpha));
  if(gpu?.add)gpu.add(pts,col,alpha);
  else face(pts,col,1.25,false,Math.min(.85,alpha*.7),-2,true);
 }
@@ -953,6 +978,8 @@ function wreckFlight(s,w){
  }
  return p;
 }
+// The floor under a point: the hills where there are any, else what was given.
+function groundAt(s,x,y,z=0){return s.hills?.length&&root.LCRArenas?.terrainAt?root.LCRArenas.terrainAt(s,x,y).z:z;}
 function fragmentFloor(s,p,x,y){
  const bridge=s.bridges?.[p.deck],A=root.LCRArenas;
  if(bridge&&A?.elevation)return A.elevation(bridge,bridge.vertical?y-bridge.y:x-bridge.x);
@@ -1093,10 +1120,10 @@ function fireball(d,time,calm){
    return [[d.x+u*r,d.y+v*r,floor+.8],[d.x+u*(r-4),d.y+v*(r-4),floor+1.4+lift*6]];
   });
   const alpha=heat*(1-phase)*Math.min(1,age*20);
-  for(let i=0;i<edge.length;i++){
+  lay(d.x,d.y,floor,()=>{for(let i=0;i<edge.length;i++){
    const a=edge[i],b=edge[(i+1)%edge.length];
    additiveFace([a[0],b[0],b[1],a[1]],'#ffb45d',alpha*(.19+.33*chance(i*53+seed)));
-  }
+  }});
  }
  // The pressure wave drives dust outward along the ground.
  const ring=calm?4:10-fxLevel*3;
@@ -1135,15 +1162,15 @@ function drawScorch(s,flashes,time){
   if(d.covered)continue;
   if(!d.contours){
    const seed=Math.round(d.x+d.y*3)%991;
-   d.contours=Array.from({length:8},(_,k)=>Object.freeze(Array.from({length:22},(_,i)=>{
+   d.contours=Array.from({length:8},(_,k)=>pressed(Object.freeze(Array.from({length:22},(_,i)=>{
     const th=i*TAU/22,q=d.r*(1.22-k*.135)*(1+.13*Math.sin(th*3+seed)+.09*Math.sin(th*5+seed*2+k*.4)+.05*Math.sin(th*8+seed+k));
     return [d.x+q*Math.cos(th),d.y+q*Math.sin(th),d.z+.18+k*.012];
-   })));
+   })),d.x,d.y,d.z));
   }
   const step=fxLevel?2:1;
   for(let k=0;k<8;k+=step){
    const opacity=(k<5?.13:.17)*fade;
-   face(d.contours[k],k<5?'#120c10':'#070507',1,true,step===1?opacity:opacity*(2-opacity));
+   for(const part of d.contours[k])face(part,k<5?'#120c10':'#070507',1,true,step===1?opacity:opacity*(2-opacity));
   }
  }
 }
@@ -1428,15 +1455,17 @@ function drawSkids(s,time){
   if(line.life<=0||line.deck>=0&&!s.full)continue;
   const dx=line.x2-line.x1,dy=line.y2-line.y1,length=Math.hypot(dx,dy);
   if(length<1||length>260||!visible((line.x1+line.x2)/2,(line.y1+line.y2)/2,length*.5+38))continue;
-  const nx=-dy/length,ny=dx/length,z=Math.max(0,line.z||0)+.24,fade=limit(line.life/3,0,1);
+  const nx=-dy/length,ny=dx/length,mx=(line.x1+line.x2)/2,my=(line.y1+line.y2)/2,z0=line.deck>=0?Math.max(0,line.z||0):groundAt(s,mx,my,Math.max(0,line.z||0)),z=z0+.24,fade=limit(line.life/3,0,1);
   const band=[ [line.x1+nx*12,line.y1+ny*12],[line.x2+nx*12,line.y2+ny*12],
    [line.x2-nx*12,line.y2-ny*12],[line.x1-nx*12,line.y1-ny*12] ];
+  lay(mx,my,z0,()=>{
   face(band.map(([x,y])=>[x,y,z]),'#151719',.92,true,.72*fade);
   const count=Math.max(2,Math.floor(length/24));
   for(let i=0;i<count;i++){
    const a=i/count,b=(i+.56)/count,x=line.x1+dx*a,y=line.y1+dy*a,X=line.x1+dx*b,Y=line.y1+dy*b;
    face([[x+nx*9,y+ny*9,z+.08],[X+nx*9,Y+ny*9,z+.08],[X-nx*9,Y-ny*9,z+.08],[x-nx*9,y-ny*9,z+.08]],i%2?'#ffc83e':'#e42b26',1,true,.94*fade);
   }
+  });
   if(soft&&gpu){gpu.halo([(line.x1+line.x2)*.5,(line.y1+line.y2)*.5,z+3],34,'#ff8f28',.32*fade,true);}
  }
  if(!store?.length)return;
@@ -1463,7 +1492,8 @@ function spillContours(f,z){
   const r=f.r*scale;
   return Object.freeze(spill.map(([u,v])=>[f.x+r*u,f.y+r*v,z+h]));
  };
- const shape={x:f.x,y:f.y,z,r:f.r,soot:sootLayers.map(ring),fire:flameLayers.map(ring)};
+ const shape={x:f.x,y:f.y,z,r:f.r,soot:sootLayers.map(ring),fire:flameLayers.map(ring)},laid=rows=>rows.map(pts=>pressed(pts,f.x,f.y,z));
+ shape.char=laid(shape.soot);shape.glow=laid(shape.fire);
  fireContours.set(f,shape);
  return shape;
 }
@@ -1473,9 +1503,9 @@ function firePools(s,time,quiet,calm){
  for(const f of s.fires){
   if(!visible(f.x,f.y,f.r+45))continue;
   const fade=limit(f.life/1.1,0,1),z=f.z||0;
-  const {soot,fire}=spillContours(f,z);
-  for(let i=0;i<soot.length;i++)face(soot[i],'#1b0e0d',1,true,sootLayers[i][2]*fade);
-  for(let i=0;i<fire.length;i++)additiveFace(fire[i],flameLayers[i][2],flameLayers[i][3]*fade*mul);
+  const {char,glow}=spillContours(f,z);
+  for(let i=0;i<char.length;i++)for(const part of char[i])face(part,'#1b0e0d',1,true,sootLayers[i][2]*fade);
+  for(let i=0;i<glow.length;i++)for(const part of glow[i])additiveFace(part,flameLayers[i][2],flameLayers[i][3]*fade*mul);
   gpu?.halo([f.x,f.y,z+14],f.r*.95,'#ff6628',.28*fade*mul,true);
   if(soft){
    blaze([f.x,f.y,z],calm?4:7,f.r*.62,1.05*fade*mul,{wide:f.r*.72,quiet,seed:Math.round(f.x)%97,floor:z-3});
@@ -1692,7 +1722,7 @@ function streetcar(h,time){
 // What the arena events in show-fx.js are allowed to draw with.
 function showKit(s,quiet,calm){
  return {s,cam,F,R,face,box,scrap,blaze,chance,toss,visible,additiveFace,time:s.time,quiet,calm,
-  puff:soft?gpu.puff:null,smooth:gpu?.smooth,halo:(at,r,col,k)=>gpu?.halo(at,r,col,k,true),
+  lay,puff:soft?gpu.puff:null,smooth:gpu?.smooth,halo:(at,r,col,k)=>gpu?.halo(at,r,col,k,true),
   item:gpu?.item,shade:gpu?.shade,sign,veil:gpu?.veil,sheer:q=>cam.replay?1:sheerness(q,frameTime,screened(q)),
   floor:(x,y)=>s.hills?.length?root.LCRArenas?.terrainAt?.(s,x,y).z||0:0};
 }
@@ -1704,22 +1734,22 @@ function drawHazards(s,time,quiet){
   if(!visible(rx,ry,h.route?390:rad+140))continue;
   const ring=(r,z)=>UNIT[36].map(([u,v])=>[rx+r*u,ry+r*v,hz+z]);
   // Light that grows toward the middle, with an edge you can still steer by.
-  const pool=(r,color,k)=>{for(const [m,z,a] of [[1,.45,.5],[.82,.49,.26],[.58,.53,.24]])additiveFace(ring(r*m,z),color,k*a);};
+  const pool=(r,color,k)=>lay(rx,ry,hz,()=>{for(const [m,z,a] of [[1,.45,.5],[.82,.49,.26],[.58,.53,.24]])additiveFace(ring(r*m,z),color,k*a);}),bed=(r,z,color,k,lit)=>lay(rx,ry,hz,()=>face(ring(r,z),color,1,true,k,0,lit));
   if(h.kind==='spray'||h.kind==='beam'){
    const spray=h.kind==='spray',ready=!(s.cars[0].routeReady>s.time);
-   face(ring(rad,.39),h.color,1,true,ready?.26:.08,0,true);
+   bed(rad,.39,h.color,ready?.26:.08,true);
    if(spray)waterfall(h,quiet?0:time);
    else liftBeam(h,quiet?0:time);
    const color=ready?h.color:'#acabb7';
-   for(let i=0;i<16;i++){
+   lay(rx,ry,hz,()=>{for(let i=0;i<16;i++){
     const a=i*TAU/16,b=a+.28;
-    const pt=(u,r)=>[rx+r*Math.cos(u),ry+r*Math.sin(u),.67];
+    const pt=(u,r)=>[rx+r*Math.cos(u),ry+r*Math.sin(u),hz+.67];
     face([pt(a,rad),pt(b,rad),pt(b,rad-5),pt(a,rad-5)],color,1,true,.91,0,true);
-   }
-   if(ready)sign(spray?'WASH + BOOST':'LIFT  /  HIT AT SPEED',rx,ry,49,color,.88,s.props,675);
+   }});
+   if(ready)sign(spray?'WASH + BOOST':'LIFT  /  HIT AT SPEED',rx,ry,hz+49,color,.88,s.props,675);
   }else if(h.kind==='slagVent'){
    const warn=h.state==='warn',act=h.state==='active';
-   face(ring(rad,.3),'#291612',1,true,.7);
+   bed(rad,.3,'#291612',.7);
    if(warn||act){
     const pulse=quiet?.75:.55+.45*Math.sin(time*14);
     pool(rad*.92,act?'#ff521c':'#ffaa33',(act?.86:.5)*pulse);
@@ -1734,7 +1764,7 @@ function drawHazards(s,time,quiet){
    }else if(warn)sign('SLAG!',rx,ry,32,'#ffbb4d',.8,s.props,480);
   }else if(h.kind==='lightning'){
    const warn=h.state==='warn',act=h.state==='active';
-   face(ring(rad,.3),'#1a2b3b',1,true,.52);
+   bed(rad,.3,'#1a2b3b',.52);
    if(warn||act){
     pool(rad*.92,act?'#a6f7ff':'#5cd8ff',act?.95:.46+.3*Math.sin(quiet?0:time*18));
     gpu?.halo([rx,ry,hz+(act?28:12)],rad*1.1,'#6beeff',act?.7:.3,true);
@@ -1743,7 +1773,7 @@ function drawHazards(s,time,quiet){
   }else if(h.kind==='spotlight'){
    // A round pool that brightens toward the middle. Its outer edge stays
    // visible, because that is where the light catches a car.
-   for(const [r,z,c,k] of [[1,.35,'#fff3a8',.13],[.9,.39,'#fff3a8',.07],[.77,.43,'#fff3a8',.07],[.62,.47,'#fff7c4',.08],[.46,.51,'#fffbe0',.09],[.29,.55,'#fffbe0',.1]])additiveFace(ring(rad*r,z),c,k);
+   for(const [r,z,c,k] of [[1,.35,'#fff3a8',.13],[.9,.39,'#fff3a8',.07],[.77,.43,'#fff3a8',.07],[.62,.47,'#fff7c4',.08],[.46,.51,'#fffbe0',.09],[.29,.55,'#fffbe0',.1]])lay(rx,ry,hz,()=>additiveFace(ring(rad*r,z),c,k));
    gpu?.halo([rx,ry,hz+16],rad*.9,'#ffe899',.25,true);
   }else if(h.kind==='tram'){
    streetcar(h,quiet?0:time);
@@ -2339,12 +2369,14 @@ function supplyStand(q,s,reduce){
   }
   supplyPads.set(q,pad);
  }
+ lay(x,y,rise,()=>{
  face(pad.plate,'#091627',1,!rise,.74);
  const count=active?12:Math.max(0,Math.floor(12*(1-(q.ready-time)/(root.Wreck?.refillTime(s,kind)||19))));
  for(let i=0;i<12;i++){
   const lit=i<count;
   face(pad.rim[i],lit?color:'#53626b',1,!rise,lit?1:.56,0,true);
  }
+ });
  if(!active){
   if(q.ready-time<=5)sign(Math.ceil(q.ready-time)+'s',x,y,8+rise,'#b7d5de',.64,props,255);
   return;
@@ -2463,17 +2495,19 @@ function deployedDevice(m,kind,s,still,lot){
   face(UNIT[10].map(([u,v])=>[x+u*r,y+v*r,top]),pulse>.68?'#ffeadc':color,1.16,false,.88,-1,true);
  }
  if(mine){
-  for(const [u,v] of UNIT[8])ground(x+20*u-2,y+20*v-2,4,4,z+.3,'#ff5c44',1,true,.55+.3*pulse);
+  lay(x,y,z,()=>{for(const [u,v] of UNIT[8])ground(x+20*u-2,y+20*v-2,4,4,z+.3,'#ff5c44',1,true,.55+.3*pulse);});
  }else{
-  additiveFace(UNIT[36].map(([u,v])=>[x+u*32,y+v*32,z+.45]),'#ff4d79',.22+.12*pulse);
+  lay(x,y,z,()=>additiveFace(UNIT[36].map(([u,v])=>[x+u*32,y+v*32,z+.45]),'#ff4d79',.22+.12*pulse));
   if(m.owner===0){
    sign('C4 ARMED',x,y,z+22,'#ff7aa0',.64,s.props,480,undefined,36,true);
    if(s.cars?.[0]&&triggerGun(s.cars[0])==='remote'&&!cam.replay){
     const {blastR:r,selfR}=root.Wreck.supplies.remote;
     const dot=(i,d)=>[x+Math.cos(i*TAU/24)*d,y+Math.sin(i*TAU/24)*d,z+.8];
-    for(let i=0;i<24;i++)additiveFace([dot(i,r-3),dot(i+.52,r-3),dot(i+.52,r),dot(i,r)],color,.5);
     const danger=root.Wreck.remoteDanger(s,s.cars[0]);
-    for(let i=0;i<24;i+=2)additiveFace([dot(i,selfR-3),dot(i+2,selfR-3),dot(i+2,selfR),dot(i,selfR)],danger?'#ff9147':color,danger?.92:.42);
+    lay(x,y,z,()=>{
+     for(let i=0;i<24;i++)additiveFace([dot(i,r-3),dot(i+.52,r-3),dot(i+.52,r),dot(i,r)],color,.5);
+     for(let i=0;i<24;i+=2)additiveFace([dot(i,selfR-3),dot(i+2,selfR-3),dot(i+2,selfR),dot(i,selfR)],danger?'#ff9147':color,danger?.92:.42);
+    });
    }
   }
  }
@@ -2726,9 +2760,11 @@ function bossWarnings(s,time,quiet){
   if(!visible(x,y,r+30))return;
   const t=limit((time-from)/Math.max(.01,until-from),0,1),u=UNIT[36],n=u.length;
   const at=(i,d,h)=>[x+u[i%n][0]*d,y+u[i%n][1]*d,z+h];
-  additiveFace(u.map((_,i)=>at(i,r*t,.5)),col,.16+.2*t);
   const blink=quiet||t<.6||Math.sin(time*38)>-.2?1:.45;
-  for(let i=0;i<n;i++)additiveFace([at(i,r-5,.62),at(i+1,r-5,.62),at(i+1,r,.62),at(i,r,.62)],hot,.85*blink);
+  lay(x,y,z,()=>{
+   additiveFace(u.map((_,i)=>at(i,r*t,.5)),col,.16+.2*t);
+   for(let i=0;i<n;i++)additiveFace([at(i,r-5,.62),at(i+1,r-5,.62),at(i+1,r,.62),at(i,r,.62)],hot,.85*blink);
+  });
   gpu?.halo([x,y,z+8],r*.7,col,.12+.2*t,true);
  };
  for(const k of s.strikes||[]){
@@ -2739,7 +2775,7 @@ function bossWarnings(s,time,quiet){
   const z=(k.z||0)+.8,arm=k.r*.62;
   if(survey)for(const a of [TAU/8,-TAU/8]){
    const c=Math.cos(a),q=Math.sin(a),p=(d,e)=>[k.x+c*d-q*e,k.y+q*d+c*e,z];
-   face([p(-arm,-4),p(arm,-4),p(arm,4),p(-arm,4)],'#fff6dc',1.25,true,.95,-1,true);
+   lay(k.x,k.y,k.z||0,()=>face([p(-arm,-4),p(arm,-4),p(arm,4),p(-arm,4)],'#fff6dc',1.25,true,.95,-1,true));
   }
   // A beam from above picks out marks that sit behind a kerb or a car.
   const fall=limit(1-(k.at-time)/.42,0,1),w=1.5+7*fall;
@@ -4047,6 +4083,9 @@ function onRay(s,gun,angle,info){
  const x=p.x+Math.cos(launch)*31,y=p.y+Math.sin(launch)*31;
  const spec=root.Wreck?.WEAPONS?.[gun],speed=spec?.speed||(gun==='weapon'?620:680);
  const span=s.bridges?.[p.deck];
+ // On rolling ground the guns tilt to what they face (`pitch` in world.js), so
+ // a rival counts wherever no crest stands between.
+ const roll=!span&&root.LCRArenas?.rolling?.(s);
  const grounded=s.hills?.length&&!span&&!p.flight&&Math.abs((p.z||0)-(p.roadZ||0))<10;
  const height=d=>grounded?root.LCRArenas.terrainAt(s,x+ux*d,y+uy*d).z:span?root.LCRArenas.elevation(span,span.vertical?y+uy*d-span.y:x+ux*d-span.x):Math.max(0,(p.z||0)-Math.max(0,d)*180/speed);
  let reach=speed*(spec?.life||(gun==='weapon'?1.45:.85)),target=null;
@@ -4056,7 +4095,7 @@ function onRay(s,gun,angle,info){
   const dx=car.x-x,dy=car.y-y,along=dx*ux+dy*uy,across=dx*uy-dy*ux;
   if(along<0||Math.abs(across)>=21)continue;
   const edge=along-Math.sqrt(441-across*across);
-  if(edge<reach&&Math.abs((car.z||0)-height(edge))<=18){reach=edge;target=car;}
+  if(edge<reach&&(roll?!root.LCRArenas.crest(s,p.x,p.y,p.z||0,car.x,car.y,car.z||0,16):Math.abs((car.z||0)-height(edge))<=18)){reach=edge;target=car;}
  }
  if(!target)return null;
  for(const q of s.props){
@@ -4070,7 +4109,7 @@ function onRay(s,gun,angle,info){
    }
   }
   if((p.breaker||gun==='rail')&&q.kind!=='wall'&&q.kind!=='fountain'&&q.hp<=40)continue;
-  if((q.kind==='crate'||q.kind==='kiosk')&&height(hi)-(q.baseZ||0)>20)continue;
+  if((q.kind==='crate'||q.kind==='kiosk')&&(roll?ease(p.z||0,target.z||0,limit(hi/reach,0,1)):height(hi))-(q.baseZ||0)>20)continue;
   if(lo<=hi){if(info)info.blocked=true;return null;}
  }
  return target;
@@ -4083,7 +4122,7 @@ function leadCue(s,gun,target){
  if(!target){
   let best=.23;
   for(const c of s.cars){
-   if(!c.id||!c.hp||c.cloak>0||c.safeUntil>s.time||root.Wreck.allies?.(s,0,c.id)||Math.abs((c.z||0)-(p.z||0))>18)continue;
+   if(!c.id||!c.hp||c.cloak>0||c.safeUntil>s.time||root.Wreck.allies?.(s,0,c.id)||(root.LCRArenas?.apart?.(s,c,p)??Math.abs((c.z||0)-(p.z||0)))>18)continue;
    const a=Math.abs(ang(Math.atan2(c.y-p.y,c.x-p.x),p.a));
    if(a<best&&Math.hypot(c.x-p.x,c.y-p.y)<speed*life+31&&!root.Wreck.coverBetween?.(s,p,c)){target=c;best=a;}
   }
@@ -4544,14 +4583,16 @@ function signalStreet(s,calm,cutaway){
   if(!relay&&d<655){
    const f=Math.cos(p.a),n=Math.sin(p.a);
    const at=(u,v)=>[x+u*f-v*n,y+u*n+v*f,z+.45];
-   face([at(-24,-25),at(24,-25),at(24,-14),at(-24,-14)],'#1c1725',.88);
-   for(let j=-23;j<18;j+=12)face([at(j,-25),at(j+6,-25),at(j+10,-14),at(j+4,-14)],color,1.2,false,1,-1,true);
+   lay(x,y,z,()=>{
+    face([at(-24,-25),at(24,-25),at(24,-14),at(-24,-14)],'#1c1725',.88);
+    for(let j=-23;j<18;j+=12)face([at(j,-25),at(j+6,-25),at(j+10,-14),at(j+4,-14)],color,1.2,false,1,-1,true);
+   });
   }
   const rx=25,ry=25;
-  for(const j of [-1,1]){
+  lay(x,y,z,()=>{for(const j of [-1,1]){
    ground(x-rx,y+ry*j-2,2*rx,4,z+.29,color,1.15,true,.9);
    ground(x+rx*j-2,y-ry,4,2*ry,z+.29,color,1.15,true,.9);
-  }
+  }});
  }
  const b=a.bus;
  if(cam.replay||a.collected||!visible(b.x,b.y,90))return;
@@ -4569,7 +4610,7 @@ function signalStreet(s,calm,cutaway){
  for(let j=0;j<sides;j++){
   const a0=j/sides*TAU+t*.2,a1=a0+TAU/sides*.84;
   const at=(u,r)=>[x+Math.cos(u)*r,y+Math.sin(u)*r,z+.37];
-  face([at(a0,52),at(a1,52),at(a1,60),at(a0,60)],j%3===0?'#fff6c8':color,1.25,false,.94,-1,true);
+  lay(x,y,z,()=>face([at(a0,52),at(a1,52),at(a1,60),at(a0,60)],j%3===0?'#fff6c8':color,1.25,false,.94,-1,true));
  }
 }
 function visible(x,y,r){
@@ -4680,9 +4721,16 @@ function draw(g,s,o){
  }
  if(wide&&!hood&&p.deck<0&&s.hills?.length&&root.LCRArenas?.terrainAt){
   const behindZ=root.LCRArenas.terrainAt(s,p.x-F[0]*cam.back,p.y-F[1]*cam.back).z;
-  const aheadZ=root.LCRArenas.terrainAt(s,p.x+F[0]*150,p.y+F[1]*150).z;
+  const aheadZ=root.LCRArenas.terrainAt(s,p.x+F[0]*150,p.y+F[1]*150).z,fall=Math.atan2((p.roadZ||0)-aheadZ,190);
+  if(root.LCRArenas.rolling?.(s)){
+   // Swing the whole rig with the hill: lower and looking up on a climb,
+   // higher and looking down on the way back. The car keeps its place.
+   const tip=limit(fall*.6,-.26,.28);
+   cam.tip=cam.tip===undefined||!(o.dt>0)?tip:ease(cam.tip,tip,1-Math.exp(-o.dt*5));
+   const swing=Math.tan(cam.tip)*cam.back;
+   cam.z+=swing;cam.lift+=swing;pitch+=cam.tip;
+  }else pitch+=limit(fall*.42,-.16,.22);
   if(cam.z<behindZ+38){const lift=behindZ+38-cam.z;cam.z+=lift;cam.lift+=lift;}
-  pitch+=limit(Math.atan2((p.roadZ||0)-aheadZ,190)*.42,-.16,.22);
  }
  // The taller chase rigs can otherwise pass through the underside of a
  // bridge. Ease down before the lens enters and preserve the car's framing.

@@ -132,7 +132,7 @@ test('all venues earn one cosmetic and a compact match cannot start a sprint',()
 
 test('next course prioritizes unplayed arenas, keeps the car and returns to the right garage',()=>{
  const best={car:3,splits:[60,120,180,240,300,360]};
- const g=setup({render:true,saved:{'lcr-career-v29':JSON.stringify({sprints:{fossil:best}})}});g.go();
+ const g=setup({render:true,saved:{'lcr-career-v29':JSON.stringify({sprints:{fossil:best},ground:95})}});g.go();
  g.run('pick(4)');g.id('sprint').click();complete(g);
  assert.equal(g.id('nextSprint').hidden,false);assert.equal(g.id('nextName').textContent,S.courses.drivein.name);
  for(const id of ['drivein','ironworks','suburbs','pier','airport']){

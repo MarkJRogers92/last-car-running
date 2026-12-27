@@ -7,12 +7,16 @@ const TAU=2*Math.PI,SMOKE=1,FLAME=2,limit=(x,a,b)=>Math.max(a,Math.min(b,x)),mix
 const circle=n=>Array.from({length:n+1},(_,i)=>[Math.cos(i*TAU/n),Math.sin(i*TAU/n)]);
 const ROUND=circle(28),HULL=circle(22);
 const PAINT=['#b8482e','#2f7090','#c98f2d','#4d7f52'];
+// Marks on the ground around one spot, which bend with a hill where there is one.
+const spread=(e,x,y,z,draw)=>e.lay?e.lay(x,y,z,draw):draw();
 // A rim shows the reach and the fill grows until the moment it lands.
 function warn(e,x,y,z,r,t,col,hot){
  const {additiveFace,halo,time,quiet}=e,at=(i,d,h)=>[x+ROUND[i][0]*d,y+ROUND[i][1]*d,z+h];
- additiveFace(ROUND.slice(1).map((_,i)=>at(i,Math.max(4,r*t),.5)),col,.09+.2*t);
  const blink=quiet||t<.55||Math.sin(time*36)>-.2?1:.45;
- for(let i=0;i<28;i++)additiveFace([at(i,r-6,.66),at(i+1,r-6,.66),at(i+1,r,.66),at(i,r,.66)],hot,.85*blink);
+ spread(e,x,y,z,()=>{
+  additiveFace(ROUND.slice(1).map((_,i)=>at(i,Math.max(4,r*t),.5)),col,.09+.2*t);
+  for(let i=0;i<28;i++)additiveFace([at(i,r-6,.66),at(i+1,r-6,.66),at(i+1,r,.66),at(i,r,.66)],hot,.85*blink);
+ });
  halo([x,y,z+8],r*.7,col,.12+.2*t);
 }
 function container(e,x,y,z,w,h,seed){
@@ -55,7 +59,7 @@ function crane(e,q){
   warn(e,k.x,k.y,k.z,k.r,t,'#ff8a1f','#ffd27a');
   // Its shadow tightens as it comes.
   const g=1.5-.5*t,sx=k.w*g/2,sy=k.h*g/2;
-  face([[k.x-sx,k.y-sy,k.z+.4],[k.x+sx,k.y-sy,k.z+.4],[k.x+sx,k.y+sy,k.z+.4],[k.x-sx,k.y+sy,k.z+.4]],'#08060a',1,true,.25+.5*t);
+  spread(e,k.x,k.y,k.z,()=>face([[k.x-sx,k.y-sy,k.z+.4],[k.x+sx,k.y-sy,k.z+.4],[k.x+sx,k.y+sy,k.z+.4],[k.x-sx,k.y+sy,k.z+.4]],'#08060a',1,true,.25+.5*t));
   const u=Math.max(0,(t-loose)/(1-loose)),hang=98+240*Math.pow(1-Math.min(1,t/loose),2),z=k.z+hang*(1-u*u);
   const sway=quiet||u?0:Math.sin(time*2.6+k.x)*5,x=k.x-k.w/2+sway,y=k.y-k.h/2;
   container(e,x,y,z,k.w,k.h,Math.abs(Math.round(k.x-k.w/2+(k.y-k.h/2)*3)));
@@ -191,7 +195,7 @@ function bowl(e,q){
   if(!e.visible(u,v,60))continue;
   const l=Math.max(1,Math.hypot(a-u,b-v)),fx=(a-u)/l,fy=(b-v)/l,h=e.floor(u,v)+.7,P=(f,o)=>[u+fx*f-fy*o,v+fy*f+fx*o,h];
   const beat=quiet?.75:.35+.65*Math.pow(.5+.5*Math.sin(time*11-i*.8),2);
-  for(const d of [-1,1])additiveFace([P(16,0),P(-14,d*r*.8),P(-28,d*r*.8),P(2,0)],'#ff4fa0',.75*beat*(live?.8:1));
+  for(const d of [-1,1])spread(e,u,v,h-.7,()=>additiveFace([P(16,0),P(-14,d*r*.8),P(-28,d*r*.8),P(2,0)],'#ff4fa0',.75*beat*(live?.8:1)));
  }
  const rack=pinRack(e,q,q.back?pts.slice().reverse():pts);
  for(const [i,p] of rack.entries()){

@@ -4,7 +4,10 @@
 (function(root){
 'use strict';
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),TAU=2*Math.PI;
-const Airfield=typeof module==='object'?require('./airfield.js'):root.LCRAirfield;
+// Do these two stand on the same level? On hills each is measured from the
+// ground under it.
+const level=(s,a,b,most=28)=>(Arenas?.apart?Arenas.apart(s,a,b):Math.abs((a.z||0)-(b.z||0)))<=most;
+const Arenas=typeof module==='object'?require('./arenas.js'):root.LCRArenas,Airfield=typeof module==='object'?require('./airfield.js'):root.LCRAirfield;
 const SHOWS={
  fossil:{kind:'eruption',name:'ERUPTION',call:'ERUPTION. WATCH THE SKY',color:'#ff6a2a',warn:3.6},
  ironworks:{kind:'crane',name:'CRANE DROP',call:'CRANE DROP. WATCH THE SHADOWS',color:'#ffb347',warn:3},
@@ -138,7 +141,7 @@ function hit(s,q,c,amount,x,y,api,wait){
  return true;
 }
 function blast(s,q,k,r,power,api){
- for(const c of s.cars)if(c.hp>0&&Math.abs((c.z||0)-k.z)<=28&&Math.hypot(c.x-k.x,c.y-k.y)<=r&&!q.hurt.includes(c.id))q.hurt.push(c.id);
+ for(const c of s.cars)if(c.hp>0&&level(s,c,k)&&Math.hypot(c.x-k.x,c.y-k.y)<=r&&!q.hurt.includes(c.id))q.hurt.push(c.id);
  if(s.explore)api.event('blast',k.x,k.y,-1);
  else api.blast({x:k.x,y:k.y,z:k.z,r,maxDmg:power,owner:-1,kind:q.kind,ignite:true});
 }
@@ -146,7 +149,7 @@ function blast(s,q,k,r,power,api){
 function thump(s,q,k,api){
  for(const c of s.cars){
   const dx=c.x-k.x,dy=c.y-k.y,d=Math.max(1,Math.hypot(dx,dy));
-  if(!c.hp||Math.abs((c.z||0)-k.z)>28||d>124)continue;
+  if(!c.hp||!level(s,c,k)||d>124)continue;
   const m=(1-d/124)*300/(c.spec.mass||1);
   if(hit(s,q,c,Math.max(6,40*(1-d/150)),k.x,k.y,api,.5)){c.vx+=dx/d*m;c.vy+=dy/d*m;}
  }
@@ -277,7 +280,7 @@ function flee(s,c,care=1){
  if(q.marks){
   for(const k of q.marks){
    const t=k.at-s.time;
-   if(k.down||t>1.15*care||Math.abs((c.z||0)-k.z)>28)continue;
+   if(k.down||t>1.15*care||!level(s,c,k))continue;
    const o=ahead(c,Math.min(t,.7));
    if(Math.min(Math.hypot(c.x-k.x,c.y-k.y),Math.hypot(o.x-k.x,o.y-k.y))<k.r+26)return away(k.x,k.y);
   }
@@ -295,7 +298,7 @@ function cue(s){
  const q=s.show,p=s.cars[0];
  if(!q||s.explore||!p.hp||q.d<0)return '';
  if(q.marks){
-  const near=q.marks.find(k=>{const t=k.at-s.time;if(k.down||Math.abs((p.z||0)-k.z)>28)return false;const o=ahead(p,Math.max(0,t));return Math.min(Math.hypot(p.x-k.x,p.y-k.y),Math.hypot(o.x-k.x,o.y-k.y))<k.r+14;});
+  const near=q.marks.find(k=>{const t=k.at-s.time;if(k.down||!level(s,p,k))return false;const o=ahead(p,Math.max(0,t));return Math.min(Math.hypot(p.x-k.x,p.y-k.y),Math.hypot(o.x-k.x,o.y-k.y))<k.r+14;});
   return near?q.kind==='eruption'?'FALLING ROCK. MOVE':'CONTAINER ABOVE. MOVE':'';
  }
  if(!flee(s,p))return '';

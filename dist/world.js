@@ -663,7 +663,8 @@ function climbShot(s,shot,dt){
 function coverBetween(s,source,target){
  if(s.full&&Arenas.crest?.(s,source.x,source.y,source.z||0,target.x,target.y,target.z||0))return true;
  const dx=target.x-source.x,dy=target.y-source.y;
- if(s.hulks?.some(h=>Impact.through(h,source.x,source.y,target.x,target.y,source.z||0)))return true;
+ const z0=source.z||0,lift=s.full&&Arenas.rolling?.(s)?(target.z||0)-z0:0;
+ if(s.hulks?.some(h=>Impact.through(h,source.x,source.y,target.x,target.y,z0+(lift?lift*clamp(((h.x-source.x)*dx+(h.y-source.y)*dy)/(dx*dx+dy*dy||1),0,1):0))))return true;
  for(const p of queryProps(s,source.x,source.y,target.x,target.y,3)){
   if(p.broken||onDeck(source,p))continue;
   let lo=0,hi=1;
