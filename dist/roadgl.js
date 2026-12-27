@@ -3012,7 +3012,8 @@ function pipeline(gl){
    // Keep hero geometry close up. Thin distant silhouettes enter the
    // coarser mesh earlier when projected below about a twelfth of the view.
    const budget=1-.18*Math.min(1,Math.max(0,(d-r-540)/680));
-   const last=m.lod.length-1,step=q=>Math.min(last,d<(r*6.5+110)*q*budget?0:d<(r*15+200)*q*budget?1:2);
+   // A wide thing made of slim parts says how large those parts look.
+   const last=m.lod.length-1,slim=o.slim??r,step=q=>Math.min(last,d<(slim*6.5+110)*q*budget?0:d<(slim*15+200)*q*budget?1:2);
    if(fresh||o.lod===undefined){o.lod=step(1);o.mix=1;}
    else if(o.mix>=1){
     // A little slack either way, so a car on the line does not flip back and forth.

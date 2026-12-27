@@ -136,7 +136,7 @@ function joint(i){
  return {x:31+109/3*i,z:286-13*(i/6)**2-11*neck**1.6-4.2*tail**1.6,k:1-.10*tail-.05*neck};
 }
 function bones(out,q){
- const k=q.size/1000,z=q.z||0,put=(m,x,h,o)=>out.push({m:'landmark-'+m,x:q.x+x*k,y:q.y,z:z+h*k,a:0,mesh:q.mesh,...o});
+ const k=q.size/1000,z=q.z||0,put=(m,x,h,o)=>out.push({m:'landmark-'+m,x:q.x+x*k,y:q.y,z:z+h*k,a:0,mesh:q.mesh,slim:70*k,...o});
  for(let i=-2;i<3;i++){
   const big=k*(1-.0125*Math.abs(i)**1.25),a=[-.014,.02,0,-.018,.012][i+2];
   put('ribs',109*i,0,{k:big,a});put('ribfoot',109*i,0,{k:big,a});

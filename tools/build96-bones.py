@@ -113,7 +113,7 @@ def mirrored(pts):
 
 
 def ribs(level):
-    long, sides = ((30, 14), (15, 9), (9, 6))[level]
+    long, sides = ((30, 14), (20, 10), (8, 5))[level]
     s, line = Skin(), spline(PATH, long)
     line = np.vstack([line, line[-1:] * (1, 1, 1, .02, .02)])
     pts = tube(line, sides, .055 if level < 2 else 0, 4)
@@ -145,11 +145,23 @@ def flat(s, rows, sides, box, x=0, y=378, tilt=None):
 
 
 def foot(level):
-    s, sides = Skin(), (16, 11, 8)[level]
-    flat(s, [(-30, 47), (0, 46), (5, 45), (30, 41), (37, 39.5)], sides, STONE)
-    flat(s, [(37, 39.5), (38.5, 42), (42, 42), (43, 40)], sides, METAL)
-    flat(s, [(43, 40), (43.4, 38.6), (49, 38.6), (49.4, 40)], sides, BLUE)
-    flat(s, [(49.4, 40), (50.5, 42), (54, 42), (56, 39), (56, 0)], sides, METAL)
+    s, sides = Skin(), (16, 11, 6)[level]
+    # Up close, from further off, and the last mostly for puddles, where the
+    # thin collars cannot be made out.
+    if level == 1:
+        flat(s, [(-30, 47), (4, 45.5), (38, 39.5)], sides, STONE)
+        flat(s, [(38, 39.5), (39, 42), (43, 42), (43.4, 39)], sides, METAL)
+        flat(s, [(43, 39), (50, 39)], sides, BLUE)
+        flat(s, [(49.6, 39), (50, 42), (54.5, 42), (56, 0)], sides, METAL)
+    elif level:
+        flat(s, [(-30, 47), (43, 40)], sides, STONE)
+        flat(s, [(43, 39), (50, 39)], sides, BLUE)
+        flat(s, [(50, 40), (55, 0)], sides, METAL)
+    else:
+        flat(s, [(-30, 47), (0, 46), (5, 45), (30, 41), (37, 39.5)], sides, STONE)
+        flat(s, [(37, 39.5), (38.5, 42), (42, 42), (43, 40)], sides, METAL)
+        flat(s, [(43, 40), (43.4, 38.6), (49, 38.6), (49.4, 40)], sides, BLUE)
+        flat(s, [(49.4, 40), (50.5, 42), (54, 42), (56, 39), (56, 0)], sides, METAL)
     # The clamp goes round the rib a third of the way up, square to it.
     line = spline(PATH, 200)
     i = int(np.argmin(np.abs(line[:, 2] - 172)))
@@ -161,10 +173,12 @@ def foot(level):
     def round_rib(pts):
         q = pts - (0, 378, 0)
         return mid + q[..., :1] * wide * a + q[..., 1:2] * thick * b + q[..., 2:] * ahead
-    sides = (14, 9, 6)[level]
-    flat(s, [(-9, .86), (-8, 1.06), (-4.5, 1.06), (-4, .99)], sides, METAL, tilt=round_rib)
+    sides = (14, 9, 5)[level]
+    if level < 2:
+        flat(s, [(-9, .86), (-8, 1.06), (-4.5, 1.06), (-4, .99)], sides, METAL, tilt=round_rib)
     flat(s, [(-4, 1.), (4, 1.)], sides, AMBER, tilt=round_rib)
-    flat(s, [(4, .99), (4.5, 1.06), (8, 1.06), (9, .86)], sides, METAL, tilt=round_rib)
+    if level < 2:
+        flat(s, [(4, .99), (4.5, 1.06), (8, 1.06), (9, .86)], sides, METAL, tilt=round_rib)
     return s.arrays()
 
 
@@ -213,14 +227,14 @@ def hollow(p):
 
 def head(level):
     s = Skin()
-    pts = loft(HEAD, (32, 18, 11)[level], (34, 20, 12)[level])
+    pts = loft(HEAD, (32, 20, 9)[level], (34, 20, 10)[level])
     eye, nose = hollow(pts)
     side = np.sign(np.round(pts[..., 1], 3))
     pts[..., 1] -= side * (11 * eye ** .6 + 4 * nose ** .6)
     # A ridge over each eye, and a dip between them.
     pts[..., 2] += 5 * np.exp(-((pts[..., 0] + 12) / 15) ** 2 - ((np.abs(pts[..., 1]) - 25) / 8) ** 2) * (pts[..., 2] > 25)
     s.grid(pts * SIZE, chart(*pts.shape[:2], (.01, .01, .99, .60)), True)
-    pts = loft(JAW, (13, 9, 6)[level], (12, 8, 6)[level])
+    pts = loft(JAW, (13, 8, 5)[level], (12, 8, 5)[level])
     s.grid(pts * SIZE, chart(*pts.shape[:2], (.01, .63, .48, .97)), True)
 
     def pipe(a, b, r, q, box, sides, bend=(0, 0, 0)):
