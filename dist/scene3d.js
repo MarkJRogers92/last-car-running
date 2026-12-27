@@ -1199,12 +1199,58 @@ function gatherLights(s,flashes,time,quiet,calm){
 // A fixed field of particles in world space. The nearest copy of each
 // particle wraps only beyond the visible volume, where it has faded out.
 const weatherField=Array.from({length:490},(_,i)=>[chance(i+.05)*500,chance(i+.35)*500,chance(i+.67)*246,chance(i+.96)]);
+// The same field of points, packed closer round the lens so it snows thickly.
+function snowfall(s,p,calm,still){
+ const time=s.time||0,count=Math.floor(490*(calm?.45:1)*(1-fxLevel*.2));
+ const wide=w/(2*f),tall=h/(2*f),dx=still?0:p.vx||0,dy=still?0:p.vy||0;
+ for(let i=0;i<count;i++){
+  const [u,v,q,k]=weatherField[i],sway=time*(.55+k)+i*1.7;
+  // One flake in three drifts in a wide box, the rest in a small one.
+  const box=i%3?230:430,high=i%3?120:210,far=box*.48;
+  const x=wrapAir(u-cam.x+time*(13+9*k)+Math.sin(sway)*7,box),y=wrapAir(v-cam.y-time*(8+6*k)+Math.cos(sway*.83)*7,box);
+  const ahead=x*F[0]+y*F[1];
+  if(ahead<9||ahead>far)continue;
+  const z=wrapAir(q-cam.z-time*(20+17*k),high);
+  const depth=ahead*cp-z*sp,right=x*R[0]+y*R[1],rise=ahead*sp+z*cp;
+  if(depth<14||Math.abs(right)>depth*wide+12||Math.abs(rise)>depth*tall+12||cam.z+z<1)continue;
+  const fade=Math.min(1,(depth-14)/16,(far-Math.hypot(x,y))/32,(high*.5-Math.abs(z))/16,(cam.z+z)/9);
+  if(fade<.03)continue;
+  // Six corners read as a round flake. It smears past a moving driver.
+  const tip=[cam.x+x,cam.y+y,cam.z+z],size=(.20+.30*k)*(i%3?.8:1.5),alpha=fade*(.40+.42*k),reach=.007,a=R[0]*size,b=R[1]*size;
+  const sx=dx*reach,sy=dy*reach;
+  additiveFace([[tip[0]+sx,tip[1]+sy,tip[2]+size],[tip[0]+a*.87+sx*.5,tip[1]+b*.87+sy*.5,tip[2]+size*.5],[tip[0]+a*.87,tip[1]+b*.87,tip[2]-size*.5],
+   [tip[0],tip[1],tip[2]-size],[tip[0]-a*.87,tip[1]-b*.87,tip[2]-size*.5],[tip[0]-a*.87+sx*.5,tip[1]-b*.87+sy*.5,tip[2]+size*.5]],'#e2eaff',alpha);
+ }
+}
+// Low banks of fog that lie across the road and part as you drive into them.
+function mistBanks(s,calm){
+ if(!soft)return;
+ const time=s.time||0,span=1500,count=calm||fxLevel>.5?9:17;
+ for(let i=0;i<count;i++){
+  const u=chance(i+.21)*span,v=chance(i+.57)*span,k=chance(i+.83);
+  const x=wrapAir(u-cam.x+time*(7+6*k),span),y=wrapAir(v-cam.y-time*(4+5*k),span),d=Math.hypot(x,y);
+  if(d>720||x*F[0]+y*F[1]<-60)continue;
+  const wx=cam.x+x,wy=cam.y+y,ground=root.LCRArenas?.terrainAt&&s.hills?.length?root.LCRArenas.terrainAt(s,wx,wy).z:0;
+  const fade=Math.min(1,(720-d)/210,Math.max(0,d-70)/120);
+  if(fade<=.02)continue;
+  gpu.puff(SMOKE,14+((time*.7+k*20)%24),wx,wy,ground+34+26*k,150+95*k,k*6.283+time*.012,.80,.88,.86,.30*fade,0,ground-20);
+ }
+}
 function wrapAir(d,period){return d-period*Math.floor(.5+d/period);}
+// The weather to draw and what drifts past the lens. An arena's second mood
+// changes both. The match keeps its own weather for grip.
+const skyNumber={fossil:1,drivein:2,ironworks:3,suburbs:4,pier:5};
+function skyOf(s){
+ const n=skyNumber[s.arena]||0,Sky=root.LCRSky,second=Sky?.hour(s)?Sky.mood(n,1):null;
+ return {wx:second?Sky.weather(s,n):s.weather,second};
+}
 function weather(s,p,storm,calm,still){
- const mill=s.arena==='ironworks',sand=s.arena==='drivein',bugs=s.arena==='suburbs',pier=s.arena==='pier',park=s.arena==='fossil';
+ const {wx,second}=skyOf(s),falls=second?.falls;
+ if(falls==='snow'||falls==='mist')return falls==='snow'?snowfall(s,p,calm,still):mistBanks(s,calm);
+ const mill=!second&&s.arena==='ironworks',sand=second?falls==='dust':s.arena==='drivein',bugs=second?falls==='bugs':s.arena==='suburbs',pier=s.arena==='pier',park=s.arena==='fossil';
  const wet=!(bugs||mill||sand),time=s.time||0;
- const ink=pier?'#b3eaff':park?'#9adff3':mill?'#ff8944':sand?'#ffd39a':bugs?'#eeff85':'#ebbde2';
- const density=s.weather?(wet?s.weather.rain:1-.7*s.weather.storm):1;
+ const ink=second?(wet?'#a9c6dc':bugs?'#eeff85':pier?'#ffe2b0':'#a9bddb'):pier?'#b3eaff':park?'#9adff3':mill?'#ff8944':sand?'#ffd39a':bugs?'#eeff85':'#ebbde2';
+ const density=second&&sand?.30:wx?(wet?wx.rain:1-.7*wx.storm):1;
  const count=Math.floor((bugs?168:sand?194:mill?260:park?365:490)*density*(calm?.43:1)*(1-fxLevel*.23));
  const dx=still?0:p.vx||0,dy=still?0:p.vy||0;
  const windX=pier?-59:bugs?0:sand?48:19,windY=bugs?0:pier?-49:sand?-24:-13;
@@ -1250,7 +1296,8 @@ function stackSteam(x,y,top,time,calm){
  }
 }
 function stormFlash(s,mode,reduce){
- if(s.weather)return mode==='playing'&&!reduce?limit(s.weather.lightning||0,0,1):0;
+ const {wx}=skyOf(s);
+ if(wx)return mode==='playing'&&!reduce?limit(wx.lightning||0,0,1):0;
  if(mode!=='playing'||reduce||s.arena==='drivein')return 0;
  const period=s.arena==='pier'?13.4:s.arena==='fossil'?15.1:s.arena==='suburbs'?19.3:s.arena==='ironworks'?21.5:16.7;
  const gain=s.arena==='pier'?1.12:s.arena==='ironworks'?.65:1;
@@ -1261,7 +1308,7 @@ function stormFlash(s,mode,reduce){
  return 0;
 }
 function weatherOverlay(s,calm){
- const weather=s.weather;if(!weather)return;
+ const {wx:weather,second}=skyOf(s);if(!weather)return;
  const fog=limit(weather.fog||0,0,1),rain=calm?0:limit(weather.rain||0,0,1);
  if(fog>.01){
   ctx.fillStyle='rgba(137,157,170,'+(fog*.09)+')';ctx.fillRect(0,0,w,h);
@@ -1276,7 +1323,7 @@ function weatherOverlay(s,calm){
   }
  }
  if(rain>.015){
-  const count=Math.round(16+rain*74),speed=300+rain*360;
+  const count=Math.round(16+rain*(second?120:74)),speed=300+rain*360;
   ctx.strokeStyle='rgba(194,218,232,'+(.12+rain*.30)+')';ctx.lineWidth=1;
   ctx.beginPath();
   for(let i=0;i<count;i++){
@@ -4114,10 +4161,10 @@ function routeArrows(s){
   if(len<1){a=b;continue;}
   const dx=(b.x-a.x)/len,dy=(b.y-a.y)/len;
   const bridge=s.bridges[b.crossing??(a.deck>=0?a.deck:b.deck)];
-  const at=(d,r)=>{
+  const at=(d,r,up=0)=>{
    const x=a.x+dx*d-dy*r,y=a.y+dy*d+dx*r;
    const z=bridge?root.LCRArenas.elevation(bridge,bridge.vertical?y-bridge.y:x-bridge.x):s.hills?.length?root.LCRArenas.terrainAt(s,x,y).z:0;
-   return [x,y,z+1.1];
+   return [x,y,z+1.1+up];
   };
   // Start at the far end so the marks stay fixed as the car approaches.
   for(let d=(len-26)%77;d<len&&travel+d<530;d+=77){
@@ -4128,8 +4175,10 @@ function routeArrows(s){
    // ahead of the surface, otherwise each new board covers the arrows.
    const bias=!gpu&&at(d,0)[2]>1.1?-38:0;
    for(const side of [-1,1]){
-    face([at(d+13,0),at(d-2,side*20),at(d-14,side*20),at(d+1,0)],'#4a2a13',1,!bias,alpha,bias);
-    face([at(d+11,0),at(d-2,side*17),at(d-10,side*17),at(d+3,0)],'#ffdb55',1,!bias,alpha,bias-1,true);
+    // Long in the direction of travel: from a low camera a mark that is as
+    // wide as it is long folds flat and reads as a scrap of paper.
+    face([at(d+25,0,-.5),at(d-6,side*20,-.5),at(d-24,side*20,-.5),at(d+3,0,-.5)],'#4a2a13',1,!bias,alpha*.8,bias);
+    face([at(d+21,0),at(d-7,side*17),at(d-20,side*17),at(d+7,0)],'#ffdb55',1,!bias,alpha,bias-1,true);
    }
   }
   travel+=len;a=b;

@@ -246,8 +246,10 @@ const box=l=>[0,1,2].map(k=>{const q=points(l).map(p=>p[k]);return [q.reduce((a,
 
 test('every plant is leaves on a painted sheet with gaps between them, and stands where the old one did',()=>{
  const was={fir:[[-48.7,49.9],[-59.4,55.6],163.3],maple:[[-44.4,45.6],[-57.1,58],120.6],hedge:[[-7.9,8],[-30,30],20.1],shrub:[[-21.5,20.1],[-20.7,21.2],23.9],turf:[[-32.1,28.6],[-25.5,25.9],9.3],meadow:[[-27.6,25.9],[-27.3,23.9],12.1],fern:[[-17.9,22.9],[-29.1,28.4],6.8],leaves:[[-26.5,26.1],[-30.7,26],3.6],weeds:[[-26.2,23.5],[-17.8,26.5],6.9]};
- assert.deepEqual(plants.map(p=>p.name).sort(),Object.keys(was).sort());
- for(const {name,m,pack} of plants){
+ // tests/build93.test.cjs has the plants that grow in pots and along the promenade.
+ const loose=plants.filter(p=>p.m.leafy!==4);
+ assert.deepEqual(loose.map(p=>p.name).sort(),Object.keys(was).sort());
+ for(const {name,m,pack} of loose){
   assert.match(pack.leaf,/^data:image\/webp;base64,/);assert.equal(m.skin,undefined,name+' uses the shared sheet');
   assert.equal(m.leafy,{fir:3,maple:3,hedge:2,shrub:2}[name]||1,name);
   // A leaf may reach a little past the old outline. Nothing else may.

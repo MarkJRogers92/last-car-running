@@ -414,6 +414,7 @@ try{
   if(typeof d.sprintHazards==='boolean')prefs.sprintHazards=d.sprintHazards;
   if(d.mutators&&typeof d.mutators==='object')for(const k of mutKeys)prefs.mutators[k]=!!d.mutators[k];
   if(d.keys&&typeof d.keys==='object')prefs.keys=d.keys;
+  if(d.skies&&typeof d.skies==='object'){prefs.skies={};for(const k in d.skies)if(d.skies[k]===1)prefs.skies[k]=1;}
  }
 }catch(_){}
 audio?.setStation?.(prefs.station||'auto');
@@ -534,6 +535,13 @@ function refreshMatchRules(){
   hudText(id,!editable&&!state.matchRules&&!state.fuse?'—':count+' cars');
   hudAttr($(id),'aria-label',count+' cars. '+(id==='gridToggle'?'Change grid size':'Quick switch. Larger grids in Settings'));
  }
+ if($('matchSky')&&Sky){
+  const hour=full?skyChoice(arenaMeta().id):0,name=Sky.mood(arena,hour).name;
+  $('matchSky').disabled=!isGarageEditable()||!full;
+  // The simple picture knows one sky per arena, so it offers no other.
+  $('matchSky').hidden=!!window.LCR3D&&(!window.LCRRoad||!!window.LCRRoad.plain?.());
+  hudText('matchSky',name);hudAttr($('matchSky'),'aria-label','Sky: '+name+'. Changes the light and weather, not the rules');
+ }
  for(const id of ['matchLives','returnToggle']){
   if(!$(id))continue;
   $(id).disabled=!isGarageEditable()||rivalMatch;
@@ -553,6 +561,13 @@ function changeMatchRules(grid,all=false){
 }
 for(const id of ['matchCars','gridToggle'])if($(id))$(id).onclick=()=>changeMatchRules(true,id==='gridToggle');
 for(const id of ['matchLives','returnToggle'])if($(id))$(id).onclick=()=>changeMatchRules(false);
+// Each arena remembers the sky it was last given.
+function setHour(hour){
+ if(!isGarageEditable()||!full||!Sky)return;
+ (prefs.skies??={})[arenaMeta().id]=hour?1:0;savePrefs();
+ state=newBoard();dirty=true;refreshMatchRules();
+}
+if($('matchSky'))$('matchSky').onclick=()=>setHour(1-skyChoice(arenaMeta().id));
 function refreshRulesStrip(){
  refreshMatchRules();
  const el=$('rulesStrip');if(!el)return;
@@ -729,6 +744,8 @@ let full=!!window.LCRArenas&&sizeButton?.getAttribute?.('aria-pressed')==='true'
 // Daily rules never overwrite the garage selection or preferences.
 let activeDaily=null;
 const arenaMeta=()=>W.ARENAS[activeDaily?.arena??activeRun()[bout]?.arena??arena];
+const Sky=window.LCRSky;
+const skyChoice=id=>prefs.skies?.[id]===1&&Sky?1:0;
 function newBoard(racing=false,exploring=false,onslaught=false,fuse=false){
  const stage=activeRun()[bout],id=arenaMeta().id;
  const match=fuse?'fuse':onslaught?'onslaught':exploring?'explore':stage?.chapter??(rivalMatch?'last-admission':'classic');
@@ -760,6 +777,8 @@ function newBoard(racing=false,exploring=false,onslaught=false,fuse=false){
   if(s.full)window.LCRCollapse?.begin(s);
  }
  s.cars[0].highBeam=prefs.highBeam;
+ // Which of the arena's two skies to draw. Only the picture reads it.
+ if(large&&skyChoice(id))s.hour=1;
  if(large)window.LCR3D?.prepare?.(s);
  if(full&&!racing){
   // Pose the selected car by the real entrance, before the countdown.
@@ -2175,6 +2194,7 @@ function eventBoard(eventId){
   delete s.matchRules;
   Traffic.beginConvoy(s,id,{attack:eventId==='raid'});
  }
+ if(skyChoice(id))s.hour=1;
  window.LCR3D?.prepare?.(s);return s;
 }
 function startEvent(id){
@@ -4663,7 +4683,7 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
   }
   if(!reduceMotion?.matches&&prefs.fx!=='calm'&&state.arena!=='drivein'){
    const period=state.arena==='pier'?13.4:state.arena==='fossil'?15.1:state.arena==='suburbs'?19.3:state.arena==='ironworks'?21.5:16.7;
-   const st=state.weather?state.weather.lightning:state.time%period;
+   const st=state.weather?state.hour&&Sky?Sky.weather(state,arena).lightning:state.weather.lightning:state.time%period;
    if(st>.12&&(state.weather||st<.22)&&lastStorm<=.12&&thunderAt<0)thunderAt=state.time+.55;
    lastStorm=st;
    if(thunderAt>=0&&state.time>=thunderAt){thunderAt=-1;audio?.effect?.('lightning',Math.sin(state.time)*.6,.28,.65);}

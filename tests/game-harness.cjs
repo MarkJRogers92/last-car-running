@@ -36,6 +36,7 @@ function setup({saved={},focus=false,pad=null,reduce=false,coarse=false,render=f
  if(audio)win.LCRAudio={create:()=>audio};
  win.window=win;win.globalThis=win;
  const ctx=vm.createContext(win);
+ vm.runInContext(source('sky.js'),ctx);
  vm.runInContext(source('atlas.js'),ctx);
  if(sprint)vm.runInContext(source('sprint.js'),ctx);
  for(const name of ['motion','airwaves','panel-damage','traffic',...(sprint?['race','routes']:[])])vm.runInContext(source(name+'.js'),ctx);

@@ -40,7 +40,7 @@ function kindOf(s,p){
 const FIRST={homes:'house',cabins:'cabin',caravans:'caravan',diner:'diner',lawn:'maple'};
 // The model that takes over from a plain block once it has loaded.
 // Landmark meshes that also have a placed model, and the size it was built at.
-const FINE={rex:468};
+const FINE={rex:468,palm:190};
 function standin(s,p){const kind=kindOf(s,p);return kind&&(FIRST[kind]||swapped[kind]);}
 
 function groundAt(s,x,y){return s.hills?.length&&root.LCRArenas?.terrainAt?root.LCRArenas.terrainAt(s,x,y).z:0;}
@@ -113,6 +113,9 @@ function place(s){
  const pads=out.pads=[];
  // A landmark with a finer model stands exactly where its plain mesh does.
  for(const q of s.structures||[])if(FINE[q.mesh])out.push({m:'landmark-'+q.mesh,x:q.x,y:q.y,z:q.z,a:q.angle,k:q.size/FINE[q.mesh]});
+ // Old-world plants for the eight pots that stand round the Rex.
+ for(const q of s.structures||[])if(q.mesh==='hatchery')
+  for(const [i,x] of [-269,-197,91,161].entries())for(const d of [-1,1])out.push({m:'cycad',x:q.x+x*q.size/1000,y:q.y+d*145*q.size/1000,z:(q.z||0)+17,a:i*1.9+d,k:.82+.10*((i*3+d+1)%4)});
  const put=(m,x,y,z,a=0,k=1,dye,own)=>out.push({m,x,y,z,a,k,dye,own});
  // A border of hedge or fence. It stands on the edge that stops a car.
  function border(p,z,kinds,seed,gates=[]){
@@ -323,21 +326,21 @@ function place(s){
 // ------------------------------------------------------------ street furniture
 // r: how close a car must come, tall: height, heavy: how hard it is to move.
 const BITS={bench:[15,14,1.6],bin:[6,16,.8],hydrant:[5,14,1.3],mailbox:[7,18,1.2],bollard:[4,12,1],cafe:[17,36,.7],newsbox:[7,18,.9],meter:[4,22,.8],
- tub:[9,18,1.5],booth:[10,38,1.7],cart:[20,46,1.7],dumpster:[12,26,2],cone:[5,11,.4],pallets:[15,16,1.5],drums:[15,19,1.3],sacks:[15,15,1.6],
+ blooms:[10,17,1.5],booth:[10,38,1.7],cart:[20,46,1.7],dumpster:[12,26,2],cone:[5,11,.4],pallets:[15,16,1.5],drums:[15,19,1.3],sacks:[15,15,1.6],
  shelter:[24,39,2.4],signal:[6,109,1.8],picnic:[16,13,1.4],lounger:[9,14,.5],pots:[13,18,.8],speaker:[6,25,.9],chair:[6,16,.4],grill:[6,16,.6],cactus:[22,60,1.4],caravan:[34,50,2.6],
  tires:[19,17,1.3],crates:[18,26,1.4],spool:[15,15,1.4],pipes:[27,25,2.1],campfire:[13,15,1],tent:[24,22,.9],lantern:[7,26,1],trailsign:[11,34,1.1],flamingo:[10,18,.4],
  swing:[28,37,1.5],hoop:[17,54,1.4],trampoline:[19,11,1.1],pool:[20,8,.8],arcade:[10,31,1.3],vending:[11,31,1.7],sandwich:[8,21,.5],palmpot:[15,38,1.3],buoy:[12,30,1.2],
  lifering:[8,27,.8],nest:[14,14,1],tumbleweed:[8,14,.3],wheel:[12,24,.9],worklight:[12,39,.9],ingots:[19,15,2.2],trolley:[10,18,.6],
  shrub:[21,25,1.2],log:[30,18,1.9],rowboat:[34,18,1.9],forklift:[25,36,2.4],trike:[42,42,2.6]};
 const SETS={
- shop:['bench','bin','newsbox','tub','booth','mailbox','bench','tub'],food:['cafe','cafe','bin','tub','cart','bench'],
- arcade:['bench','newsbox','tub','bin','booth','cart'],cinema:['tub','bench','newsbox','bin'],record:['newsbox','bench','bin','tub'],
+ shop:['bench','bin','newsbox','blooms','booth','mailbox','bench','blooms'],food:['cafe','cafe','bin','blooms','cart','bench'],
+ arcade:['bench','newsbox','blooms','bin','booth','cart'],cinema:['blooms','bench','newsbox','bin'],record:['newsbox','bench','bin','blooms'],
  station:['bench','bin','newsbox','booth'],garage:['cone','drums','pallets','bin','cone'],depot:['pallets','sacks','drums','cone','pallets'],
- containers:['pallets','drums','sacks','cone'],lodge:['picnic','bin','bench','tub'],camp:['picnic','grill','chair','bin','bench'],midway:['cafe','cart','bin','bench','tub','cone'],
- quarry:['pallets','drums','cone','sacks'],motel:['lounger','lounger','bin','newsbox','tub','booth'],diner:['cafe','bin','newsbox','mailbox','cafe'],
+ containers:['pallets','drums','sacks','cone'],lodge:['picnic','bin','bench','blooms'],camp:['picnic','grill','chair','bin','bench'],midway:['cafe','cart','bin','bench','blooms','cone'],
+ quarry:['pallets','drums','cone','sacks'],motel:['lounger','lounger','bin','newsbox','blooms','booth'],diner:['cafe','bin','newsbox','mailbox','cafe'],
  gas:['drums','bin','newsbox','cone'],radio:['bin','bench','cone'],foundry:['drums','pallets','sacks','cone','drums'],
- scrap:['drums','pallets','cone'],suburb:['bin','mailbox','hydrant','bench','tub'],lawn:['bin','bench','hydrant'],ferry:['pots','pallets','bench','bin','pots','sacks'],
- plinth:['bench','tub','bin','bench'],forest:['bench','bin','picnic'],yard:['cone','drums','bin']
+ scrap:['drums','pallets','cone'],suburb:['bin','mailbox','hydrant','bench','blooms'],lawn:['bin','bench','hydrant'],ferry:['pots','pallets','bench','bin','pots','sacks'],
+ plinth:['bench','blooms','bin','bench'],forest:['bench','bin','picnic'],yard:['cone','drums','bin']
 };
 SETS.record.push('mailbox');
 for(const [a,b] of [['bowling','cinema'],['rink','cinema'],['service','garage'],['smelter','foundry'],['pine','forest'],['stone','forest'],['porch','suburb']])SETS[a]=SETS[b];
@@ -356,7 +359,7 @@ function layout(s){
   list.push({m,x,y,z:groundAt(s,x,y),a,k,dye,r:r*k,tall:tall*k,heavy});return true;
  }
  put.count=()=>list.length;
- const dye=(m,n)=>m==='mailbox'?rgb(where==='suburbs'?'#4c78c8':'#b8433c'):['cafe','lounger','grill','pots'].includes(m)?pickOf(AWNINGS,n):m==='newsbox'?pickOf(AWNINGS,n*3%1):m==='speaker'?pickOf(AWNINGS,n):undefined;
+ const dye=(m,n)=>m==='mailbox'?rgb(where==='suburbs'?'#4c78c8':'#b8433c'):['cafe','lounger','grill','pots'].includes(m)?pickOf(AWNINGS,n):m==='newsbox'?pickOf(AWNINGS,n*3%1):m==='speaker'?pickOf(AWNINGS,n):m==='blooms'?pickOf(PETALS,n*7%1):undefined;
  // Lightweight bollard markers on the corners of the bigger crossings.
  if(where==='mall'||where==='suburbs'||where==='pier'){
   const all=runs(s);
@@ -385,7 +388,7 @@ function layout(s){
   }
  }
  // Between the kerb and the buildings, facing the road.
- const kerb={mall:[['tub','bench','meter','bin','hydrant','meter','newsbox','bollard','meter'],150],suburbs:[['hydrant','mailbox','bin','bench','cone'],300],pier:[['bench','tub','bin','bollard','lounger','bench','bollard'],190],
+ const kerb={mall:[['blooms','bench','meter','bin','hydrant','meter','newsbox','bollard','meter'],150],suburbs:[['hydrant','mailbox','bin','bench','cone'],300],pier:[['bench','blooms','bin','bollard','lounger','bench','bollard'],190],
   drivein:[['cactus','speaker','cone','cactus','mailbox','cactus'],290],ironworks:[['cone','drums','cone','pallets','hydrant'],260],fossil:[['bench','cone','bin','picnic'],520]}[where];
  for(const t of runs(s)){
   // Stagger opposite sides, including short faces between intersections.
@@ -406,7 +409,7 @@ function layout(s){
 const SCENES={
  camp:[['campfire',0,0,0],['tent',-46,-40,.6],['tent',-46,40,-.6],['log',58,0,0,.8],['lantern',4,-58,0],['chair',14,40,2.4],['crates',-6,-92,.3],['trailsign',74,58,0]],
  yard:[['swing',-40,-34,0],['trampoline',-26,44,0],['pool',34,20,0],['flamingo',44,-36,.5],['flamingo',66,-14,-.4],['chair',62,50,2.6],['chair',36,64,2.9],['shrub',-66,84,0,.9]],
- court:[['hoop',-58,0,0],['bench',-10,-72,Math.PI/2],['bench',-10,72,-Math.PI/2],['bin',-52,-62,0],['cone',44,-40,0],['cone',44,40,0],['tub',-56,58,0]],
+ court:[['hoop',-58,0,0],['bench',-10,-72,Math.PI/2],['bench',-10,72,-Math.PI/2],['bin',-52,-62,0],['cone',44,-40,0],['cone',44,40,0],['blooms',-56,58,0]],
  grove:[['picnic',0,0,.3],['shrub',-54,-30,0,1.1],['shrub',-40,46,1,.9],['log',52,-24,1.2],['shrub',18,74,2,1.2],['lantern',34,44,0],['bin',12,-46,0]],
  dino:[['trike',0,0,.5],['nest',58,-46,0],['nest',62,20,1,.8],['trailsign',74,-14,0],['shrub',-62,-34,0,1.2],['shrub',-56,46,2],['lantern',34,66,0],['shrub',10,-82,1,.9]],
  dig:[['tent',-50,-20,.2],['crates',-44,38,.4],['worklight',-6,56,-1.2],['worklight',-2,-58,1.2],['cone',30,-36,0],['cone',44,4,0],['cone',26,40,0],['pallets',-6,0,.5],['trailsign',72,40,0]],
@@ -424,17 +427,19 @@ const DRESS={
  fossil:{scenes:['camp','grove','dig','grove','dino','camp','grove'],apart:720,verge:[['shrub','shrub','log','shrub','lantern','shrub','shrub'],175],fill:['shrub','shrub','shrub','log','shrub','shrub','shrub','nest'],step:200,most:1400},
  drivein:{scenes:['wagon','tyres','stop','wagon','store'],apart:760,verge:[['tumbleweed','tires','cactus','wheel','tumbleweed','crates','cactus'],190],fill:['tumbleweed','cactus','tumbleweed','tires','cactus','wheel'],step:230,most:1400},
  ironworks:{scenes:['stock','pipeyard','tyres','store'],apart:760,verge:[['pipes','spool','ingots','drums','crates','worklight','tires'],180],fill:['spool','tires','drums','crates','pallets','cone'],step:240,most:1450},
- suburbs:{scenes:['yard','grove','court','camp','grove'],apart:560,verge:[['shrub','shrub','flamingo','shrub','tub','shrub','log'],165],fill:['shrub','shrub','shrub','log','shrub','shrub'],step:190,most:1400},
+ suburbs:{scenes:['yard','grove','court','camp','grove'],apart:560,verge:[['shrub','shrub','flamingo','shrub','blooms','shrub','log'],165],fill:['shrub','shrub','shrub','log','shrub','shrub'],step:190,most:1400},
  pier:{scenes:['boats','games','store','stop'],apart:560,verge:[['crates','buoy','palmpot','lifering','shrub','pots','rowboat'],180],fill:['crates','palmpot','buoy','pots','shrub'],step:220,most:1400}
 };
 const LEAFY={fossil:[.86,1.02,.92],suburbs:[1,1,1],pier:[.9,1,.95],mall:[.82,.96,.95],drivein:[1.25,.98,.62],ironworks:[1.1,.82,.56]};
 const TENTS=['#e08a5c','#5f9a86','#d8b35a','#6f86b8','#b8626a'].map(rgb),CABS=['#8a5ac8','#3f8fae','#c8445c','#4a9a6a'].map(rgb);
+const PETALS=['#ff8fc0','#ffd45e','#f4ecff','#ff7a5c','#c79bff'].map(rgb);
 function tintOf(where,m,n){
  if(m==='shrub')return LEAFY[where].map((c,i)=>c*(.82+.34*n)*(i?1:.9+.4*(n*7%1)));
  if(m==='tent')return pickOf(TENTS,n);
  if(m==='arcade')return pickOf(CABS,n);
  if(m==='sandwich'||m==='lounger'||m==='pots'||m==='pool')return pickOf(AWNINGS,n);
  if(m==='rowboat')return pickOf(HOMES,n);
+ if(m==='blooms')return pickOf(PETALS,n*7%1);
 }
 // Which way the nearest road lies from open ground.
 function facing(s,x,y){
@@ -465,7 +470,7 @@ function dress(s,free,put){
  }
  camps={key:s.mapName,list:found};
  // On the timber decks, along the rail and out of the traffic.
- const rail=['bench','lifering','tub','lantern','bench','crates','palmpot','sandwich','bench','bin','lifering','pots'];
+ const rail=['bench','lifering','blooms','lantern','bench','crates','palmpot','sandwich','bench','bin','lifering','pots'];
  for(const h of s.hills||[])if(h.style==='pier'&&h.z){
   const wide=h.w>h.h,len=wide?h.w:h.h,n=Math.floor((len-60)/205);
   for(const d of [-1,1])for(let i=0;i<n;i++){

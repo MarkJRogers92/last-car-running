@@ -36,7 +36,7 @@ test('a rejected shadow buffer is retried at full size on the next map and then 
   },{get:(obj,k)=>obj[k]??(()=>{})});
   const light=vm.runInNewContext(setup+';staticLighting()',{
    gl,root:{matchMedia:()=>({matches:coarse}),LCRStreets:{spill(){}}},
-   program:()=>({}),castVS:'',castFS:'',venueIndex:()=>0,blocks:{},ranges:[]
+   program:()=>({}),castVS:'',castFS:'',venueIndex:()=>0,moodOf:()=>({key:[0,0,1]}),blocks:{},ranges:[]
   });
   for(ready of [true,false,true,true])light.bake({bounds:{left:0,top:0,width:512,height:512}});
   assert.deepEqual(sizes.splice(0),[1,edge,1,edge]);

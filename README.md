@@ -4,6 +4,17 @@ Take on up to eleven opponents across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 93 · Under new skies
+
+This one is about how the game looks on a computer. Handling, damage, rivals and scores are the same.
+
+- Every arena has a second sky: **Snow** at the Mall, **Fog** in Fossil Falls, **Stars** over the Drive-In, **Rain** on the Ironworks, a **Full moon** above Hillcrest and **Dawn** at the Pier. Use the third switch under **Start match**. Each arena remembers your choice, and it changes the picture only.
+- Windows are glass now. You can see the cabin, the wheel and the driver through them, with the street reflected on top. Car paint no longer sparkles.
+- Explosions are new. They burn from white to orange and leave rolling smoke, and a blast no longer turns the road white or washes the cars out.
+- Palms, potted palms, flower tubs, the old-world plants round the Rex and the roof planters have real leaves. The gold route arrows are longer and easier to read from behind the wheel.
+- In the garage your car stands on a turntable under showroom lights, so it is easy to judge a paint or a wrap.
+- Some roadside things were missing from the puddles. They show up now.
+
 ## Build 92 · Your keys, your view
 
 - **Settings → Keys** lets you change every driving key. Each action takes two keys. If a key is already in use, the two actions swap. **Tab** is now a second Boost key, so tapping Shift no longer has to bring up Sticky Keys on Windows.

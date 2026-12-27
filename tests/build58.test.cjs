@@ -321,7 +321,7 @@ test('getPropGrid invalidates when props are spliced and pushed at constant arra
 
 test('roadgl sky dome LRU evicts oldest texture after 2 venues, exposes progress(), and lights all eleven cars',()=>{
  const roadSrc=source('roadgl.js');
- assert.match(roadSrc,/domes=\[null,null,null,null,null,null\]/);
+ assert.match(roadSrc,/domes=Array\(12\)\.fill\(null\)/);
  assert.match(roadSrc,/const domeOrder=\[\]/);
  assert.match(roadSrc,/while\(domeOrder\.length>2\)/);
  assert.match(roadSrc,/gl\.deleteTexture\(domes\[old\]\)/);
