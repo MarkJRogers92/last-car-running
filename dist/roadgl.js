@@ -1290,10 +1290,11 @@ void main(){
  }
  if(!body&&st.x>.6)lit=mix(lit*.4,col*(1.05+hdr*.85)*(1.-.35*f),state.z);
  // Under a red sky a warm car sinks into the backdrop. A cool light from
- // behind draws its outline there. Every other venue has contrast enough.
+ // behind draws its outline there. Every other venue has contrast enough. It
+ // stays off the tray under the car, which shows when a hill tips the tail down.
  if(wide&&(venue==2||venue==3)&&hour==0&&wreck.x<=0.){
   float back=pow(f,5.)*smoothstep(-.35,.45,n.z)*(1.-lamp)*(1.-.45*rough);
-  lit+=vec3(.26,.66,1.08)*back*(body?1.:.45)*(1.-dim*.5);
+  lit+=vec3(.26,.66,1.08)*back*(body?smoothstep(9.,14.,local.z):.45)*(1.-dim*.5);
  }
  // Sills and wheel arches sit in the car's own shadow.
  lit*=.60+.40*smoothstep(0.,13.,local.z);
