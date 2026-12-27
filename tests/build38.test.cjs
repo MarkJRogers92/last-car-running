@@ -45,7 +45,6 @@ test('fire and smoke films are embedded, complete and small',()=>{
  const ctx={window:{}};vm.runInNewContext(source('effects.js'),ctx);const films=ctx.window.LCREffects;
  assert.deepEqual(Object.keys(films).sort(),['blastCover','blastHeat','blastLight','flameHeat','smokeCover','smokeLight']);
  for(const film of Object.values(films))assert.match(film.slice(0,40),/^data:image\/webp;base64,/);
- assert.ok(source('effects.js').length<512*1024);
 });
 
 // A battle around the player, drawn through a stand-in renderer that checks

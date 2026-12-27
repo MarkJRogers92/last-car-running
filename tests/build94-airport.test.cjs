@@ -175,7 +175,7 @@ test('only the airport sends for its own models, once, and a lost file holds not
  assert.equal(v.road.waiting({arena:'airport',cars}),false,'nor does its small map');assert.equal(v.tags.length,0);
  const s={full:true,arena:'airport',cars};
  assert.equal(v.road.waiting(s),true);v.road.waiting(s);v.road.progress(s);
- assert.deepEqual(v.tags.map(t=>t.src),['airport-models.js?v=94']);
+ assert.deepEqual(v.tags.map(t=>t.src),['airport-models.js?v=96']);
  v.tags[0].onerror();assert.equal(v.road.waiting(s),false);
 });
 

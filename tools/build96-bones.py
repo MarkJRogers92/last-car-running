@@ -113,7 +113,7 @@ def mirrored(pts):
 
 
 def ribs(level):
-    long, sides = ((20, 10), (9, 6), (7, 5))[level]
+    long, sides = ((30, 14), (15, 9), (9, 6))[level]
     s, line = Skin(), spline(PATH, long)
     line = np.vstack([line, line[-1:] * (1, 1, 1, .02, .02)])
     pts = tube(line, sides, .055 if level < 2 else 0, 4)
@@ -145,13 +145,11 @@ def flat(s, rows, sides, box, x=0, y=378, tilt=None):
 
 
 def foot(level):
-    s, sides = Skin(), (11, 6, 5)[level]
-    # The ribs are always near enough for the first level: the rest are for puddles.
-    flat(s, [(-30, 47), (4, 45.5), (38, 39.5)] if level == 0 else [(-30, 47), (43, 40)], sides, STONE)
-    if level == 0:
-        flat(s, [(38, 39.5), (39, 42), (43, 42), (43.4, 39)], sides, METAL)
-    flat(s, [(43, 39), (50, 39)], sides, BLUE)
-    flat(s, [(49.6, 39), (50, 42), (54.5, 42), (56, 0)] if level == 0 else [(50, 40), (55, 0)], sides, METAL)
+    s, sides = Skin(), (16, 11, 8)[level]
+    flat(s, [(-30, 47), (0, 46), (5, 45), (30, 41), (37, 39.5)], sides, STONE)
+    flat(s, [(37, 39.5), (38.5, 42), (42, 42), (43, 40)], sides, METAL)
+    flat(s, [(43, 40), (43.4, 38.6), (49, 38.6), (49.4, 40)], sides, BLUE)
+    flat(s, [(49.4, 40), (50.5, 42), (54, 42), (56, 39), (56, 0)], sides, METAL)
     # The clamp goes round the rib a third of the way up, square to it.
     line = spline(PATH, 200)
     i = int(np.argmin(np.abs(line[:, 2] - 172)))
@@ -163,17 +161,15 @@ def foot(level):
     def round_rib(pts):
         q = pts - (0, 378, 0)
         return mid + q[..., :1] * wide * a + q[..., 1:2] * thick * b + q[..., 2:] * ahead
-    sides = (9, 6, 5)[level]
-    if level == 0:
-        flat(s, [(-8.6, .9), (-8, 1.06), (-4.2, 1.06), (-4, .99)], sides, METAL, tilt=round_rib)
+    sides = (14, 9, 6)[level]
+    flat(s, [(-9, .86), (-8, 1.06), (-4.5, 1.06), (-4, .99)], sides, METAL, tilt=round_rib)
     flat(s, [(-4, 1.), (4, 1.)], sides, AMBER, tilt=round_rib)
-    if level == 0:
-        flat(s, [(4, .99), (4.2, 1.06), (8, 1.06), (8.6, .9)], sides, METAL, tilt=round_rib)
+    flat(s, [(4, .99), (4.5, 1.06), (8, 1.06), (9, .86)], sides, METAL, tilt=round_rib)
     return s.arrays()
 
 
 def vertebra(level):
-    s, sides = Skin(), (10, 7, 5)[level]
+    s, sides = Skin(), (14, 9, 6)[level]
     for i, x, z, k in ((0, 0, 0, 1),):
         # A spool, waisted in the middle and flared where it meets the next one.
         drum = [(-17.4, 5), (-17, 12), (-13, 15.5), (-6, 12.6), (2, 12), (9, 13), (14, 15.5), (17, 12), (17.4, 5)]
@@ -217,39 +213,39 @@ def hollow(p):
 
 def head(level):
     s = Skin()
-    pts = loft(HEAD, (20, 9, 6)[level], (20, 10, 7)[level])
+    pts = loft(HEAD, (32, 18, 11)[level], (34, 20, 12)[level])
     eye, nose = hollow(pts)
     side = np.sign(np.round(pts[..., 1], 3))
     pts[..., 1] -= side * (11 * eye ** .6 + 4 * nose ** .6)
     # A ridge over each eye, and a dip between them.
     pts[..., 2] += 5 * np.exp(-((pts[..., 0] + 12) / 15) ** 2 - ((np.abs(pts[..., 1]) - 25) / 8) ** 2) * (pts[..., 2] > 25)
     s.grid(pts * SIZE, chart(*pts.shape[:2], (.01, .01, .99, .60)), True)
-    pts = loft(JAW, (8, 5, 4)[level], (8, 5, 4)[level])
+    pts = loft(JAW, (13, 9, 6)[level], (12, 8, 6)[level])
     s.grid(pts * SIZE, chart(*pts.shape[:2], (.01, .63, .48, .97)), True)
 
-    def pipe(a, b, r, q, box, sides, bend=(0, 0, 0), rows=2):
+    def pipe(a, b, r, q, box, sides, bend=(0, 0, 0)):
         a, b = np.array(a, float), np.array(b, float)
-        rows = [(*(a + (b - a) * t + np.array(bend) * 4 * t * (1 - t)), r + (q - r) * t, r + (q - r) * t) for t in np.linspace(0, 1, rows if level == 0 else 2)]
-        rows = np.array(rows + [(*b, .02, .02)] if q > 1 else rows)
+        rows = [(*(a + (b - a) * t + np.array(bend) * 4 * t * (1 - t)), r + (q - r) * t, r + (q - r) * t) for t in np.linspace(0, 1, 3 if level < 2 else 2)]
+        rows = np.array(rows + [(*b, .02, .02)])
         # A pipe that runs along x needs its wide side turned another way.
         for d in (1, -1):
             out = tube(rows, sides) if abs((b - a)[0]) < .8 * np.linalg.norm(b - a) else tube(rows[:, [1, 0, 2, 3, 4]], sides)[..., [1, 0, 2]]
             flip = (abs((b - a)[0]) >= .8 * np.linalg.norm(b - a)) ^ (d < 0)
             s.grid(out * (1, d, 1) * SIZE, chart(len(rows), sides + 1, box), flip)
     TOOTH, HORN = (.53, .64, .73, .96), (.77, .64, .97, .96)
-    n = (6, 5, 3)[level]
+    n = (6, 5, 4)[level]
     pipe((-31, 27, 30), (0, 34, 36), 6, 3.4, HORN, n, (0, 1, 3))
     pipe((-28, 26, -6), (8, 23, -30), 6.5, 4, HORN, n)
     for i in range(8):
-        if level == 0:
+        if level < 2 or i % 2 == 0:
             y = 21 - i * .8
-            pipe((5 + i * 7, y, -1), (7 + i * 7, y, -17 - 3 * (i % 3)), 3.4, .4, TOOTH, 4)
+            pipe((5 + i * 7, y, -1), (7 + i * 7, y, -17 - 3 * (i % 3)), 3.4, .4, TOOTH, n)
             if i < 6:
-                pipe((-2 + i * 7, y - 1, -29 - i * 3), (-1 + i * 7, y - 1, -20 - i * 2.8), 2.7, .3, TOOTH, 4)
+                pipe((-2 + i * 7, y - 1, -29 - i * 3), (-1 + i * 7, y - 1, -20 - i * 2.8), 2.7, .3, TOOTH, n)
     for x, y, z in ((-40, 13, 26), (-28, 19, 33), (-17, 17, 40)):
-        pipe((x, y, z), (x - 13, y + 5, z + 23), 6.4, .5, HORN, n, (3, 0, 4), 4)
+        pipe((x, y, z), (x - 13, y + 5, z + 23), 6.4, .5, HORN, n, (3, 0, 4))
     # Eyes: two lit beads deep in their sockets.
-    ball = lathe([(-5, .1), (-3.6, 3.6), (0, 5), (3.6, 3.6), (5, .1)][:: 1 if level < 2 else 2], (8, 6, 5)[level], 0, 0) + (-9, 24.5, 17)
+    ball = lathe([(-5, .1), (-3.6, 3.6), (0, 5), (3.6, 3.6), (5, .1)][:: 1 if level < 2 else 2], (10, 8, 6)[level], 0, 0) + (-9, 24.5, 17)
     for d in (1, -1):
         s.grid(ball * (1, d, 1) * SIZE, chart(*ball.shape[:2], (.90, .985, .98, .995)), d < 0)
     return s.arrays()
@@ -315,7 +311,7 @@ grime = (np.clip(1 - v / .34, 0, 1) ** 1.5 * .9 + np.clip((v - .93) / .07, 0, 1)
 rib = bone(N, N, 10, grime)
 moss = (np.clip(1 - v / .26, 0, 1) * np.clip(noise(8, N, N) * 1.6 + .25, 0, 1))[..., None]
 rib = rib * (1 - .62 * moss) + .62 * moss * np.array([70, 92, 58.])
-save('landmark-ribs', ribs, sheet(rib, 255), 64)
+save('landmark-ribs', ribs, sheet(rib, 255), 128)
 
 back = np.zeros((N, N, 3))
 half = N // 2
@@ -325,7 +321,7 @@ back[:half, :half] = bone(half, half, 30, np.broadcast_to(ends, (half, half)), F
 back[:half, half:] = bone(half, half, 40, np.broadcast_to((np.clip(1 - t / .3, 0, 1) * .6)[:, None], (half, half)))
 back[half:, :half] = bone(half, half, 50, np.broadcast_to((np.clip(1 - t / .4, 0, 1) * .6)[:, None], (half, half)))
 back[half:, half:] = back[:half, :half]
-save('landmark-vertebra', vertebra, small(sheet(back, 255), 256), 64)
+save('landmark-vertebra', vertebra, sheet(back, 255), 128)
 
 face = np.zeros((N, N, 3))
 face[:] = bone(N, N, 70, np.zeros((N, N)), False)
@@ -349,7 +345,7 @@ face[int(N * .62):int(N * .98), int(N * .51):] *= .60 + .46 * fade
 alpha = np.full((N, N), 255.)
 face[int(N * .982):, int(N * .86):] = (255, 178, 58)
 alpha[int(N * .982):, int(N * .86):] = 90
-save('landmark-skull', head, small(sheet(face, alpha), 256), 64)
+save('landmark-skull', head, sheet(face, alpha), 128)
 
 M = 256
 foot_art, alpha = np.zeros((M, M, 3)), np.full((M, M), 255.)

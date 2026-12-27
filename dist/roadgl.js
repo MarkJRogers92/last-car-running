@@ -3297,7 +3297,7 @@ function fetchAirport(s){
  if(root.LCRAirportModels===undefined&&!airAsked){
   airAsked=true;
   const tag=root.document.createElement('script'),settle=()=>{root.LCRAirportModels??=0;renderer?.syncAssets?.();redraw();};
-  tag.onload=tag.onerror=settle;tag.src='airport-models.js?v=94';root.document.head?.append(tag);
+  tag.onload=tag.onerror=settle;tag.src='airport-models.js?v=96';root.document.head?.append(tag);
  }
  return root.LCRAirportModels===undefined;
 }

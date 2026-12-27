@@ -1682,14 +1682,6 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   function panelAt(u,v,z,a,c,col,lit=false){
    plate([u,v,z],[u+a,v,z],[u+a,v,z+c],[u,v,z+c],col,lit);
   }
-  function bone(a,b,r,color){
-   const dv=b[1]-a[1],dz=b[2]-a[2],len=Math.max(1,Math.hypot(dv,dz));
-   const end=p=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>
-    [p[0]+u*r,p[1]-v*r*dz/len,p[2]+v*r*dv/len]);
-   const A=end(a),B=end(b);
-   for(let j=0;j<4;j++){const k=(j+1)%4;plate(A[j],A[k],B[k],B[j],color);}
-   plate(...A,color);plate(...B,color);
-  }
   // A bone: six-sided rings along [u,v,z,radius], lit by the way each side faces.
   function limb(path,colors){
    const rings=path.map(([x,y,z,r],i)=>{

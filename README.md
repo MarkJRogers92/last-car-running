@@ -4,6 +4,16 @@ Take on up to eleven opponents across seven arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 96 · A closer look
+
+A pass over how everything looks. Nothing about play changes.
+
+- **The Bone Run is a real skeleton.** Smooth ribs, a proper backbone and a carved skull hang over the road at Fossil Falls. When it falls, the same bones come down.
+- **Shop windows have shops behind them.** The glass fronts you can drive through show stocked shelves and arcade machines until you break them.
+- **The airliners have cabin windows.** Some are lit, some dark, some with the blind half down.
+- **The Ironworks press gate has gears** that mesh, and the bone gate is made of bones.
+- **Cars look cleaner.** Black slats no longer sparkle, number plates can be read, and broken pieces look like bent metal and glass instead of flat paper.
+
 ## Build 95 · Real hills
 
 **Four arenas have hills now.** The ground itself rolls, and the roads, grass, sand and pavements bend with it. The highest roads are 25 to 30 m up by the game's own measure, well above the shop roofs.

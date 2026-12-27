@@ -6,9 +6,9 @@ const {setup,source,W,A}=require('./game-harness.cjs');
 test('Build 35 markup removes footer, moves controls into Settings, and uses Build 60 keys',()=>{
  const html=source('index.html');
  assert.doesNotMatch(html,/<footer[\s>]/i);
- assert.match(html,/BUILD 95/);
- assert.match(html,/style\.css\?v=95/);
- assert.match(html,/game\.js\?v=95/);
+ assert.match(html,/BUILD 96/);
+ assert.match(html,/style\.css\?v=96/);
+ assert.match(html,/game\.js\?v=96/);
  assert.match(html,/id="settingsOpen"/);
  assert.match(html,/id="settings"/);
  assert.match(html,/id="mirrorToggle"/);

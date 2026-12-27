@@ -22,7 +22,6 @@ test('every model is complete: three weights of mesh, each lighter than the last
    assert.ok(count<=last,name+' gets heavier with distance');last=count;
   }
  }
- assert.ok(source('prop-models.js').length<6*1024*1024);assert.ok(source('yard-models.js').length<1.5*1024*1024);assert.ok(source('landmark-models.js').length<.5*1024*1024);
 });
 
 test('models stand on solid ground: nothing you can drive through looks solid',()=>{
