@@ -1706,6 +1706,25 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
     face([a[j],a[k],b[k],b[j]].map(o=>pt(...o.at)),Array.isArray(colors)?colors[i]:colors,.84+.26*n[2]-.10*n[1]+.07*n[0]);
    }
   }
+  // A gear standing in the plane of the gate: rim, teeth, spokes and hub.
+  function gear(cx,cz,r,teeth,turn,color,dark){
+   const at=(a,k,y)=>[cx+Math.cos(a)*k,y,cz+Math.sin(a)*k],put=(l,c,k)=>face(l.map(q=>pt(...q)),c,k);
+   const rim=r-3.2,hole=r*.62,step=TAU/teeth;
+   for(let j=0;j<teeth;j++){
+    const a=turn+j*step,b=a+step,m=a+step*.22,n=a+step*.66,lit=.78+.3*Math.sin(a+step/2);
+    for(const y of [-2.6,2.6]){
+     put([at(a,hole,y),at(a,rim,y),at(b,rim,y),at(b,hole,y)],color,.94);
+     put([at(m,rim-.3,y),at(m+.07,r,y),at(n-.07,r,y),at(n,rim-.3,y)],color,1.02);
+    }
+    put([at(m+.07,r,-2.6),at(n-.07,r,-2.6),at(n-.07,r,2.6),at(m+.07,r,2.6)],color,lit+.12);
+    put([at(a,hole,-2.6),at(b,hole,-2.6),at(b,hole,2.6),at(a,hole,2.6)],dark,1.5-lit);
+   }
+   for(const y of [-1.4,1.4])for(let j=0;j<3;j++){
+    const a=turn+j*Math.PI/3,c=Math.cos(a)*(hole+.6),s=Math.sin(a)*(hole+.6),e=r*.085,ex=-Math.sin(a)*e,ez=Math.cos(a)*e;
+    plate([cx-c+ex,y,cz-s+ez],[cx+c+ex,y,cz+s+ez],[cx+c-ex,y,cz+s-ez],[cx-c-ex,y,cz-s-ez],dark);
+   }
+   for(const y of [-3.4,3.4])for(const j of [0,3])plate(...[0,1,2,3].map(k=>at(turn+(j+k)*Math.PI/3,r*.25,y)),color);
+  }
   // The same painted board on both faces of a slab from v to v+b.
   function words(name,u,v,z,a,b,c){
    letter([pt(u+a,v-.6,z+c),pt(u,v-.6,z+c),pt(u,v-.6,z),pt(u+a,v-.6,z)],name);
@@ -1870,14 +1889,17 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
     slab(u+4,v,8,8,10,65,'#796459');
     slab(u+width-12,v,8,8,10,65,'#796459');
     slab(u,v,57,width,10,15,'#b27646');
+    // Three gears in mesh, open between their spokes, over a hazard plate.
+    const mid=u+width/2;
+    gear(mid,33,20,12,.13,'#dc8f3f','#8a5230');
     for(const side of [-1,1]){
-     const q=side<0?v-.4:v+10.4,mid=u+width/2;
-     for(let j=0;j<8;j++){
-      const a=j*TAU/8,b=(j+1)*TAU/8;
-      plate([mid,q,35],[mid+Math.cos(a)*19,q,35+Math.sin(a)*19],
-       [mid+Math.cos(b)*19,q,35+Math.sin(b)*19],[mid,q,35],j%2?'#a37950':'#6d5343');
-     }
+     gear(mid+side*29.4,33-side*5,11.4,7,side*.2,'#b9623a','#6f4433');
+     const q=side<0?v-.4:v+10.4;
      panelAt(u+5,q,62,width-10,3,'#ffd36c',true);
+     for(let j=0;j<5;j++){
+      const a=u+7+j*(width-14)/5,w=(width-14)/10;
+      plate([a,q,1.4],[a+w,q,1.4],[a+w+6,q,7.6],[a+6,q,7.6],'#f0b23e');
+     }
     }
    }else if(visual==='sign'){
     for(const k of [.16,.8])slab(u+width*k,v+2,0,width*.04,6,40,'#655561');
