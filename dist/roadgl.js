@@ -2340,7 +2340,7 @@ function pipeline(gl){
    }
   }
   if(fading.length>1)fading.sort((a,b)=>b.distance-a.distance);
-  stock?.choose(obstructs,dt);
+  stock?.choose(obstructs,dt,fallenMesh);
  }
  function sceneryPass(lights,reflected=false){
   if(!active)return;
@@ -3090,7 +3090,7 @@ function pipeline(gl){
     for(const o of list){o.fade=o.lod=undefined;if(!sectors)get(o.m);}
    },
    loose(list){extra=list;},
-   choose(obstructs,dt){
+   choose(obstructs,dt,fallen){
     for(const m of models.values())if(m)for(const l of m.lod)l.list.length=l.part.length=0;
     if(active){
      const local=sectors?sectors.select(view.x,view.y):fixed;
@@ -3098,7 +3098,8 @@ function pipeline(gl){
       requested=local;
       for(const o of sectors.assets(view.x,view.y))get(o.m);
      }
-     for(const o of local)pick(o,obstructs,dt);
+     // A landmark that is coming down is drawn by whatever moves it.
+     for(const o of local)if(fallen&&o.mesh===fallen)o.fade=undefined;else pick(o,obstructs,dt);
      for(const o of extra)pick(o,obstructs,dt);
     }
     for(const o of combat)add(o.level,o,o.part);

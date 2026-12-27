@@ -106,6 +106,8 @@ function movingLandmark(q,k,t){
    rig.push([Math.sin(a),Math.cos(a),u]);
   }
   for(const f of root.LCRStreets.placed(item)){
+   // The backbone and the skull come down on their own, in fossil().
+   if(f.pts.every(p=>Math.abs(p[1]-y)<71))continue;
    const [sn,cs,u]=rig[Math.max(0,Math.min(4,Math.round((f.pts[0][0]-x)/109)+2))];
    if(u>=1)continue;
    const points=f.pts.map(([X,Y,Z])=>{
@@ -192,15 +194,18 @@ function fossil(q,k,t,age){
   return;
  }
  const a=t*t,r=1-a;
- const z=257-202*a;
- // A vertebral column with paired spines runs along the five arches.
- for(let i=-3;i<6;i++){
-  const X=x+i*38,h=z+10*Math.cos(i*.55);
-  beam(k,[X-14,y,h],[X+15,y,h],14,bone);
-  for(const d of [-1,1])beam(k,[X+5,y,h+3],[X+18,y+32*d*r,h+26],5,'#b78c62');
+ const z=286-231*a;
+ // The backbone starts exactly where it stood, over the five arches, and its
+ // fins lean over to alternate sides as it drops.
+ for(let i=-6;i<7;i++){
+  const X=x+31+36.33*i,h=z-13*(i/6)**2*r;
+  beam(k,[X-17,y,h],[X+17,y,h],14,bone);
+  beam(k,[X+1,y,h+10],[X-11,y+(i&1?-34:34)*a,h+61-24*a],6,'#cbb082');
  }
- prop(k,'skull',x-247+30*a,y+34*a,z-53*r,Math.PI-.73+t*.38,t*.72,1.29);
- for(let j=0;j<6;j++)beam(k,[x+190+j*35,y+j*j*.7,z-j*14],[x+229+j*35,y+(j+1)*(j+1)*.7,z-j*14-14],12-j*1.65,bone);
+ beam(k,[x-187,y,z-13*r],[x-256+103*a,y+30*a,z-44*r],11,bone);
+ prop(k,'skull',x-320+103*a,y+34*a,z-54*r,Math.PI-.35*t,t*.72,1.45-.16*t);
+ const tail=j=>[x+249+j*35,y+j*j*.9*t,Math.max(5,z-13*r-4.2*j**1.6)];
+ for(let j=0;j<5;j++)beam(k,tail(j),tail(j+1),12-j*1.65,bone);
 }
 function gantry(q,k,t,age){
  const {x,y}=q;

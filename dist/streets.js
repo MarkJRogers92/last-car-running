@@ -707,24 +707,35 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   if(item.mesh==='stall')stall(item);
   for(const f of placed(item))face(f.pts,f.color,f.brightness,false,1,f.bias,f.lit);
   const {x,y,mesh}=item;
-  if(mesh==='gallery'||mesh==='ribcage'){
-   const shop=mesh==='gallery',u=x+(shop?-51:18),z=shop?214:237,width=shop?208:151;
-   box(u-5,y-width/2-3,10,width+6,z-19,38,shop?'#38183f':'#443a28');
-   for(const t of [-1,1])stroke([u,y+t*62,z+15],[u,y+t*(shop?68:135),shop?258:282],3,shop?'#724178':'#795435');
-   for(const d of [-1,1])if(hardware||d*(cam.x-u)>=0)
-    board(facade(u,y,d,0),0,z,width,34,shop?'ORBIT GALLERY':'BONE RUN',6,shop?'#ffd1ee':'#a6fff3');
+  if(mesh==='gallery'){
+   const u=x-51,z=214,width=208;
+   box(u-5,y-width/2-3,10,width+6,z-19,38,'#38183f');
+   for(const t of [-1,1])stroke([u,y+t*62,z+15],[u,y+t*68,258],3,'#724178');
+   for(const d of [-1,1])if(hardware||d*(cam.x-u)>=0)board(facade(u,y,d,0),0,z,width,34,'ORBIT GALLERY',6,'#ffd1ee');
+  }
+ }
+ // The skull has the middle, so a sign hangs at each end over the lane coming in.
+ // These stay when the finer bones take the place of the plain ones.
+ function boneSigns({x,y}){
+  for(const d of [-1,1]){
+   const u=x+13+d*218,v=y-d*160,z=203;
+   box(u-4,v-63,8,126,z-16,32,'#443a28');
+   for(const [a,h] of [[-38,274],[38,251]])stroke([u,v-d*a,z+15],[u,v-d*a,h],2.2,'#795435');
+   if(hardware||d*(cam.x-u)>=0)board(facade(u,v,d,0),0,z,120,27,'BONE RUN',5,'#a6fff3');
   }
  }
  function tower(item){
   const {mesh,x,y,size,angle}=item;
   if(!visible(x,y,size*.56))return;
   if(!hardware&&!(mesh==='airliner'&&obstructs(item)))statue(item);
+  if(!hardware&&mesh==='ribcage')boneSigns(item);
   const north=cam.x<x?-1:1,at=facade(x,y,north,0);
   if(mesh==='gallery'){
    for(const d of [-1,1])for(const t of [-1,1])halo([x+d*153,y+t*305,165],58,'#ff4b91',.47);
   }
   if(mesh==='ribcage'){
-   for(const d of [-1,1])halo([x+d*218,y+310,173],49,'#ffc753',.55);
+   for(const d of [-1,1])for(const e of [-1,1])halo([x+d*218,y+e*310,173],49,'#ffc753',.5);
+   for(const d of [-1,1])halo([x-313,y+d*47,258],25,'#ffab3a',.55);
   }
   if(mesh==='burger'){
    halo([x,y,item.z+159],48,'#ff4a82',.54);
@@ -1679,6 +1690,22 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    for(let j=0;j<4;j++){const k=(j+1)%4;plate(A[j],A[k],B[k],B[j],color);}
    plate(...A,color);plate(...B,color);
   }
+  // A bone: six-sided rings along [u,v,z,radius], lit by the way each side faces.
+  function limb(path,colors){
+   const rings=path.map(([x,y,z,r],i)=>{
+    const a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)],d=[0,1,2].map(k=>b[k]-a[k]),l=Math.hypot(...d);
+    const flat=Math.abs(d[0])>.9*l,m=flat?[0,1,0]:[1,0,0],dot=(m[0]*d[0]+m[1]*d[1])/l/l,e=m.map((k,j)=>k-d[j]*dot),el=Math.hypot(...e),p=e.map(k=>k/el);
+    const q=[(d[1]*p[2]-d[2]*p[1])/l,(d[2]*p[0]-d[0]*p[2])/l,(d[0]*p[1]-d[1]*p[0])/l];
+    return Array.from({length:6},(_,j)=>{
+     const c=Math.cos(j*Math.PI/3),s=Math.sin(j*Math.PI/3),n=p.map((k,o)=>k*c+q[o]*s);
+     return {at:[x+n[0]*r,y+n[1]*r,z+n[2]*r],n};
+    });
+   });
+   for(let i=0;i<rings.length-1;i++)for(let j=0;j<6;j++){
+    const a=rings[i],b=rings[i+1],k=(j+1)%6,n=[0,1,2].map(o=>(a[j].n[o]+a[k].n[o])/2);
+    face([a[j],a[k],b[k],b[j]].map(o=>pt(...o.at)),Array.isArray(colors)?colors[i]:colors,.84+.26*n[2]-.10*n[1]+.07*n[0]);
+   }
+  }
   // The same painted board on both faces of a slab from v to v+b.
   function words(name,u,v,z,a,b,c){
    letter([pt(u+a,v-.6,z+c),pt(u,v-.6,z+c),pt(u,v-.6,z),pt(u+a,v-.6,z)],name);
@@ -1775,11 +1802,17 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
     // Curved ribs meet the spine above the road. Each rib falls with its
     // own section of the frame.
     const mid=u+width/2,z=76+Math.sin((i+.5)/bays*Math.PI)*35;
-    const rib=[[mid,-29,2],[mid-4,-27,z*.56],[mid-8,-14,z*.88],
-     [mid-8,0,z],[mid-8,14,z*.88],[mid-4,27,z*.56],[mid,29,2]];
-    for(let j=0;j<rib.length-1;j++)bone(rib[j],rib[j+1],3.6,j%2?'#dfc595':'#bca178');
-    slab(u,-5,z-3,width,10,7,'#dfc595');
-    slab(mid-14,-8,z-5,13,16,11,'#d5bc87');
+    // One smooth run from foot to foot: thick where it stands, slim on top.
+    const rib=[];
+    for(let j=0;j<13;j++){
+     const t=j/6-1,a=Math.abs(t);
+     rib.push([mid-9*(1-a**3),30*Math.sign(t)*Math.sqrt(1-(1-a)**1.9),1+(z-1)*(1-a**2.7),2.7+2.7*a**1.5]);
+    }
+    limb(rib,['#8f7655','#b99c70','#d3bb8b','#dfcb9f','#e6d5ac','#e6d5ac','#e6d5ac','#e6d5ac','#dfcb9f','#d3bb8b','#b99c70','#8f7655']);
+    // A bone of the back sits on each rib, with its fin, and meets the next.
+    const c=mid-9,s=width/2;
+    limb([[c-s,0,z+2,2.2],[c-s+2,0,z+2,6],[c-4,0,z+2,4.4],[c+4,0,z+2,4.4],[c+s-2,0,z+2,6],[c+s,0,z+2,2.2]],'#d9c293');
+    limb([[c+3,0,z+5,3.4],[c-1,0,z+15,2.7],[c-6,0,z+24,2],[c-8,0,z+26,.3]],'#e6d5ac');
    }else if(visual==='screen'){
     slab(u+5,v,0,7,10,149,'#5a4653');
     slab(u,v,49,width,10,98,'#574955');
@@ -2262,6 +2295,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   }
   for(const b of s.bridges)bridge(b);
   for(const item of s.structures)group(item.x,item.y,item.size+20,()=>statue(item),null,root.LCRProps?.fine?.(item.mesh)||null,false,item.mesh);
+  for(const item of s.structures)if(item.mesh==='ribcage')group(item.x,item.y,item.size+20,()=>boneSigns(item),null,null,false,item.mesh);
   for(const t of lamps(s))group(t.x,t.y,125,()=>fixture(t),t.owner);
   if(mall)for(const h of s.hazards)if(h.kind==='tram')tramRails(h);
   if(iron)group(-1180,460,330,trestle);
