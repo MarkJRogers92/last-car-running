@@ -1631,16 +1631,23 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   if(p.broken&&fall<1)return shape(p,fall,face,halo,letter,links);
   let mesh=pieces.get(p);
   if(!mesh||mesh.broken!==p.broken||mesh.links!==links){
-   mesh={broken:p.broken,links,faces:[],lights:[],words:[]};
-   shape(p,fall,(...args)=>mesh.faces.push(args),(...args)=>mesh.lights.push(args),(...args)=>mesh.words.push(args),links);
+   mesh={broken:p.broken,links,faces:[],skins:new Map(),lights:[],words:[]};
+   // The pieces are built once and replayed, so each keeps the skin it was made with.
+   let kind=0;
+   shape(p,fall,(...args)=>{if(kind)mesh.skins.set(args,kind);mesh.faces.push(args);},(...args)=>mesh.lights.push(args),(...args)=>mesh.words.push(args),links,k=>{kind=k;});
    pieces.set(p,mesh);
   }
-  for(const args of mesh.faces)face(...args);
+  for(const args of mesh.faces){
+   const kind=mesh.skins.get(args);
+   if(kind)skin(kind);
+   face(...args);
+   if(kind)skin(0);
+  }
   for(const args of mesh.lights)halo(...args);
   for(const args of mesh.words)letter(...args);
  }
  function letter(pts,name){if(hardware)panel(pts,name);}
- function shape(p,fall,face,halo,letter,links){
+ function shape(p,fall,face,halo,letter,links,skin=()=>{}){
   const {x,y,w,h,visual}=p,bz=p.baseZ||0;
   const X=x+w/2,Y=y+h/2,half=w/2,depth=h/2;
   const ease=fall*fall*(3-2*fall);
@@ -1792,9 +1799,21 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
     slab(u,v+1,2,width,8,5,'#8e6b64');
     for(const side of [-1,1]){
      const q=side<0?v-.3:v+10.3;
-     panelAt(u+5,q,8,width-10,z-11,'#345362');
-     panelAt(u+7,q+side*.6,12,width-14,3,'#e5a96b',true);
-     panelAt(u+width*.76,q+side*.6,20,2,13,'#b8b5a1');
+     if(hardware&&!p.broken){
+      // A lit shop behind real panes until somebody drives through it. Once it
+      // falls the glass goes dark: the room must not swing with the frame.
+      const n=visual==='store'?2:1,wide=(width-10)/n;
+      skin(SHOPGLASS);
+      for(let j=0;j<n;j++)panelAt(u+5+j*wide,q,8,wide,z-11,i%2?'#43406a':'#345362');
+      skin(0);
+      for(let j=0;j<n;j++){
+       panelAt(u+5+j*wide,q+side*.5,z-22,wide,2,'#54415a');
+       panelAt(u+4+(j+.5)*wide,q+side*.5,8,2,z-11,'#54415a');
+       if(j)panelAt(u+3.5+j*wide,q+side*.6,8,3,z-11,'#685268');
+      }
+     }else panelAt(u+5,q,8,width-10,z-11,'#345362');
+     panelAt(u+7,q+side*.6,hardware&&!p.broken?8.6:12,width-14,3,'#e5a96b',true);
+     panelAt(u+width*.76,q+side*.7,20,2,13,'#b8b5a1');
      if(p.broken){
       const edge=q+side*.8;
       plate([u+8,edge,18],[u+width*.35,edge,23],[u+width*.20,edge,z-5],
@@ -1804,7 +1823,15 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
      }
     }
     slab(u,v-2,z,width,14,6,visual==='store'?'#c16659':'#a7688d');
-    if(visual==='store')slab(u,v-8,z-5,width,20,4,'#e7a55e');
+    if(visual==='store'){
+     slab(u,v-8,z-5,width,20,4,'#e7a55e');
+     // A striped awning over the pavement on either side.
+     if(hardware)for(let j=0,n=8,wide=width/n;j<n;j++)for(const side of [-1,1]){
+      const top=side<0?v-2:v+12,out=side<0?v-17:v+27,a=u+j*wide,col=(j+i)%2?'#efd9b4':'#b8455a';
+      plate([a,top,z+3],[a+wide,top,z+3],[a+wide,out,z-9],[a,out,z-9],col);
+      plate([a,out,z-9],[a+wide,out,z-9],[a+wide,out,z-12],[a,out,z-12],(j+i)%2?'#d9bf97':'#96354a');
+     }
+    }
    }else if(visual==='machine'){
     slab(u,v,0,width,10,9,'#3a3435');
     slab(u+4,v,8,8,10,65,'#796459');
