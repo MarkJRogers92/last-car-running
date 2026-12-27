@@ -5,11 +5,12 @@
 'use strict';
 const TAU=2*Math.PI,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const heights={lodge:118,camp:78,midway:114,garage:143,shop:128,bowling:132,station:148,cinema:156,record:106,arcade:142,rink:131,food:113,radio:117,motel:128,service:101,depot:110,diner:87,gas:86,quarry:105,foundry:138,smelter:156,suburb:112,porch:84};
-const skip=['ramp','wheel','foot','lawn','plinth','lake','pool','slag','stone','forest','pine','cliff','yard','scrap','containers','water'];
+const skip=['ramp','wheel','foot','lawn','plinth','lake','pool','slag','stone','forest','pine','cliff','yard','scrap','containers','water','jet'];
 const shops=['shop','record','bowling','station','diner','cinema','arcade','rink','food','midway'];
 const garages=['depot','garage','quarry','service','radio','gas','foundry','smelter'];
 const cabins=['camp','lodge','suburb','porch'];
 const themes={
+ airport:{trim:['#5b6580','#75615a','#4f6a72','#6a5a6e'],metal:'#7d8699',dark:'#262b3c',pipe:'#6d7688',neon:['#ffb347','#6fc3ff','#ff6a4a','#7de8c8'],lamp:'#ffd6a0'},
  pier:{trim:['#70505b','#536878','#826356','#426e72'],metal:'#77838b',dark:'#303147',pipe:'#857174',neon:['#ff7794','#59e6d4','#ffbc71','#7abce4'],lamp:'#ffce82'},
  mall:{trim:['#655675','#57617c','#6d5266','#4f6676'],metal:'#6c7287',dark:'#2a2a40',pipe:'#565e78',neon:['#e2579f','#4fc9d8','#a873e0','#d9a24e'],lamp:'#ffc98a'},
  fossil:{trim:['#6b5138','#5a4a3a','#5f5a44','#73583a'],metal:'#69706a',dark:'#2e2a28',pipe:'#5a6259',neon:['#e0a44c','#8fc98a','#d9764a','#c9b56a'],lamp:'#ffbe62'},
@@ -280,6 +281,7 @@ function draw({s,face,box,stroke,group,halo}){
    if(i>=0){const c=cells.splice(i,1)[0];roofSign(c.x,c.y,rz,along,hash(x,y,9));}
   }
   const menu={
+   airport:['ac','duct','dish','vents','antenna','ac','sky','tank','hut','dish'],
    mall:['ac','ac','duct','vents','sky','dish','hut','antenna','canopy','planter','cable','tank'],
    fossil:['moss','moss','tank','vents','hut','antenna','sky','moss','ac'],
    drivein:['ac','ac','duct','vents','dish','antenna','hut','tank','sky','cable'],
@@ -328,7 +330,7 @@ function draw({s,face,box,stroke,group,halo}){
   faces4.forEach(([X,Y,dx,dy,W],side)=>{
    const covered=(u,d)=>{
     const a=X+dx*d-dy*u,b=Y+dy*d+dx*u;
-    return s.props.some(q=>q!==p&&q.style&&!['foot','ramp','wheel'].includes(q.style)&&a>q.x&&a<q.x+q.w&&b>q.y&&b<q.y+q.h);
+    return s.props.some(q=>q!==p&&q.style&&!['foot','ramp','wheel','jet'].includes(q.style)&&a>q.x&&a<q.x+q.w&&b>q.y&&b<q.y+q.h);
    };
    if(W<80||covered(0,12))return;
    const r=random(hash(x*2+side*977,y,11));
@@ -646,6 +648,80 @@ function draw({s,face,box,stroke,group,halo}){
    for(let i=0;i<n;i++)fn(t0+w*(i+.5),w,i);
   };
 
+  if(arena==='airport'){
+   const paints=['#c8402a','#1f7f86','#d98a1c','#2f4f9e','#7a3a86','#d9dbe2'];
+   // A tail fin with its stripe and a lamp on top, cut out against the sky.
+   const fin=(t,o,z,h,dir,c)=>{
+    const p=(u,v)=>P(t+dir*u*h,o,z+v*h),q=(u,v)=>P(t+dir*u*h,o+h*.05,z+v*h);
+    for(const [g,l] of [[p,1.1],[q,.7]])quad([g(-.42,0),g(.34,0),g(.72,1),g(.40,1)],c,l);
+    quad([p(.02,.30),p(.445,.30),p(.52,.46),p(.12,.46)],'#f0ead9',1,ring<2,-1);
+    if(ring<2)light(t+dir*.56*h,o,z+h,13);
+   };
+   // Body, tail and the near wing of a plane standing side on.
+   const parked=(t,o,l,dir)=>{
+    const c=r.pick(paints),R=l*.052,z=l*.095,body=ring?'#6d7488':'#99a0b2';
+    const n=ring?6:8,ends=[[-.5,.32,.55],[-.36,1,0],[.38,1,0],[.46,.72,-.12],[.5,.2,-.25]];
+    const at=(k,j)=>{const [u,s,e]=ends[k],a=j*TAU/n;return P(t+dir*u*l,o+Math.cos(a)*R*s,z+R*(e+Math.sin(a)*s));};
+    for(let k=1;k<ends.length;k++)for(let j=0;j<n;j++)quad([at(k-1,j),at(k,j),at(k,j+1),at(k-1,j+1)],body,.62+.42*Math.max(0,Math.sin((j+.5)*TAU/n)));
+    quad([P(t-dir*l*.36,o-R-1,z-R*.1),P(t+dir*l*.38,o-R-1,z-R*.1),P(t+dir*l*.38,o-R-1,z+R*.16),P(t-dir*l*.36,o-R-1,z+R*.16)],c,1,false,-1);
+    if(ring<2)for(let k=0;k<12;k++)if(r()<.6)pane(t+dir*l*(-.30+k*.055),o-R,z+R*.3,l*.018,l*.022,'#ffd9a0',.75);
+    fin(t-dir*l*.41,o,z+R*.8,l*.17,-dir,c);
+    quad([P(t+dir*l*.08,o-R*.6,z-R*.4),P(t-dir*l*.06,o-R*.6,z-R*.4),P(t-dir*l*.20,o-l*.30,z+R*.3),P(t-dir*l*.13,o-l*.30,z+R*.3)],body,.9);
+    for(const u of [-.02,.34])post(t+dir*l*u,o,0,z-R*.7,l*.012,'#3a3f4d');
+   };
+   // Lamps on a lattice pole, four to a head.
+   const flood=(t,o,h)=>{
+    for(const u of [-7,7])stroke(P(t+u,o,0),P(t+u*.4,o,h),1.6,'#596177');
+    for(let z=20;z<h-16;z+=34)stroke(P(t-6*(1-z/h*.6),o,z),P(t+6*(1-(z+34)/h*.6),o,z+34),1,'#596177');
+    block(t,o-4,46,7,h,9,'#333a4c');for(const u of [-17,-6,6,17])pane(t+u,o-4,h+1,8,7,'#fff3d8',1);
+    halo(P(t,o-12,h+4),ring?88:120,'#ffe9c4',.34);
+   };
+   if(side===1&&ring===0){
+    // Past the runway: open grass, approach lights and the odd parked jet.
+    quad([P(t0,125,0),P(t1,125,0),P(t1,430,0),P(t0,430,0)],'#232e2c',.9);
+    for(let t=t0+60,i=0;t<t1;t+=150,i++){const o=160+(i%3)*60;post(t,o,0,12,2.4,'#4a5164');halo(P(t,o,15),26,i%4?'#ffcf8a':'#ff5a44',.6);}
+    slots(820,(t,w,i)=>{if((i+index)%2)parked(t,320,Math.min(560,w*.7),r()<.5?1:-1);else flood(t,300,r.range(190,240));});
+    return;
+   }
+   slots([560,640,700][ring],(t,w,i)=>{
+    const o=origin+r.range(0,depth*.25),kind=(i*2+index+side+ring)%5;
+    if(kind===0||kind===3){
+     // A barrel-roofed hangar, open and lit, with a tail standing in the door.
+     const bw=w*r.range(.62,.78),h=[96,150,210][ring],arch=bw*.17,c=shade(['#4a5268','#363e55','#272f45']),n=ring===2?5:8,d=ring===2?90:150;
+     const top=k=>[t-bw/2+bw*k/n,h+arch*Math.sin(Math.PI*k/n)];
+     quad([P(t-bw/2,o,0),P(t-bw/2,o+d,0),P(t-bw/2,o+d,h),P(t-bw/2,o,h)],c,.7);quad([P(t+bw/2,o,0),P(t+bw/2,o+d,0),P(t+bw/2,o+d,h),P(t+bw/2,o,h)],c,.6);
+     for(let k=0;k<n;k++){const [a,p]=top(k),[b,q]=top(k+1);quad([P(a,o,h*.80),P(b,o,h*.80),P(b,o,q),P(a,o,p)],c,1);quad([P(a,o,p),P(b,o,q),P(b,o+d,q),P(a,o+d,p)],c,1.25);if(ring<2)stroke(P(a,o-1,p),P(b,o-1,q),1.7,'#ffb347',true);}
+     for(const u of [-1,1])quad([P(t+u*bw*.5,o,0),P(t+u*bw*.34,o,0),P(t+u*bw*.34,o,h*.8),P(t+u*bw*.5,o,h*.8)],c,.88);
+     quad([P(t-bw*.34,o+4,0),P(t+bw*.34,o+4,0),P(t+bw*.34,o+4,h*.8),P(t-bw*.34,o+4,h*.8)],'#ffca80',ring?.52:.62,true);
+     if(ring<2){for(let k=-2;k<=2;k++)stroke(P(t+k*bw*.13,o+3,0),P(t+k*bw*.13,o+3,h*.8),1.3,'#6a4a34');fin(t+bw*r.range(-.12,.12),o+2,h*.10,h*.60,r()<.5?1:-1,r.pick(paints));halo(P(t,o-10,h*.35),bw*.36,'#ffc27a',.18);}
+    }else if(kind===1&&ring<2){
+     // Terminal: a long glass front, a folded roof and boarding bridges.
+     const bw=w*.86,h=ring?118:84,c=ring?'#39435e':'#4b5674',n=Math.max(5,Math.round(bw/62));
+     block(t,o,bw,90,0,h,c);
+     quad([P(t-bw/2+8,o-1.5,20),P(t+bw/2-8,o-1.5,20),P(t+bw/2-8,o-1.5,h-14),P(t-bw/2+8,o-1.5,h-14)],'#ffd9a0',.52,true,-1);
+     for(let k=0;k<=n;k++){const u=t-bw/2+8+(bw-16)*k/n;stroke(P(u,o-2,16),P(u,o-2,h-12),1.5,'#2c3346');}
+     stroke(P(t-bw/2+8,o-2,h*.55),P(t+bw/2-8,o-2,h*.55),1.5,'#2c3346');
+     for(let k=0;k<n;k++){const a=t-bw/2+bw*k/n,b=a+bw/n,m=(a+b)/2;quad([P(a,o-16,h),P(m,o-16,h+20),P(m,o+90,h+20),P(a,o+90,h)],'#8b93a8',.86);quad([P(m,o-16,h+20),P(b,o-16,h),P(b,o+90,h),P(m,o+90,h+20)],'#8b93a8',1.12);}
+     stroke(P(t-bw/2,o-17,h-2),P(t+bw/2,o-17,h-2),1.8,r.pick(T.neon),true);
+     if(!ring)for(const u of [-.3,.24])post(t+u*bw,o-30,0,26,5,'#353c50'),block(t+u*bw,o-64,22,64,26,20,'#7b8399');
+    }else if(kind===2){
+     if(ring<2){parked(t,o+80,w*(ring?.86:.80),r()<.5?1:-1);flood(t+w*.44,o+20,r.range(170,230)+ring*60);}
+     else for(let k=0;k<3;k++)fin(t+(k-1)*w*.26,o,20,r.range(110,150),1,r.pick(paints));
+    }else if(kind===4&&ring===1&&index%2===0){
+     // The tower of the old field.
+     const h=330;round(t,o+40,0,h,19,13,8,'#454e66');round(t,o+40,h,h+12,24,42,8,'#59627c',false);round(t,o+40,h+12,h+44,42,46,8,'#8ff0de',false);round(t,o+40,h+44,h+56,49,30,8,'#39425a');
+     halo(P(t,o+20,h+28),120,'#8ff0de',.26);post(t,o+40,h+56,h+104,3,'#59627c');light(t,o+40,h+104,22);
+    }else{
+     // Airport hotels and offices, mostly dark by now.
+     const bw=w*r.range(.34,.52),h=r.range(...[[110,190],[180,340],[250,460]][ring]),c=r.pick(shade([['#3f465f','#4c465c','#3a4a58'],['#2d344c','#373449'],['#20273c','#262a40']]));
+     block(t,o,bw,depth*.4,0,h,c);
+     if(ring<2)windows(t,o,bw,14,h-14,['#ffd9a0','#9fd0ff','#ffb87a'],ring?.24:.32,ring?14:12);
+     else for(let k=0;k<3;k++)pane(t+r.range(-.3,.3)*bw,o,r.range(.3,.85)*h,bw*.2,6,'#b89468',.7);
+     if(ring<2){stroke(P(t-bw/2,o-1,h-4),P(t+bw/2,o-1,h-4),2,r.pick(T.neon),true);if(i%2)light(t,o+20,h+4,18);}
+    }
+   });
+   return;
+  }
   if(arena==='pier'){
    // Fishing boats beyond the seawall, with high bridges and lit wheelhouses.
    slots([690,920,1250][ring],(t,w,i)=>{

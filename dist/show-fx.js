@@ -314,7 +314,7 @@ function wheel(e,q){
   additiveFace([p(f,o,h),p(f-3,o+1,h+1),p(f-10,o,h+2)],i%2?'#ffb85a':'#ff7040',1-t);
  }
 }
-const looks={eruption,crane,saucer,bowl,twister,wheel};
+const looks={eruption,crane,saucer,bowl,twister,wheel,landing:(e,q)=>root.LCRAirfieldFX?.landing(e,q)};
 function draw(e){const q=e.s.show;if(q)looks[q.kind]?.(e,q);}
 function lights(s,push,time,fx){
  const q=s.show;if(!q)return;

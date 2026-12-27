@@ -1,4 +1,4 @@
-// Twelve skies, two for each arena. Each one is painted once, when its arena is
+// Fourteen skies, two for each arena. Each one is painted once, when its arena is
 // chosen, into a panorama that wraps around the whole map. The painting can be
 // as rich as it likes: while driving, the sky costs one texture read per pixel.
 (function(root){
@@ -356,6 +356,52 @@ void shoreline(inout vec3 col,vec2 d,float az,float z,vec3 air,vec3 town,vec3 in
  vec2 lp=vec2(a,z-.112);
  col+=vec3(1.7,.84,.30)*(exp(-dot(lp,lp)*85000.)+exp(-length(lp)*170.)*.40);
 }
+// Low hills with a city spread over their feet, a control tower and the line of
+// planes coming in to land. Everything keeps its place in both moods.
+void airfield(inout vec3 col,vec2 d,float az,float z,vec3 air,vec3 far,vec3 near,vec3 town,float lamps,float veil){
+ for(int i=0;i<2;i++){
+  float k=float(i),h=(.082-.040*k)*(.42+.95*fbm(d*(2.4+1.7*k)+3.+k*17.,5));
+  if(z<h){
+   col=mix(far,near,k)*(.82+.30*fbm(vec2(az*(210.+90.*k),z*60.),3));
+   // Streets on the slopes, brightest low down.
+   vec2 g=vec2(az*(620.-170.*k),z*(330.-90.*k)),id=floor(g),f=fract(g)-.5;
+   float e=hash(id+k*31.),block=smoothstep(.42,.66,soft(d*7.+k*5.)),low=exp(-z*(26.-8.*k));
+   float on=step(.86-.30*block*low,e)*exp(-dot(f,f)*22.);
+   col+=mix(vec3(1.35,.70,.26),vec3(.75,.92,1.20),step(.90,fract(e*41.)))*on*lamps*(.25+.95*low);
+   col=mix(col,air*1.06,clamp(veil*(1.-.45*k)+.62*exp(-z*34.),0.,1.));
+  }
+ }
+ towers(col,az,z,d,170.,.016,.092,53.,town,.30*lamps,.34+.4*veil);
+ // The tower of the next field over.
+ float a=atan(dot(d,vec2(-.31,.95)),dot(d,vec2(.95,.31)));
+ float w=z<.096?.0046+.004*exp(-z*60.):z<.124?.0046+(z-.096)*.30:z<.131?.0105:.0009;
+ if(abs(a)<w&&z<.156){
+  col=mix(town*.62,air,.22+.5*veil);
+  if(z>.102&&z<.121)col=mix(col,vec3(.50,1.10,.98),(.35+.5*step(.18,abs(fract(a*330.)-.5)))*max(lamps,.35));
+ }
+ vec2 b=vec2(a,z-.157);col+=vec3(1.7,.16,.08)*(exp(-dot(b,b)*80000.)+exp(-length(b)*200.)*.25);
+ // Lamps on the way in: each one smaller, lower and further out.
+ for(int i=0;i<5;i++){
+  float k=float(i);
+  vec2 p=vec2(atan(dot(d,vec2(-.10,.995)),dot(d,vec2(.995,.10)))-.030*k*(1.+.2*k),z-.235+.041*k);
+  p.y+=.004*sin(k*4.);
+  float s=1.-.13*k;
+  col+=vec3(1.5,1.42,1.20)*(exp(-dot(p,p)*52000./s)*1.9+exp(-length(p)*(120.+30.*k))*.34)*s*(1.-.55*veil);
+ }
+}
+// Vapour trails: straight, frayed behind and sharp at the plane.
+float trails(vec3 r,float seed){
+ vec2 p=r.xy/(max(0.,r.z)+.10);
+ float sum=0.;
+ for(int i=0;i<5;i++){
+  float k=float(i)+seed,a=TAU*hash(vec2(k,2.)),off=(hash(vec2(k,5.))-.5)*4.4;
+  vec2 u=vec2(cos(a),sin(a));
+  float along=dot(p,u),old=clamp((hash(vec2(k,8.))*3.-along)*.36,0.,1.),wide=.006+.055*old;
+  float side=dot(p,vec2(-u.y,u.x))-off+.05*old*(fbm(vec2(along*2.6,k*7.),3)-.5);
+  sum+=exp(-square(side/wide))*step(along,hash(vec2(k,8.))*3.)*(1.-.72*old)*smoothstep(-3.4,-.6,along)*(.55+.45*fbm(vec2(along*9.,side*40.),3));
+ }
+ return min(sum,1.)*smoothstep(.05,.20,r.z);
+}
 // A small downtown, two wooded hills with houses, a water tower and a church.
 void hamlet(inout vec3 col,vec2 d,float az,float z,vec3 air,vec3 town,vec3 wood,vec3 wood2,vec3 ink){
  downtown(col,az,d,z,.64);
@@ -503,6 +549,28 @@ vec3 shoot(vec3 r){
   vec3 vapour=vec3(.09,.15,.23)+c.y*vec3(.42,.42,.50)+shore*vec3(.16,.06,.07);
   col=mix(col,vapour,c.x*.74*smoothstep(.01,.09,up));
   shoreline(col,d,az,z,air,vec3(.038,.086,.112),vec3(.042,.07,.12),vec3(.075,.10,.16),vec3(.074,.104,.13));
+ }else if(venue==6){
+  // The last flights in. Sodium light along the ground, cobalt over it, and
+  // trails that still catch a sun long gone from the runway.
+  vec3 to=normalize(vec3(.72,-.46,.34));
+  float m=length(r-to),west=max(0.,dot(d,vec2(-.52,-.854)));
+  col=mix(vec3(.30,.235,.27),vec3(.060,.125,.330),1.-exp(-up*8.));
+  col=mix(col,vec3(.016,.040,.165),smoothstep(.16,.62,up));
+  col=mix(col,vec3(.006,.012,.070),smoothstep(.55,1.,up));
+  col+=vec3(.92,.36,.13)*exp(-up*12.)*(.16+.84*west*west)+vec3(.05,.30,.34)*exp(-up*5.)*west*.8;
+  col+=starfield(r,smoothstep(.10,.42,up)*1.15);
+  col+=vec3(.50,.66,1.)*(exp(-m*6.)*.30+exp(-m*24.)*.42);
+  if(m<.044){
+   vec3 u=normalize(cross(to,vec3(0.,0.,1.))),v=cross(u,to);
+   vec2 q=vec2(dot(r,u),dot(r,v))/.044;
+   float cut=smoothstep(-.05,.07,length(q-vec2(-.50,.30))-.94);
+   col=mix(col,mix(vec3(.050,.080,.185),vec3(1.50,1.52,1.50),cut),1.-smoothstep(.042,.044,m));
+  }
+  col+=mix(vec3(.34,.46,.78),vec3(1.25,.52,.40),clamp(west*1.1+.25-up*.5,0.,1.))*trails(r,3.)*.62;
+  // Thin high cloud, lit from under by the city.
+  vec2 c=clouds(plane*vec2(.36,1.25)*mat2(.88,.47,-.47,.88)+61.,normalize(to.xy)*.8,.56,.26);
+  col=mix(col,vec3(.075,.105,.225)+c.y*(vec3(.24,.32,.55)*.7+vec3(.85,.36,.24)*exp(-up*4.)*(.25+west)),c.x*.62*smoothstep(.015,.13,up));
+  airfield(col,d,az,z,air,vec3(.066,.082,.150),vec3(.030,.038,.076),vec3(.060,.066,.120),1.,.20);
  }else{
   // Hill suburbs after the storm: broken moonlit cumulus over sleeping streets.
   vec3 to=normalize(vec3(.83,.50,.27));
@@ -639,6 +707,26 @@ vec3 shoot(vec3 r){
   float bar=smoothstep(.52,.70,fbm(vec2(dot(d,vec2(-.80,.58))*2.6,z*44.),5))*exp(-square((z-.135)*13.));
   col=mix(col,mix(vec3(.42,.24,.38),vec3(1.10,.46,.26),side*side),bar*.74);
   shoreline(col,d,az,z,air,vec3(.185,.135,.205),vec3(.130,.090,.150),vec3(.215,.165,.240),vec3(.180,.120,.165));
+ }else if(venue==6){
+  // Dust off the plain. A flat copper sun, and a wall of it still rolling in.
+  vec3 to=normalize(vec3(.72,-.46,.30));
+  float m=length(r-to),side=max(0.,dot(d,normalize(to.xy)));
+  col=mix(air*1.05,vec3(.330,.205,.135),smoothstep(.0,.60,up));
+  col=mix(col,vec3(.175,.120,.105),smoothstep(.42,1.,up));
+  col+=vec3(.95,.50,.18)*(exp(-m*2.6)*.34+exp(-m*8.)*.34);
+  float roll=fbm(plane*vec2(.42,.70)+fbm(plane*.6+5.,3)*1.5,6);
+  col*=.80+.40*roll;
+  col=mix(col,vec3(1.62,1.06,.56),(1.-smoothstep(.052,.062,m))*(.72+.2*roll));
+  airfield(col,d,az,z,air,vec3(.36,.235,.150),vec3(.285,.180,.115),vec3(.270,.170,.115),.46,.66);
+  // The front: heaped like cloud, lit along its brow.
+  float far=max(0.,dot(d,vec2(-.52,-.854))),crest=.035+.265*smoothstep(-.10,.95,far)*(.72+.42*fbm(d*3.6+8.,4))+.030*ridged(d*11.+2.,4);
+  float heap=fbm(d*(9.9+z*17.)+1.5*fbm(d*(4.9+z*9.)+4.,3),6),edge=crest-z+.030*(heap-.5);
+  float bulge=clamp(.35+1.5*(heap-.38),0.,1.);
+  vec3 wall=mix(vec3(.225,.130,.080),vec3(.68,.405,.215),bulge)+vec3(.60,.32,.12)*exp(-max(0.,edge)*30.)*.50;
+  col=mix(col,mix(wall,air,.10+.55*exp(-z*20.)),smoothstep(-.004,.022,edge)*smoothstep(.03,.40,far)*.94);
+  // Streaks torn off along the ground.
+  float blow=smoothstep(.50,.78,fbm(d*(5.4+z*64.),4))*exp(-up*7.);
+  col=mix(col,air*1.22,blow*.52);
  }else{
   // The clouds have cleared. A harvest moon sits on the ridge and silvers it all.
   vec3 to=normalize(vec3(.83,.50,.285));
@@ -694,7 +782,10 @@ const moods=[
   {name:'Stars',air:[.084,.112,.205],to:[.77,-.64],glow:[.10,.035,.005],key:[-.52,.66,.52],tint:[.40,.56,.88],cloud:[.12,.16,.28,.06],warm:[.80,.90,1],sheen:[.66,.84,1],
    fill:[.86,.96,1.18],ground:[.50,.72,1.12],snow:0,look:[[.004,.008,.028],[1.03,1.00,.99],.90],
    weather:{wet:0,rain:0,fog:0,storm:0},falls:'dust'}],
- [night('Dusk',[.25,.105,.095],[.96,.28],[.24,.075,-.01],[.80,.24,.42],[1.05,.42,.16],[.58,.16,.065,.127],[1,.76,.58],[1,.68,.40],[[.024,.006,.004],[1.07,.99,.91],.82]),
+ // The sun is down but its light is still in the west. What faces away from it
+ // is lit by the blue half of the sky, or brick, road and haze are all one brown.
+ [{...night('Dusk',[.190,.118,.150],[.96,.28],[.27,.085,-.02],[.80,.24,.42],[1.18,.50,.20],[.58,.16,.065,.127],[1,.82,.68],[1,.72,.46],[[.010,.008,.016],[1.05,1,.96],.80]),
+   fill:[.84,1.26,1.86],ground:[1.14,1.72,2.36]},
   {name:'Rain',air:[.172,.216,.262],to:[.96,.28],glow:[.10,.045,.010],key:[.58,.30,.72],tint:[.34,.46,.58],cloud:[.22,.27,.32,.16],warm:[.84,.93,1],sheen:[.72,.88,1],
    fill:[.96,1.10,1.22],ground:[.80,1.00,1.14],snow:0,look:[[.004,.010,.020],[1.03,1.00,.98],.86],
    weather:{wet:.62,rain:.82,fog:.34,storm:1},falls:'rain'}],
@@ -705,7 +796,11 @@ const moods=[
  [night('Storm',[.090,.179,.223],[.54,.84],[.16,.095,.09],[.63,.72,.38],[.55,.94,.93],[.28,.37,.55,.127],[.86,.94,1],[.70,.88,1],[[.002,.014,.020],[1.02,1.01,1.04],.84]),
   {name:'Dawn',air:[.470,.360,.440],to:[.587,.81],glow:[.52,.26,.02],key:[.60,.78,.30],tint:[1.34,.86,.54],cloud:[.92,.52,.46,.12],warm:[1,.86,.70],sheen:[1,.82,.66],
    fill:[1.18,1.10,1.30],ground:[1.12,1.10,1.28],snow:0,look:[[.014,.006,.016],[1.05,1.00,.95],.74],
-   weather:{wet:0,rain:0,fog:.10,storm:0},falls:'dust'}]
+   weather:{wet:0,rain:0,fog:.10,storm:0},falls:'dust'}],
+ [night('Last call',[.112,.140,.232],[-.52,-.854],[.24,.105,.02],[.72,-.46,.50],[.52,.68,1.02],[.30,.36,.62,.06],[.92,.95,1],[.74,.88,1],[[.004,.008,.030],[1.05,1.00,.97],.84]),
+  {name:'Dust storm',air:[.470,.318,.205],to:[.72,-.46],glow:[.26,.15,.05],key:[.72,-.46,.50],tint:[1.12,.70,.36],cloud:[.62,.42,.27,.15],warm:[1,.84,.64],sheen:[1,.80,.58],
+   fill:[1.20,1.04,.86],ground:[1.30,1.10,.86],snow:0,look:[[.016,.008,.004],[1.05,1.00,.92],.72],
+   weather:{wet:0,rain:0,fog:.74,storm:0},falls:'dust'}]
 ];
 // Indoors, on the small circuits, there is no sky to change.
 const hour=s=>s?.hour===1&&s.full?1:0;

@@ -3,8 +3,8 @@
 (function(root){
 'use strict';
 const ink='#211e29',rubber='#161722',cream='#f8e3ae',gold='#ffb422',steel='#53505b',glass='#224454',sky='#73e5ee',tau=Math.PI*2;
-const paints={streetTram:'#cb3738',quarryHauler:'#d98020',projectionTruck:'#963962',armoredFreight:'#6a837e',runawayBus:'#f1a321',harborLaunch:'#317e97',convoy:'#bc4825'};
-function draw(s,{face,halo,sign,visible,additiveFace,quiet}){
+const paints={streetTram:'#cb3738',quarryHauler:'#d98020',projectionTruck:'#963962',armoredFreight:'#6a837e',runawayBus:'#f1a321',harborLaunch:'#317e97',fuelBowser:'#d8a01e',convoy:'#bc4825'};
+function draw(s,{face,halo,sign,visible,additiveFace,quiet,item,veil}){
  const c=s.convoy,b=s.broadcast,q=c||b;
  if(!q||q.done||!c&&!b.warned)return;
  const p=s.cars[0],t=q.target,{x,y,a,kind}=t,z=t.z||0,r=q.zone.r;
@@ -32,11 +32,14 @@ function draw(s,{face,halo,sign,visible,additiveFace,quiet}){
  const dump=kind==='quarryHauler',cinema=kind==='projectionTruck';
  const paint=paints[kind]||paints.convoy,trim=c&&c.defenders?'#6effd5':color;
  const lit=c&&!quiet&&s.time-c.lastDamage<.14?'#ff592f':trim;
- const cab=bus||tram?38:32,half=bus||tram?56:46;
+ const tank=kind==='fuelBowser',cab=bus||tram?38:tank?39:32,half=bus||tram||tank?56:46;
  // When the player crosses the center of the ring, dissolve the body
  // instead of letting the camera see an opaque cargo wall.
  const alpha=Math.min(1,Math.max(.24,(dist-32)/60));
  const quad=(vs,col,l=1,shine=false)=>face(vs,col,l,false,alpha,0,shine);
+ // The tanker has a model of its own. Everything it wears stays the same.
+ let whole=false;
+ if(tank){veil?.(alpha);whole=!!root.LCRAirfieldFX?.bowser({item},t);veil?.(1);}
  function block(i,j,k,length,width,height,col,light=false){
   const back=i-length/2,nose=i+length/2,left=j-width/2,right=j+width/2;
   const a=at(back,left,k),b=at(nose,left,k),c=at(nose,right,k),d=at(back,right,k);
@@ -59,6 +62,7 @@ function draw(s,{face,halo,sign,visible,additiveFace,quiet}){
  }
  const shadow=[at(-half,-22,.8),at(half,-22,.8),at(half,22,.8),at(-half,22,.8)];
  face(shadow,'#181522',.7,false,.62,-.02);
+ if(!whole){
  block(0,0,8,half*2,38,8,ink);
  block(0,0,14,half*2-2,39,12,paint);
  const boxLength=bus||tram?half*2-5:26;
@@ -83,7 +87,9 @@ function draw(s,{face,halo,sign,visible,additiveFace,quiet}){
    halo(at(-half-1,side*15,19),brake?22:13,'#ff3423',(brake ? .85 : c ? .18 : .44)*alpha);
   }
  }
- if(tram||bus){
+ }else for(const side of [-1,1])halo(at(-half-1,side*13,19),c?.braking?22:14,'#ff3423',(c?.braking?.85:.4)*alpha);
+ if(whole);
+ else if(tram||bus){
   block(0,0,43,51,23,5,tram?paint:steel);
   if(tram)for(const k of [-13,13]){
    block(k,0,48,3,3,8,ink);block(k,0,55,3,29,2,steel);
@@ -94,6 +100,14 @@ function draw(s,{face,halo,sign,visible,additiveFace,quiet}){
   for(const d of [-1,1])block(-13,d*21,28,62,4,16,paint);
   for(let i=0;i<7;i++)block(-34+(i%4)*13,i%2?8:-7,37,14,14,5+((i*13)%9),i%2?'#925532':'#72503c');
   block(-43,0,27,4,44,17,paint);
+ }else if(tank){
+  // A long polished barrel on its cradle, ringed, with a catwalk along the top.
+  const ring=(i,n,r)=>at(i,Math.cos(tau*n/10)*r,33+Math.sin(tau*n/10)*r*.86);
+  for(let n=0;n<10;n++)quad([ring(-54,n,18),ring(-54,n+1,18),ring(17,n+1,18),ring(17,n,18)],n%5===1?cream:paint,.72+.4*Math.max(0,Math.sin(tau*(n+.5)/10)));
+  for(const i of [-54,17])quad(Array.from({length:10},(_,n)=>ring(i,n,18)),cream,i<0?.8:1);
+  for(const i of [-38,-18,2])for(let n=0;n<10;n++)quad([ring(i-1.4,n,18.7),ring(i-1.4,n+1,18.7),ring(i+1.4,n+1,18.7),ring(i+1.4,n,18.7)],steel,1);
+  block(-18,0,48.5,58,8,1.6,steel);block(-18,0,50,9,9,4,ink);
+  for(const d of [-1,1])block(-18,d*18.6,31,40,1,5,c?trim:gold,!!c);
  }else if(boat){
   // A rescue launch chained to a flatbed for the trip along the boardwalk.
   for(const d of [-1,1]){

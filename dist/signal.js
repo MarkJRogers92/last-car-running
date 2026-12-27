@@ -6,6 +6,9 @@
 })(typeof globalThis==='object'?globalThis:this,function(){
 'use strict';
 const stations=['mall','fossil','drivein','ironworks','suburbs','pier'];
+// Bus 13 stops at the airport too, but it lost its last tape before the airport
+// was built. The set stays six, so nobody's finished shelf gains a gap.
+const indexOf=arena=>arena==='airport'?stations.length:stations.indexOf(arena);
 const tapes=[
  ['Free play','Orbit Galleria',9,'Three in the morning, every game in the arcade spits out the same prize. A yellow bus ticket. On the back of mine, somebody wrote, “Keep the lights green.”'],
  ['The fold','Fossil Falls',3,'There’s a service road under the park. I drew it myself. Today I unfolded the map and found my daughter’s handwriting. “Dad, we’re still on it.”'],
@@ -142,6 +145,8 @@ function read(data){
  });
  const last=data?.last,wrap=data?.wrap;
  return {record,wrap:wrap===11&&stations.every((_,i)=>data?.found?.[i]===true)?11:valid(wrap)&&record[wrap].wins?wrap:null,invite:valid(data?.invite)?data.invite:null,
+  // Matches finished where there is no tape to find.
+  away:count(data?.away),
   plays:stations.map((_,i)=>count(data?.plays?.[i])),found:stations.map((_,i)=>data?.found?.[i]===true),
   last:valid(last)?last:['win','stolen','trophy'].includes(last)?last:null,
   tuned:data?.tuned!==false};
@@ -156,7 +161,7 @@ function inPlay(c,r){
 }
 function begin(s,book,round=0){
  if(!s.matchRules||s.air)return;
- const index=stations.indexOf(s.arena||'mall');
+ const index=indexOf(s.arena||'mall');
  const rivals=s.cars.slice(1).filter(c=>!c.house).map(c=>{
   const r=book.record[c.type];
   inPlay(c,r);
@@ -178,7 +183,7 @@ function begin(s,book,round=0){
   install(s,air,book,round);
   // One calmer opening per career, across all arenas. An explicit call-out
   // or a returning rival keeps its introduction. A shot can still trip the relay.
-  if(!book.plays.some(Boolean)&&!lead.rank&&book.last==null){
+  if(!book.away&&!book.plays.some(Boolean)&&!lead.rank&&book.last==null){
    air.first=true;
    air.calls=[air.calls[0],{key:'dial5',at:16,expires:22}];
    air.darkAt+=26;
@@ -224,10 +229,10 @@ function finish(s,book,won,eliminator){
   r.open=false;
   if(p.method)r.method=p.method;
  }
- if(s.full&&a.index>=0){
+ if(s.full&&a.index>=0&&a.index<stations.length){
   if(a.collected)book.found[a.index]=true;
   book.plays[a.index]=count(book.plays[a.index]+1);
- }
+ }else if(s.full&&a.index>=0)book.away=count((book.away||0)+1);
  if(s.invited&&book.invite===s.cars[s.invited]?.type)book.invite=null;
  book.last=a.points.some(p=>p.won)?'trophy':valid(eliminator)?eliminator:a.stolen.length?'stolen':won?'win':null;
 }
@@ -272,7 +277,11 @@ const routes={
  pier:[
   [1,0,-950,263,-1,-1490,318,-1,-1250,552,1],
   [-1,0,3035,263,1,3560,612,-1,3335,378,1],
-  [0,-1,-1002,1220,1,-1447,1955,-1,-1213,1880,1]]
+  [0,-1,-1002,1220,1,-1447,1955,-1,-1213,1880,1]],
+ airport:[
+  [1,0,-1115,98,-1,-1640,447,1,-1415,213,-1],
+  [-1,0,2915,98,1,3440,447,-1,3215,213,1],
+  [0,-1,-1634,1300,1,-1911,1725,-1,-1720,1560,1]]
 };
 const hardware=[
  ['arcade','Arcade surge','arc','#6fffee'],
@@ -280,13 +289,14 @@ const hardware=[
  ['cinema','Projector flash','arc','#fc80d3'],
  ['magnet','Magnetic pull','magnet','#ff9556'],
  ['hydrant','Water jet','water','#7ce5ff'],
- ['buoy','Tidal surge','water','#4fecff']
+ ['buoy','Tidal surge','water','#4fecff'],
+ ['hydrant','Foam cannon','water','#d9f6ff']
 ];
 function install(s,a,book,round){
- const list=routes[s.arena||'mall'],visit=book.plays[a.index],attempt=round%list.length;
+ const list=routes[s.arena||'mall'],visit=book.plays[a.index]??book.away??round,attempt=round%list.length;
  const [u,v,bx,by,side]=list[visit%list.length];
  const [c,d,,,,vx,vy,vs,gx,gy,gs]=list[attempt];
- const dir=Math.atan2(v,u),heading=Math.atan2(d,c),found=book.found[a.index];
+ const dir=Math.atan2(v,u),heading=Math.atan2(d,c),found=book.found[a.index]??true;
  a.site=visit%list.length;
  a.bus={x:bx+v*side*76,y:by-u*side*76,title:'Bus 13',tip:found?'Drive through the ring for a repair.':'Drive through the ring, then finish the match to keep the tape.'};
  a.repeat=found;a.darkAt=18+(a.index*3+visit)%9;a.active=[];
@@ -346,5 +356,5 @@ function tick(s){
  a.dim=powerAt(a,t);
  if(a.cut===1&&age>=10){a.cut=2;s.events.push({type:'gridUp',x:c.x,y:c.y});}
 }
-return {stations,tapes,lines,effects,wraps,home,counter,hardware,read,total,begin,focus,finish,wreck,guest,paint,powerAt,tick,elevate};
+return {stations,indexOf,tapes,lines,effects,wraps,home,counter,hardware,read,total,begin,focus,finish,wreck,guest,paint,powerAt,tick,elevate};
 });

@@ -10,22 +10,24 @@ const plain=v=>JSON.parse(JSON.stringify(v));
 const gl=source('roadgl.js');
 
 // ------------------------------------------------------------------- skies
-test('the six skies everybody knows keep their numbers, and each has a second one',()=>{
- assert.equal(Sky.moods.length,6);assert.equal(Sky.paint.length,2);
+test('the six skies everybody knows keep their numbers, and all seven arenas have a second one',()=>{
+ assert.equal(Sky.moods.length,7);assert.equal(Sky.paint.length,2);
  // Air, key direction, key colour and grade of the first sky, as Build 92 drew them.
  const was=[
   [[.106,.098,.172],[.80,-.36,.45],[.62,.38,.74],[[.010,.004,.026],[1.03,.99,1.02],.80]],
   [[.149,.255,.347],[.94,.31,.40],[.40,.62,.78],[[0,.014,.026],[1.05,1.01,.95],.76]],
   [[.317,.15,.215],[.76,-.63,.24],[1.25,.52,.24],[[.020,.002,.022],[1.06,.99,.96],.82]],
-  [[.25,.105,.095],[.80,.24,.42],[1.05,.42,.16],[[.024,.006,.004],[1.07,.99,.91],.82]],
+  // Build 94 cooled what the dusk leaves in shade: road, brick and haze were one brown.
+  [[.190,.118,.150],[.80,.24,.42],[1.18,.50,.20],[[.010,.008,.016],[1.05,1,.96],.80]],
   [[.114,.129,.212],[.83,.50,.48],[.46,.56,.90],[[.002,.008,.030],[1.05,1,.95],.76]],
   [[.090,.179,.223],[.63,.72,.38],[.55,.94,.93],[[.002,.014,.020],[1.02,1.01,1.04],.84]]
  ];
  const names=new Set();
  Sky.moods.forEach((pair,i)=>{
   assert.equal(pair.length,2);
-  const m=pair[0];assert.deepEqual(plain([m.air,m.key,m.tint,m.look]),was[i],m.name);
-  assert.deepEqual(plain([m.fill,m.ground,m.snow,m.weather??null]),[[1,1,1],[1,1,1],0,null],m.name+' leaves the ground and the weather alone');
+  const m=pair[0];if(was[i])assert.deepEqual(plain([m.air,m.key,m.tint,m.look]),was[i],m.name);
+  assert.deepEqual(plain([m.snow,m.weather??null]),[0,null],m.name+' leaves the weather alone');
+  if(was[i]&&i!==3)assert.deepEqual(plain([m.fill,m.ground]),[[1,1,1],[1,1,1]],m.name+' leaves the ground alone');
   for(const q of pair){
    names.add(q.name);assert.ok(q.name.length<=10,q.name+' fits on its button');
    for(const [k,n] of [['air',3],['to',2],['glow',3],['key',3],['tint',3],['cloud',4],['warm',3],['sheen',3],['fill',3],['ground',3]])assert.ok(q[k].length===n&&q[k].every(Number.isFinite),q.name+' '+k);
@@ -33,7 +35,7 @@ test('the six skies everybody knows keep their numbers, and each has a second on
   }
   for(const k of ['wet','rain','fog','storm'])assert.ok(pair[1].weather[k]>=0,pair[1].name+' '+k);
  });
- assert.equal(names.size,12);
+ assert.equal(names.size,14);
 });
 
 test('a second sky is only a picture: the match never reads it, and the road never looks drier than it is',()=>{

@@ -62,7 +62,7 @@ test('race bot drives and finishes every six-gate route alone in either directio
   assert.ok(r.splits[0].at(-1)<r.limit*60,`car ${carChoice}, ${id} ${reverse?'reverse':'forward'} exceeded its limit`);
   finished++;
  }
- assert.equal(finished,W.GARAGE.length*12);
+ assert.equal(finished,W.GARAGE.length*14);
 });
 test('integrated W.step drives all four racers and ends on the first finish',()=>{
  const RaceWorld=W;

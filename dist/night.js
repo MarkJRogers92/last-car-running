@@ -117,7 +117,7 @@ cast('pa',[
  'Look who came back to settle a score!',
  'Eighty-seven point three presents the Wreck of the Night!'
 ],2);
-const effects=['head','side','shear','air','wall','roof','glass','drag','roll','mall','fossil','drivein','ironworks','suburbs','pier','strain','camera','arena','chain'];
+const effects=['head','side','shear','air','wall','roof','glass','drag','roll','mall','fossil','drivein','ironworks','suburbs','pier','airport','strain','camera','arena','chain'];
 
 // Work on car IDs throughout the fight. Two drivers of the same model
 // must never contribute to one another's chain.

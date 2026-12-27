@@ -115,11 +115,14 @@ function hashStr(str){
  for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)>>>0;}
  return h>>>0;
 }
+// The airport joins the Daily on a fixed date, so no earlier day ever changes
+// its arena under somebody's saved result.
+const AIRPORT_DAILY='2027-01-11';
 function dailyPlan(key=dailyKey()){
  const h=hashStr('lcr-daily:'+key),step=x=>((Math.imul(x,1664525)+1013904223)>>>0);
  const s1=step(h),s2=step(s1),s3=step(s2),s4=step(s3);
  const line=Object.keys(W.BOSSES),first=s4%line.length;
- return {date:key,seed:s1,skill:'normal',arena:h%W.ARENAS.length,perkSeed:s2,showSeed:s3,bossLine:line.map((_,i)=>line[(first+i)%line.length])};
+ return {date:key,seed:s1,skill:'normal',arena:h%(key<AIRPORT_DAILY?6:W.ARENAS.length),perkSeed:s2,showSeed:s3,bossLine:line.map((_,i)=>line[(first+i)%line.length])};
 }
 // Older daily scores may come from any difficulty or map size.
 const dailyRules='normal-full';
@@ -153,7 +156,7 @@ function refreshCareer(){
   dStrip.textContent='Today’s Onslaught: '+aName+(rec?'. Best: wave '+rec.wave+', '+rec.score+' points':'');
   if(dTag)dTag.textContent=plan.date.slice(5);
  }
- for(const [i,id] of ['mallArena','fossilArena','driveArena','ironArena','suburbsArena','pierArena'].entries()){
+ for(const [i,id] of ['mallArena','fossilArena','driveArena','ironArena','suburbsArena','pierArena','airportArena'].entries()){
   const b=$(id),rank=career.arenaRanks[W.ARENAS[i].id];
   if(b)hudAttr(b,'data-rank',['S','A','B','C'].includes(rank)?rank:'');
  }
@@ -166,9 +169,9 @@ function refreshCareer(){
 // Each unlock is worked out from the career record, so old progress counts.
 const ranked=(c,set)=>Object.values(c.arenaRanks).filter(r=>set.includes(r)).length;
 const feats={
- even:{have:c=>c.records?.filter(q=>q.settled>0).length||0,text:n=>'Get even with '+n+' different rematch rivals'},
- crown:{have:c=>c.crowns,text:n=>'Win '+n+' crown bounties'},
- sprint:{have:c=>Object.keys(c.sprints||{}).length,text:n=>n===1?'Finish a Night Sprint':'Finish Night Sprint in '+(n===6?'all six':n)+' arenas'},
+ even:{have:c=>c.records?.filter(q=>q.settled>0).length||0,text:n=>n===1?'Get even in a rematch':'Get even with '+n+' different rematch rivals'},
+ crown:{have:c=>c.crowns,text:n=>n===1?'Win a crown bounty':'Win '+n+' crown bounties'},
+ sprint:{have:c=>Object.keys(c.sprints||{}).length,text:n=>n===1?'Finish a Night Sprint':'Finish Night Sprint in '+(n===6?'six':n)+' arenas'},
  sprintGold:{have:c=>!Sprint?0:Object.entries(c.sprints||{}).filter(([id,r])=>[r,r?.rev].some(q=>q?.splits&&Sprint.medal(id,q.splits.at(-1))==='Gold')).length,text:n=>n>1?'Earn Sprint Gold in '+n+' arenas':'Earn Gold in a Night Sprint'},
  rush:{have:c=>c.rushBest||0,text:()=>'Clear Boss Rush'},
  mutWin:{have:c=>c.mutWins||0,text:()=>'Win a match with any mutator'},
@@ -180,6 +183,7 @@ const feats={
  sRank:{have:c=>ranked(c,'S'),text:n=>n>1?'S rank in '+n+' arenas':'Earn an S rank'},
  campaign:{have:c=>c.clearedCars.length,text:n=>n>1?'Clear the campaign with '+n+' cars':'Clear the campaign'}
 };
+feats.redeye={have:c=>Number(!!c.arenaRanks.airport),text:()=>'Earn a rank at Redeye Airport'};
 feats.signature={have:c=>c.signatures?.filter(n=>n>0).length||0,text:()=> 'Land signature moves with 3 different cars'};
 const LOOKS={
  paint:[
@@ -235,16 +239,50 @@ const LOOKS={
   {id:'muscle',name:'Dual Tone',cue:'hornMuscle',feat:'aRank',goal:1},
   {id:'organ',name:'Hearse Chord',cue:'hornOrgan',feat:'wave',goal:5},
   {id:'surf',name:'Surf Chime',cue:'hornSurf',feat:'sprint',goal:1}
+ ],
+ // Bolt-on parts. fittings.js holds the shapes, and a hard crash takes them off.
+ ram:[
+  {id:'none',name:'No ram bar'},
+  {id:'bull',name:'Bull Bar',feat:'wrecks',goal:15},
+  {id:'spikes',name:'Spike Rail',feat:'wave',goal:6},
+  {id:'plow',name:'Street Plow',feat:'wrecks',goal:75}
+ ],
+ wing:[
+  {id:'none',name:'No spoiler'},
+  {id:'duck',name:'Ducktail',feat:'aRank',goal:1},
+  {id:'gt',name:'Big Wing',feat:'sprint',goal:2},
+  {id:'twin',name:'Biplane',feat:'score',goal:5000}
+ ],
+ wheels:[
+  {id:'none',name:'Factory wheels'},
+  {id:'steel',name:'Whitewalls',feat:'wrecks',goal:20},
+  {id:'dish',name:'Deep Dish',feat:'crown',goal:1},
+  {id:'mesh',name:'Gold Mesh',feat:'sprintGold',goal:2},
+  {id:'blade',name:'Turbines',feat:'wave',goal:8}
+ ],
+ lamps:[
+  {id:'none',name:'No roof lights'},
+  {id:'pods',name:'Rally Pods',feat:'sprint',goal:1},
+  {id:'bar',name:'Light Bar',feat:'wave',goal:4},
+  {id:'beacon',name:'Ramp Beacons',feat:'redeye',goal:1}
+ ],
+ pipes:[
+  {id:'none',name:'Factory exhaust'},
+  {id:'side',name:'Side Pipes',feat:'wrecks',goal:30},
+  {id:'quad',name:'Quad Tips',feat:'even',goal:1},
+  {id:'stacks',name:'Twin Stacks',feat:'mutWin',goal:1}
  ]
 };
+const partKinds=['ram','wing','wheels','lamps','pipes'];
 for(const [i,m] of MASTERY.entries()){
  const id='master'+i;
  feats[id]={have:c=>c.mastery[i],text:()=>W.GARAGE[i].name+' · '+m.task};
  LOOKS.paint.push({id,name:m.name,color:m.color,goal:m.goal,feat:id});
 }
-const kindNames={paint:'paint',glow:'underglow',plate:'plate',flame:'boost flame',horn:'horn'};
+const kindNames={paint:'paint',glow:'underglow',plate:'plate',flame:'boost flame',horn:'horn',ram:'ram bar',wing:'spoiler',wheels:'wheels',lamps:'roof lights',pipes:'exhaust'};
 const earned=(q,c=career)=>!q.feat||feats[q.feat].have(c)>=q.goal;
-const lookName=(q,kind)=>q.name+(kind==='horn'&&q.name.endsWith('Horn')?'':' '+kindNames[kind]);
+// A part's own name already says what it is.
+const lookName=(q,kind)=>q.name+(partKinds.includes(kind)||kind==='horn'&&q.name.endsWith('Horn')?'':' '+kindNames[kind]);
 const earnedList=()=>Object.keys(LOOKS).flatMap(kind=>LOOKS[kind].filter(q=>q.feat&&earned(q)).map(q=>lookName(q,kind)));
 function nextUnlock(record){
  let best=null;
@@ -268,7 +306,7 @@ function showNextUnlock(){
  $('unlockFill').style.setProperty('--level',goal.ratio*100+'%');
 }
 const LOOK_KEY='lcr-look-v32';
-let look={paint:'factory',glow:'none',plate:'factory',flame:'factory',horn:'factory'};
+let look={paint:'factory',glow:'none',plate:'factory',flame:'factory',horn:'factory',ram:'none',wing:'none',wheels:'none',lamps:'none',pipes:'none'};
 try{const d=JSON.parse(window.localStorage?.getItem(LOOK_KEY)||'null');if(d&&typeof d==='object')for(const k of Object.keys(LOOKS))if(LOOKS[k].some(q=>q.id===d[k]&&earned(q)))look[k]=d[k];}catch(_){}
 // In Customize the car wears whatever is pointed at, earned or not. It is only
 // for looking at: nothing is saved, and closing the panel takes it off again.
@@ -276,6 +314,9 @@ let trying=null;
 function applyLook(s){
  const worn=trying?{...look,[trying.kind]:trying.q.id}:look,get=k=>LOOKS[k].find(q=>q.id===worn[k]),c=s.cars[0];
  for(const [k,v] of [['paint',get('paint')?.color],['glow',get('glow')?.color],['plate',worn.plate==='factory'?undefined:worn.plate],['flame',get('flame')?.color],['horn',worn.horn==='factory'?undefined:worn.horn]])if(v)c[k]=v;else delete c[k];
+ const fit={};let some=false;
+ for(const kind of partKinds)if(worn[kind]!=='none'){fit[kind]=worn[kind];some=true;}
+ if(some)c.fit=fit;else delete c.fit;
  if(trying?.kind==='paint')delete c.wrap;else Signal?.paint(c,career.signal);
 }
 function honkHorn(previewCue){
@@ -283,12 +324,14 @@ function honkHorn(previewCue){
  const cue=previewCue||q?.cue||'hornAir';
  audio?.effect?.(cue,0,previewCue||q?.cue?1:.55);
 }
-const lookHint='Preview any finish or boost flame. Pick a horn to hear it with sound on.';
+const lookHint='Preview any finish, flame or bolt-on part. Pick a horn to hear it with sound on.';
+const partHint=' Looks only. A hard crash tears it off until the next match.';
+const isMany=q=>/s$/.test(q.name)&&partKinds.some(kind=>LOOKS[kind].includes(q));
 function tryLook(item){
  if(!looksOpen&&item||trying===item)return;
  trying=item;applyLook(state);dirty=true;
  const q=item?.q;
- hudText('lookNote',!q?lookHint:earned(q)?q.name+' '+kindNames[item.kind]+(look[item.kind]===q.id?' is fitted.':' is yours. Pick it to fit it.'):'Trying on '+q.name+' '+kindNames[item.kind]+'. To earn it: '+feats[q.feat].text(q.goal)+'.');
+ hudText('lookNote',!q?lookHint:!q.feat&&partKinds.includes(item.kind)?q.name+'.':earned(q)?lookName(q,item.kind)+(isMany(q)?look[item.kind]===q.id?' are fitted.':' are yours. Pick them to fit them.':look[item.kind]===q.id?' is fitted.':' is yours. Pick it to fit it.')+(q.id==='bull'||q.id==='gt'?partHint:''):'Trying on '+lookName(q,item.kind)+'. To earn '+(isMany(q)?'them: ':'it: ')+feats[q.feat].text(q.goal)+'.');
 }
 const lookButtons=[];
 function chooseLook(kind,q){
@@ -296,7 +339,7 @@ function chooseLook(kind,q){
  if(!earned(q)){hudText('lookNote','Not yours yet. To earn '+q.name+': '+feats[q.feat].text(q.goal)+'.');return;}
  if(kind==='paint'&&career.signal?.wrap!=null){career.signal.wrap=null;saveCareer();}
  look[kind]=q.id;try{window.localStorage?.setItem(LOOK_KEY,JSON.stringify(look));}catch(_){}
- hudText('lookNote',q.name+' '+kindNames[kind]+' fitted.');
+ hudText('lookNote',lookName(q,kind)+(q.id==='none'?'.':' fitted.')+(partKinds.includes(kind)&&q.id!=='none'?partHint.replace('it off',isMany(q)?'them off':'it off'):''));
  applyLook(state);dirty=true;refreshLooks();
 }
 function buildLooks(){
@@ -305,7 +348,8 @@ function buildLooks(){
   for(const q of LOOKS[kind]){
    const b=document.createElement('button'),n=document.createElement('strong'),p=document.createElement('small');
    b.type='button';b.className='look';n.textContent=q.name;b.append(n,p);
-   b.style.setProperty('--swatch',q.color||'#4a4654');b.onclick=()=>chooseLook(kind,q);
+   b.style.setProperty('--swatch',q.color||'#4a4654');
+   if(partKinds.includes(kind)){const icon=document.createElement('canvas');icon.width=132;icon.height=72;icon.className='partIcon';b.append(icon);window.LCRFittings?.icon(icon,kind,q.id);}b.onclick=()=>chooseLook(kind,q);
    const item={b,p,q,kind};
    b.onfocus=()=>{lookAt=lookButtons.indexOf(item);tryLook(item);};
    b.onpointerenter=()=>tryLook(item);
@@ -327,10 +371,12 @@ function refreshLooks(){
  if($('looksOpen'))hudText('looksOpen','Customize '+open+'/'+total);
 }
 // Highlight one of a list of buttons for keyboards and controllers.
-let looksOpen=false,lookAt=0,lookKind='paint';
+let looksOpen=false,lookAt=0,lookKind='paint',orbitAim=null;
+// Turn the car so the part you are choosing faces you.
+const lookViews={ram:3.25,wing:.8,wheels:2.1,lamps:3.05,pipes:1.15};
 const lookKinds=Object.keys(LOOKS);
 function showLooks(kind){
- tryLook(null);lookKind=kind;
+ tryLook(null);lookKind=kind;orbitAim=looksOpen?lookViews[kind]??null:null;
  for(const k of lookKinds){
   const box=$('look-'+k),btn=$('tab-'+k);
   if(box){box.hidden=k!==kind;box.scrollTop=0;}
@@ -386,7 +432,7 @@ const PREFS_KEY='lcr-prefs-v31',skillNames=['easy','normal','hard'];
 const mutKeys=['mayhem','glass','heavy','blackout','bumper','lowgrav','vampire','hardcore'];
 const mutButtons=[['mutMayhem','mayhem','Mayhem'],['mutGlass','glass','Glass'],['mutHeavy','heavy','Heavy'],['mutBlackout','blackout','Blackout'],['mutBumper','bumper','Bumper'],['mutLowgrav','lowgrav','Gravity'],['mutVampire','vampire','Vampire'],['mutHardcore','hardcore','Hardcore']];
 const gridSizes=[4,6,8,10,12];
-let prefs={volume:{music:100,effects:100,voices:100},look:{on:false,speed:50},highBeam:false,grid:6,returns:0,bounties:true,skill:'normal',sound:null,music:null,energyHud:'essential',camera:'chase',mirror:false,shake:true,fx:'full',steer:'buttons',sprintDir:'forward',sprintGhost:'best',sprintHazards:false,mutators:{mayhem:false,glass:false,heavy:false,blackout:false,bumper:false,lowgrav:false,vampire:false,hardcore:false}},audioRestored=false,settingsReturn='garage',overlayAt=0;
+let prefs={volume:{music:100,effects:100,voices:100},look:{on:false,speed:50},highBeam:false,grid:6,returns:0,bounties:true,elements:false,skill:'normal',sound:null,music:null,energyHud:'essential',camera:'chase',mirror:false,shake:true,fx:'full',steer:'buttons',sprintDir:'forward',sprintGhost:'best',sprintHazards:false,mutators:{mayhem:false,glass:false,heavy:false,blackout:false,bumper:false,lowgrav:false,vampire:false,hardcore:false}},audioRestored=false,settingsReturn='garage',overlayAt=0;
 const fmTracks=window.LCRAudio?.station||[];
 const padLock=new Set();
 try{
@@ -412,6 +458,7 @@ try{
   if(d.sprintDir==='forward'||d.sprintDir==='reverse')prefs.sprintDir=d.sprintDir;
   if(d.sprintGhost==='best'||d.sprintGhost==='car')prefs.sprintGhost=d.sprintGhost;
   if(typeof d.sprintHazards==='boolean')prefs.sprintHazards=d.sprintHazards;
+  if(typeof d.elements==='boolean')prefs.elements=d.elements;
   if(d.mutators&&typeof d.mutators==='object')for(const k of mutKeys)prefs.mutators[k]=!!d.mutators[k];
   if(d.keys&&typeof d.keys==='object')prefs.keys=d.keys;
   if(d.skies&&typeof d.skies==='object'){prefs.skies={};for(const k in d.skies)if(d.skies[k]===1)prefs.skies[k]=1;}
@@ -526,7 +573,15 @@ function refreshMatchRules(){
   toggle.disabled=!editable||rivalMatch;
   hudText('bountyToggle',on?'On':'Off');hudAttr(toggle,'aria-pressed',String(on));
  }
- const description=({4:'Four',6:'Six',8:'Eight',10:'Ten',12:'Twelve'}[count]||count)+' cars, '+(extra?'two respawns':'one life')+' each. Last one running wins.';
+ const skyRule=W.Weather.ELEMENTS[W.Weather.element(arenaMeta().id,full?skyChoice(arenaMeta().id):0)],windy=editable?full&&!rivalMatch&&prefs.elements:!!state.element;
+ for(const id of ['matchWeather','weatherToggle']){
+  const b=$(id);if(!b)continue;
+  b.disabled=!editable||!full||rivalMatch;hudAttr(b,'aria-pressed',String(windy));
+  hudText(id,(id==='matchWeather'?'Weather ':'')+(windy?id==='matchWeather'?'on':'On':id==='matchWeather'?'off':'Off'));
+  hudAttr(b,'aria-label','Weather that matters: '+(windy?'on. '+skyRule.rule:'off'));
+ }
+ hudText('weatherRule',(windy?'':'Off. With it on, this sky brings: ')+skyRule.rule+' For Start match, Onslaught and Explore.');
+ const description=({4:'Four',6:'Six',8:'Eight',10:'Ten',12:'Twelve'}[count]||count)+' cars, '+(extra?'two respawns':'one life')+' each. '+(windy?skyRule.brief:'Last one running wins.');
  for(const id of ['matchBrief','signBrief'])hudText(id,description);
  if(Night)hudAttr($('start'),'data-night',String(!rivalMatch));
  for(const id of ['matchCars','gridToggle']){
@@ -540,7 +595,7 @@ function refreshMatchRules(){
   $('matchSky').disabled=!isGarageEditable()||!full;
   // The simple picture knows one sky per arena, so it offers no other.
   $('matchSky').hidden=!!window.LCR3D&&(!window.LCRRoad||!!window.LCRRoad.plain?.());
-  hudText('matchSky',name);hudAttr($('matchSky'),'aria-label','Sky: '+name+'. Changes the light and weather, not the rules');
+  hudText('matchSky',name);hudAttr($('matchSky'),'aria-label','Sky: '+name+'. Changes the light and weather'+(prefs.elements?', and the rule that comes with it':', not the rules'));
  }
  for(const id of ['matchLives','returnToggle']){
   if(!$(id))continue;
@@ -552,6 +607,10 @@ function refreshMatchRules(){
 if($('bountyToggle'))$('bountyToggle').onclick=()=>{
  if(!isGarageEditable()||rivalMatch)return;
  prefs.bounties=!prefs.bounties;savePrefs();refreshMatchRules();
+};
+for(const id of ['matchWeather','weatherToggle'])if($(id))$(id).onclick=()=>{
+ if(!isGarageEditable()||!full||rivalMatch)return;
+ prefs.elements=!prefs.elements;savePrefs();refreshMatchRules();
 };
 function changeMatchRules(grid,all=false){
  if(!isGarageEditable()||rivalMatch||grid&&!full)return;
@@ -579,7 +638,7 @@ function refreshRulesStrip(){
  hudAttr(el,'data-mut',String(muts.length>0));
 }
 if($('rulesStrip'))$('rulesStrip').onclick=()=>{if(mode==='garage')toggleSettings(true);};
-const settingsIds=['fillToggle','keysButton','lookToggle','lookSpeed','camera','music','musicVolume','mute','effectsVolume','voicesVolume','skillButton','sizeButton','mirrorToggle','beamToggle','shakeToggle','fxToggle','steerToggle','energyToggle','sprintDirToggle','sprintGhostToggle','sprintHazToggle','gridToggle','returnToggle','bountyToggle',...mutButtons.map(([id])=>id),'fmPrev','fmPlay','fmNext','fmAuto','fmClassic','settingsControls','settingsClose'];
+const settingsIds=['fillToggle','keysButton','lookToggle','lookSpeed','camera','music','musicVolume','mute','effectsVolume','voicesVolume','skillButton','sizeButton','mirrorToggle','beamToggle','shakeToggle','fxToggle','steerToggle','energyToggle','sprintDirToggle','sprintGhostToggle','sprintHazToggle','gridToggle','returnToggle','bountyToggle','weatherToggle',...mutButtons.map(([id])=>id),'fmPrev','fmPlay','fmNext','fmAuto','fmClassic','settingsControls','settingsClose'];
 const endIds=['again','nextSprint','watchWreck','saveWreck','shareWreck','watchFinish','watchReplay','copySummary','airResult','airPause','restartSprint','photoMode','pauseLoadout','pauseSettings','pauseControls','back'];
 function overlayButtons(){
  if(mode==='settings')return (keysOpen?keyButtons():settingsIds.map($)).filter(q=>q&&!q.hidden&&!q.disabled);
@@ -782,7 +841,7 @@ function newBoard(racing=false,exploring=false,onslaught=false,fuse=false){
  if(large)window.LCR3D?.prepare?.(s);
  if(full&&!racing){
   // Pose the selected car by the real entrance, before the countdown.
-  const [x,y,a]={mall:[-1790,491,.37],fossil:[-1820,451,.36],drivein:[-1720,449,.45],ironworks:[-1920,465,.38],suburbs:[-1850,465,.35],pier:[1280,465,1.33]}[id];
+  const [x,y,a]={mall:[-1790,491,.37],fossil:[-1820,451,.36],drivein:[-1720,449,.45],ironworks:[-1920,465,.38],suburbs:[-1850,465,.35],pier:[1280,465,1.33],airport:[-560,330,1.18]}[id];
   const tz=s.hills?.length&&window.LCRArenas?.terrainAt?window.LCRArenas.terrainAt(s,x,y).z:0;
   Object.assign(s.cars[0],{x,y,a,z:tz,roadZ:tz});
  }
@@ -823,6 +882,7 @@ function refreshRival(){
  if($('ironBrief'))$('ironBrief').hidden=arena!==3;
  if($('suburbsBrief'))$('suburbsBrief').hidden=arena!==4;
  if($('pierBrief'))$('pierBrief').hidden=arena!==5||!full;
+ if($('airportBrief'))$('airportBrief').hidden=arena!==6||!full;
 }
 function toggleRival(){
  if(mode!=='garage'||arena!==1)return;
@@ -835,10 +895,10 @@ function setArena(index){
 }
 function selectArena(index){
  arena=index;if(arena!==1)rivalMatch=false;refreshRival();
- for(const [i,id] of ['mallArena','fossilArena','driveArena','ironArena','suburbsArena','pierArena'].entries())if($(id))$(id).setAttribute('aria-pressed',String(arena===i));
+ for(const [i,id] of ['mallArena','fossilArena','driveArena','ironArena','suburbsArena','pierArena','airportArena'].entries())if($(id))$(id).setAttribute('aria-pressed',String(arena===i));
  $('arenaName').textContent=arenaMeta().name;labelArena();
 }
-$('mallArena').onclick=()=>setArena(0);$('fossilArena').onclick=()=>setArena(1);$('driveArena').onclick=()=>setArena(2);if($('ironArena'))$('ironArena').onclick=()=>setArena(3);if($('suburbsArena'))$('suburbsArena').onclick=()=>setArena(4);if($('pierArena'))$('pierArena').onclick=()=>setArena(5);
+$('mallArena').onclick=()=>setArena(0);$('fossilArena').onclick=()=>setArena(1);$('driveArena').onclick=()=>setArena(2);if($('ironArena'))$('ironArena').onclick=()=>setArena(3);if($('suburbsArena'))$('suburbsArena').onclick=()=>setArena(4);if($('pierArena'))$('pierArena').onclick=()=>setArena(5);if($('airportArena'))$('airportArena').onclick=()=>setArena(6);
 function pick(i){choice=i;drivers?.badge(i);archive?.counts();showMastery();refreshSprint();dirty=true; for(const b of garage.children)b.setAttribute('aria-pressed',String(+b.dataset.car===i));const car=W.GARAGE[i];$('rideName').textContent=car.name;
  $('rideHP').textContent=String(car.hp);
  for(const [id,stat] of [['speedBar','max'],['turnBar','turn']]){
@@ -1244,7 +1304,7 @@ function beginFinale(which){
  clearInput();closeInventory();
  toast(which==='win'?'LAST CAR RUNNING':which==='draw'?'NO SURVIVORS':'WRECKED',3);
 }
-const blowNames={water:'DEEP WATER',electric:'ELECTROCUTION',crusher:'CRUSHER',tram:'TRAM',wreckBlast:'WRECK BLAST',intercept:'INTERCEPT',wall:'WALL',overtime:'OVERTIME',collapse:'COLLAPSE',runaway:'RUNAWAY BOAT',ram:'RAM',overkill:'OVERKILL',slam:'AIR-SLAM',shot:'GUNFIRE',rearFire:'REAR-FIRE',weapon:'RICOCHET',rail:'RAILGUN',burn:'FIRE',decoy:'DECOY',special:'SPECIAL',barrel:'FUEL BARREL',remote:'REMOTE BOMB',setpiece:'SET PIECE',survey:'SURVEY STRIKE',furnace:'FURNACE BLAST',slagshot:'FALLING SLAG',nova:'NOVA SHIELD',demolition:'DEMOLITION',livewire:'LIVE WIRE',wheel:'WHEEL',riptide:'RIPTIDE',crossfire:'CROSSFIRE',slag:'SLAG VENT',eruption:'FALLING ROCK',crane:'FALLING CONTAINER',saucer:'TRACTOR BEAM',bowl:'BOWLING BALL',twister:'TWISTER',tide:'TIDAL WAVE',shatter:'THERMAL SHOCK'};
+const blowNames={water:'DEEP WATER',electric:'ELECTROCUTION',crusher:'CRUSHER',tram:'TRAM',wreckBlast:'WRECK BLAST',intercept:'INTERCEPT',wall:'WALL',overtime:'OVERTIME',collapse:'COLLAPSE',runaway:'RUNAWAY BOAT',ram:'RAM',overkill:'OVERKILL',slam:'AIR-SLAM',shot:'GUNFIRE',rearFire:'REAR-FIRE',weapon:'RICOCHET',rail:'RAILGUN',burn:'FIRE',decoy:'DECOY',special:'SPECIAL',barrel:'FUEL BARREL',remote:'REMOTE BOMB',setpiece:'SET PIECE',survey:'SURVEY STRIKE',furnace:'FURNACE BLAST',slagshot:'FALLING SLAG',nova:'NOVA SHIELD',demolition:'DEMOLITION',livewire:'LIVE WIRE',wheel:'WHEEL',riptide:'RIPTIDE',crossfire:'CROSSFIRE',slag:'SLAG VENT',eruption:'FALLING ROCK',landing:'EMERGENCY LANDING',jet:'AIRLINER',jetblast:'JET BLAST',crane:'FALLING CONTAINER',saucer:'TRACTOR BEAM',bowl:'BOWLING BALL',twister:'TWISTER',tide:'TIDAL WAVE',shatter:'THERMAL SHOCK'};
 const blowTips={
  wall:'Brake before a wall or let the car slide along it.',collapse:'Leave the striped area before it falls.',runaway:'Dodge the boat’s path.',
  ram:'Raise Shield before contact. It absorbs most of a ram.',slam:'Raise Shield when a rival leaves a ramp above you.',
@@ -1254,7 +1314,8 @@ const blowTips={
  freeze:'Shield breaks you out of ice.',special:'Keep your distance. Specials only reach nearby cars.',
  survey:'Drive off the painted cross before it fills.',furnace:'Back away while the ring under Kiln fills.',slagshot:'Drive out of the orange circles.',
  rail:'Buildings stop the bolt.',lightning:'Move when the ground lights up.',wheel:'Get off its line and let it roll past.',
- eruption:'Keep moving and drive out of the orange circles.',crane:'Watch for the shadow and drive out from under it.',saucer:'The beam turns slowly. Swerve across its path.',
+ eruption:'Keep moving and drive out of the orange circles.',landing:'Leave the road with the blue marks. The plane cannot turn.',
+ jet:'Give way to a taxiing jet. Pass under a wing, between the engine and the body.',jetblast:'Stay out from behind a jet’s engines.',crane:'Watch for the shadow and drive out from under it.',saucer:'The beam turns slowly. Swerve across its path.',
  bowl:'Leave the lane with the pink arrows. The ball comes back.',twister:'Drive straight away from it before it pulls you in.',
  tide:'Stay out of the teal ring before Tidebreaker surges.'
 };
@@ -1585,7 +1646,7 @@ function stepWatch(dt){
   if((k.type==='fire'||k.type.endsWith('Fire')||k.type==='remotePlant')&&state.cars[k.car])aimFlash(k);
   playEvent(k);
  }
- shake=0;fireSound();renderFeed();dirty=true;
+ shake=0;fireSound();jetSound();renderFeed();dirty=true;
  // Stay a moment with a wreck, then join whoever did it.
  if(!inFight(state.cars[r.id])){
   r.lost+=dt;
@@ -1732,7 +1793,7 @@ function playEvent(e){
  if((e.type==='fire'||e.type==='rearFire')&&(e.gun==='weapon'||!e.gun&&state.shots.some(q=>q.owner===e.car&&q.power&&q.life>1.35)))e={...e,type:'bank'};
  if(e.car===0&&e.type!=='bankHit'){audio.effect(e.type==='transfer'||e.type==='beam'?'launch':e.type==='spray'?'boost':e.type);return;}
  const p=ear(),dx=e.x-p.x,dy=e.y-p.y,d=Math.max(1,Math.hypot(dx,dy));
- if(e.car!==undefined&&!window.LCRAudio.specials?.includes(e.type)&&!['fareRush','tiltRebound','crossingGuard','fire','rearFire','bank','bankHit','remotePlant','remoteDet','bowled','beamed','twisted','wreck','blast','ram','seekerFire','scatterFire','napalmFire','mortarFire','railFire','emp','afterburn','riptide','crossfire','freezeFire','freezeHit','shield','breaker','land','slag','lightning','bossMark','bossStoke','bossRage','bossBroken','furnace','tide','shatter'].includes(e.type))return;
+ if(e.car!==undefined&&!window.LCRAudio.specials?.includes(e.type)&&!['fareRush','tiltRebound','crossingGuard','fire','rearFire','bank','bankHit','remotePlant','remoteDet','bowled','beamed','twisted','wreck','blast','ram','seekerFire','scatterFire','napalmFire','mortarFire','railFire','emp','afterburn','riptide','crossfire','freezeFire','freezeHit','shield','breaker','land','slag','lightning','jetblast','bossMark','bossStoke','bossRage','bossBroken','furnace','tide','shatter'].includes(e.type))return;
  const pan=(dy*Math.cos(p.a)-dx*Math.sin(p.a))/d;
  // Explosions carry much further than gunfire, but arrive quiet and dull.
  const far=d/(window.LCRAudio.reach?.[e.type]||790),near=Math.max(0,1-far);
@@ -1746,6 +1807,18 @@ function aimFlash(k){
  c.visualFire=state.time+.065;
  c.visualGun=k.gun||(k.type==='remotePlant'?'remote':k.type==='fire'?'standard':k.type.slice(0,-4));
  c.visualRear=k.type==='rearFire'||!!k.rear;
+}
+// The nearest taxiing jet, or the one coming in to land.
+function jetSound(){
+ if(!audio?.enabled||!audio.turbine||state.arena!=='airport')return;
+ const p=ear();let best=0,side=0,power=0;
+ const add=(q,force,range)=>{
+  const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy,q.z||0),k=Math.max(0,1-d/range),v=k*k*(.45+.55*force);
+  if(v>best){best=v;power=force;side=(dy*Math.cos(p.a)-dx*Math.sin(p.a))/Math.max(90,d);}
+ };
+ for(const h of state.hazards||[])if(h.kind==='jet')add(h,h.power||0,1500);
+ if(state.show?.kind==='landing'&&state.show.on)add(state.show,.9,2200);
+ audio.turbine(best,side*.8,power);
 }
 // How much fire is burning around the player, and on which side.
 function fireSound(){
@@ -2171,11 +2244,14 @@ function nameLoading(){
  const line=$(lesson?'lesson':billLine()),name=line.firstElementChild?.textContent;
  hudText('loadArena',arenaMeta().name);
  hudText('loadMode',lesson?'Driving lesson':state.campaign?'Night Shift, chapter '+(bout+1)+' of '+campaign.length:state.night?'Wreck of the Night':bout>=0?name+', bout '+(bout+1)+' of '+activeRun().length:billLine()!=='start'&&name||'');
- hudText('loadRule',lesson?'Learn to drive, shoot and shield in about a minute.':bout<0&&line.lastElementChild?.textContent||'');
+ const skyRule=W.Weather.ELEMENTS[state.element];
+ hudText('loadRule',lesson?'Learn to drive, shoot and shield in about a minute.':skyRule?skyRule.rule:bout<0&&line.lastElementChild?.textContent||'');
  loadingSign(0,state.full?4:3);
 }
 const stillLoading=()=>!tactical&&!!window.LCR3D&&!!window.LCRRoad?.waiting?.(state);
-function greet(){if(!state.vendetta&&!state.rematch)audio?.voice?.(state.rush||state.campaign&&state.boss?'warden':arenaMeta().id==='suburbs'?'hillcrest':'start');}
+// Two arenas have their own welcome. The rest share the referee's.
+const greetings={suburbs:'hillcrest',airport:'redeye'};
+function greet(){if(!state.vendetta&&!state.rematch)audio?.voice?.(state.rush||state.campaign&&state.boss?'warden':greetings[arenaMeta().id]||'start');}
 // Keys held through the wait still count, but taps and cruise made at the cover do not.
 function release(){holdUntil=0;setCruise(false);tapFire=tapSpecial=tapDrift=tapFreeze=tapShield=tapMine=tapHop=tapRear=false;show(mode);greet();}
 if($('loadingSkip'))$('loadingSkip').onclick=()=>{if(holdUntil){release();$('view').focus();}};
@@ -2232,6 +2308,10 @@ function start(explore=false,onslaught=false,daily=null,rush=false,sprint=false,
   if(state.mutators.bumper)state.pickups=state.pickups.filter(q=>!W.supplies[q.kind]?.field);
  }
  if(state.full&&!options.eventId&&!lesson&&!sprint&&window.LCRShows)state.shows=window.LCRShows.setup(plan?plan.showSeed:Math.floor(Math.random()*4294967296),state.mutators);
+ // The sky brings its own rule when the driver asked for that. The Daily, races,
+ // records and story matches always play by the same rules for everybody.
+ const plays=prefs.elements&&state.full&&bout<0&&!plan&&!sprint&&!fuse&&!rush&&!lesson&&!options.eventId&&!state.campaign;
+ const skyRule=plays?W.Weather.ELEMENTS[state.element=W.Weather.element(arenaMeta().id,state.hour)]:null;
  nextQuake=boostHeld=nextWhoosh=nextLowArmor=lastStorm=hitStop=0;thunderAt=-1;boosting=wasBoosting=false;
  if(state.onslaught){
   state.perkSeed=plan?plan.perkSeed:Math.floor(Math.random()*4294967296);
@@ -2272,6 +2352,7 @@ function start(explore=false,onslaught=false,daily=null,rush=false,sprint=false,
  fmRemaining=3;
  tell.textContent='';$('toast').textContent='';protectedUntil=0;toastUntil=0;match=blankMatch();impact={out:null,in:null};incomingSectors.length=0;flashes=[];clearTape();if(state.night)jury=Night.judge();feed=[];shake=0;lastKoTime=-99;streak=0;renderFeed();cx=state.cars[0].x;cy=state.cars[0].y;holdUntil=stillLoading()?last+60000:0;nameLoading();show('playing');clearInput();$('view').focus();if(lesson)openStep(0);else if(state.eventId)meetReady();
  else if(!intro&&!sprint&&!fuse)toast(rush?'BOSS RUSH. THE WARDEN':state.daily?'DAILY RUN. NORMAL RIVALS, FULL MAP':state.onslaught?'ONSLAUGHT. SURVIVE THE WAVES':state.explore?'FREE DRIVE. OPEN THE MAP TO MAKE A RUN':'LAST CAR RUNNING WINS',2.8);
+ if(skyRule){pushFeed(skyRule.name.toUpperCase()+' • '+skyRule.brief.slice(0,-1).toUpperCase(),'warn',9);if(!intro)toast(skyRule.call,3.4);}
  if(state.night)audio?.warmNight?.(['engine'+choice,'fx-camera','fx-head','fx-side','fx-wall','fx-glass','fx-'+arenaMeta().id,'vo-pa7']);
  if(!holdUntil)greet();
 }
@@ -2608,7 +2689,8 @@ function result(which){
   drivein:'The last reel runs silent. You own Dead Air.',
   ironworks:'The foundry cools. Ironworks belongs to you.',
   suburbs:'The ridge goes quiet. You rule Hillcrest Suburbs.',
-  pier:'The midway falls silent. Blackwater Pier is yours.'
+  pier:'The midway falls silent. Blackwater Pier is yours.',
+  airport:'The last flight is canceled. Redeye Airport is yours.'
  };
  const left=state.matchRules?.left??state.cars.filter(c=>c.hp>0||c.backAt).length;
  let text=won?(winCopy[aId]||'Last car running.'):
@@ -3032,9 +3114,9 @@ function drawRearView(s,heading=s.cars[0]?.a){
  }
  const grad=m.createLinearGradient?.(0,0,0,h);
  if(!grad)return;
- const park=s.arena==='fossil',mall=!s.arena||s.arena==='mall',iron=s.arena==='ironworks',sub=s.arena==='suburbs',pier=s.arena==='pier';
- grad.addColorStop(0,pier?'#10172d':sub?'#0c1228':iron?'#241112':park?'#112842':mall?'#1b1637':'#4a1b31');
- grad.addColorStop(.38,pier?'#42516d':sub?'#2b334f':iron?'#8a3b20':park?'#749aaa':mall?'#925da5':'#e26b50');
+ const park=s.arena==='fossil',mall=!s.arena||s.arena==='mall',iron=s.arena==='ironworks',sub=s.arena==='suburbs',pier=s.arena==='pier',air=s.arena==='airport';
+ grad.addColorStop(0,air?'#0b1024':pier?'#10172d':sub?'#0c1228':iron?'#241112':park?'#112842':mall?'#1b1637':'#4a1b31');
+ grad.addColorStop(.38,air?'#3a3560':pier?'#42516d':sub?'#2b334f':iron?'#8a3b20':park?'#749aaa':mall?'#925da5':'#e26b50');
  grad.addColorStop(.4,'#3b3942');grad.addColorStop(1,'#191d2c');
  m.fillStyle=grad;m.fillRect(0,0,w,h);
  // Road strips are projected from the same paths as the main scene.
@@ -3404,7 +3486,7 @@ if(orbitSurface?.addEventListener){
  orbitSurface.addEventListener('pointermove',e=>{
   if(!orbitDrag||orbitDrag.id!==e.pointerId||mode!=='garage')return;
   const dx=e.clientX-orbitDrag.x;orbitDrag.x=e.clientX;
-  const delta=dx*.009;garageOrbit+=delta;orbitVel=delta*50;dirty=true;
+  const delta=dx*.009;orbitAim=null;garageOrbit+=delta;orbitVel=delta*50;dirty=true;
  });
  const endOrbit=e=>{if(e.pointerId===orbitDrag?.id)orbitDrag=null;};
  for(const ev of ['pointerup','pointercancel','lostpointercapture'])orbitSurface.addEventListener(ev,endOrbit);
@@ -3894,6 +3976,7 @@ function drawTactical(delta,state){
   else if(h.kind==='lightning'){circle(h.x,h.y,h.r||72,h.state==='active'?'#8ceeffbb':h.state==='warn'?'#66d8ff66':'#284b6844');}
   else if(h.kind==='spotlight'&&h.cx!==undefined){circle(h.cx,h.cy,h.r||82,'#fff2a644');}
   else if(h.kind==='tram'&&h.cx!==undefined){g.fillStyle='#ffb642';g.fillRect(h.cx-56,h.y-22,112,44);}
+  else if(h.kind==='jet')atlas?.jet?.(g,h.x,h.y,h.a||0,1,h.power);
  }
  window.LCRShows?.mark(state,circle);
  for(const a of state.arcs||[]){
@@ -4060,6 +4143,11 @@ function ramCue(s){
 function hazardCue(s){
  const p=s.cars[0];
  for(const h of s.hazards||[]){
+  if(h.kind==='jet'){
+   const say=window.LCRAirfield?.cue(h,p);
+   if(say)return say;
+   continue;
+  }
   const tram=h.kind==='tram',bolt=h.kind==='lightning';
   if(tram?h.cx===undefined:bolt?h.state!=='warn':h.kind!=='slagVent'||h.state==='idle'||!h.state)continue;
   if(Math.abs((p.z||0)-(h.baseZ||0))>=(tram?28:bolt?45:30))continue;
@@ -4285,7 +4373,7 @@ function airEvent(k){
   toast('POWER CUT IN 3  •  FOLLOW THE RED LIGHTS',2.8);audio?.signalFx?.('bell',.47);
  }else if(k.type==='gridDown'||k.type==='gridUp'){
   audio?.signalFx?.(k.type,.75);
-  if(k.type==='gridDown'&&(a.intercept||a.site===1)){
+  if(k.type==='gridDown'&&(a.intercept||a.site===1)&&Signal.lines['leak'+a.index]){
    a.calls.push({key:'leak'+a.index,at:state.time+1.8,expires:state.time+6.5});
    a.calls.sort((x,y)=>x.at-y.at);
   }
@@ -4403,7 +4491,12 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
  }
  if(mode==='garage'){
   if(!orbitDrag&&!reduceMotion?.matches&&Math.abs(orbitVel)>.005){garageOrbit+=orbitVel*dt;orbitVel*=Math.exp(-dt*6);dirty=true;}
-  else if(looksOpen&&!orbitDrag&&!reduceMotion?.matches){garageOrbit+=dt*.38;dirty=true;}
+  else if(looksOpen&&!orbitDrag&&orbitAim!=null){
+   // The short way round, then the turntable carries on by itself.
+   const left=Math.atan2(Math.sin(orbitAim-garageOrbit),Math.cos(orbitAim-garageOrbit));
+   garageOrbit+=reduceMotion?.matches?left:left*(1-Math.exp(-dt*4.5));
+   if(Math.abs(left)<.03||reduceMotion?.matches)orbitAim=null;dirty=true;
+  }else if(looksOpen&&!orbitDrag&&!reduceMotion?.matches){garageOrbit+=dt*(partKinds.includes(lookKind)?.16:.38);dirty=true;}
  }
  // Keep drawing behind the cover: that is what brings the pictures in.
  if(mode==='playing'&&holdUntil){
@@ -4585,7 +4678,12 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
    if(k.car===0&&k.type==='remotePlant')toast('C4 ARMED. TAP FIRE AGAIN TO DETONATE',1.4);
    if(k.car===0&&k.type==='remoteDet'){toast('BOOM!',1.0);addShake(.65);}
    if(k.car===0&&k.type==='slam'){match.score+=150;toast('AIR-SLAM!',1.1);addShake(.52);}
-   if(k.type==='showWarn'){const plan=window.LCRShows.planOf(state);toast(plan.call,3);pushFeed(plan.name,'warn',4);addShake(.3);}
+   if(k.type==='gust'){
+    const g=W.Weather.gust(state),turn=g?g.a-state.cars[0].a:0,over=Math.sin(turn);
+    toast(Math.abs(over)<.4?(Math.cos(turn)>0?'GUST FROM BEHIND':'GUST AHEAD'):'GUST FROM THE '+(over>0?'LEFT':'RIGHT'),1.7);
+   }
+   if(k.type==='showWarn'){const plan=window.LCRShows.planOf(state);toast(plan.call,3);pushFeed(plan.name,'warn',4);addShake(.3);if(plan.kind==='landing')audio?.voice?.('mayday');}
+   if(k.car===0&&k.type==='jetblast'&&!match.blasted)match.blasted=audio?.voice?.('engines')!==false;
    if(k.type==='showEnd'&&k.clean&&!state.explore){match.score+=200;toast(state.perks?.showman?'SHOWSTOPPER. +200, REPAIR AND OVERDRIVE':'UNTOUCHED. +200 AND FULL BOOST',1.8);}
    if(k.type==='setpiece'){if(k.by===0)match.score+=300;toast(k.name+' TRIGGERED!',2.2);addShake(.82);}
    if(k.type==='waveClear'){match.score+=600*k.wave;toast((state.rush?'BOSS ':'WAVE ')+k.wave+' CLEAR. +35 HP',1.8);if(W.perkOffer)perkDue=state.time+.9;}
@@ -4671,7 +4769,7 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
   }
   if(tell.hidden!==!cue)tell.hidden=!cue;
  }
- if(mode==='playing'){const p=state.cars[0];boosting=!intro&&(!state.sprint||!!state.sprint.ticks)&&!p.flight&&actions.boost&&actions.gas>.1&&p.boost>2;audio?.engine(Math.hypot(p.vx,p.vy),p.hp>0&&!intro,p.type,boosting,p.vy*Math.cos(p.a)-p.vx*Math.sin(p.a),!!p.flight,!!state.night);fireSound();
+ if(mode==='playing'){const p=state.cars[0];boosting=!intro&&(!state.sprint||!!state.sprint.ticks)&&!p.flight&&actions.boost&&actions.gas>.1&&p.boost>2;audio?.engine(Math.hypot(p.vx,p.vy),p.hp>0&&!intro,p.type,boosting,p.vy*Math.cos(p.a)-p.vx*Math.sin(p.a),!!p.flight,!!state.night);fireSound();jetSound();
   if(boosting)boostHeld+=dt;else{if(wasBoosting&&boostHeld>=.4)audio?.effect?.('blowoff');boostHeld=0;}
   wasBoosting=boosting;
   if(p.hp>0&&!state.explore&&p.hp<p.maxHp*.2&&state.time>=nextLowArmor){nextLowArmor=state.time+2.2;audio?.effect?.('lowArmor');}
@@ -4682,7 +4780,7 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
    }
   }
   if(!reduceMotion?.matches&&prefs.fx!=='calm'&&state.arena!=='drivein'){
-   const period=state.arena==='pier'?13.4:state.arena==='fossil'?15.1:state.arena==='suburbs'?19.3:state.arena==='ironworks'?21.5:16.7;
+   const period=state.arena==='pier'?13.4:state.arena==='fossil'?15.1:state.arena==='suburbs'?19.3:state.arena==='ironworks'?21.5:state.arena==='airport'?24.7:16.7;
    const st=state.weather?state.hour&&Sky?Sky.weather(state,arena).lightning:state.weather.lightning:state.time%period;
    if(st>.12&&(state.weather||st<.22)&&lastStorm<=.12&&thunderAt<0)thunderAt=state.time+.55;
    lastStorm=st;

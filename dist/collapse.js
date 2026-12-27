@@ -11,10 +11,11 @@ const sites={
  drivein:{name:'Dead Air Screen',x:818,y:465,w:101,h:290,tx:944,ty:465,tip:'Break the center gate. The screen falls west.'},
  ironworks:{name:'Gantry Crane',x:3302,y:-344,w:118,h:105,tx:3338,ty:-439,tw:43,th:42,tip:'Trip the hoist to drop a load of crushed cars.'},
  suburbs:{name:'Elmwood House',mesh:'subhouse',x:-1450,y:-1772,w:199,h:98,tx:-1450,ty:-1710,tw:388,th:76,tip:'Smash the garage or fence to drop the house.'},
- pier:{name:'East Pier',x:3558,y:2108,w:97,h:146,tx:3595,ty:2028,tw:48,th:50,tip:'Cut the mooring. Watch for boats crossing the pier.'}
+ pier:{name:'East Pier',x:3558,y:2108,w:97,h:146,tx:3595,ty:2028,tw:48,th:50,tip:'Cut the mooring. Watch for boats crossing the pier.'},
+ airport:{name:'Radar Mast',mesh:'mast',x:4290,y:1500,w:214,h:92,tx:4160,ty:1290,tw:44,th:40,tip:'Blow the guy-wire winch to drop the radar mast.'}
 };
 const actions={mall:'HIT THE CABINETS',fossil:'BREAK THE SUPPORT',drivein:'SMASH THE GATE',
- ironworks:'SHOOT THE HOIST',suburbs:'SMASH THE FENCE',pier:'HIT THE MOORING'};
+ ironworks:'SHOOT THE HOIST',suburbs:'SMASH THE FENCE',pier:'HIT THE MOORING',airport:'HIT THE WINCH'};
 function prompt(s){
  const q=s.night?.sites?.[0],p=s.cars[0];
  return q&&q.warnedAt===null&&p?.hp>0&&Math.hypot(p.x-q.tx,p.y-q.ty)<420?actions[q.arena]:'';

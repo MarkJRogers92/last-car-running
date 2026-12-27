@@ -1,8 +1,39 @@
 # Last Car Running
 
-Take on up to eleven opponents across six arenas. Be the last car running.
+Take on up to eleven opponents across seven arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
+
+## Build 94 · Final boarding
+
+**A seventh arena: Redeye Airport.** A working airport at night, with a dust storm as its second sky.
+
+- Two airliners taxi round the field, open up along the runway and never brake for anybody. Drive between the engine and the wing tip for boost and a Breaker. Stay out from behind the engines, or the exhaust throws your car.
+- Baggage tunnels run straight through both terminals, Hangar 9 and the freight shed. Ram the doors to open them.
+- When the tower calls an emergency landing, an airliner comes down on the road nearest the fight. Shoot the winch by the radar mast to drop it across the east road.
+- It has its own song, *Final Boarding*, a Night Sprint course, races, a convoy route, a fuel tanker for the radio contest and a small map. The Bus 13 story still has six tapes, so a finished set stays finished.
+
+**Bolt-on car parts.** Customize has five new tabs: ram bars, spoilers, wheels, roof lights and exhausts, 16 parts in all. You earn them the way you earn paint, and what you have already done counts. They fit every car, change nothing about how it drives, and fly off in a hard crash until the next match. Rivals wear them too.
+
+**Weather that matters, if you want it.** A new **Weather** switch under **Start match** is off to begin with. Turn it on and each sky brings one rule for everybody:
+
+| Sky | Rule |
+| --- | --- |
+| Snow | Every road is slippery |
+| Cold air | Boost refills a third faster |
+| Fog | Rivals lose you at a distance until you shoot or boost |
+| Rain | Roads stay wet and fires go out twice as fast |
+| Storm | Wet roads, and gusts that shove every car |
+| Gusts | The wind shoves every car, after a warning |
+| Heat | Fires burn twice as long and dry roads grip better |
+| Clear sky | Supply drops come twice as often and cloaks fade sooner |
+| Dust storm | It hides cars like fog, with gusts |
+
+It works in Start match, Onslaught and Explore on full maps. Daily, Sprint, races, the campaign and the other modes never use it, so records stay fair.
+
+**Places that looked unfinished.** The Ironworks at dusk no longer melts into one orange. The stalls on the Pier have names, shelves and goods. Low plants in Hillcrest and Fossil Falls look like plants instead of bright flat clumps. Night Sprint grades sit in the corner of each arena's tab, so a full set no longer pushes the row off the sign.
+
+**Rivals drive round wrecks.** A rival could spend a whole match ramming a wreck wedged against a wall. After backing off twice, they now go round it.
 
 ## Build 93 · Under new skies
 
@@ -44,7 +75,7 @@ This one is for playing at a computer.
 
 ### Performance checks
 
-Run `node tools/benchmark89.cjs` to measure 60 Hz simulation steps across all six arenas and four grid sizes. Add `--browser` to sample Chrome frame intervals at 1280 × 720 with WebGL 2. The browser pass needs Chrome and a resolvable `playwright-core` package. Use `--storm` for storm conditions, `--seconds=10` for a longer sample or `--grids=6,12` for a shorter comparison. The tool serves the local build on loopback and writes JSON to standard output.
+Run `node tools/benchmark89.cjs` to measure 60 Hz simulation steps across all seven arenas and four grid sizes. Add `--browser` to sample Chrome frame intervals at 1280 × 720 with WebGL 2. The browser pass needs Chrome and a resolvable `playwright-core` package. Use `--storm` for storm conditions, `--seconds=10` for a longer sample or `--grids=6,12` for a shorter comparison. The tool serves the local build on loopback and writes JSON to standard output.
 
 For a full-quality storm check, run `node tools/benchmark89.cjs --verify-60 --storm --grids=12 --seconds=10 --size=1920x1080`. This includes the Chrome pass. Add `--boost --high-beams` to hold boost and turn on high beams. The benchmark drives and fires through ten seconds of peak storm in each arena after a short warm-up. Opponents can be knocked out and respawn, so the report includes the lowest and average number of live cars.
 

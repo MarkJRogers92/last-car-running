@@ -14,7 +14,8 @@ const RECORD={
  'prop-models.js?v=92':'958d8ef1976a12f4',
  'yard-models.js?v=93':'ed3098eeaddff58f',
  'landmark-models.js?v=87':'4e715091699e7d1c',
- 'landmark-meshes.js?v=93':'e83f0dd37b116a73',
+ 'landmark-meshes.js?v=94':'324021d252c0a5e5',
+ 'airport-models.js?v=94':'ba9f4db85774502c',
  'car-0.js?v=60':'8de2b0aaf14bc890',
  'car-1.js?v=60':'c8ea10d759dc24f6',
  'car-2.js?v=80':'3609476c210a3240',
@@ -40,7 +41,9 @@ test('the page, the renderer and the offline helper ask for the same big files',
  const html=source('index.html'),road=source('roadgl.js');
  const page=[...html.matchAll(/src="([^"]+)"/g)].map(m=>m[1]).filter(u=>RECORD[u]);
  const numbers=JSON.parse(road.match(/const carFiles=(\[[\d,]+\])/)[1]);
- assert.deepEqual([...page,...numbers.map((v,i)=>'car-'+i+'.js?v='+v)].sort(),Object.keys(RECORD).sort());
+ // Only the airport needs its own pack, so the renderer asks for it there.
+ const pack=road.match(/src='(airport-models\.js\?v=\d+)'/)[1];
+ assert.deepEqual([...page,pack,...numbers.map((v,i)=>'car-'+i+'.js?v='+v)].sort(),Object.keys(RECORD).sort());
  assert.deepEqual(sw().sort(),Object.keys(RECORD).sort());
 });
 

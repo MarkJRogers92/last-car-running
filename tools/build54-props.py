@@ -40,6 +40,8 @@ work.mkdir(parents=True, exist_ok=True)
 # mute: colour kept, brightness, and a hue to lean towards
 # seal: gaps up to twice this wide are closed in the skin (1 is the whole model)
 # blunt: the same for the far level, where railings and ladders may fill in
+# bare: painted parts are stored as pale grey, so a tint decides their colour
+# lamps: dark glass that is lit at night, by height
 # solid: windows and doorways count as closed, so the skin has no inside
 MODELS = {
     'sedan': dict(size=66, faces=(4300, 1400, 480), skin=640, far=320, paint='pale', solid=True),
@@ -524,8 +526,8 @@ def build(name):
     tree.links.new(where.outputs['Position'], lift.inputs[0])
     tree.links.new(lift.outputs[0], glow.inputs['Color'])
     tree.links.new(glow.outputs[0], out.inputs['Surface'])
-    z = (bake('EMIT', 1, False) - 1)[..., 2]
-    z = z / max(v.co.z for v in low.data.vertices)
+    at = bake('EMIT', 1, False) - 1
+    z = at[..., 2] / max(v.co.z for v in low.data.vertices)
 
     rgb = np.where(color <= .0031308, color * 12.92, 1.055 * np.power(np.maximum(color, 1e-6), 1 / 2.4) - .055).clip(0, 1)
     top, bottom = rgb.max(axis=2), rgb.min(axis=2)
@@ -544,6 +546,8 @@ def build(name):
     elif kind == 'pale':
         paint = ramp(.50, .64, top) * ramp(.20, .12, sat)
     elif kind:
+        if q.get('bare'):  # reds on both sides of nought
+            hue = np.where(hue > .9, hue - 1, hue)
         paint = ramp(kind[0] - .03, kind[0], hue) * ramp(kind[1] + .03, kind[1], hue) * ramp(.14, .26, sat)
     light = np.zeros_like(top)
     if 'glow' in q:
@@ -552,6 +556,13 @@ def build(name):
         if name == 'diner':  # the neon tubes along the roof as well
             light = np.maximum(light, ((hue > .84) & (hue < .97) & (z > .45)) * ramp(.30, .42, sat) * ramp(.66, .78, top))
         paint = paint * (1 - light)
+    for (z0, z1), dark, lamp, inset in q.get('lamps', ()):  # dark glass becomes a lit window
+        on = ((z > z0) & (z < z1) & (np.abs(at[..., 1]) < inset)) * ramp(dark, dark - .1, top)
+        glass = np.array(lamp) * (.72 + .28 * np.sin(at[..., :1] * 71 + at[..., 1:2] * 97 + z[..., None] * 40) ** 2)
+        rgb = rgb * (1 - on[..., None]) + glass * on[..., None]
+        light, paint = np.maximum(light, on), paint * (1 - on)
+    if q.get('bare'):
+        rgb = rgb * (1 - paint[..., None]) + (top * paint)[..., None]
     if 'mute' in q:
         keep, bright, lean = q['mute']
         lum = (rgb * [.2126, .7152, .0722]).sum(axis=2, keepdims=True)

@@ -19,7 +19,7 @@ function radio(){
  }
  return {a,media,active,song};
 }
-test('Auto plays six arena songs, gives rematches one pass and follows the fight',()=>{
+test('Auto plays seven arena songs, gives rematches one pass and follows the fight',()=>{
  const {a,song,media}=radio();
  a.setStation('auto');a.setArena('mall');
  assert.equal(media.length,0);
@@ -47,7 +47,7 @@ test('pins survive mode changes, muting and stale callbacks, unavailable songs f
  a.toggleMusic();a.setBoss(false);assert.equal(active().length,0);
  a.toggleMusic();song('fm/ironworks');a.setStation('classic');a.setArena('suburbs');song('audio/bgm-suburbs');
 });
-test('the original four specials and six arena events route to their own cues without doubling other vehicles',()=>{
+test('the original four specials and seven arena events route to their own cues without doubling other vehicles',()=>{
  const heard=[],q=setup({audio:{enabled:true,effect:name=>heard.push(name)}});
  q.run("window.LCRAudio.specials="+JSON.stringify(require('../dist/sound.js').specials));
  q.run(`const carForSound=state.cars[0];
@@ -56,18 +56,18 @@ test('the original four specials and six arena events route to their own cues wi
    playEvent({type:'special',car:0});
   }
   carForSound.type=1;carForSound.alt=1;playEvent({type:'special',car:0});
-  for(const kind of ['eruption','crane','saucer','bowl','twister','wheel']){
+  for(const kind of ['eruption','crane','saucer','bowl','twister','wheel','landing']){
    state.show={kind};playEvent({type:'showStart',x:carForSound.x,y:carForSound.y});
   }`);
- assert.deepEqual(heard,['sidecut','tow','confetti','hairpin','special','special','eruption','crane','saucer','bowl','twister','wheel']);
+ assert.deepEqual(heard,['sidecut','tow','confetti','hairpin','special','special','eruption','crane','saucer','bowl','twister','wheel','landing']);
 });
 test('each new recording has a single asset and the optional songs stay out of the install manifest',()=>{
  const scope='https://example.test/game/',box={self:{registration:{scope},addEventListener(){}},Request};
  vm.runInNewContext(source('sw.js')+';this.fm=audioFiles.filter(f=>f.startsWith("fm/"));this.urls=[...songs];',box);
- assert.equal(box.fm.length,24);assert.equal(box.urls.length,13);
+ assert.equal(box.fm.length,29);assert.equal(box.urls.length,14);
  const files=[...box.fm,...box.urls.map(url=>url.slice(scope.length))];
  const venue=files.filter(f=>f.startsWith('fm/'));
- assert.equal(venue.length,32);
+ assert.equal(venue.length,38);
  assert.deepEqual(files.filter(f=>f.startsWith('signal/')).sort(),['signal/callout.mp3?v=76','signal/deciding.mp3?v=76','signal/laststop.mp3?v=76']);
  const dir=path.join(__dirname,'../dist/fm');
  assert.deepEqual(venue.map(f=>f.slice(3).split('?')[0]).sort(),fs.readdirSync(dir).filter(f=>f.endsWith('.mp3')).sort());
@@ -77,7 +77,7 @@ test('each new recording has a single asset and the optional songs stay out of t
   assert.ok(mp3.length>(file.startsWith('fm/sfx-')?4000:1000000));content.add(mp3.toString('base64'));
  }
  assert.deepEqual(files.filter(f=>f.startsWith('night/')).sort(),['night/overtime.mp3?v=77','night/press.mp3?v=77']);
- assert.equal(content.size,37);
+ assert.equal(content.size,43);
 });
 test('overlapping media ranges share one complete download and replay offline',async()=>{
  const hooks={},scope='https://example.test/game/',url=scope+'fm/pier.mp3?v=75';

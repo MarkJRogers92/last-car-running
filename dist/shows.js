@@ -4,15 +4,22 @@
 (function(root){
 'use strict';
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),TAU=2*Math.PI;
+const Airfield=typeof module==='object'?require('./airfield.js'):root.LCRAirfield;
 const SHOWS={
  fossil:{kind:'eruption',name:'ERUPTION',call:'ERUPTION. WATCH THE SKY',color:'#ff6a2a',warn:3.6},
  ironworks:{kind:'crane',name:'CRANE DROP',call:'CRANE DROP. WATCH THE SHADOWS',color:'#ffb347',warn:3},
  drivein:{kind:'saucer',name:'SAUCER',call:'SAUCER OVERHEAD. STAY OUT OF THE BEAM',color:'#7dffb8',warn:4},
  mall:{kind:'bowl',name:'GIANT BOWLING BALL',call:'BOWLING BALL LOOSE. CLEAR THE LANE',color:'#ff5fa8',warn:4},
  suburbs:{kind:'twister',name:'TWISTER',call:'TWISTER. DRIVE AWAY FROM IT',color:'#b9d6ff',warn:4},
- pier:{kind:'wheel',name:'RUNAWAY WHEEL',call:'RUNAWAY WHEEL. CLEAR THE COAST ROAD',color:'#ffba62',warn:4.5}
+ pier:{kind:'wheel',name:'RUNAWAY WHEEL',call:'RUNAWAY WHEEL. CLEAR THE COAST ROAD',color:'#ffba62',warn:4.5},
+ airport:{kind:'landing',name:'EMERGENCY LANDING',call:'EMERGENCY LANDING. CLEAR THE ROAD',color:'#8fd8ff',warn:4.5}
 };
 const WHEEL={r:78,speed:420};
+// A small mail plane comes down on the road, bounces along it and staggers off.
+// It never reaches the far end, so the road is clear again behind it.
+const PLANE={r:52,speed:620,size:300,wing:[-34,26,132]};
+const STRIPS=[[-3050,300,1950,300],[1120,-900,4250,-900],[-3050,-900,-520,-900],[-3050,-1950,4250,-1950],[-3050,1980,4250,1980],[-3050,2800,4250,2800],[4300,-1850,4300,2700],[-3100,-1850,-3100,2700]];
+const RUN=2600,air=(d,total)=>{const u=d/total;return u<.3?330*((.3-u)/.3)**1.5:u<.72?Math.max(0,16*Math.sin((u-.3)/.42*Math.PI*3))*(1-(u-.3)/.42):300*((u-.72)/.28)**1.6;};
 const BOMB={r:108,fall:1.7},BALL={r:64,speed:470},BEAM={r:92,speed:360},TWIST={r:310,core:66};
 // The Mall is the original arena, and its state carries no arena name.
 const planOf=s=>SHOWS[s.arena||'mall'];
@@ -47,6 +54,21 @@ function begin(s,api){
   const from=clamp(x-dir*1000,-2700,4300),to=clamp(x+dir*1300,-2700,4300);
   const total=Math.abs(to-from);
   Object.assign(q,{path:[[from,roadY],[to,roadY]],total,d:0,r:WHEEL.r,until:q.at+total/WHEEL.speed+.5});
+  place(q);
+ }
+ if(q.kind==='landing'){
+  // The straight nearest the fight that has no airliner on it.
+  const jets=(s.hazards||[]).filter(h=>h.kind==='jet'),list=[];
+  for(const [x1,y1,x2,y2] of STRIPS){
+   const flat=y1===y2,mid=clamp(flat?lead.x:lead.y,Math.min(flat?x1:y1,flat?x2:y2)+RUN*.45,Math.max(flat?x1:y1,flat?x2:y2)-RUN*.55),line=flat?y1:x1;
+   const face=flat?Math.cos(p.a):Math.sin(p.a),dir=face>0?-1:1,from=mid-dir*RUN/2,to=mid+dir*RUN/2;
+   const x=flat?clamp(lead.x,Math.min(from,to),Math.max(from,to)):line,y=flat?line:clamp(lead.y,Math.min(from,to),Math.max(from,to));
+   list.push({d:Math.hypot(lead.x-x,lead.y-y),path:flat?[[from,line],[to,line]]:[[line,from],[line,to]]});
+  }
+  list.sort((a,b)=>a.d-b.d);
+  const clear=k=>jets.every(h=>{for(let t=0;t<=1;t+=.05){const j=Airfield.pose(q.at+t*RUN/PLANE.speed,h.phase),[a,b]=k.path;if(Math.hypot(a[0]+(b[0]-a[0])*t-j.x,a[1]+(b[1]-a[1])*t-j.y)<680)return false;}return true;});
+  const pick=list.find(clear);if(!pick)return false;
+  Object.assign(q,{path:pick.path,total:RUN,d:0,r:PLANE.r,z:0,until:q.at+RUN/PLANE.speed+.3});
   place(q);
  }
  if(q.kind==='bowl'){
@@ -209,6 +231,19 @@ function step(s,dt,api){
   }
   for(const p of s.props)if(!p.broken&&p.kind!=='wall'&&p.kind!=='fountain'&&q.x>p.x-WHEEL.r&&q.x<p.x+p.w+WHEEL.r&&q.y>p.y-WHEEL.r&&q.y<p.y+p.h+WHEEL.r)api.smash(p,ux,uy);
  }
+ if(q.kind==='landing'&&live){
+  q.d=Math.min(q.total,q.d+PLANE.speed*dt);place(q);q.z=air(q.d,q.total);
+  const ux=Math.cos(q.a),uy=Math.sin(q.a);
+  if(q.z<9&&!q.down){q.down=true;api.event('touchdown',q.x,q.y);}
+  if(q.z<26)for(const c of s.cars){
+   const dx=c.x-q.x,dy=c.y-q.y,u=dx*ux+dy*uy,v=dy*ux-dx*uy;
+   if(!c.hp||(c.z||0)>q.z+44||Math.abs(u)>150||Math.abs(v)>PLANE.r||!hit(s,q,c,34,q.x,q.y,api,1.6))continue;
+   const side=v<0?-1:1,m=Math.sqrt(c.spec.mass||1);
+   c.vx=(ux*470-uy*side*260)/m;c.vy=(uy*470+ux*side*260)/m;api.fling(c,40,.7);
+   api.event('bowled',c.x,c.y,c.id);
+  }
+  if(q.z<26)for(const p of s.props)if(!p.broken&&p.kind!=='wall'&&p.kind!=='fountain'&&q.x>p.x-PLANE.r&&q.x<p.x+p.w+PLANE.r&&q.y>p.y-PLANE.r&&q.y<p.y+p.h+PLANE.r)api.smash(p,ux,uy);
+ }
  if(q.kind==='twister'){
   const near=living(s),p=s.cars[0].hp>0?s.cars[0]:near[0];
   if(p){
@@ -251,7 +286,7 @@ function flee(s,c,care=1){
  const dx=c.x-q.x,dy=c.y-q.y,d=Math.hypot(dx,dy);
  if(q.kind==='twister')return s.time>q.at-1&&d<TWIST.r*1.1*care+40?away(q.x,q.y):null;
  const ux=Math.cos(q.a),uy=Math.sin(q.a),along=dx*ux+dy*uy,side=-dx*uy+dy*ux;
- if(s.time<q.at-.8||along<-60||along>(q.kind==='bowl'||q.kind==='wheel'?760:430)*care||Math.abs(side)>q.r+75)return null;
+ if(s.time<q.at-.8||along<-60||along>(q.kind==='landing'?1050:q.kind==='bowl'||q.kind==='wheel'?760:430)*care||Math.abs(side)>q.r+75)return null;
  const k=side<0?-1:1;
  return {x:c.x-uy*k*240+ux*40,y:c.y+ux*k*240+uy*40};
 }
@@ -264,20 +299,20 @@ function cue(s){
   return near?q.kind==='eruption'?'FALLING ROCK. MOVE':'CONTAINER ABOVE. MOVE':'';
  }
  if(!flee(s,p))return '';
- return q.kind==='wheel'?'RUNAWAY WHEEL. SWERVE':q.kind==='bowl'?'BOWLING BALL. GET OUT OF THE LANE':q.kind==='saucer'?'BEAM. SWERVE':'TWISTER. DRIVE AWAY';
+ return q.kind==='landing'?'PLANE ON THE ROAD. SWERVE':q.kind==='wheel'?'RUNAWAY WHEEL. SWERVE':q.kind==='bowl'?'BOWLING BALL. GET OUT OF THE LANE':q.kind==='saucer'?'BEAM. SWERVE':'TWISTER. DRIVE AWAY';
 }
 // Flat marks for the overhead view and both maps. `dot` draws one circle.
 function mark(s,dot){
  const q=s.show,plan=q&&planOf(s);
  if(!q)return;
  if(q.marks){for(const k of q.marks)if(!k.down)dot(k.x,k.y,k.r,plan.color+'99');return;}
- if(q.kind==='wheel'){
+ if(q.kind==='wheel'||q.kind==='landing'){
   const [a,b]=q.path,n=Math.max(1,Math.ceil(q.total/100));
   for(let i=0;i<=n;i++)dot(a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n,22,plan.color+'66');
  }else if(q.path)for(let i=0;i<q.path.length;i+=3)dot(q.path[i][0],q.path[i][1],20,plan.color+'66');
  dot(q.x,q.y,q.r,plan.color+(q.kind==='twister'?'55':'cc'));
  if(q.kind==='twister')dot(q.x,q.y,TWIST.core+20,plan.color+'dd');
 }
-const api={mark,SHOWS,planOf,BALL,BEAM,BOMB,TWIST,WHEEL,setup,step,flee,cue};
+const api={mark,glide:air,SHOWS,planOf,BALL,BEAM,BOMB,TWIST,WHEEL,PLANE,setup,step,flee,cue};
 if(typeof module==='object')module.exports=api;else root.LCRShows=api;
 })(typeof globalThis==='object'?globalThis:this);

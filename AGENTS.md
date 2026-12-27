@@ -13,6 +13,8 @@ Plain HTML, CSS, and vanilla JavaScript. **No bundler, no package install, no bu
 | `dist/game.js` | Input (keyboard/touch/gamepad), loop, HUD, kill feed, screen shake accumulator, pause, results, tactical renderer |
 | `dist/world.js` | Pure simulation: vehicles, weapons (`standard`, `weapon`, `seeker`, `scatter`, `napalm`, `mortar`), Breaker, energy attacks (`freeze`, `shield`, `mine`), statuses (`burning`, `frozen`, `shield`), AI, barrels, collisions |
 | `dist/shows.js`, `dist/show-fx.js` | Arena events: rules (timing, damage, dodging, warnings, map marks, `mayhem` mutator) and how they are drawn |
+| `dist/airfield.js`, `dist/airfield-fx.js` | Redeye Airport's airliners: where each one is at any moment, its solid parts, exhaust and outline (pure rules), and how they are drawn |
+| `dist/fittings.js` | Bolt-on car parts, made in code from the `MOUNTS` measured on each car |
 | `dist/arenas.js` | Full-map bounds, districts, roads, bridges, jumps, portals, breakable shutters, pickups, and explosive FUEL barrels |
 | `dist/atlas.js` | North-up radar, interactive pause map, route pins, and pickup/barrel icons |
 | `dist/sprint.js` | Night Sprint courses, medal times, checkpoint scoring, personal records and ghost playback |
@@ -27,7 +29,7 @@ Plain HTML, CSS, and vanilla JavaScript. **No bundler, no package install, no bu
 | `docs/` | Driver guide (`after-hours-circuit.md`) and playtest docs |
 
 Script load order in `dist/index.html` must remain:
-`arenas.js` → `shows.js` → `world.js` → `sky.js` → `materials.js` → `effects.js` → `roadgl.js` → `prop-models.js` → `yard-models.js` → `landmarks.js` → `landmark-meshes.js` → `props.js` → `streets.js` → `dressing.js` → `show-fx.js` → `scene3d.js` → `sound.js` → `atlas.js` → `sprint.js` → `game.js`.
+`airfield.js` → `arenas.js` → `shows.js` → `world.js` → `sky.js` → `materials.js` → `effects.js` → `roadgl.js` → `prop-models.js` → `yard-models.js` → `landmarks.js` → `landmark-meshes.js` → `props.js` → `streets.js` → `dressing.js` → `show-fx.js` → `scene3d.js` → `sound.js` → `atlas.js` → `sprint.js` → `game.js`.
 
 ## Run & Test
 
@@ -128,6 +130,15 @@ git diff --check
    - `studio` is 1 in the garage and lights the turntable. Everything it does must vanish at 0.
    - Fire and smoke in `dist/effects.js` come from `tools/build93-fire.py`, a small fluid solver of our own (numpy, numba and Pillow). Its picture is heat, not colour; the shader turns heat into colour.
    - Models that stand on roofs go into `LCRDressing.potted` while the map is dressed.
+   - Bolt-on parts reach the renderer as `c.fit` and are only a picture, like paint. `MOUNTS` in `dist/fittings.js` holds the points measured on each car; a car whose model changes shape needs its row checked. `RIVALS` there says what the other drivers wear. `lost(c)` takes parts off after a crash (`tests/build94.test.cjs`).
+   - Weather rules live in `ELEMENTS` in `dist/impact.js` and run only when `start()` sets `s.element`, which it does for Start match, Onslaught and Explore on full maps with `prefs.elements` on. A state without it plays exactly as before. They never read `s.hour`.
+   - Where an airliner is comes from `LCRAirfield.pose(time,phase)` and nothing else, so replays, ghosts, rivals and the map agree. Do not store a jet's speed or push it. `touch` is what a car hits, `underWing` is the reward, `blast` is the exhaust, and `within`/`screens` is the whole outline, which only the camera uses to thin a plane out (`tests/build94-airport.test.cjs`).
+   - `s.aprons` lists paved ground that is not a road. Tyres hold there as on a road, and `dress()` treats it as open concrete.
+   - `dist/airport-models.js` has no tag in `index.html`. `fetchAirport()` in `dist/roadgl.js` asks for it when somebody picks the airport, and the `?v=` is there and in `dist/sw.js`. Three models come from Meshy through `tools/build94-airport.py`, which makes the rest itself. Plain shapes for shadows and Canvas come from `tools/build94-landmarks.py`.
+   - `field` in `dist/sound.js` holds recorded effects that are loaded only where they are needed, each with a stand-in from the older sounds. `turbine()` is one looping recording that follows the nearest jet; it is not a second oscillator.
+   - The airport has no Bus 13 tape, so `stations` in `dist/signal.js` stays at six and `indexOf('airport')` points past the end. `book.away` counts matches in arenas without a tape.
+   - The garage hides rivals, so `begin()` in `dist/roadgl.js` hides their shadows and lamps there too.
+   - `roundWreck()` in `dist/world.js` sends a rival round a wreck they have backed away from twice within five seconds (`c.jam`, `c.around`).
    - Keep static scenery preloaded per map in `dist/roadgl.js` (`prepare()`); breakable props (shutters, crates, barrels) stay dynamic.
 
 ## Publishing to GitHub & GitHub Pages

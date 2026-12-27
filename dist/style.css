@@ -1,9 +1,9 @@
-@font-face{font-family:Bungee;font-display:block;src:url(bungee.woff2?v=93) format("woff2")}
-@font-face{font-family:"Barlow Condensed";font-weight:600;font-display:block;src:url(barlow-condensed-600.woff2?v=93) format("woff2")}
-@font-face{font-family:"Barlow Condensed";font-weight:800;font-display:block;src:url(barlow-condensed-800.woff2?v=93) format("woff2")}
+@font-face{font-family:Bungee;font-display:block;src:url(bungee.woff2?v=94) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:600;font-display:block;src:url(barlow-condensed-600.woff2?v=94) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:800;font-display:block;src:url(barlow-condensed-800.woff2?v=94) format("woff2")}
 /* The same letters drawn larger, for the small readouts that were sized for a wider font. */
-@font-face{font-family:"Barlow Small";font-weight:600;font-display:block;size-adjust:118%;src:url(barlow-condensed-600.woff2?v=93) format("woff2")}
-@font-face{font-family:"Barlow Small";font-weight:800;font-display:block;size-adjust:118%;src:url(barlow-condensed-800.woff2?v=93) format("woff2")}
+@font-face{font-family:"Barlow Small";font-weight:600;font-display:block;size-adjust:118%;src:url(barlow-condensed-600.woff2?v=94) format("woff2")}
+@font-face{font-family:"Barlow Small";font-weight:800;font-display:block;size-adjust:118%;src:url(barlow-condensed-800.woff2?v=94) format("woff2")}
 :root{color-scheme:dark;--bg:#080a0f;--surface:#111520;--surface-2:#191e2c;--border:#3e4554;--border-strong:#596378;--ink:#f5edda;--pale:#c8cbd3;--muted:#9aa3b2;--panel:#12151c;--coral:#ff657f;--aqua:#77f2cf;--mint:#77f2cf;--amber:#ffc46b;--danger:#ff5568;--line:#3c414b;--sign:"Barlow Condensed","Arial Narrow",Arial,sans-serif;--display:Bungee,"Arial Black",Impact,sans-serif;--steel:#f2b21b;--black:#17140f;--mono:"Barlow Small","Arial Narrow",Arial,sans-serif}
 *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif}body{overscroll-behavior:none}button{border:1px solid var(--border);color:var(--ink);background:var(--surface-2);cursor:pointer;font:inherit;border-radius:5px}button:focus-visible{outline:3px solid #fff;outline-offset:2px}button:hover{border-color:var(--border-strong)}button:disabled{opacity:.52;cursor:default}[hidden]{display:none!important}
 #shell{height:100dvh;min-height:360px;display:flex;flex-direction:column;padding:clamp(7px,1.65vw,24px);gap:9px}.top{display:flex;align-items:end;justify-content:space-between;gap:9px}.tag{font:700 clamp(.64rem,1.15vw,.79rem)/1.2 var(--mono);letter-spacing:.13em;color:#9facb9}.top h1{font:900 clamp(1.35rem,3.1vw,3.2rem)/.97 var(--display);margin:.17em 0 .06em;letter-spacing:-.065em}.top h1 em{font-style:normal;color:var(--coral)}.right{display:flex;align-items:center;gap:11px;font:700 .72rem var(--mono);color:#aab5bd}.right button,#pause{padding:.46em .65em;font:700 .75rem var(--mono)}
@@ -651,10 +651,11 @@ body{background:#14120f}
 .signBoard{position:relative;margin-top:calc(-15*var(--u));padding:calc(12*var(--u));color:var(--black);background:linear-gradient(100deg,#dc9107,#ffc83a 6%,#ffb91f 62%,#ffd45f 96%,#cc7904);border-radius:calc(4*var(--u));box-shadow:inset 0 calc(2*var(--u)) #ffd766,inset 0 calc(-5*var(--u)) #a86f06,0 0 calc(110*var(--u)) #fff1b540,0 calc(24*var(--u)) calc(50*var(--u)) #000a}
 #arenaName{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .arena-picker{display:flex;justify-content:space-between;margin:0 0 calc(10*var(--u))}
-#menu .arena-picker button{position:relative;padding:calc(7*var(--u)) calc(8*var(--u));font-weight:800;font-size:calc(19.5*var(--u));line-height:1;white-space:nowrap}
+#menu .arena-picker button{position:relative;padding:calc(7*var(--u)) calc(6*var(--u));font-weight:800;font-size:calc(19.5*var(--u));line-height:1;white-space:nowrap}
 #menu .arena-picker button:hover{background:#ffd766}
 #menu .arena-picker button[aria-pressed=true]{background:var(--black);color:#ffd45a;box-shadow:inset 0 calc(2*var(--u)) #080706,0 calc(2*var(--u)) #ffe38b}
-.arena-picker button[data-rank]:not([data-rank=""])::after{content:attr(data-rank);margin-left:.3em;color:#a81309}
+/* A sprint grade sits in the corner, so seven graded tabs still fit the sign. */
+.arena-picker button[data-rank]:not([data-rank=""])::after{content:attr(data-rank);position:absolute;right:calc(1*var(--u));top:calc(1*var(--u));font-size:.64em;color:#a81309}
 .arena-picker button[aria-pressed=true][data-rank]:not([data-rank=""])::after{color:#ff7a66}
 .signFace{min-height:calc(426*var(--u));color:var(--black);background:repeating-linear-gradient(0deg,#76765f07 0 1px,transparent 1px 4px),radial-gradient(130% 34% at 50% 17%,#fff,#fff0),radial-gradient(120% 34% at 46% 78%,#fff,#fff0),#dfe4d8;box-shadow:inset 0 0 calc(24*var(--u)) #8d8a5c66}
 #menu :is(#bill,#extraModes)>button{display:flex;align-items:center;justify-content:space-between;width:100%;height:calc(40*var(--u));padding:0 calc(16*var(--u));font-weight:800;font-size:calc(32*var(--u));line-height:1;letter-spacing:.045em;white-space:nowrap;text-transform:uppercase;box-shadow:inset 0 calc(-1.5*var(--u)) #0003,inset 0 calc(-3*var(--u)) #fff}
@@ -726,7 +727,7 @@ body{background:#14120f}
 #garage{order:3;grid-column:1/-1;display:grid;grid-template-columns:repeat(11,minmax(0,1fr));margin-top:calc(14*var(--u))}
 #menu .vehicle{position:relative;padding-bottom:calc(9*var(--u));text-align:center;font-size:calc(17.5*var(--u));line-height:1;border-bottom:calc(4*var(--u)) solid #fff0;opacity:.8}
 .vehicle strong{font-weight:600}.vehicle small{display:none}
-.vehicle::before,#driverBoard i,#statsList i{content:"";display:block;aspect-ratio:2.6;margin-bottom:calc(5*var(--u));background:url(garage-lineup.webp?v=93) 50% calc(var(--row,0)*100%/10)/154% 1100% no-repeat}
+.vehicle::before,#driverBoard i,#statsList i{content:"";display:block;aspect-ratio:2.6;margin-bottom:calc(5*var(--u));background:url(garage-lineup.webp?v=94) 50% calc(var(--row,0)*100%/10)/154% 1100% no-repeat}
 .vehicle[data-car="1"]{--row:1}.vehicle[data-car="2"]{--row:2}.vehicle[data-car="3"]{--row:3}.vehicle[data-car="4"]{--row:4}.vehicle[data-car="5"]{--row:5}.vehicle[data-car="6"]{--row:6}.vehicle[data-car="7"]{--row:7}.vehicle[data-car="8"]{--row:8}.vehicle[data-car="9"]{--row:9}.vehicle[data-car="10"]{--row:10}
 #menu .vehicle:hover{opacity:1}
 #menu .vehicle[aria-pressed=true]{opacity:1;border-color:var(--steel)}
@@ -752,14 +753,21 @@ body{background:#14120f}
 #menu #looksClose:hover{background:#c8170d}
 #looks p,#mastery{margin:calc(4*var(--u)) 0 0}#mastery strong{font-weight:800}
 #lookNote{min-height:2.5em}
-.lookTabs{display:flex;gap:calc(3*var(--u));padding:calc(8*var(--u)) 0}
-#menu .lookTabs button{flex:1;text-align:center;font-weight:800;font-size:calc(21*var(--u));padding:calc(7*var(--u)) 0;background:#17140f12}
+.lookTabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:calc(3*var(--u));padding:calc(8*var(--u)) 0}
+#menu .lookTabs button{text-align:center;font-weight:800;font-size:calc(19*var(--u));line-height:1;white-space:nowrap;padding:calc(7*var(--u)) 0;background:#17140f12}
 #menu .lookTabs button:hover{background:#f6c351}
 #menu .lookTabs button[aria-pressed=true]{background:var(--black);color:var(--steel)}
 #look-plate .look::before,#look-horn .look::before{display:none}
 #menu :is(#look-plate,#look-horn) .look{grid-template-columns:1fr}
 :is(#look-plate,#look-horn) .look small{grid-column:1}
 #look-plate .look strong{width:fit-content;padding:.1em .32em;letter-spacing:.08em;border:1px solid;border-radius:3px;background:#fffbe8;color:#2f2f41;margin-bottom:.2em}
+/* Bolt-on parts show a small picture of the part itself. */
+.parts .look::before{display:none}
+#menu .looks.parts{grid-template-columns:repeat(2,minmax(0,1fr))}
+#menu .parts .look{grid-template-columns:calc(92*var(--u)) 1fr;align-items:center}
+.partIcon{grid-column:1;grid-row:1/3;width:calc(92*var(--u));height:auto;background:linear-gradient(#4b5563,#1c222c);border-radius:calc(2*var(--u))}
+.parts .look strong{align-self:end}.parts .look small{align-self:start}
+.look[data-locked=true] .partIcon{opacity:.72}
 #look-horn .look strong::before{content:"♫ ";color:#c8170d}
 #menu .signRules #rulesStrip[data-mut=true]{white-space:normal;text-align:right;max-width:calc(175*var(--u));line-height:1.08}
 #menu .signRules:has(#fossilRival:not([hidden])) #rulesStrip[data-mut=true]{font-size:calc(16*var(--u))}
@@ -942,6 +950,10 @@ kbd{font-family:inherit}
 .matchSwitches{display:flex;gap:calc(3*var(--u));padding:0 calc(13*var(--u)) calc(5*var(--u));height:calc(42*var(--u))}
 #menu #bill .matchSwitches button{flex:1;background:var(--black);color:var(--steel);font:800 calc(22*var(--u))/1 var(--sign);letter-spacing:.035em;text-align:center;text-transform:uppercase}
 #menu #bill .matchSwitches button::after{content:'  ⇄';font:600 calc(17*var(--u)) system-ui;color:#fff8de}
+#menu #bill .matchSwitches button{white-space:nowrap;font-size:calc(20*var(--u));letter-spacing:.02em}
+#menu #bill .matchSwitches #matchWeather{flex:1.12}
+#menu #bill .matchSwitches #matchWeather::after{content:none}
+#menu #bill .matchSwitches #matchWeather[aria-pressed=true]{background:#1d6fa3;color:#fff}
 #menu #bill .matchSwitches button:disabled{background:#c2c5bc;color:#393730}
 #menu #bill .matchSwitches button:disabled::after{content:none}
 #menu #bill .matchSwitches button:enabled:is(:hover,:focus-visible){background:#c8170d;color:white}

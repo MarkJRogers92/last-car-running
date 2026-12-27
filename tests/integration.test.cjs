@@ -81,9 +81,9 @@ test('arena picker starts on the mall, retains the new arena in a rematch, and s
 });
 test('holding the controller arena button changes arena only once',()=>{
  const q=setup();const p={buttons:Array.from({length:16},()=>({pressed:false,value:0})),axes:[0]};
- q.pad(p);q.go();p.buttons[12].pressed=true;q.go(3);assert.equal(q.run('state.arena'),'pier');
- q.go(2);assert.equal(q.run('state.arena'),'pier');
- p.buttons[12].pressed=false;q.go();p.buttons[12].pressed=true;q.go();assert.equal(q.run('state.arena'),'suburbs');
+ q.pad(p);q.go();p.buttons[12].pressed=true;q.go(3);assert.equal(q.run('state.arena'),'airport');
+ q.go(2);assert.equal(q.run('state.arena'),'airport');
+ p.buttons[12].pressed=false;q.go();p.buttons[12].pressed=true;q.go();assert.equal(q.run('state.arena'),'pier');
 });
 test('impact direction and capped damage reach the HUD; pause and restart do not retain the recap',()=>{
  const q=setup();q.id('start').onclick();

@@ -20,8 +20,8 @@ function sweptClear(s,a,b,r=34){
  return true;
 }
 
-test('all six themed objectives follow clear in-bounds routes with stable render data',()=>{
- const kinds={mall:'streetTram',fossil:'quarryHauler',drivein:'projectionTruck',ironworks:'armoredFreight',suburbs:'runawayBus',pier:'harborLaunch'};
+test('all seven themed objectives follow clear in-bounds routes with stable render data',()=>{
+ const kinds={mall:'streetTram',fossil:'quarryHauler',drivein:'projectionTruck',ironworks:'armoredFreight',suburbs:'runawayBus',pier:'harborLaunch',airport:'fuelBowser'};
  for(const {id} of W.ARENAS){
   const s=board(id),b=T.beginRadio(s,id);
   assert.ok(b,id);assert.equal(b.target.kind,kinds[id]);assert.equal(b.owner,-1);

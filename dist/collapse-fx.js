@@ -86,7 +86,7 @@ function movingLandmark(q,k,t){
  const item=k.s.structures?.find(it=>it.mesh===q.mesh);
  if(!item||!root.LCRStreets?.placed||!t)return;
  const {x,y,z}=item,park=q.arena==='fossil',home=q.arena==='suburbs';
- if(t>=1&&!home)return;
+ if(t>=1&&!home&&q.mesh!=='mast')return;
  // Each bank of ribs has its own hinge. The taller centre bones break
  // slightly later, carrying the backbone to the pavement.
  if(park){
@@ -103,6 +103,13 @@ function movingLandmark(q,k,t){
     return [X+u*12,y+side*(379-d*cs-Z*sn),Math.max(1,Z*cs-d*sn)];
    });
    k.face(points,f.color,f.brightness,false,1,f.bias,f.lit);
+  }
+ }else if(q.mesh==='mast'){
+  // It goes over in one piece, faster as it goes, and folds flat on the road.
+  const a=1.5708*t*t,c=Math.cos(a),n=Math.sin(a),flat=t>.94?1-.72*sat((t-.94)/.06):1;
+  for(const f of root.LCRStreets.placed(item)){
+   const pts=f.pts.map(([X,Y,Z])=>{const h=Z-z,w=X-x;return [x+w*c+h*n,Y+a*a*h*.012*Math.sin(h*.03),Math.max(k.s.hills?.length?0:.7,z*(1-t)+(h*c-w*n+14*n)*(h>40?flat:1)+.7)];});
+   k.face(pts,f.color,f.brightness,false,1,f.bias,f.lit&&(t<.9||k.quiet||Math.sin(k.time*23)>.4));
   }
  }else if(home){
   // Fold the original gables into the porch. Foundation and chimney
@@ -291,7 +298,25 @@ function rubble(q,k,age){
   k.puff(1,10+wave*46,px,py,z+36+dt*54,65+55*wave,a,.45,.39,.36,.8*sat(1-wave),0,z);
  }
 }
-const acts={mall:gallery,fossil,ironworks:gantry,suburbs:terrace,pier:dock};
+// Three wires hold the mast up. The winch lets one go and the rest follow.
+function mast(q,k,t,age){
+ const {tx,ty,pin:{z}}=q,X=3975,Y=1500,a=1.5708*t*t,top=h=>[X+h*Math.sin(a),Y,12+h*Math.cos(a)];
+ if(t<.62)for(const [x,y,h,slack] of [[tx,ty,430,1],[3872,1392,430,0],[3872,1610,300,0],[3872,1392,220,0]]){
+  const end=top(h);
+  if(slack&&q.warnedAt!==null&&t<=0){
+   // Loose now, and lashing about.
+   let last=[tx,ty,z+30];
+   for(let i=1;i<=5;i++){const u=i/5,p=[tx+(end[0]-tx)*u+(k.quiet?0:Math.sin(k.time*13+i)*26*u*(1-u)*4),ty+(end[1]-ty)*u,z+30+(end[2]-z-30)*u*u];beam(k,last,p,.75,'#aab2c6');last=p;}
+  }else if(!slack||t<=0)beam(k,[x,y,slack?z+30:2],end,.75,'#aab2c6');
+ }
+ const tip=top(478),blink=k.calm?.7:.5+.5*Math.sin(k.time*(t?17:4));
+ if(t<1)k.halo(tip,64,red,.35+.5*blink);
+ if(age>=0&&age<1.4&&!k.calm)for(let j=0;j<16;j++){
+  const u=j*2.39,r=(age+.1)*120,h=70+j*24;
+  k.halo([X+h*1.02+Math.sin(u)*r*.6,Y+Math.cos(u)*r,6+Math.max(0,age*(150+j*5)-170*age*age)],13,j%2?'#ffd27a':'#8fd8ff',.8*sat(1.5-age));
+ }
+}
+const acts={airport:mast,mall:gallery,fossil,ironworks:gantry,suburbs:terrace,pier:dock};
 function draw(q,t,k){
  const {time,cam,s}=k,hit=q.warnedAt!==null&&time>=q.warnedAt;
  const age=hit?time-q.fellAt:-Infinity;

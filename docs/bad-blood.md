@@ -6,7 +6,7 @@
 
 Choose **Bad Blood** in the garage, open **Rivalries**, and call out a driver. Pick a different driver from the one you’re using. Start a regular match on a full map. Once the grid clears, press **N** or choose **Map → Bus 13** to mark the cassette. The ring refills your boost and restores up to 18 armor. You can take one per match. The bus moves between three stops in each arena.
 
-Finish the match to keep the tape, even if you lost. The archive lets you listen again, read the transcript, or select the next arena. There’s one tape in each of the six arenas and a final broadcast for a complete collection. Let the last tape play through the click.
+Finish the match to keep the tape, even if you lost. The archive lets you listen again, read the transcript, or select the next arena. There’s one tape in each of the first six arenas and a final broadcast for a complete collection. Let the last tape play through the click.
 
 ### Three ways to keep score
 
