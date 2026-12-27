@@ -1,5 +1,5 @@
 'use strict';
-// Build 95: the ground of Fossil Falls and the Drive-In rolls.
+// Build 95: the ground of four arenas rolls.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const {W,A,setup}=require('./game-harness.cjs');
 const H=require('../dist/hills.js'),S=require('../dist/sprint.js'),Routes=require('../dist/routes.js');
@@ -20,7 +20,7 @@ function duel(s,from,to){
 }
 const run=(s,n,cmd={})=>{const seen=[];for(let i=0;i<n;i++){s.events=[];W.step(s,cmd,1/60);seen.push(...s.events.map(e=>e.type));}return seen;};
 
-test('only Fossil Falls and the Drive-In roll, and their land is the same every match',()=>{
+test('only the four hilly arenas roll, and their land is the same every match',()=>{
  for(const {id} of W.ARENAS)assert.equal(A.rolling(arena(id)),HILLY.includes(id),id);
  const a=arena(),b=arena('fossil',5);
  for(const [x,y] of [[-2550,465],[2900,-2380],[-1200,2100]])assert.equal(ground(a,x,y),ground(b,x,y));
@@ -464,5 +464,27 @@ test('a tree left out of the reflection has no puddle to stand in',()=>{
    }
   }
   assert.ok(left>0,id+' leaves none out');
+ }
+});
+test('every wheel turns on the ground beneath it, up, down and across a hill',()=>{
+ const src=fs.readFileSync(require.resolve('../dist/scene3d.js'),'utf8').replace('root.LCR3D={draw};','root.LCR3D={draw,roadMotion,chassis};');
+ const win={LCRArenas:A,LCRHills:H};win.window=win;require('node:vm').runInNewContext(src,win);
+ const xs=[-19*.62,-19*.62,19*.59,19*.59],ys=[13,-13,13,-13];
+ for(const id of HILLY){
+  const s=arena(id),land=H.landOf(s),b=s.bounds,c=s.cars[0];let steep=0,n=0;
+  for(let k=0;k<400&&steep<24;k++){
+   const x=b.left+400+(k*617)%(b.width-800),y=b.top+400+(k*383)%(b.height-800),q=A.terrainAt(s,x,y),slope=Math.hypot(q.gx,q.gy);
+   if(slope<.2||slope>.45)continue;
+   // Nose uphill, downhill or across, creeping, so the springs have settled.
+   const a=Math.atan2(q.gy,q.gx)+k%4*Math.PI/2+.3;steep++;
+   s.cars=[c];
+   for(let i=0;i<40;i++){stand(s,c,x+Math.cos(a)*i*.2,y+Math.sin(a)*i*.2,a,12);s.time+=1/60;win.LCR3D.roadMotion(s,false,false);}
+   const m=win.LCR3D.chassis.get(c),ca=Math.cos(a),sa=Math.sin(a);
+   for(let w=0;w<4;w++){
+    const at=H.height(land,c.x+xs[w]*ca-ys[w]*sa,c.y+xs[w]*sa+ys[w]*ca),drawn=c.z+xs[w]*c.grade+ys[w]*m.bank+m.wheelZ[w];n++;
+    assert.ok(Math.abs(drawn-at)<2.8,id+' wheel '+w+' is '+(drawn-at).toFixed(1)+' off the ground on a slope of '+slope.toFixed(2));
+   }
+  }
+  assert.ok(n>60,id+' had '+n+' wheels to check');
  }
 });

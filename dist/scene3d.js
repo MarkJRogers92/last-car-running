@@ -2225,7 +2225,7 @@ function roadMotion(s,reduce,calm){
   const xs=carInfo?.axles?[carInfo.axles[0],carInfo.axles[0],carInfo.axles[1],carInfo.axles[1]]:[-carLength*.62,-carLength*.62,carLength*.59,carLength*.59];
   const track=carInfo?.axles?.[2]||carWidth,ys=[track,-track,track,-track],wheelStep=Math.min(dt,.05),wheelSteps=Math.max(1,Math.ceil(wheelStep/(1/120))),wheelDt=wheelStep/wheelSteps;
   m.wheelZ??=[0,0,0,0];m.wheelV??=[0,0,0,0];
-  const bridge=c.deck>=0?s.bridges?.[c.deck]:null;
+  const bridge=c.deck>=0?s.bridges?.[c.deck]:null,side=crossSlope(s,c,ca,sa);
   for(let wi=0;wi<4;wi++){
    const wx=c.x+xs[wi]*ca-ys[wi]*sa,wy=c.y+xs[wi]*sa+ys[wi]*ca;
    let target=z>1?-2.8:0;
@@ -2235,7 +2235,9 @@ function roadMotion(s,reduce,calm){
     // Use the painted road edge, leaving bridges and elevated decks alone.
     const edge=!bridge&&!floor&&s.roads?.length&&root.LCRDynamics&&
      root.LCRDynamics.surface(s,wx,wy)==='grass'?2.4:0;
-    target=limit(floor-(c.roadZ||0)+edge,-7,7);
+    // The axles already lie along the slope. A spring only takes up what
+    // the ground does beyond that.
+    target=limit(floor-(c.roadZ||0)-xs[wi]*(c.grade||0)-ys[wi]*side+edge,-7,7);
     if(m.z>1)m.wheelV[wi]+=Math.min(62,26+m.z*3)*(1+(xs[wi]>0?-1:1)*(c.airPitch||0));
    }
    for(let k=0;k<wheelSteps;k++){
