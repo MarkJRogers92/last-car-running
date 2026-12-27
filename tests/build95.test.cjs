@@ -346,10 +346,37 @@ test('what streets.js draws every frame stands on the hill, not under it',()=>{f
  // One door in two is open, and a few things lie in pieces.
  s.props.filter(p=>p.feature==='shutter').forEach((p,i)=>{p.broken=!!(i%2);});
  for(const p of s.props.filter(p=>p.feature==='breakable'||p.kind==='kiosk').slice(0,6))p.broken=true;
- const see=(what,points)=>{n++;if(!laid&&points.every(p=>p[2]<ground(s,p[0],p[1])-7))low.push(what+' '+points[0].map(Math.round));};
+ let deep=7;
+ const see=(what,points)=>{n++;if(!laid&&points.every(p=>p[2]<ground(s,p[0],p[1])-deep))low.push(what+' '+points[0].map(Math.round));};
  const kit={s,cam:{x:0,y:0,z:300,a:0},time:3,hardware:true,quiet:false,visible:()=>true,obstructs:()=>false,skin(){},sign:(t,x,y,z)=>see('sign '+t,[[x,y,z]]),
   face:p=>see('face',p),deckFace(){},halo:p=>see('glow',[p]),panel:(p,t)=>see('board '+t,p),
   box:(x,y,w,h,z,t)=>see('box',[[x,y,z+t],[x+w,y,z+t],[x+w,y+h,z+t],[x,y+h,z+t]]),ground:(x,y,w,h,z)=>see('paint',[[x,y,z],[x+w,y,z],[x+w,y+h,z],[x,y+h,z]])};
- root.LCRStreets.draw({...kit,lay:(x,y,z,draw)=>{assert.ok(Math.abs(z-ground(s,x,y))<9);laid=true;draw();laid=false;}});root.LCRPlaces.draw(kit);
+ const lay=(x,y,z,draw)=>{assert.ok(Math.abs(z-ground(s,x,y))<9);laid=true;draw();laid=false;};
+ root.LCRStreets.draw({...kit,lay});root.LCRPlaces.draw(kit);
  assert.ok(n>300,id+' '+n);assert.deepEqual([...new Set(low)].slice(0,12),[],id);
+ // Without WebGL nothing is stored beforehand, so all of it is drawn here.
+ // The foot of a statue may dig in a little further.
+ deep=12;
+ root.LCRStreets.draw({...kit,hardware:false,lay});
+ assert.deepEqual([...new Set(low)].slice(0,12),[],id+' without WebGL');
 }});
+
+test('without WebGL, scenery that leans with a hill still stands on it',()=>{let n=0;for(const id of HILLY){
+ const {source}=require('./game-harness.cjs'),vm=require('node:vm');
+ const root={LCRArenas:A,LCRHills:require('../dist/hills.js')};root.window=root;const box=vm.createContext(root);
+ for(const f of ['landmark-meshes','streets','landmarks'])vm.runInContext(source(f+'.js'),box);
+ const s=arena(id),LEAN=['stone','forest','pine','cliff','scrap'];
+ for(const p of s.props.filter(p=>p.kind==='wall'&&LEAN.includes(p.style))){
+  const points=[],add=q=>{for(const v of q)if(v[0]>p.x-9&&v[0]<p.x+p.w+9&&v[1]>p.y-9&&v[1]<p.y+p.h+9)points.push(v);};
+  const only={...s,props:[p],bridges:[],structures:[],portals:[],hazards:[]};
+  root.LCRStreets.draw({s:only,cam:{x:0,y:0,z:300,a:0},time:3,hardware:false,quiet:false,visible:(x,y)=>Math.abs(x-p.x-p.w/2)<1&&Math.abs(y-p.y-p.h/2)<1,obstructs:()=>false,skin(){},sign(){},halo(){},panel(){},deckFace(){},
+   face:add,box:(x,y,w,h,z)=>add([[x,y,z],[x+w,y,z],[x+w,y+h,z],[x,y+h,z]]),ground:(x,y,w,h,z)=>add([[x,y,z],[x+w,y,z],[x+w,y+h,z],[x,y+h,z]])});
+  assert.ok(points.length>8,id+' '+p.style);
+  // Every quarter of it has a foot on the ground, and nothing hangs far below.
+  for(const [u,v] of [[0,0],[1,0],[0,1],[1,1]]){
+   const near=points.filter(q=>(q[0]>p.x+p.w/2)===!!u&&(q[1]>p.y+p.h/2)===!!v).map(q=>q[2]-ground(s,q[0],q[1]));
+   assert.ok(Math.min(...near)<12&&Math.min(...near)>-30,id+' '+p.style+' '+[p.x,p.y]+' '+Math.min(...near));
+  }
+  n++;
+ }
+}assert.ok(n>30,'walls '+n);});

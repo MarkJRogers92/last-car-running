@@ -556,6 +556,8 @@ function pavement({s,face,visible,group}){
  }
 }
 const pieces=new WeakMap();
+// Yards, rock and woods that follow the slope they stand on.
+const leans=new Set(['stone','forest','pine','cliff','yard','scrap','containers']);
 function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,skin=()=>{},quiet=false,obstructs=()=>false,item,shade,calm=false,fallenMesh,steam,lay}){
  const fixed=!!group;
  const park=s.arena==='fossil',lot=s.arena==='drivein',iron=s.arena==='ironworks',sub=s.arena==='suburbs',pier=s.arena==='pier',air=s.arena==='airport',mall=!park&&!lot&&!iron&&!sub&&!pier&&!air;
@@ -581,6 +583,28 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   face=(pts,...look)=>was[0](pts.map(p=>[p[0],p[1],p[2]+lift(p[0],p[1])]),...look);
   box=(x,y,w,h,low,...rest)=>was[1](x,y,w,h,low+lift(x+w/2,y+h/2),...rest);
   try{paint();}finally{[face,box]=was;}
+ }
+ // Without WebGL no scenery is stored and laid on the land, so whatever leans
+ // with a hill is lifted here instead, corner by corner. z is the height it
+ // was given as a whole. Long shapes go down in lengths, or their middles
+ // would cut through a crest.
+ function leaning(z,paint){
+  if(!rolling||hardware)return paint();
+  const was=[face,box,ground,halo],up=p=>[p[0],p[1],p[2]+root.LCRArenas.terrainAt(s,p[0],p[1]).z-z];
+  const far=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),mid=(a,b)=>a.map((v,i)=>(v+b[i])/2);
+  face=(pts,...look)=>{
+   const [a,b,c,d]=pts,long=pts.length===4?Math.max(far(a,b),far(c,d)):0,wide=long?Math.max(far(b,c),far(d,a)):0;
+   if(Math.max(long,wide)<=240)return was[0](pts.map(up),...look);
+   const m=long>=wide?mid(a,b):mid(b,c),n=long>=wide?mid(c,d):mid(d,a);
+   for(const half of long>=wide?[[a,m,n,d],[m,b,c,n]]:[[a,b,m,n],[n,m,c,d]])face(half,...look);
+  };
+  ground=(x,y,w,h,low,c,light=1,...look)=>face([[x,y,low],[x+w,y,low],[x+w,y+h,low],[x,y+h,low]],c,light,...look);
+  box=(x,y,w,h,low,t,c)=>{
+   const v=[low,low+t].flatMap(k=>[[x,y,k],[x+w,y,k],[x+w,y+h,k],[x,y+h,k]]);
+   for(const [a,b,d,e,light] of [[0,1,5,4,.67],[1,2,6,5,.94],[2,3,7,6,.77],[3,0,4,7,.53],[4,5,6,7,.98]])face([v[a],v[b],v[d],v[e]],c,light);
+  };
+  halo=(p,...look)=>was[3](up(p),...look);
+  try{return paint();}finally{[face,box,ground,halo]=was;}
  }
  function stroke(a,b,r,c,lit=false){
   const u=b[0]-a[0],v=b[1]-a[1],w=b[2]-a[2];
@@ -924,13 +948,13 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   skin(0);
  }
  function freight(p){
-  const {x,y,w,h}=p,cols=Math.max(1,Math.ceil(w/182)),rows=Math.max(1,Math.ceil(h/124));
+  const {x,y,w,h}=p,bz=p.baseZ||0,cols=Math.max(1,Math.ceil(w/182)),rows=Math.max(1,Math.ceil(h/124));
   for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
    const n=Math.abs(x+y+i*23+j*85),a=w/cols,b=h/rows,X=x+a*i,Y=y+b*j;
    if(i&&j&&i<cols-1&&j<rows-1)continue;
    const stacks=p.style==='yard'||p.style==='scrap'?1+n%5:1+n%2;
    for(let k=0;k<stacks;k++){
-    const height=p.style==='yard'||p.style==='scrap'?21:51,z=k*height;
+    const height=p.style==='yard'||p.style==='scrap'?21:51,z=bz+k*height;
     const color=(p.style==='scrap'?['#6e3b2e','#4d403d','#7a5233','#5c382c','#3e3537']:['#854442','#495773','#846a3c','#396366','#714557'])[(n+k*3)%5];
     skin(STEEL);box(X+1,Y+1,a-2,b-2,z,height-1,color);skin(0);
     if(p.style==='yard'||p.style==='scrap'){
@@ -1779,7 +1803,8 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
  }
  // A fence or parking bay belongs to a side of the building. Switching
  // either with the viewer made a whole row jump across the street.
- function frontage({style,x,y,w,h}){
+ function frontage({style,x,y,w,h,baseZ=0}){
+  const facade=(x,y,dx,dy)=>(u,z,d=0)=>[x+dx*d-dy*u,y+dy*d+dx*u,z+baseZ];
   for(const d of [-1,1]){
    if(style==='forest'||style==='pine'||style==='camp'){
     const at=facade(x+w*.5,y+(d+1)*h/2,0,d);
@@ -2140,21 +2165,24 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
  if(!hardware){
   for(const h of s.hills||[])drawHill(h);
   if(mall)for(const h of s.hazards)if(h.kind==='tram')tramRails(h);
-  if(iron&&visible(-1180,460,330))trestle();
-  if(lot&&visible(2235,160,214))marquee();
+  if(iron&&visible(-1180,460,330))leaning(0,trestle);
+  if(lot&&visible(2235,160,214))leaning(0,marquee);
   if(mall&&visible(635,-350,1220))trackSigns();
-  if(park&&visible(-1190,305,457))trackPrints();
+  if(park&&visible(-1190,305,457))leaning(0,trackPrints);
   if(pier){pierDeck();pierLights();}
   if(air)airLights();
-  powerLines();perimeter();
+  leaning(0,powerLines);leaning(0,perimeter);
   for(const b of s.bridges)bridge(b);
-  for(const t of lamps(s))if(visible(t.x,t.y,125)&&!(t.owner&&obstructs(t.owner)))fixture(t);
+  for(const t of lamps(s))if(visible(t.x,t.y,125)&&!(t.owner&&obstructs(t.owner))){
+   if(t.owner&&leans.has(t.owner.style))leaning(t.owner.baseZ||0,()=>fixture(t));else fixture(t);
+  }
  }
  for(const p of s.props){
   if(p.feature!=='shutter'&&(!p.style||hardware&&p.style!=='lake'&&p.style!=='pool'&&p.style!=='slag'))continue;
   if(!visible(p.x+p.w/2,p.y+p.h/2,Math.hypot(p.w,p.h)/2+65)||obstructs(p))continue;
   if(p.feature==='shutter')raised(p.baseZ,()=>shutter(p));
   else if(p.style==='lake'||p.style==='pool'||p.style==='slag')raised(p.baseZ,()=>{bluffs(p);frontage(p);});
+  else if(leans.has(p.style))leaning(p.baseZ||0,()=>{building(p);frontage(p);});
   else{building(p);frontage(p);}
  }
  if(iron&&steam&&!quiet)for(const p of s.props){
