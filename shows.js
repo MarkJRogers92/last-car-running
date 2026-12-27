@@ -4,7 +4,10 @@
 (function(root){
 'use strict';
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),TAU=2*Math.PI;
-const Airfield=typeof module==='object'?require('./airfield.js'):root.LCRAirfield;
+// Do these two stand on the same level? On hills each is measured from the
+// ground under it.
+const level=(s,a,b,most=28)=>(Arenas?.apart?Arenas.apart(s,a,b):Math.abs((a.z||0)-(b.z||0)))<=most;
+const Arenas=typeof module==='object'?require('./arenas.js'):root.LCRArenas,Airfield=typeof module==='object'?require('./airfield.js'):root.LCRAirfield;
 const SHOWS={
  fossil:{kind:'eruption',name:'ERUPTION',call:'ERUPTION. WATCH THE SKY',color:'#ff6a2a',warn:3.6},
  ironworks:{kind:'crane',name:'CRANE DROP',call:'CRANE DROP. WATCH THE SHADOWS',color:'#ffb347',warn:3},
@@ -124,9 +127,12 @@ function target(s,i,t){
  const a=p.a+(rnd(s)-.5)*2.6,d=170+rnd(s)*380;
  return {x:p.x+p.vx*t*.6+Math.cos(a)*d,y:p.y+p.vy*t*.6+Math.sin(a)*d,z:null};
 }
+const corners=(s,x,y,w,h)=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>Arenas.terrainAt(s,x+u*w/2,y+v*h/2).z);
 // A container needs open, level ground that no route or pickup depends on.
 function roomFor(s,x,y,w,h){
  const l=x-w/2,t=y-h/2,gap=(p,m)=>l-m<p.x+(p.w||0)&&l+w+m>p.x&&t-m<p.y+(p.h||0)&&t+h+m>p.y;
+ // On real hills it needs a fairly level spot too.
+ if(Arenas?.rolling?.(s)){const z=corners(s,x,y,w,h);if(Math.max(...z)-Math.min(...z)>17)return false;}
  return inside(s,x,y,120)&&!s.props.some(p=>!p.broken&&gap(p,40))&&!s.pickups.some(p=>gap(p,42))&&
   !(s.portals||[]).some(p=>gap(p,120))&&!(s.pads||[]).some(p=>gap(p,150))&&!(s.hazards||[]).some(p=>p.kind!=='wheel'&&Math.hypot(p.x-x,p.y-y)<(p.r||60)+90);
 }
@@ -138,7 +144,7 @@ function hit(s,q,c,amount,x,y,api,wait){
  return true;
 }
 function blast(s,q,k,r,power,api){
- for(const c of s.cars)if(c.hp>0&&Math.abs((c.z||0)-k.z)<=28&&Math.hypot(c.x-k.x,c.y-k.y)<=r&&!q.hurt.includes(c.id))q.hurt.push(c.id);
+ for(const c of s.cars)if(c.hp>0&&level(s,c,k)&&Math.hypot(c.x-k.x,c.y-k.y)<=r&&!q.hurt.includes(c.id))q.hurt.push(c.id);
  if(s.explore)api.event('blast',k.x,k.y,-1);
  else api.blast({x:k.x,y:k.y,z:k.z,r,maxDmg:power,owner:-1,kind:q.kind,ignite:true});
 }
@@ -146,7 +152,7 @@ function blast(s,q,k,r,power,api){
 function thump(s,q,k,api){
  for(const c of s.cars){
   const dx=c.x-k.x,dy=c.y-k.y,d=Math.max(1,Math.hypot(dx,dy));
-  if(!c.hp||Math.abs((c.z||0)-k.z)>28||d>124)continue;
+  if(!c.hp||!level(s,c,k)||d>124)continue;
   const m=(1-d/124)*300/(c.spec.mass||1);
   if(hit(s,q,c,Math.max(6,40*(1-d/150)),k.x,k.y,api,.5)){c.vx+=dx/d*m;c.vy+=dy/d*m;}
  }
@@ -169,10 +175,13 @@ function step(s,dt,api){
   const rock=q.kind==='eruption',fall=rock?BOMB.fall:2.1;
   if(q.left>0&&s.time>=q.due){
    const i=q.count=(q.count||0)+1;q.left--;q.due=s.time+(rock?.48:.9);
-   for(let n=0;n<26;n++){
+   // Level spots are rarer in the hills, so it looks longer there.
+   const hills=!rock&&!!Arenas?.rolling?.(s);
+   for(let n=0;n<(hills?90:26);n++){
     const o=target(s,n<8?i-1:2,fall),w=i%2?104:48,h=i%2?48:104;
     if(!inside(s,o.x,o.y,60)||(rock?walled(s,o.x,o.y,8):o.z!==null||!roomFor(s,o.x,o.y,w,h)||q.marks.some(k=>Math.hypot(k.x-o.x,k.y-o.y)<150)))continue;
-    q.marks.push({x:o.x,y:o.y,z:o.z??api.floor(o.x,o.y),r:rock?BOMB.r:92,from:s.time,at:s.time+fall,...(rock?{}:{w,h})});break;
+    // It digs in on the high side, so no corner hangs in the air.
+    q.marks.push({x:o.x,y:o.y,z:hills?Math.min(...corners(s,o.x,o.y,w,h)):o.z??api.floor(o.x,o.y),r:rock?BOMB.r:92,from:s.time,at:s.time+fall,...(rock?{}:{w,h})});break;
    }
   }
   for(const k of q.marks)if(!k.down&&s.time>=k.at){
@@ -277,7 +286,7 @@ function flee(s,c,care=1){
  if(q.marks){
   for(const k of q.marks){
    const t=k.at-s.time;
-   if(k.down||t>1.15*care||Math.abs((c.z||0)-k.z)>28)continue;
+   if(k.down||t>1.15*care||!level(s,c,k))continue;
    const o=ahead(c,Math.min(t,.7));
    if(Math.min(Math.hypot(c.x-k.x,c.y-k.y),Math.hypot(o.x-k.x,o.y-k.y))<k.r+26)return away(k.x,k.y);
   }
@@ -295,7 +304,7 @@ function cue(s){
  const q=s.show,p=s.cars[0];
  if(!q||s.explore||!p.hp||q.d<0)return '';
  if(q.marks){
-  const near=q.marks.find(k=>{const t=k.at-s.time;if(k.down||Math.abs((p.z||0)-k.z)>28)return false;const o=ahead(p,Math.max(0,t));return Math.min(Math.hypot(p.x-k.x,p.y-k.y),Math.hypot(o.x-k.x,o.y-k.y))<k.r+14;});
+  const near=q.marks.find(k=>{const t=k.at-s.time;if(k.down||!level(s,p,k))return false;const o=ahead(p,Math.max(0,t));return Math.min(Math.hypot(p.x-k.x,p.y-k.y),Math.hypot(o.x-k.x,o.y-k.y))<k.r+14;});
   return near?q.kind==='eruption'?'FALLING ROCK. MOVE':'CONTAINER ABOVE. MOVE':'';
  }
  if(!flee(s,p))return '';

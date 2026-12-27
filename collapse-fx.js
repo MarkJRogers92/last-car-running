@@ -17,6 +17,13 @@ function geometry(raw){
  }
  m={vertices,panels};decoded.set(raw,m);return m;
 }
+// The same drawing tools for a scene laid out from height 0, on ground z high.
+function raise(k,z){
+ return {...k,cam:{...k.cam,z:k.cam.z-z},face:(pts,...look)=>k.face(pts.map(p=>[p[0],p[1],p[2]+z]),...look),
+  box:(x,y,w,h,low,...rest)=>k.box(x,y,w,h,low+z,...rest),halo:(p,...look)=>k.halo([p[0],p[1],p[2]+z],...look),
+  sign:(text,x,y,low,...look)=>k.sign(text,x,y,low+z,...look),shade:k.shade&&((x,y,low,...rest)=>k.shade(x,y,low+z,...rest))};
+}
+const under=(s,x,y)=>root.LCRArenas?.rolling?.(s)?root.LCRArenas.terrainAt(s,x,y).z:0;
 // Vertices and face loops are reused. The two renderers consume the
 // transformed points immediately, before the next instance is placed.
 function prop(k,key,x,y,z,a=0,tip=0,scale=1,squash=1,shade=1,paint){
@@ -86,6 +93,9 @@ function movingLandmark(q,k,t){
  const item=k.s.structures?.find(it=>it.mesh===q.mesh);
  if(!item||!root.LCRStreets?.placed||!t)return;
  const {x,y,z}=item,park=q.arena==='fossil',home=q.arena==='suburbs';
+ // On real hills a landmark's own height is measured from the ground under it.
+ const low=under(k.s,x,y);
+ if(low)k=raise(k,low);
  if(t>=1&&!home&&q.mesh!=='mast')return;
  // Each bank of ribs has its own hinge. The taller centre bones break
  // slightly later, carrying the backbone to the pavement.
@@ -327,7 +337,8 @@ function draw(q,t,k){
  if(t&&q.mesh&&d<1680)movingLandmark(q,k,t);
  if(d>1540)return;
  const compact=k.quiet&&t?3:age;
- acts[q.arena]?.(q,k,t,compact,obstructed);
+ const low=q.arena==='fossil'||q.arena==='ironworks'?under(s,q.x,q.y):0;
+ acts[q.arena]?.(q,low?raise(k,low):k,t,compact,obstructed);
  if(!hit&&!obstructed&&!['suburbs','mall','drivein'].includes(q.arena))switchgear(q,k);
  if(age>=0){
   if(q.arena==='drivein')for(let i=0;i<9;i++){

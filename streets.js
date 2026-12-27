@@ -155,6 +155,8 @@ function surface(s){
  for(const p of s.props)if(p.style==='slag')for(const i of [26,58,96,140]){g.fillStyle='#002c00';g.fillRect(p.x-i,p.y-i,p.w+2*i,p.h+2*i);}
  for(const q of s.structures)pool(q.x,q.y,q.size<200?150:361,q.mesh!=='planet'&&q.mesh!=='arch');
  for(const p of s.portals)pool(p.x,p.y,214,false);
+ // The strip lights and wall lamps under each bridge.
+ for(const b of s.bridges)for(const d of [-1,1])pool(b.x+(b.vertical?0:d*112),b.y+(b.vertical?d*112:0),190,true);
  return cv;
 }
 // Indirect light from shop fronts, windows and the big illuminated landmarks.
@@ -556,10 +558,56 @@ function pavement({s,face,visible,group}){
  }
 }
 const pieces=new WeakMap();
-function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,skin=()=>{},quiet=false,obstructs=()=>false,item,shade,calm=false,fallenMesh,steam}){
+// Yards, rock and woods that follow the slope they stand on.
+const leans=new Set(['stone','forest','pine','cliff','yard','scrap','containers']);
+function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,skin=()=>{},quiet=false,obstructs=()=>false,item,shade,calm=false,fallenMesh,steam,lay}){
  const fixed=!!group;
  const park=s.arena==='fossil',lot=s.arena==='drivein',iron=s.arena==='ironworks',sub=s.arena==='suburbs',pier=s.arena==='pier',air=s.arena==='airport',mall=!park&&!lot&&!iron&&!sub&&!pier&&!air;
  const rand=(n)=>((Math.imul(n,1664525)+1013904223)>>>0)/4294967296;
+ // Draw something as if it stood at height 0, z higher up. Only for what is
+ // drawn every frame: baked scenery is lifted as a whole when it is stored.
+ const rolling=!!root.LCRArenas?.rolling?.(s);
+ function raised(z,paint){
+  if(!z)return paint();
+  const was=[cam,face,box,ground,halo,panel,sign],up=pts=>pts.map(p=>[p[0],p[1],p[2]+z]);
+  cam={...cam,z:cam.z-z};
+  face=(pts,...look)=>was[1](up(pts),...look);
+  box=(x,y,w,h,low,...rest)=>was[2](x,y,w,h,low+z,...rest);
+  ground=(x,y,w,h,low,...rest)=>was[3](x,y,w,h,low+z,...rest);
+  halo=(p,...look)=>was[4]([p[0],p[1],p[2]+z],...look);
+  panel=(pts,name)=>was[5](up(pts),name);
+  sign=(text,x,y,low,...look)=>was[6](text,x,y,low+z,...look);
+  try{return paint();}finally{[cam,face,box,ground,halo,panel,sign]=was;}
+ }
+ // Pieces that fall over come to rest on the slope beside them.
+ function strewn(z,paint){
+  const was=[face,box],lift=(x,y)=>root.LCRArenas.terrainAt(s,x,y).z-z;
+  face=(pts,...look)=>was[0](pts.map(p=>[p[0],p[1],p[2]+lift(p[0],p[1])]),...look);
+  box=(x,y,w,h,low,...rest)=>was[1](x,y,w,h,low+lift(x+w/2,y+h/2),...rest);
+  try{paint();}finally{[face,box]=was;}
+ }
+ // Without WebGL no scenery is stored and laid on the land, so whatever leans
+ // with a hill is lifted here instead, corner by corner. z is the height it
+ // was given as a whole. Long shapes go down in lengths, or their middles
+ // would cut through a crest.
+ function leaning(z,paint){
+  if(!rolling||hardware)return paint();
+  const was=[face,box,ground,halo],up=p=>[p[0],p[1],p[2]+root.LCRArenas.terrainAt(s,p[0],p[1]).z-z];
+  const far=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),mid=(a,b)=>a.map((v,i)=>(v+b[i])/2);
+  face=(pts,...look)=>{
+   const [a,b,c,d]=pts,long=pts.length===4?Math.max(far(a,b),far(c,d)):0,wide=long?Math.max(far(b,c),far(d,a)):0;
+   if(Math.max(long,wide)<=240)return was[0](pts.map(up),...look);
+   const m=long>=wide?mid(a,b):mid(b,c),n=long>=wide?mid(c,d):mid(d,a);
+   for(const half of long>=wide?[[a,m,n,d],[m,b,c,n]]:[[a,b,m,n],[n,m,c,d]])face(half,...look);
+  };
+  ground=(x,y,w,h,low,c,light=1,...look)=>face([[x,y,low],[x+w,y,low],[x+w,y+h,low],[x,y+h,low]],c,light,...look);
+  box=(x,y,w,h,low,t,c)=>{
+   const v=[low,low+t].flatMap(k=>[[x,y,k],[x+w,y,k],[x+w,y+h,k],[x,y+h,k]]);
+   for(const [a,b,d,e,light] of [[0,1,5,4,.67],[1,2,6,5,.94],[2,3,7,6,.77],[3,0,4,7,.53],[4,5,6,7,.98]])face([v[a],v[b],v[d],v[e]],c,light);
+  };
+  halo=(p,...look)=>was[3](up(p),...look);
+  try{return paint();}finally{[face,box,ground,halo]=was;}
+ }
  function stroke(a,b,r,c,lit=false){
   const u=b[0]-a[0],v=b[1]-a[1],w=b[2]-a[2];
   if(fixed){
@@ -732,8 +780,57 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   const aboard=!fixed&&s.bridges[s.cars[0].deck]===b;
   const sheet=(a,c,l,r,h,col)=>deckFace([at(a,l,h),at(a,r,h),at(c,r,h),at(c,l,h)],col,aboard);
   const panelSide=(a,c,v,z,h,col,lit=false)=>face([at(a,v,z),at(c,v,z),at(c,v,h),at(a,v,h)],col,1,false,1,lit?-2:-1,lit);
-  const col=park?'#4ec0ba':lot?'#ff945e':air?'#ffb347':'#75bce3';
+  const col=park?'#4ec0ba':lot?'#ff945e':air?'#ffb347':iron?'#ffa45a':'#75bce3';
   const {half:L,reach:R,r}=b;
+  // A point by its own height above the road below, for walls and beams.
+  const spot=(u,v,z)=>[b.x+(b.vertical?v:u),b.y+(b.vertical?u:v),z];
+  const stone=park?ROCK:iron?BRICK:CONCRETE,wall=park?'#676c60':iron?'#6b4c44':lot?'#6d5a5f':'#5f667b',cap=park?'#83877a':iron?'#84675c':lot?'#8a7276':'#7f879c';
+  // The long side of a ramp: piers, a kerb of darker stone and sunken panels.
+  function flank(a,c,side,i){
+   const top=u=>root.LCRArenas.elevation(b,u),A=top(a),C=top(c),v=side*r,out=k=>v+side*k,low=Math.min(A,C);
+   const plate=(u0,u1,z0,h0,h1,k,color,l=1)=>face([spot(u0,out(k),z0),spot(u1,out(k),z0),spot(u1,out(k),h1),spot(u0,out(k),h0)],color,l);
+   const light=side>0?.95:.82,at=u=>A+(C-A)*(u-a)/(c-a);
+   skin(stone);
+   plate(a,c,0,Math.max(0,A-1),Math.max(0,C-1),0,wall,light);
+   if(low>14)plate(a,c,0,9,9,3,cap,light*.8);
+   if(at(a+8)>30){
+    const h=at(a+8)-13;
+    plate(a+1,a+15,0,h,h,5,cap,light);
+    for(const u of [a+1,a+15])face([spot(u,out(0),0),spot(u,out(5),0),spot(u,out(5),h),spot(u,out(0),h)],cap,light*.7);
+   }
+   const p=a+24,q=c-9,hp=at(p)-24,hq=at(q)-24;
+   if(Math.min(hp,hq)>26){
+    plate(p,q,15,hp,hq,.8,wall,light*.66);
+    // Water has run down from the drains in the kerb above.
+    skin(0);
+    for(const k of [.3,.72]){const u=p+(q-p)*k+i%3*4,h=at(u)-24;face([spot(u,out(1.2),h),spot(u+5,out(1.2),h),spot(u+3.5,out(1.2),h*.42),spot(u+1,out(1.2),h*.34)],'#23252c',1,false,.42,-1);}
+    if(i%2===0){const z=Math.min(hp,hq)*.62+10,m=spot((p+q)/2,out(4),z);box(m[0]-4,m[1]-4,8,8,z-3,7,col);halo(m,40,col,.36);}
+   }
+   skin(0);
+  }
+  // The wall that carries the span, seen by everyone who drives underneath.
+  function abutment(d){
+   const H=b.rise-13,plate=(v0,v1,z0,z1,k,color,l=1,lit=false)=>face([spot(L*d-d*k,v0,z0),spot(L*d-d*k,v1,z0),spot(L*d-d*k,v1,z1),spot(L*d-d*k,v0,z1)],color,l,false,1,lit?-2:0,lit);
+   skin(stone);
+   plate(-r,r,0,b.rise,0,wall,.86);plate(-r,r,H-12,H,6,cap,1);plate(-r,r,0,10,5,cap,.8);
+   for(const v of [-111,-37,37,111]){const m=spot(L*d-d*4,v,0);box(m[0]-(b.vertical?8:5),m[1]-(b.vertical?5:8),b.vertical?16:10,b.vertical?10:16,0,H,cap);}
+   skin(0);
+   for(let v=-r+2,i=0;v<r-12;v+=21,i++)face([spot(L*d-d*5.4,v,1),spot(L*d-d*5.4,v+11,1),spot(L*d-d*5.4,v+18,9.4),spot(L*d-d*5.4,v+7,9.4)],i%2?'#24232b':'#d9a441',.9);
+   for(const v of [-74,0,74]){
+    // A painted band with arrows that run outwards, and a lamp over it.
+    plate(v-27,v+27,24,50,.8,'#23232e',.95);
+    plate(v-27,v+27,22,24,1.1,col,.75);plate(v-27,v+27,50,52,1.1,col,.75);
+    for(const j of [-1,0,1]){const w=v+j*16;face([spot(L*d-d*1.4,w-7,27),spot(L*d-d*1.4,w,27),spot(L*d-d*1.4,w+7,37),spot(L*d-d*1.4,w,47),spot(L*d-d*1.4,w-7,47),spot(L*d-d*1.4,w,37)],col,j?.62:.85);}
+    const m=spot(L*d-d*8,v,65);
+    box(m[0]-(b.vertical?13:3),m[1]-(b.vertical?3:13),b.vertical?26:6,b.vertical?6:26,64,4,'#ffe2ac');halo(m,58,'#ffc983',.40);
+   }
+  }
+  // Beams and strip lights on the underside of the span.
+  function soffit(){
+   const H=b.rise-13;
+   for(let u=-L+34;u<L-20;u+=69){const m=spot(u,-r+3,0);box(m[0],m[1],b.vertical?2*r-6:9,b.vertical?9:2*r-6,H-8,8,'#353b4b');}
+   for(let u=-L+68;u<L-20;u+=138)for(const v of [-62,62]){const m=spot(u,v,H-3);box(m[0]-(b.vertical?3:17),m[1]-(b.vertical?17:3),b.vertical?6:34,b.vertical?34:6,H-4,2,'#fff0cf');halo(spot(u,v,H-9),46,'#ffd9a0',.30);}
+  }
   function section(lo,hi){
    const count=Math.ceil((hi-lo)/85),step=(hi-lo)/count;
    for(let i=0;i<count;i++){
@@ -744,10 +841,11 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
     sheet(a+.2,c,-r+9,-r+13,.55,'#c8b28a');
     sheet(a+.2,c,r-13,r-9,.55,'#c8b28a');
     sheet(a,a+1,-r,r,.5,'#232530');
-    if(lo===-L)sheet(a,c,-r,r,-13,'#1b2130');
+    if(lo===-L)sheet(a,c,-r,r,-13,iron?'#2c2021':lot?'#2a2030':'#1b2130');
     for(const side of [-1,1]){
      const v=side*r;
-     if(lo!==-L){
+     if(lo!==-L&&fixed)flank(a,c,side,i);
+     else if(lo!==-L){
       const p=at(a,v),q=at(c,v);
       face([[p[0],p[1],0],[q[0],q[1],0],q,p],'#424858',side>0?.88:.74);
      }
@@ -761,11 +859,13 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    }
    if(lo===-L){
     for(const t of [-1,1])stroke(at(-L,t*r,-14),at(L,t*r,-14),2.2,col,true);
+    if(fixed)soffit();
     return;
    }
    const d=lo===L?1:-1,u=L*d;
-   face([at(u,-r,-b.rise),at(u,r,-b.rise),at(u,r),at(u,-r)],'#373947',.9);
-   for(const j of [-95,0,95])stroke(at(u,j,-b.rise),at(u,j,0),7.5,'#55596a');
+   if(fixed)abutment(d);
+   else face([at(u,-r,-b.rise),at(u,r,-b.rise),at(u,r),at(u,-r)],'#373947',.9);
+   if(!fixed)for(const j of [-95,0,95])stroke(at(u,j,-b.rise),at(u,j,0),7.5,'#55596a');
    for(let j=0;j<3;j++){
     const a=d*(R+40+j*53);
     for(const t of [-1,1])face([at(a,t*29,.35),at(a-13*d,0,.35),at(a-22*d,0,.35),at(a-9*d,t*29,.35)],col,1,true,.91,0,true);
@@ -901,15 +1001,46 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   }
   skin(0);
  }
+ // One side of a shipping container: rails and corner posts all round, then a
+ // pair of doors with their locking bars, or ribs with the owner's mark.
+ function container(at,run,z,H,color,doors,n){
+  const bar=(u,v,w,h,c,d,k=1)=>rect(at,u,z+v,w,h,c,d,false,k);
+  skin(STEEL);
+  if(!doors)for(let m=Math.max(3,Math.round(run/17)),i=0;i<m;i++)bar(-run/2+(i+.22)*run/m,4,run/m*.52,H-9,color,1,i%2?.74:.80);
+  for(const v of [0,H-5])bar(-run/2,v,run,4.2,color,1.8,.55);
+  for(const u of [-run/2,run/2-5])bar(u,0,5,H-1,color,2,.62);
+  skin(0);
+  if(doors){
+   bar(-.9,4,1.8,H-9,'#15141a',1.2);
+   for(const u of [-.37,-.13,.13,.37]){bar(u*run-1.1,3,2.2,H-7,'#a5a1a8',2.6,.85);bar(u*run-(u<0?1:7),H*.36,8,2.6,'#d3cdc6',3.4);}
+   bar(run*.17,H*.62,run*.14,H*.17,'#d8d2c4',1.6);bar(-run*.32,H*.62,run*.12,H*.11,'#e2a43c',1.6);
+   return;
+  }
+  const paint=['#e9dcc3','#f0b64c','#dfe5ea'][n%3],k=n%2?-1:1,w=Math.min(46,run*.28);
+  if(n%4<2){for(let i=0;i<3;i++)bar(k*run*.22-w/2,H*(.30+i*.15),w*(1-i*.18),H*.085,paint,1.6,.88);}
+  else face(STAR.map(([u,v])=>at(k*run*.22+u*H*.26,z+H*.5+v*H*.26,1.7)),paint,.88,false,1,-.4);
+  // The number stencilled near the top corner.
+  for(let i=0;i<6;i++)if(i!==3)bar(-k*run*.38+i*4.6-14,H*.72,3,H*.10,'#e8e0d0',1.6,.8);
+ }
  function freight(p){
-  const {x,y,w,h}=p,cols=Math.max(1,Math.ceil(w/182)),rows=Math.max(1,Math.ceil(h/124));
+  const {x,y,w,h}=p,bz=p.baseZ||0,cols=Math.max(1,Math.ceil(w/182)),rows=Math.max(1,Math.ceil(h/124));
   for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
    const n=Math.abs(x+y+i*23+j*85),a=w/cols,b=h/rows,X=x+a*i,Y=y+b*j;
    if(i&&j&&i<cols-1&&j<rows-1)continue;
    const stacks=p.style==='yard'||p.style==='scrap'?1+n%5:1+n%2;
    for(let k=0;k<stacks;k++){
-    const height=p.style==='yard'||p.style==='scrap'?21:51,z=k*height;
+    const height=p.style==='yard'||p.style==='scrap'?21:51,z=bz+k*height;
     const color=(p.style==='scrap'?['#6e3b2e','#4d403d','#7a5233','#5c382c','#3e3537']:['#854442','#495773','#846a3c','#396366','#714557'])[(n+k*3)%5];
+    if(fixed&&p.style==='containers'){
+     // Those on top were set down by a crane, never quite in line.
+     const e=k?3+n%9:1,f=k?2+(n>>2)%6:1,g=k?3+(n>>1)%7:1,cx=X+(e+a-g)/2,cy=Y+b/2,A=a-e-g,B=b-2*f;
+     skin(STEEL);box(X+e,Y+f,A,B,z,height-1,color);skin(0);
+     for(const d of [-1,1]){
+      if(j===(d<0?0:rows-1))container(facade(cx,cy+d*B/2,0,d),A,z,height,color,A<B,n+k);
+      if(i===(d<0?0:cols-1))container(facade(cx+d*A/2,cy,d,0),B,z,height,color,B<=A,n+k+1);
+     }
+     continue;
+    }
     skin(STEEL);box(X+1,Y+1,a-2,b-2,z,height-1,color);skin(0);
     if(p.style==='yard'||p.style==='scrap'){
      box(X+a*.21,Y+4,a*.6,b-8,z+height-4,8,'#354151');
@@ -1704,8 +1835,8 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   const {x,y}=p,bz=p.z||0;
   if(!visible(x,y,110))return;
   const t=time*1.6,pt=(i,r,z)=>[x+r*Math.cos(i),y+r*Math.sin(i),bz+z];
-  const pulse=.6+.37*Math.sin(t*2);
-  for(let i=0;i<24;i++){
+  const pulse=.6+.37*Math.sin(t*2),lie=lay&&rolling?draw=>lay(x,y,bz,draw):draw=>draw();
+  lie(()=>{for(let i=0;i<24;i++){
    const a=i*TAU/24,b=a+TAU/24;
    face([pt(a,15,.52),pt(b,15,.52),pt(b,62,.52),pt(a,62,.52)],'#6642b5',1,false,.52);
    face([pt(a,52,.63),pt(b-.04,52,.63),pt(b-.04,64,.63),pt(a,64,.63)],i%2?'#d29aff':'#7c68eb',1,false,1,0,true);
@@ -1713,7 +1844,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    const z=(t*16+i*9)%112;
    stroke(pt(a+t*.44,41,z),pt(b+t*.44,39,z+24),1.45,'#b879ff',true);
    face([pt(a,52,1),pt(b,52,1),pt(b,43,82),pt(a,43,82)],'#9762ff',1,false,.13*pulse);
-  }
+  }});
   halo([x,y,bz+25],68,'#9e49ff',.55);
   sign('SHORTCUT',x,y,bz+118,'#dcacff',1.02,s.props,710);
  }
@@ -1757,7 +1888,8 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
  }
  // A fence or parking bay belongs to a side of the building. Switching
  // either with the viewer made a whole row jump across the street.
- function frontage({style,x,y,w,h}){
+ function frontage({style,x,y,w,h,baseZ=0}){
+  const facade=(x,y,dx,dy)=>(u,z,d=0)=>[x+dx*d-dy*u,y+dy*d+dx*u,z+baseZ];
   for(const d of [-1,1]){
    if(style==='forest'||style==='pine'||style==='camp'){
     const at=facade(x+w*.5,y+(d+1)*h/2,0,d);
@@ -2118,27 +2250,33 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
  if(!hardware){
   for(const h of s.hills||[])drawHill(h);
   if(mall)for(const h of s.hazards)if(h.kind==='tram')tramRails(h);
-  if(iron&&visible(-1180,460,330))trestle();
-  if(lot&&visible(2235,160,214))marquee();
+  if(iron&&visible(-1180,460,330))leaning(0,trestle);
+  if(lot&&visible(2235,160,214))leaning(0,marquee);
   if(mall&&visible(635,-350,1220))trackSigns();
-  if(park&&visible(-1190,305,457))trackPrints();
+  if(park&&visible(-1190,305,457))leaning(0,trackPrints);
   if(pier){pierDeck();pierLights();}
   if(air)airLights();
-  powerLines();perimeter();
+  leaning(0,powerLines);leaning(0,perimeter);
   for(const b of s.bridges)bridge(b);
-  for(const t of lamps(s))if(visible(t.x,t.y,125)&&!(t.owner&&obstructs(t.owner)))fixture(t);
+  for(const t of lamps(s))if(visible(t.x,t.y,125)&&!(t.owner&&obstructs(t.owner))){
+   if(t.owner&&leans.has(t.owner.style))leaning(t.owner.baseZ||0,()=>fixture(t));else fixture(t);
+  }
  }
  for(const p of s.props){
   if(p.feature!=='shutter'&&(!p.style||hardware&&p.style!=='lake'&&p.style!=='pool'&&p.style!=='slag'))continue;
   if(!visible(p.x+p.w/2,p.y+p.h/2,Math.hypot(p.w,p.h)/2+65)||obstructs(p))continue;
-  if(p.feature==='shutter')shutter(p);
+  if(p.feature==='shutter')raised(p.baseZ,()=>shutter(p));
+  else if(p.style==='lake'||p.style==='pool'||p.style==='slag')raised(p.baseZ,()=>{bluffs(p);frontage(p);});
+  else if(leans.has(p.style))leaning(p.baseZ||0,()=>{building(p);frontage(p);});
   else{building(p);frontage(p);}
  }
  if(iron&&steam&&!quiet)for(const p of s.props){
   if(p.style!=='foundry'&&p.style!=='smelter'||obstructs(p))continue;
   chimneys(p,(x,y,roof,top,i)=>{if(i!==1&&visible(x,y,120))steam(x,y,top);});
  }
- for(const p of s.props)if(p.feature==='breakable'||p.feature==='pump')breakable(p);
+ for(const p of s.props)if(p.feature==='breakable'||p.feature==='pump'){
+  if(p.broken&&rolling)strewn(p.baseZ||0,()=>breakable(p));else breakable(p);
+ }
  // Emergency lanterns are restricted to nearby poles. Their low, slow
  // pulse leaves the horizon and road markings legible during an outage.
  const outage=s.air?.dim||0;
@@ -2153,7 +2291,8 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   }
  }
  chaseLights();
- for(const q of s.structures)if(q.mesh!==fallenMesh)tower(q);
+ // On real hills a landmark's own height is measured from the ground under it.
+ for(const q of s.structures)if(q.mesh!==fallenMesh)raised(rolling?root.LCRArenas.terrainAt(s,q.x,q.y).z:0,()=>tower(q));
  for(const p of s.portals)shortcut(p);
 }
 // How far a front stands out from its wall, and the height where that trim

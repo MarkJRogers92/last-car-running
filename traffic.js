@@ -107,7 +107,7 @@ function beginConvoy(s,id=s.arena||'mall',opts={}){
 function allied(s,a,b){const q=s.convoy;return !!q&&a!==b&&q.team[a]!==undefined&&q.team[a]===q.team[b];}
 function event(s,type,data){s.events.push({type,...data});}
 function present(s,c,q){
- return c.hp>0&&!(c.safeUntil>s.time)&&!c.flight&&Math.abs((c.z||0)-q.zone.z)<32&&dist(c,q.zone)<q.zone.r;
+ return c.hp>0&&!(c.safeUntil>s.time)&&!c.flight&&A.apart(s,c,q.zone)<32&&dist(c,q.zone)<q.zone.r;
 }
 function towards(s,c,p,aim){
  const via=A.route(s,c,p),t=via&&dist(c,via)>50?via:p;

@@ -92,11 +92,31 @@ function meetRecord(raw){
  }
  return {wins,times,radio:count(raw?.radio)};
 }
-function loadCareer(){
- try{const raw=window.localStorage?.getItem(CAREER_KEY);if(raw){const d=JSON.parse(raw);if(d&&typeof d==='object')return {signal:Signal?Signal.read(d.signal):d.signal,crowns:Number.isSafeInteger(d.crowns)&&d.crowns>0?d.crowns:0,fuseWins:Number.isSafeInteger(d.fuseWins)&&d.fuseWins>0?d.fuseWins:0,sprints:Sprint?Sprint.records(d.sprints,W.GARAGE.length):(d.sprints&&typeof d.sprints==='object'&&!Array.isArray(d.sprints)?d.sprints:{}),driverWins:carCounts(d.driverWins),driverOutfits:carCounts(d.driverOutfits),mastery:carCounts(d.mastery),signatures:carCounts(d.signatures),meets:meetRecord(d.meets),defeats:carCounts(d.defeats),rushBest:Number.isSafeInteger(d.rushBest)?limit(d.rushBest,0,3):0,mutWins:Number.isSafeInteger(d.mutWins)&&d.mutWins>0?d.mutWins:0,bestScore:d.bestScore||0,totalWrecks:d.totalWrecks||0,bestWave:d.bestWave||0,clearedCars:Array.isArray(d.clearedCars)?d.clearedCars:[],arenaRanks:d.arenaRanks||{},lesson:d.lesson===true,grudges:loadGrudges(d.grudges),rematches:loadGrudges(d.rematches),records:recordBook(d.records),rivals:loadRivals(d.rivals),daily:d.daily&&typeof d.daily==='object'?d.daily:null};}}catch(_){}
- return {signal:Signal?.read(),crowns:0,fuseWins:0,sprints:{},driverWins:carCounts(),driverOutfits:carCounts(),mastery:carCounts(),signatures:carCounts(),meets:meetRecord(),defeats:carCounts(),rushBest:0,mutWins:0,bestScore:0,totalWrecks:0,bestWave:0,clearedCars:[],arenaRanks:{},lesson:false,grudges:{},rematches:{},records:recordBook(),rivals:loadRivals(),daily:null};
+const GROUND=95,goldRun=(id,r)=>!!Sprint&&[r,r?.rev].some(q=>q?.splits&&Sprint.medal(id,q.splits.at(-1))==='Gold');
+function pastRuns(raw){
+ const list=a=>Array.isArray(a)?[...new Set(a.filter(id=>W.ARENAS.some(q=>q.id===id)))]:[];
+ return {sprint:list(raw?.sprint),gold:list(raw?.gold)};
 }
-let career=loadCareer();
+function loadCareer(){
+ try{const raw=window.localStorage?.getItem(CAREER_KEY);if(raw){const d=JSON.parse(raw);if(d&&typeof d==='object')return {signal:Signal?Signal.read(d.signal):d.signal,crowns:Number.isSafeInteger(d.crowns)&&d.crowns>0?d.crowns:0,fuseWins:Number.isSafeInteger(d.fuseWins)&&d.fuseWins>0?d.fuseWins:0,sprints:Sprint?Sprint.records(d.sprints,W.GARAGE.length):(d.sprints&&typeof d.sprints==='object'&&!Array.isArray(d.sprints)?d.sprints:{}),driverWins:carCounts(d.driverWins),driverOutfits:carCounts(d.driverOutfits),mastery:carCounts(d.mastery),signatures:carCounts(d.signatures),meets:meetRecord(d.meets),defeats:carCounts(d.defeats),rushBest:Number.isSafeInteger(d.rushBest)?limit(d.rushBest,0,3):0,mutWins:Number.isSafeInteger(d.mutWins)&&d.mutWins>0?d.mutWins:0,bestScore:d.bestScore||0,totalWrecks:d.totalWrecks||0,bestWave:d.bestWave||0,clearedCars:Array.isArray(d.clearedCars)?d.clearedCars:[],arenaRanks:d.arenaRanks||{},lesson:d.lesson===true,grudges:loadGrudges(d.grudges),rematches:loadGrudges(d.rematches),records:recordBook(d.records),rivals:loadRivals(d.rivals),daily:d.daily&&typeof d.daily==='object'?d.daily:null,ground:d.ground===GROUND?GROUND:0,past:pastRuns(d.past)};}}catch(_){}
+ return {signal:Signal?.read(),crowns:0,fuseWins:0,sprints:{},driverWins:carCounts(),driverOutfits:carCounts(),mastery:carCounts(),signatures:carCounts(),meets:meetRecord(),defeats:carCounts(),rushBest:0,mutWins:0,bestScore:0,totalWrecks:0,bestWave:0,clearedCars:[],arenaRanks:{},lesson:false,grudges:{},rematches:{},records:recordBook(),rivals:loadRivals(),daily:null,ground:GROUND,past:pastRuns()};
+}
+// These arenas were flat until Build 95. Times set there can no longer be
+// compared, so they make way. What they unlocked still counts, in `past`.
+function resetGround(c){
+ if(c.ground===GROUND)return c;
+ for(const id of ['fossil','drivein','suburbs','ironworks']){
+  const old=c.sprints[id];
+  if(old){
+   c.past.sprint.push(id);
+   if(goldRun(id,old))c.past.gold.push(id);
+   delete c.sprints[id];
+  }
+  for(const key of Object.keys(c.meets.times))if(key.startsWith(id+'-'))delete c.meets.times[key];
+ }
+ c.ground=GROUND;return c;
+}
+let career=resetGround(loadCareer());
 const drivers=window.LCRDrivers?.create($,W.GARAGE,career,pick,saveCareer);
 const archive=window.LCRTapes?.create($,window.LCRDrivers?.cast,drivers,career.signal,audio,saveCareer,
  ()=>({arena,choice,state,mode,full:full&&!rivalMatch}),
@@ -171,8 +191,8 @@ const ranked=(c,set)=>Object.values(c.arenaRanks).filter(r=>set.includes(r)).len
 const feats={
  even:{have:c=>c.records?.filter(q=>q.settled>0).length||0,text:n=>n===1?'Get even in a rematch':'Get even with '+n+' different rematch rivals'},
  crown:{have:c=>c.crowns,text:n=>n===1?'Win a crown bounty':'Win '+n+' crown bounties'},
- sprint:{have:c=>Object.keys(c.sprints||{}).length,text:n=>n===1?'Finish a Night Sprint':'Finish Night Sprint in '+(n===6?'six':n)+' arenas'},
- sprintGold:{have:c=>!Sprint?0:Object.entries(c.sprints||{}).filter(([id,r])=>[r,r?.rev].some(q=>q?.splits&&Sprint.medal(id,q.splits.at(-1))==='Gold')).length,text:n=>n>1?'Earn Sprint Gold in '+n+' arenas':'Earn Gold in a Night Sprint'},
+ sprint:{have:c=>new Set([...Object.keys(c.sprints||{}),...c.past?.sprint||[]]).size,text:n=>n===1?'Finish a Night Sprint':'Finish Night Sprint in '+(n===6?'six':n)+' arenas'},
+ sprintGold:{have:c=>!Sprint?0:new Set([...Object.keys(c.sprints||{}).filter(id=>goldRun(id,c.sprints[id])),...c.past?.gold||[]]).size,text:n=>n>1?'Earn Sprint Gold in '+n+' arenas':'Earn Gold in a Night Sprint'},
  rush:{have:c=>c.rushBest||0,text:()=>'Clear Boss Rush'},
  mutWin:{have:c=>c.mutWins||0,text:()=>'Win a match with any mutator'},
  lesson:{have:c=>Number(c.lesson),text:()=>'Finish the driving lesson'},
@@ -1832,8 +1852,16 @@ function fireSound(){
  for(const c of state.cars)if(c.hp<=0)add(c,.8);else if(c.burning>0)add(c,.6);
  audio.fire(level,level?side/level*.8:0);
 }
+// How high the ground, or the car it happened to, stands at an event.
+function footing(e){
+ const c=state.cars[e.car];
+ const near=c&&Math.hypot(c.x-e.x,c.y-e.y)<60;
+ if(near&&(c.deck>=0||!window.LCRArenas?.rolling?.(state)))return c.z||0;
+ const low=state.hills?.length?window.LCRArenas.terrainAt(state,e.x,e.y).z:0;
+ return near?low+Math.max(0,(c.z||0)-(c.roadZ||0)):low;
+}
 function eventFX(e){
- const {x,y,type}=e;
+ const {x,y,type}=e,base=footing(e);
  if(type==='intercept'&&e.car===0)pushFeed('INTERCEPT · ORDNANCE DESTROYED','win',1.6);
  if(type==='ram'){flash('spark',x,y,13+(state.cars[e.car]?.roadZ||0),.36,'#ffbe63');if(e.car===0||Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<260)addShake(.42);}
  if(type==='showStart')addShake(.55);
@@ -1849,29 +1877,38 @@ function eventFX(e){
  if(type==='landed')flash('dust',x,y,2+(state.hills?.length?window.LCRArenas.terrainAt(state,x,y).z:0),.65,'#ffb83e');
  if(type==='smash'||type==='route'||type==='cover'||type==='supply'||type==='backdrop')flash('break',x,y,21+(e.z??(state.hills?.length?window.LCRArenas.terrainAt(state,x,y).z:0)),.57,'#ffd78a');
  if(type==='wreck'){flash('wreck',x,y,18+(state.cars[e.car]?.z||0),.98,'#ff7738',0,e.car);if(e.car===0||Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<620)addShake(e.car===0?1:.68);}
- if(type==='freezeHit')flash('collect',x,y,15,.46,'#79f3ff');
- if(type==='shield')flash('collect',x,y,14,.42,'#70f8ff');
- if(type==='shieldHit')flash('spark',x,y,14,.25,'#86f8ff');
+ if(type==='freezeHit')flash('collect',x,y,15+base,.46,'#79f3ff');
+ if(type==='shield')flash('collect',x,y,14+base,.42,'#70f8ff');
+ if(type==='shieldHit')flash('spark',x,y,14+base,.25,'#86f8ff');
  if(type==='breaker'&&e.car===0)addShake(.32);
  if(type==='mortarFire'&&e.car===0)addShake(.28);
  if(type==='railFire'&&e.car===0)addShake(.36);
- if(type==='emp'){flash('collect',x,y,18,.58,'#64f6ff');if(Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<360)addShake(.55);}
- if(type==='riptide'){flash('collect',x,y,15,.64,'#5fffe5');if(e.car===0)addShake(.22);}
- if(type==='crossfire'){flash('blast',x,y,12,.32,'#ff762f');if(e.car===0)addShake(.33);}
- if(type==='afterburn'){flash('blast',x,y,14,.42,'#ffae42');if(e.car===0)addShake(.44);}
+ if(type==='emp'){flash('collect',x,y,18+base,.58,'#64f6ff');if(Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<360)addShake(.55);}
+ if(type==='riptide'){flash('collect',x,y,15+base,.64,'#5fffe5');if(e.car===0)addShake(.22);}
+ if(type==='crossfire'){flash('blast',x,y,12+base,.32,'#ff762f');if(e.car===0)addShake(.33);}
+ if(type==='afterburn'){flash('blast',x,y,14+base,.42,'#ffae42');if(e.car===0)addShake(.44);}
  if(type==='lightning'){flash('spark',x,y,24+(state.hills?.length?window.LCRArenas.terrainAt(state,x,y).z:0),.44,'#8ceeff');if(Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<520)addShake(.5);}
  if(type==='nova')flash('shock',x,y,14+(state.cars[0].z||0),.6,'#7ff6ff',175);
  if(type==='furnace'){flash('shock',x,y,14+(state.cars[e.car]?.z||0),.75,'#ff7a1f',W.BOSSES.kiln.r);addShake(.6);}
  if(type==='tide'){flash('shock',x,y,14+(state.cars[e.car]?.z||0),.72,'#36f5e6',e.radius||W.BOSSES.tide.r);addShake(.6);}
  if(type==='shatter'){flash('shock',x,y,16+(state.cars[e.car]?.z||0),.55,'#9ff8ff',135);addShake(.45);}
  if(type==='bossRage'){flash('shock',x,y,14+(state.cars[e.car]?.z||0),.6,'#ff4058',130);addShake(.45);}
- if(type==='bossBroken')flash('collect',x,y,20,.6,'#9ff4ff');
+ if(type==='bossBroken')flash('collect',x,y,20+base,.6,'#9ff4ff');
  if(type==='livewire')flash('spark',x,y,18+(state.cars[1]?.roadZ||0),.4,'#ffe66b');
  if(type==='slag'&&Math.hypot(x-state.cars[0].x,y-state.cars[0].y)<420)addShake(.35);
  if(W.supplies[type])flash('collect',x,y,2+(state.cars[e.car]?.roadZ||0),.48,W.supplies[type].color);
- if(type==='land'||type==='launch')flash('dust',x,y,1,.36,'#89e6f1');
- if(type==='charged')flash('collect',x,y,2,.48,'#55f8ff');
- if(type==='transfer')flash('collect',x,y,16,.64,'#c290ff');
+ if(type==='land'||type==='launch'){
+  flash('dust',x,y,1+base,.36,'#89e6f1');
+  // Coming down off a crest: the harder it lands, the more it throws up.
+  if(e.force>0){
+   const c=state.cars[e.car],ca=Math.cos(c.a),sa=Math.sin(c.a);
+   for(const side of [-1,1])flash('plume',x-ca*14-sa*17*side,y-sa*14+ca*17*side,2+base,.5+.3*e.force,'#c9b48e');
+   if(e.force>.45)flash('spark',x+ca*20,y+sa*20,5+base,.34,'#ffc777');
+   if(e.car===0)addShake(.2+.5*e.force);
+  }
+ }
+ if(type==='charged')flash('collect',x,y,2+base,.48,'#55f8ff');
+ if(type==='transfer')flash('collect',x,y,16+base,.64,'#c290ff');
 }
 // Only a credited wreck during live play counts. Settle the old score
 // before nominating another driver, even if the finale keeps simulating.
@@ -4648,7 +4685,7 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
     continue;
    }
    if(k.type==='tagged'||k.type==='lit'){
-    flash('shock',k.x,k.y,13,.47,'#ffad27',85);
+    flash('shock',k.x,k.y,13+footing(k),.47,'#ffad27',85);
     toast(k.type==='lit'?'ROUND '+state.fuse.heat+'. '+state.fuse.span+' SECONDS':!k.car?'YOU HAVE IT!':state.fuse.previous===0?'PASSED! GET CLEAR':carLabel(k.car)+' HAS IT',1.15);
     continue;
    }
@@ -4769,7 +4806,7 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
   }
   if(tell.hidden!==!cue)tell.hidden=!cue;
  }
- if(mode==='playing'){const p=state.cars[0];boosting=!intro&&(!state.sprint||!!state.sprint.ticks)&&!p.flight&&actions.boost&&actions.gas>.1&&p.boost>2;audio?.engine(Math.hypot(p.vx,p.vy),p.hp>0&&!intro,p.type,boosting,p.vy*Math.cos(p.a)-p.vx*Math.sin(p.a),!!p.flight,!!state.night);fireSound();jetSound();
+ if(mode==='playing'){const p=state.cars[0];boosting=!intro&&(!state.sprint||!!state.sprint.ticks)&&!p.flight&&actions.boost&&actions.gas>.1&&p.boost>2;audio?.engine(Math.hypot(p.vx,p.vy),p.hp>0&&!intro,p.type,boosting,p.vy*Math.cos(p.a)-p.vx*Math.sin(p.a),!!p.flight||(p.z||0)-(p.roadZ||0)>10,!!state.night,p.deck>=0?0:p.grade||0);fireSound();jetSound();
   if(boosting)boostHeld+=dt;else{if(wasBoosting&&boostHeld>=.4)audio?.effect?.('blowoff');boostHeld=0;}
   wasBoosting=boosting;
   if(p.hp>0&&!state.explore&&p.hp<p.maxHp*.2&&state.time>=nextLowArmor){nextLowArmor=state.time+2.2;audio?.effect?.('lowArmor');}

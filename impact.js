@@ -87,7 +87,8 @@ function leave(s,c){
   ...(c.fit?{fit:c.fit}:{}),hp:0,born:s.time,vx:c.vx*.36,vy:c.vy*.36,fuel:17,spin:0,
   ...(c.burning>0?{cookAt:s.time+2.4,burnBy:c.burnBy??-1}:{})});
 }
-function pushHulks(s,dt,push,contact,blasts){
+const raw=(s,a,b)=>Math.abs((a.z||0)-(b.z||0));
+function pushHulks(s,dt,push,contact,blasts,apart=raw){
  if(!s.hulks?.length||!contact)return;
  for(const h of s.hulks){
   if(h.cookAt<=s.time&&h.blastAt==null)hulkHit(s,h,h.fuel,h.burnBy,blasts);
@@ -98,7 +99,7 @@ function pushHulks(s,dt,push,contact,blasts){
   }
   if(Math.abs(h.spin)>.001){h.a+=h.spin*dt;h.spin*=Math.exp(-dt*2.9);}
   for(const c of s.cars){
-   if(!c.hp||Math.abs(c.x-h.x)>96||Math.abs(c.y-h.y)>96||Math.abs((c.z||0)-h.z)>31)continue;
+   if(!c.hp||Math.abs(c.x-h.x)>96||Math.abs(c.y-h.y)>96||apart(s,c,h)>31)continue;
    const hit=contact(c,h);if(!hit)continue;
    const {nx,ny,depth}=hit;
    const fraction=c.spec.mass/(c.spec.mass+h.spec.mass*.8);
@@ -117,7 +118,7 @@ function pushHulks(s,dt,push,contact,blasts){
  // A pile-up can shove one shell into another. Resolve each pair once.
  for(let i=0;i<s.hulks.length;i++)for(let j=i+1;j<s.hulks.length;j++){
   const a=s.hulks[i],b=s.hulks[j];
-  if(Math.abs(a.x-b.x)>90||Math.abs(a.y-b.y)>90||Math.abs(a.z-b.z)>31)continue;
+  if(Math.abs(a.x-b.x)>90||Math.abs(a.y-b.y)>90||apart(s,a,b)>31)continue;
   const hit=contact(a,b);if(!hit)continue;
   const {nx,ny,depth}=hit,share=a.spec.mass/(a.spec.mass+b.spec.mass);
   const moved=push(s,a,a.x-nx*depth*(1-share),a.y-ny*depth*(1-share));

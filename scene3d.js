@@ -29,7 +29,45 @@ function view(v){const x=v[0]-cam.x,y=v[1]-cam.y,z=v[2]-cam.z,a=x*F[0]+y*F[1];re
 function clip(vs){const out=[];for(let i=0;i<vs.length;i++){const a=vs[i],b=vs[(i+1)%vs.length],ok=a[2]>=NEAR,next=b[2]>=NEAR;if(ok)out.push(a);if(ok!==next){const t=(NEAR-a[2])/(b[2]-a[2]);out.push([ease(a[0],b[0],t),ease(a[1],b[1],t),NEAR]);}}return out;}
 function screen(p){return [cx+p[0]*f/p[2],cy-p[1]*f/p[2]];}
 function trace(points){ctx.beginPath();for(let i=0;i<points.length;i++){const p=points[i];if(i)ctx.lineTo(p[0],p[1]);else ctx.moveTo(p[0],p[1]);}ctx.closePath();}
+// Marks on the road are drawn as if it were level around (x,y), at height z. On
+// rolling ground each one is cut along the height map and laid on the slope.
+let hug=null;
+function rolls(x,y,z){
+ const H=root.LCRHills,land=scene&&H?.landOf(scene);
+ return land&&Math.abs(H.height(land,x,y)-z)<9?land:null;
+}
+function pressed(pts,x,y,z){
+ const land=rolls(x,y,z),out=[];
+ if(!land)return [pts];
+ root.LCRHills.drape(land,pts.map(p=>[p[0],p[1],p[2]-z]),q=>out.push(Object.freeze(q)));
+ return out;
+}
+function lay(x,y,z,draw){
+ const land=rolls(x,y,z);
+ if(!land)return draw();
+ hug={land,z};
+ try{draw();}finally{hug=null;}
+}
+// The same for painted lines that cover a wide area.
+function onLand(draw){
+ const land=root.LCRHills?.landOf(scene);
+ if(!land)return draw();
+ hug={land,z:0};
+ try{draw();}finally{hug=null;}
+}
+// A round glow is a flat picture that faces the camera, and a slope would cut
+// it off in a straight line. Closer and smaller looks the same and clears it.
+function glowOn(land,p,r,...look){
+ if(!land)return gpu?.halo(p,r,...look);
+ const x=cam.x-p[0],y=cam.y-p[1],z=cam.z-p[2],k=Math.min(.5,2*r/Math.max(1,Math.hypot(x,y,z)));
+ return gpu?.halo([p[0]+x*k,p[1]+y*k,p[2]+z*k],r*(1-k),...look);
+}
+function bend(pts,draw){
+ const q=hug;hug=null;
+ try{root.LCRHills.drape(q.land,pts.map(p=>[p[0],p[1],p[2]-q.z]),draw);}finally{hug=q;}
+}
 function face(pts,c,light=1,instant=false,opacity=1,bias=0,emissive=false){
+ if(hug)return bend(pts,p=>face(p,c,light,instant,opacity,bias,emissive));
  if(gpu)return gpu.face(pts,c,light,opacity,bias,emissive,NEAR);
  let vs=pts.map(view);if(vs.every(x=>x[2]<NEAR)||vs.every(x=>x[2]>horizon+20))return;if(vs.some(x=>x[2]<NEAR))vs=clip(vs);if(vs.length<3)return;const d=vs.reduce((sum,v)=>sum+v[2],0)/vs.length;const a=vs.map(screen);if(a.every(p=>p[0]<-6)||a.every(p=>p[0]>w+6)||a.every(p=>p[1]<-6)||a.every(p=>p[1]>h+6))return;
  if(fullMap){
@@ -135,6 +173,17 @@ function storefront(x,y,width,name,copy,col,side){
  box(a-1,y-width/2,2,width,95,3,col);
  box(a-1,y-width/2,2,width,69,2,col);
  if((cam.x-x)*side<=0)return;
+ // It hangs right over the road, so it has to hold up from under the bumper:
+ // steel panels, a tube along the top and a row of bulbs.
+ const X=x+side*3.4,near=side*.35,to=y-width/2,part=(u,v,z,h,c,d=0,lit=false,l=1)=>face([[X+d*near,to+u,z],[X+d*near,to+v,z],[X+d*near,to+v,h],[X+d*near,to+u,h]],c,l,false,1,-3-d,lit);
+ const bays=Math.round(width/21),bay=width/bays;
+ for(let i=0;i<bays;i++){
+  const u=i*bay;
+  part(u+1,u+bay-1,78,93.5,i%2?'#3b3348':'#42394f',1);part(u+1,u+bay-1,78,79.2,'#1b1722',2);part(u+1,u+bay-1,92.4,93.5,'#665a78',2);
+  for(const v of [u+3,u+bay-4])for(const z of [80.5,90.5])part(v,v+1,z,z+1,'#8d82a0',3);
+  for(const v of [u+bay*.25,u+bay*.75])part(v-.8,v+.8,69.6,71.4,'#ffe1a6',3,true);
+ }
+ part(0,width,94.6,95.8,col,3,true);
  sign(name,a+side*.8,y,84,col,1.26);
  sign(copy,a+side*.9,y,73,'#e8ccb1',.60);
 }
@@ -710,6 +759,7 @@ function drumPanels(X,Y,bz){
  for(const [r,a] of [[2.1,.7],[1.2,3.8]])face(UNIT[10].map(([u,v])=>[X+7.5*Math.cos(a)+r*u,Y+7.5*Math.sin(a)+r*v,bz+30]),'#b9a48c',1,false,1,-1);
 }
 function additiveFace(pts,col,alpha){
+ if(hug)return bend(pts,p=>additiveFace(p,col,alpha));
  if(gpu?.add)gpu.add(pts,col,alpha);
  else face(pts,col,1.25,false,Math.min(.85,alpha*.7),-2,true);
 }
@@ -953,6 +1003,8 @@ function wreckFlight(s,w){
  }
  return p;
 }
+// The floor under a point: the hills where there are any, else what was given.
+function groundAt(s,x,y,z=0){return s.hills?.length&&root.LCRArenas?.terrainAt?root.LCRArenas.terrainAt(s,x,y).z:z;}
 function fragmentFloor(s,p,x,y){
  const bridge=s.bridges?.[p.deck],A=root.LCRArenas;
  if(bridge&&A?.elevation)return A.elevation(bridge,bridge.vertical?y-bridge.y:x-bridge.x);
@@ -1093,10 +1145,10 @@ function fireball(d,time,calm){
    return [[d.x+u*r,d.y+v*r,floor+.8],[d.x+u*(r-4),d.y+v*(r-4),floor+1.4+lift*6]];
   });
   const alpha=heat*(1-phase)*Math.min(1,age*20);
-  for(let i=0;i<edge.length;i++){
+  lay(d.x,d.y,floor,()=>{for(let i=0;i<edge.length;i++){
    const a=edge[i],b=edge[(i+1)%edge.length];
    additiveFace([a[0],b[0],b[1],a[1]],'#ffb45d',alpha*(.19+.33*chance(i*53+seed)));
-  }
+  }});
  }
  // The pressure wave drives dust outward along the ground.
  const ring=calm?4:10-fxLevel*3;
@@ -1135,15 +1187,15 @@ function drawScorch(s,flashes,time){
   if(d.covered)continue;
   if(!d.contours){
    const seed=Math.round(d.x+d.y*3)%991;
-   d.contours=Array.from({length:8},(_,k)=>Object.freeze(Array.from({length:22},(_,i)=>{
+   d.contours=Array.from({length:8},(_,k)=>pressed(Object.freeze(Array.from({length:22},(_,i)=>{
     const th=i*TAU/22,q=d.r*(1.22-k*.135)*(1+.13*Math.sin(th*3+seed)+.09*Math.sin(th*5+seed*2+k*.4)+.05*Math.sin(th*8+seed+k));
     return [d.x+q*Math.cos(th),d.y+q*Math.sin(th),d.z+.18+k*.012];
-   })));
+   })),d.x,d.y,d.z));
   }
   const step=fxLevel?2:1;
   for(let k=0;k<8;k+=step){
    const opacity=(k<5?.13:.17)*fade;
-   face(d.contours[k],k<5?'#120c10':'#070507',1,true,step===1?opacity:opacity*(2-opacity));
+   for(const part of d.contours[k])face(part,k<5?'#120c10':'#070507',1,true,step===1?opacity:opacity*(2-opacity));
   }
  }
 }
@@ -1219,10 +1271,10 @@ function gatherLights(s,flashes,time,quiet,calm){
   push((a.x1+a.x2)*.5,(a.y1+a.y2)*.5,(a.z1+a.z2)*.5,240,a.color||'#66e3ff',1.8*fx,8.5);
  }
  if(s.hazards)for(const h of s.hazards){
-  if(h.kind==='spray')push(h.x,h.y-106,54,283,'#50f3f9',1.44,4);
-  else if(h.kind==='beam')push(h.x,h.y,78,294,'#55ffe3',1.75,5);
+  if(h.kind==='spray')push(h.x,h.y-106,(h.baseZ||0)+54,283,'#50f3f9',1.44,4);
+  else if(h.kind==='beam')push(h.x,h.y,(h.baseZ||0)+78,294,'#55ffe3',1.75,5);
   else if(h.kind==='tram')push(h.cx+h.dir*63,h.y,24,156,'#ffce67',1.45,4);
-  else if(h.kind==='slagVent'&&h.state==='active')push(h.x,h.y,22,260,'#ff5d1f',1.8*fx,7.2);
+  else if(h.kind==='slagVent'&&h.state==='active')push(h.x,h.y,(h.baseZ||0)+22,260,'#ff5d1f',1.8*fx,7.2);
   else if(h.kind==='lightning'&&h.state==='active')push(h.x,h.y,(h.baseZ||0)+24,300,'#7ceeff',2.2*fx,8);
   else if(h.kind==='spotlight'&&h.cx!==undefined)push(h.cx,h.cy,(h.baseZ||0)+30,200,'#ffe89a',1.0,5);
  }
@@ -1256,8 +1308,20 @@ function gatherLights(s,flashes,time,quiet,calm){
 // A fixed field of particles in world space. The nearest copy of each
 // particle wraps only beyond the visible volume, where it has faded out.
 const weatherField=Array.from({length:490},(_,i)=>[chance(i+.05)*500,chance(i+.35)*500,chance(i+.67)*246,chance(i+.96)]);
+// The roofs close enough to keep rain off what the lens can see.
+const nearRoofs=s=>(root.LCRArenas?.roofs?.(s)||[]).filter(r=>cam.x>r[0]-250&&cam.y>r[1]-250&&cam.x<r[2]+250&&cam.y<r[3]+250);
+const under=(r,p)=>p[0]>r[0]&&p[1]>r[1]&&p[0]<r[2]&&p[1]<r[3]&&p[2]<r[4];
+// How much of the space before the lens is open sky, from 0 to 1. The streaks
+// painted over the picture stand for the rain there, so they fade at a roof.
+function openAir(s){
+ const near=nearRoofs(s);if(!near.length)return 1;
+ let open=0;
+ for(let i=0;i<8;i++){const d=6+i*17;if(!near.some(r=>under(r,[cam.x+F[0]*d,cam.y+F[1]*d,cam.z])))open+=1/8;}
+ return open*open;
+}
 // The same field of points, packed closer round the lens so it snows thickly.
 function snowfall(s,p,calm,still){
+ const cover=nearRoofs(s);
  const time=s.time||0,count=Math.floor(490*(calm?.45:1)*(1-fxLevel*.2));
  const wide=w/(2*f),tall=h/(2*f),dx=still?0:p.vx||0,dy=still?0:p.vy||0;
  for(let i=0;i<count;i++){
@@ -1273,7 +1337,9 @@ function snowfall(s,p,calm,still){
   const fade=Math.min(1,(depth-14)/16,(far-Math.hypot(x,y))/32,(high*.5-Math.abs(z))/16,(cam.z+z)/9);
   if(fade<.03)continue;
   // Six corners read as a round flake. It smears past a moving driver.
-  const tip=[cam.x+x,cam.y+y,cam.z+z],size=(.20+.30*k)*(i%3?.8:1.5),alpha=fade*(.40+.42*k),reach=.007,a=R[0]*size,b=R[1]*size;
+  const tip=[cam.x+x,cam.y+y,cam.z+z];
+  if(cover.some(r=>under(r,tip)))continue;
+  const size=(.20+.30*k)*(i%3?.8:1.5),alpha=fade*(.40+.42*k),reach=.007,a=R[0]*size,b=R[1]*size;
   const sx=dx*reach,sy=dy*reach;
   additiveFace([[tip[0]+sx,tip[1]+sy,tip[2]+size],[tip[0]+a*.87+sx*.5,tip[1]+b*.87+sy*.5,tip[2]+size*.5],[tip[0]+a*.87,tip[1]+b*.87,tip[2]-size*.5],
    [tip[0],tip[1],tip[2]-size],[tip[0]-a*.87,tip[1]-b*.87,tip[2]-size*.5],[tip[0]-a*.87+sx*.5,tip[1]-b*.87+sy*.5,tip[2]+size*.5]],'#e2eaff',alpha);
@@ -1324,6 +1390,7 @@ function weather(s,p,storm,calm,still){
  const wet=!(bugs||mill||sand),time=s.time||0;
  const ink=second&&s.arena==='airport'?'#ffcf95':second?(wet?'#a9c6dc':bugs?'#eeff85':pier?'#ffe2b0':'#a9bddb'):pier?'#b3eaff':park?'#9adff3':mill?'#ff8944':s.arena==='airport'?'#cfe0ff':sand?'#ffd39a':bugs?'#eeff85':'#ebbde2';
  const density=s.arena==='airport'?second?1.4:.34:second&&sand?.30:wx?(wet?wx.rain:1-.7*wx.storm):1;
+ const land=root.LCRHills?.landOf(s),cover=wet?nearRoofs(s):[];
  const count=Math.floor((bugs?168:sand?194:mill?260:park?365:490)*density*(calm?.43:1)*(1-fxLevel*.23));
  const dx=still?0:p.vx||0,dy=still?0:p.vy||0;
  const windX=pier?-59:bugs?0:sand?48:19,windY=bugs?0:pier?-49:sand?-24:-13;
@@ -1342,6 +1409,8 @@ function weather(s,p,storm,calm,still){
   if(fade<.03)continue;
   const alpha=fade*(wet?.22+.15*storm:bugs?.65:mill?.64:.34)*(.60+.40*k);
   const tip=[cam.x+x,cam.y+y,cam.z+z];
+  if(land&&tip[2]<root.LCRHills.height(land,tip[0],tip[1])+1)continue;
+  if(cover.some(r=>under(r,tip)))continue;
   if(bugs){
    const pulse=.5+.5*Math.sin(time*(1.3+k)+i*2.3);
    if(gpu?.halo)gpu.halo(tip,1.8+k*1.2,ink,alpha*pulse,true);
@@ -1382,7 +1451,7 @@ function stormFlash(s,mode,reduce){
 }
 function weatherOverlay(s,calm){
  const {wx:weather,second}=skyOf(s);if(!weather)return;
- const fog=limit(weather.fog||0,0,1),rain=calm?0:limit(weather.rain||0,0,1);
+ const fog=limit(weather.fog||0,0,1),rain=calm?0:limit(weather.rain||0,0,1)*openAir(s);
  if(fog>.01){
   ctx.fillStyle='rgba(137,157,170,'+(fog*.09)+')';ctx.fillRect(0,0,w,h);
   for(let i=0;i<3;i++){
@@ -1428,15 +1497,17 @@ function drawSkids(s,time){
   if(line.life<=0||line.deck>=0&&!s.full)continue;
   const dx=line.x2-line.x1,dy=line.y2-line.y1,length=Math.hypot(dx,dy);
   if(length<1||length>260||!visible((line.x1+line.x2)/2,(line.y1+line.y2)/2,length*.5+38))continue;
-  const nx=-dy/length,ny=dx/length,z=Math.max(0,line.z||0)+.24,fade=limit(line.life/3,0,1);
+  const nx=-dy/length,ny=dx/length,mx=(line.x1+line.x2)/2,my=(line.y1+line.y2)/2,z0=line.deck>=0?Math.max(0,line.z||0):groundAt(s,mx,my,Math.max(0,line.z||0)),z=z0+.24,fade=limit(line.life/3,0,1);
   const band=[ [line.x1+nx*12,line.y1+ny*12],[line.x2+nx*12,line.y2+ny*12],
    [line.x2-nx*12,line.y2-ny*12],[line.x1-nx*12,line.y1-ny*12] ];
+  lay(mx,my,z0,()=>{
   face(band.map(([x,y])=>[x,y,z]),'#151719',.92,true,.72*fade);
   const count=Math.max(2,Math.floor(length/24));
   for(let i=0;i<count;i++){
    const a=i/count,b=(i+.56)/count,x=line.x1+dx*a,y=line.y1+dy*a,X=line.x1+dx*b,Y=line.y1+dy*b;
    face([[x+nx*9,y+ny*9,z+.08],[X+nx*9,Y+ny*9,z+.08],[X-nx*9,Y-ny*9,z+.08],[x-nx*9,y-ny*9,z+.08]],i%2?'#ffc83e':'#e42b26',1,true,.94*fade);
   }
+  });
   if(soft&&gpu){gpu.halo([(line.x1+line.x2)*.5,(line.y1+line.y2)*.5,z+3],34,'#ff8f28',.32*fade,true);}
  }
  if(!store?.length)return;
@@ -1463,7 +1534,8 @@ function spillContours(f,z){
   const r=f.r*scale;
   return Object.freeze(spill.map(([u,v])=>[f.x+r*u,f.y+r*v,z+h]));
  };
- const shape={x:f.x,y:f.y,z,r:f.r,soot:sootLayers.map(ring),fire:flameLayers.map(ring)};
+ const shape={x:f.x,y:f.y,z,r:f.r,soot:sootLayers.map(ring),fire:flameLayers.map(ring)},laid=rows=>rows.map(pts=>pressed(pts,f.x,f.y,z));
+ shape.char=laid(shape.soot);shape.glow=laid(shape.fire);
  fireContours.set(f,shape);
  return shape;
 }
@@ -1473,9 +1545,9 @@ function firePools(s,time,quiet,calm){
  for(const f of s.fires){
   if(!visible(f.x,f.y,f.r+45))continue;
   const fade=limit(f.life/1.1,0,1),z=f.z||0;
-  const {soot,fire}=spillContours(f,z);
-  for(let i=0;i<soot.length;i++)face(soot[i],'#1b0e0d',1,true,sootLayers[i][2]*fade);
-  for(let i=0;i<fire.length;i++)additiveFace(fire[i],flameLayers[i][2],flameLayers[i][3]*fade*mul);
+  const {char,glow}=spillContours(f,z);
+  for(let i=0;i<char.length;i++)for(const part of char[i])face(part,'#1b0e0d',1,true,sootLayers[i][2]*fade);
+  for(let i=0;i<glow.length;i++)for(const part of glow[i])additiveFace(part,flameLayers[i][2],flameLayers[i][3]*fade*mul);
   gpu?.halo([f.x,f.y,z+14],f.r*.95,'#ff6628',.28*fade*mul,true);
   if(soft){
    blaze([f.x,f.y,z],calm?4:7,f.r*.62,1.05*fade*mul,{wide:f.r*.72,quiet,seed:Math.round(f.x)%97,floor:z-3});
@@ -1626,29 +1698,29 @@ function drawArcs(s,time,quiet){
   gpu?.halo([mx,my,(a.z1+a.z2)*.5],42,col,.48*alpha,true);
  }
 }
-function waterfall(h,time){
- const {x,y}=h;
+function waterfall(h,time,low){
+ const {x,y}=h,top=low(x,y-226);
  // The static water and stepped rock face are baked. These highlights move
  // from the lip to the spray in front of the basalt, including on Canvas.
  for(let i=0;i<36;i++){
   const t=(i*.618+time*(.62+i%4*.048))%1;
   const u=x+(i<18?-1:1)*(35+i%18*7.75);
-  const v=y-226+53*t*t,z=225*(1-t*t);
+  const v=y-226+53*t*t,z=top+225*(1-t*t);
   additiveFace([[u-2,v,z],[u+3,v,z],[u+4,v+6,z-24],[u-2,v+6,z-24]],'#c2fbff',.6*(1-t*.41));
-  gpu?.halo([u,y-175+36*t,17+t*23],32+t*31,'#abffff',.16*(1-t),true);
+  gpu?.halo([u,y-175+36*t,low(u,y-175+36*t)+17+t*23],32+t*31,'#abffff',.16*(1-t),true);
  }
  for(let j=0;j<12;j++){
   const t=(time*.52+j/12)%1,v=y-166+t*257,w=145-66*t;
-  const row=(i,z)=>[x+i*w/4,v+9*Math.sin(i*2+j)+12*Math.cos(i),z];
+  const row=(i,z)=>{const X=x+i*w/4,Y=v+9*Math.sin(i*2+j)+12*Math.cos(i);return [X,Y,low(X,Y)+z];};
   for(let i=-4;i<4;i++){
    const a=row(i,1),b=row(i+1,1);
-   face([a,b,[b[0],b[1]+5,1],[a[0],a[1]+5,1]],'#87f4ff',1,true,.76*(1-t),0,true);
+   face([a,b,[b[0],b[1]+5,b[2]],[a[0],a[1]+5,a[2]]],'#87f4ff',1,true,.76*(1-t),0,true);
   }
  }
 }
-function liftBeam(h,time){
+function liftBeam(h,time,base=0){
  const {x,y,r}=h;
- const point=(a,z,d)=>[x+d*Math.cos(a),y+d*Math.sin(a),z];
+ const point=(a,z,d)=>[x+d*Math.cos(a),y+d*Math.sin(a),base+z];
  for(let i=0;i<16;i++){
   const a=i*TAU/16,b=a+TAU/16;
   additiveFace([point(a,188,38),point(a,1,r),point(b,1,r),point(b,188,38)],'#57f7dc',.065+.04*(i%2));
@@ -1657,7 +1729,7 @@ function liftBeam(h,time){
   const u=a+time*.7;
   gpu?.halo(point(u,207,121),25,i%2?'#ffbe54':'#6affef',.53,true);
  }
- gpu?.halo([x,y,184],89,'#58ffff',.7,true);
+ gpu?.halo([x,y,base+184],89,'#58ffff',.7,true);
 }
 function streetcar(h,time){
  const x=h.cx,y=h.y,d=h.dir;
@@ -1692,7 +1764,7 @@ function streetcar(h,time){
 // What the arena events in show-fx.js are allowed to draw with.
 function showKit(s,quiet,calm){
  return {s,cam,F,R,face,box,scrap,blaze,chance,toss,visible,additiveFace,time:s.time,quiet,calm,
-  puff:soft?gpu.puff:null,smooth:gpu?.smooth,halo:(at,r,col,k)=>gpu?.halo(at,r,col,k,true),
+  lay,puff:soft?gpu.puff:null,smooth:gpu?.smooth,halo:(at,r,col,k)=>gpu?.halo(at,r,col,k,true),
   item:gpu?.item,shade:gpu?.shade,sign,veil:gpu?.veil,sheer:q=>cam.replay?1:sheerness(q,frameTime,screened(q)),
   floor:(x,y)=>s.hills?.length?root.LCRArenas?.terrainAt?.(s,x,y).z||0:0};
 }
@@ -1704,37 +1776,37 @@ function drawHazards(s,time,quiet){
   if(!visible(rx,ry,h.route?390:rad+140))continue;
   const ring=(r,z)=>UNIT[36].map(([u,v])=>[rx+r*u,ry+r*v,hz+z]);
   // Light that grows toward the middle, with an edge you can still steer by.
-  const pool=(r,color,k)=>{for(const [m,z,a] of [[1,.45,.5],[.82,.49,.26],[.58,.53,.24]])additiveFace(ring(r*m,z),color,k*a);};
+  const pool=(r,color,k)=>lay(rx,ry,hz,()=>{for(const [m,z,a] of [[1,.45,.5],[.82,.49,.26],[.58,.53,.24]])additiveFace(ring(r*m,z),color,k*a);}),bed=(r,z,color,k,lit)=>lay(rx,ry,hz,()=>face(ring(r,z),color,1,true,k,0,lit));
   if(h.kind==='spray'||h.kind==='beam'){
    const spray=h.kind==='spray',ready=!(s.cars[0].routeReady>s.time);
-   face(ring(rad,.39),h.color,1,true,ready?.26:.08,0,true);
-   if(spray)waterfall(h,quiet?0:time);
-   else liftBeam(h,quiet?0:time);
+   bed(rad,.39,h.color,ready?.26:.08,true);
+   if(spray)waterfall(h,quiet?0:time,(u,v)=>s.hills?.length?root.LCRArenas.terrainAt(s,u,v).z:0);
+   else liftBeam(h,quiet?0:time,hz);
    const color=ready?h.color:'#acabb7';
-   for(let i=0;i<16;i++){
+   lay(rx,ry,hz,()=>{for(let i=0;i<16;i++){
     const a=i*TAU/16,b=a+.28;
-    const pt=(u,r)=>[rx+r*Math.cos(u),ry+r*Math.sin(u),.67];
+    const pt=(u,r)=>[rx+r*Math.cos(u),ry+r*Math.sin(u),hz+.67];
     face([pt(a,rad),pt(b,rad),pt(b,rad-5),pt(a,rad-5)],color,1,true,.91,0,true);
-   }
-   if(ready)sign(spray?'WASH + BOOST':'LIFT  /  HIT AT SPEED',rx,ry,49,color,.88,s.props,675);
+   }});
+   if(ready)sign(spray?'WASH + BOOST':'LIFT  /  HIT AT SPEED',rx,ry,hz+49,color,.88,s.props,675);
   }else if(h.kind==='slagVent'){
    const warn=h.state==='warn',act=h.state==='active';
-   face(ring(rad,.3),'#291612',1,true,.7);
+   bed(rad,.3,'#291612',.7);
    if(warn||act){
     const pulse=quiet?.75:.55+.45*Math.sin(time*14);
     pool(rad*.92,act?'#ff521c':'#ffaa33',(act?.86:.5)*pulse);
-    gpu?.halo([rx,ry,act?26:12],rad*(act?1.4:.9),act?'#ff6222':'#ffbb44',act?.65:.32,true);
+    gpu?.halo([rx,ry,hz+(act?26:12)],rad*(act?1.4:.9),act?'#ff6222':'#ffbb44',act?.65:.32,true);
    }
    if(act){
     for(let i=0;i<6;i++){
      const ph=quiet?.45:(time*3.2+i/6)%1,r0=rad*(.2+(i%3)*.22),ang0=i*TAU/6+time;
      const u=rx+Math.cos(ang0)*r0,v=ry+Math.sin(ang0)*r0,ht=38+ph*62;
-     additiveFace([[u-R[0]*9,v-R[1]*9,1],[u+R[0]*9,v+R[1]*9,1],[u,v,ht]],i%2?'#ff7524':'#ffe066',.75*(1-ph*.5));
+     additiveFace([[u-R[0]*9,v-R[1]*9,hz+1],[u+R[0]*9,v+R[1]*9,hz+1],[u,v,hz+ht]],i%2?'#ff7524':'#ffe066',.75*(1-ph*.5));
     }
-   }else if(warn)sign('SLAG!',rx,ry,32,'#ffbb4d',.8,s.props,480);
+   }else if(warn)sign('SLAG!',rx,ry,hz+32,'#ffbb4d',.8,s.props,480);
   }else if(h.kind==='lightning'){
    const warn=h.state==='warn',act=h.state==='active';
-   face(ring(rad,.3),'#1a2b3b',1,true,.52);
+   bed(rad,.3,'#1a2b3b',.52);
    if(warn||act){
     pool(rad*.92,act?'#a6f7ff':'#5cd8ff',act?.95:.46+.3*Math.sin(quiet?0:time*18));
     gpu?.halo([rx,ry,hz+(act?28:12)],rad*1.1,'#6beeff',act?.7:.3,true);
@@ -1743,7 +1815,7 @@ function drawHazards(s,time,quiet){
   }else if(h.kind==='spotlight'){
    // A round pool that brightens toward the middle. Its outer edge stays
    // visible, because that is where the light catches a car.
-   for(const [r,z,c,k] of [[1,.35,'#fff3a8',.13],[.9,.39,'#fff3a8',.07],[.77,.43,'#fff3a8',.07],[.62,.47,'#fff7c4',.08],[.46,.51,'#fffbe0',.09],[.29,.55,'#fffbe0',.1]])additiveFace(ring(rad*r,z),c,k);
+   for(const [r,z,c,k] of [[1,.35,'#fff3a8',.13],[.9,.39,'#fff3a8',.07],[.77,.43,'#fff3a8',.07],[.62,.47,'#fff7c4',.08],[.46,.51,'#fffbe0',.09],[.29,.55,'#fffbe0',.1]])lay(rx,ry,hz,()=>additiveFace(ring(rad*r,z),c,k));
    gpu?.halo([rx,ry,hz+16],rad*.9,'#ffe899',.25,true);
   }else if(h.kind==='tram'){
    streetcar(h,quiet?0:time);
@@ -2158,6 +2230,8 @@ function tireWake(c,m,time){
   }
  }
 }
+// How far a wheel can rise before it would come out through the bodywork.
+const WHEEL_RISE=3.4;
 function roadMotion(s,reduce,calm){
  let marks=skidMap.get(s);
  if(!marks||marks.length&&s.time<marks.at(-1).t){marks=[];skidMap.set(s,marks);}
@@ -2179,7 +2253,16 @@ function roadMotion(s,reduce,calm){
   const xs=carInfo?.axles?[carInfo.axles[0],carInfo.axles[0],carInfo.axles[1],carInfo.axles[1]]:[-carLength*.62,-carLength*.62,carLength*.59,carLength*.59];
   const track=carInfo?.axles?.[2]||carWidth,ys=[track,-track,track,-track],wheelStep=Math.min(dt,.05),wheelSteps=Math.max(1,Math.ceil(wheelStep/(1/120))),wheelDt=wheelStep/wheelSteps;
   m.wheelZ??=[0,0,0,0];m.wheelV??=[0,0,0,0];
-  const bridge=c.deck>=0?s.bridges?.[c.deck]:null;
+  const bridge=c.deck>=0?s.bridges?.[c.deck]:null,side=crossSlope(s,c,ca,sa);
+  // On the ground a wheel is measured from the slope, in the air from the body.
+  // Carry it over when that changes, so that it stays where it was.
+  const standing=!(c.flight>0)&&z<1,turned=m.stance&&m.standing!==standing,was=m.stance||[0,0,0];
+  const slope=[10*Math.hypot(1,c.grade||0)*Math.hypot(1,side)-10,Math.atan(side),Math.atan(c.grade||0)];
+  if(turned){
+   const from=[was[0]+m.bob+m.heave,was[1]+m.lean,was[2]+m.pitch],to=standing?slope:m.slope;
+   for(let wi=0;wi<4;wi++)m.wheelZ[wi]=limit(m.wheelZ[wi]+(standing?1:-1)*(from[0]-to[0]+ys[wi]*(from[1]-to[1])+xs[wi]*(from[2]-to[2])),-7,WHEEL_RISE);
+  }
+  m.slope=slope;
   for(let wi=0;wi<4;wi++){
    const wx=c.x+xs[wi]*ca-ys[wi]*sa,wy=c.y+xs[wi]*sa+ys[wi]*ca;
    let target=z>1?-2.8:0;
@@ -2189,14 +2272,24 @@ function roadMotion(s,reduce,calm){
     // Use the painted road edge, leaving bridges and elevated decks alone.
     const edge=!bridge&&!floor&&s.roads?.length&&root.LCRDynamics&&
      root.LCRDynamics.surface(s,wx,wy)==='grass'?2.4:0;
-    target=limit(floor-(c.roadZ||0)+edge,-7,7);
+    // The axles already lie along the slope. A spring only takes up what
+    // the ground does beyond that.
+    target=limit(floor-(c.roadZ||0)-xs[wi]*(c.grade||0)-ys[wi]*side+edge,-7,WHEEL_RISE);
     if(m.z>1)m.wheelV[wi]+=Math.min(62,26+m.z*3)*(1+(xs[wi]>0?-1:1)*(c.airPitch||0));
    }
    for(let k=0;k<wheelSteps;k++){
     m.wheelV[wi]+=((target-m.wheelZ[wi])*210-m.wheelV[wi]*24)*wheelDt;
-    m.wheelZ[wi]=limit(m.wheelZ[wi]+m.wheelV[wi]*wheelDt,-7,7);
+    m.wheelZ[wi]=limit(m.wheelZ[wi]+m.wheelV[wi]*wheelDt,-7,WHEEL_RISE);
    }
   }
+  // The body rests on all four: height, roll and pitch of the plane through
+  // them. A single wheel then only moves by the twist that is left over.
+  const [ra,rb,fa,fb]=m.wheelZ,nose=(fa+fb-ra-rb)/(2*Math.max(12,xs[2]-xs[0]));
+  const goal=standing?[slope[0]+(ra+rb+fa+fb)/4-(xs[0]+xs[2])/2*nose,slope[1]+(ra+fa-rb-fb)/(4*track),slope[2]+nose]:[0,0,limit(c.airPitch||0,-.42,.42)];
+  // Leaving the ground it levels out, and landing it settles, but never at once.
+  const fade=Math.exp(-dt*(standing?15:7));
+  m.slip=turned?goal.map((v,i)=>was[i]-v):(m.slip||[0,0,0]).map(v=>v*fade);
+  m.stance=goal.map((v,i)=>v+m.slip[i]);m.standing=standing;
   const stage=damageStage(c.hp/c.maxHp);
   if(stage<2||calm)m.panel=null;
   else if(m.stage<2&&!BOSS_KITS[c.bossKind]){
@@ -2287,10 +2380,10 @@ function cargoBeacon(q,s,reduce){
  const {x,y}=q,bz=q.z||0,left=Math.max(0,q.ready-s.time),gold='#ffbc42';
  const tick=reduce?0:s.time*2;
  const pt=(i,r,z)=>[x+Math.cos(i*TAU/12)*r,y+Math.sin(i*TAU/12)*r,bz+z];
- for(let i=0;i<12;i++){
+ lay(x,y,bz,()=>{for(let i=0;i<12;i++){
   const j=i+tick*.33;
   face([pt(j,34,.55),pt(j+.8,34,.55),pt(j+.8,39,.55),pt(j,39,.55)],i%3?'#ffad27':'#fff2b9',1,true,.93,0,true);
- }
+ }});
  gpu?.halo([x,y,bz+3],68,gold,.68);
  if(left){
   const z=reduce?47:6+left*40;
@@ -2339,12 +2432,14 @@ function supplyStand(q,s,reduce){
   }
   supplyPads.set(q,pad);
  }
+ lay(x,y,rise,()=>{
  face(pad.plate,'#091627',1,!rise,.74);
  const count=active?12:Math.max(0,Math.floor(12*(1-(q.ready-time)/(root.Wreck?.refillTime(s,kind)||19))));
  for(let i=0;i<12;i++){
   const lit=i<count;
   face(pad.rim[i],lit?color:'#53626b',1,!rise,lit?1:.56,0,true);
  }
+ });
  if(!active){
   if(q.ready-time<=5)sign(Math.ceil(q.ready-time)+'s',x,y,8+rise,'#b7d5de',.64,props,255);
   return;
@@ -2463,17 +2558,19 @@ function deployedDevice(m,kind,s,still,lot){
   face(UNIT[10].map(([u,v])=>[x+u*r,y+v*r,top]),pulse>.68?'#ffeadc':color,1.16,false,.88,-1,true);
  }
  if(mine){
-  for(const [u,v] of UNIT[8])ground(x+20*u-2,y+20*v-2,4,4,z+.3,'#ff5c44',1,true,.55+.3*pulse);
+  lay(x,y,z,()=>{for(const [u,v] of UNIT[8])ground(x+20*u-2,y+20*v-2,4,4,z+.3,'#ff5c44',1,true,.55+.3*pulse);});
  }else{
-  additiveFace(UNIT[36].map(([u,v])=>[x+u*32,y+v*32,z+.45]),'#ff4d79',.22+.12*pulse);
+  lay(x,y,z,()=>additiveFace(UNIT[36].map(([u,v])=>[x+u*32,y+v*32,z+.45]),'#ff4d79',.22+.12*pulse));
   if(m.owner===0){
    sign('C4 ARMED',x,y,z+22,'#ff7aa0',.64,s.props,480,undefined,36,true);
    if(s.cars?.[0]&&triggerGun(s.cars[0])==='remote'&&!cam.replay){
     const {blastR:r,selfR}=root.Wreck.supplies.remote;
     const dot=(i,d)=>[x+Math.cos(i*TAU/24)*d,y+Math.sin(i*TAU/24)*d,z+.8];
-    for(let i=0;i<24;i++)additiveFace([dot(i,r-3),dot(i+.52,r-3),dot(i+.52,r),dot(i,r)],color,.5);
     const danger=root.Wreck.remoteDanger(s,s.cars[0]);
-    for(let i=0;i<24;i+=2)additiveFace([dot(i,selfR-3),dot(i+2,selfR-3),dot(i+2,selfR),dot(i,selfR)],danger?'#ff9147':color,danger?.92:.42);
+    lay(x,y,z,()=>{
+     for(let i=0;i<24;i++)additiveFace([dot(i,r-3),dot(i+.52,r-3),dot(i+.52,r),dot(i,r)],color,.5);
+     for(let i=0;i<24;i+=2)additiveFace([dot(i,selfR-3),dot(i+2,selfR-3),dot(i+2,selfR),dot(i,selfR)],danger?'#ff9147':color,danger?.92:.42);
+    });
    }
   }
  }
@@ -2726,9 +2823,11 @@ function bossWarnings(s,time,quiet){
   if(!visible(x,y,r+30))return;
   const t=limit((time-from)/Math.max(.01,until-from),0,1),u=UNIT[36],n=u.length;
   const at=(i,d,h)=>[x+u[i%n][0]*d,y+u[i%n][1]*d,z+h];
-  additiveFace(u.map((_,i)=>at(i,r*t,.5)),col,.16+.2*t);
   const blink=quiet||t<.6||Math.sin(time*38)>-.2?1:.45;
-  for(let i=0;i<n;i++)additiveFace([at(i,r-5,.62),at(i+1,r-5,.62),at(i+1,r,.62),at(i,r,.62)],hot,.85*blink);
+  lay(x,y,z,()=>{
+   additiveFace(u.map((_,i)=>at(i,r*t,.5)),col,.16+.2*t);
+   for(let i=0;i<n;i++)additiveFace([at(i,r-5,.62),at(i+1,r-5,.62),at(i+1,r,.62),at(i,r,.62)],hot,.85*blink);
+  });
   gpu?.halo([x,y,z+8],r*.7,col,.12+.2*t,true);
  };
  for(const k of s.strikes||[]){
@@ -2739,7 +2838,7 @@ function bossWarnings(s,time,quiet){
   const z=(k.z||0)+.8,arm=k.r*.62;
   if(survey)for(const a of [TAU/8,-TAU/8]){
    const c=Math.cos(a),q=Math.sin(a),p=(d,e)=>[k.x+c*d-q*e,k.y+q*d+c*e,z];
-   face([p(-arm,-4),p(arm,-4),p(arm,4),p(-arm,4)],'#fff6dc',1.25,true,.95,-1,true);
+   lay(k.x,k.y,k.z||0,()=>face([p(-arm,-4),p(arm,-4),p(arm,4),p(-arm,4)],'#fff6dc',1.25,true,.95,-1,true));
   }
   // A beam from above picks out marks that sit behind a kerb or a car.
   const fall=limit(1-(k.at-time)/.42,0,1),w=1.5+7*fall;
@@ -2864,13 +2963,22 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
  const road=(x,y,z)=>[c.x+x*ca-y*sa,c.y+x*sa+y*ca,z];
  const roll=rollPose(c,scene?.time??time,W,info?.hi[2]||29,quiet||calm),pivot=roll?.mid??10;
  const grounded=!roll&&!(c.flight>0)&&lift-(c.roadZ||0)<1;
- const bank=grounded?m.bank||0:0,lean=roll?.angle??(m.lean+Math.atan(bank));
- const cosine=Math.cos(lean),sine=Math.sin(lean),grade=(roll?0:m.pitch)+Math.atan(c.grade||0)+limit(c.airPitch||0,-.42,.42),nose=Math.cos(grade),rise=Math.sin(grade);
+ const bank=grounded?m.bank||0:0,climb=Math.atan(c.grade||0),tip=Math.atan(bank),cg=Math.cos(climb),sg=Math.sin(climb),cb=Math.cos(tip),sb=Math.sin(tip);
+ // Both the body and the wheels stand square to the slope, which is a little
+ // higher over the middle of the car the steeper it is.
+ const sit=grounded?10/(cg*cb)-10:0,stance=!roll&&m.stance||[sit,tip,climb+limit(c.airPitch||0,-.42,.42)],lean=roll?.angle??(m.lean+stance[1]);
+ const cosine=Math.cos(lean),sine=Math.sin(lean),grade=(roll?0:m.pitch)+stance[2],nose=Math.cos(grade),rise=Math.sin(grade);
  function tr(x,y,z){
   const dz=z-pivot,up=dz*cosine+y*sine;
-  return road(x*nose-up*rise+(roll?0:m.kickX||0),y*cosine-dz*sine+(roll?0:m.kickY||0),(roll?.up??(10+m.bob+(m.heave||0)))+up*nose+x*rise+lift);
+  return road(x*nose-up*rise+(roll?0:m.kickX||0),y*cosine-dz*sine+(roll?0:m.kickY||0),(roll?.up??(10+m.bob+(m.heave||0)))+stance[0]+up*nose+x*rise+lift);
  }
- const axle=(x,y,z)=>grounded?road(x,y,z+lift+x*(c.grade||0)+y*bank):tr(x,y,z);
+ // The wheels tilt with the slope like the body does, or their tops would lean
+ // out of the arches.
+ const axle=(x,y,z)=>{
+  if(!grounded)return tr(x,y,z);
+  const up=(z-10)*cb+y*sb;
+  return road(x*cg-up*sg,y*cb-(z-10)*sb,10+sit+up*cg+x*sg+lift);
+ };
  // The detailed model, once its pictures are ready. Everything below that
  // builds a body from flat panels is the fallback for Canvas and older cards.
  const hanging=hangingSide(c,stage);
@@ -4047,6 +4155,9 @@ function onRay(s,gun,angle,info){
  const x=p.x+Math.cos(launch)*31,y=p.y+Math.sin(launch)*31;
  const spec=root.Wreck?.WEAPONS?.[gun],speed=spec?.speed||(gun==='weapon'?620:680);
  const span=s.bridges?.[p.deck];
+ // On rolling ground the guns tilt to what they face (`pitch` in world.js), so
+ // a rival counts wherever no crest stands between.
+ const roll=!span&&root.LCRArenas?.rolling?.(s);
  const grounded=s.hills?.length&&!span&&!p.flight&&Math.abs((p.z||0)-(p.roadZ||0))<10;
  const height=d=>grounded?root.LCRArenas.terrainAt(s,x+ux*d,y+uy*d).z:span?root.LCRArenas.elevation(span,span.vertical?y+uy*d-span.y:x+ux*d-span.x):Math.max(0,(p.z||0)-Math.max(0,d)*180/speed);
  let reach=speed*(spec?.life||(gun==='weapon'?1.45:.85)),target=null;
@@ -4056,7 +4167,7 @@ function onRay(s,gun,angle,info){
   const dx=car.x-x,dy=car.y-y,along=dx*ux+dy*uy,across=dx*uy-dy*ux;
   if(along<0||Math.abs(across)>=21)continue;
   const edge=along-Math.sqrt(441-across*across);
-  if(edge<reach&&Math.abs((car.z||0)-height(edge))<=18){reach=edge;target=car;}
+  if(edge<reach&&(roll?!root.LCRArenas.crest(s,p.x,p.y,p.z||0,car.x,car.y,car.z||0,16):Math.abs((car.z||0)-height(edge))<=18)){reach=edge;target=car;}
  }
  if(!target)return null;
  for(const q of s.props){
@@ -4070,7 +4181,7 @@ function onRay(s,gun,angle,info){
    }
   }
   if((p.breaker||gun==='rail')&&q.kind!=='wall'&&q.kind!=='fountain'&&q.hp<=40)continue;
-  if((q.kind==='crate'||q.kind==='kiosk')&&height(hi)-(q.baseZ||0)>20)continue;
+  if((q.kind==='crate'||q.kind==='kiosk')&&(roll?ease(p.z||0,target.z||0,limit(hi/reach,0,1)):height(hi))-(q.baseZ||0)>20)continue;
   if(lo<=hi){if(info)info.blocked=true;return null;}
  }
  return target;
@@ -4083,7 +4194,7 @@ function leadCue(s,gun,target){
  if(!target){
   let best=.23;
   for(const c of s.cars){
-   if(!c.id||!c.hp||c.cloak>0||c.safeUntil>s.time||root.Wreck.allies?.(s,0,c.id)||Math.abs((c.z||0)-(p.z||0))>18)continue;
+   if(!c.id||!c.hp||c.cloak>0||c.safeUntil>s.time||root.Wreck.allies?.(s,0,c.id)||(root.LCRArenas?.apart?.(s,c,p)??Math.abs((c.z||0)-(p.z||0)))>18)continue;
    const a=Math.abs(ang(Math.atan2(c.y-p.y,c.x-p.x),p.a));
    if(a<best&&Math.hypot(c.x-p.x,c.y-p.y)<speed*life+31&&!root.Wreck.coverBetween?.(s,p,c)){target=c;best=a;}
   }
@@ -4364,6 +4475,7 @@ function shards(e,age,floor){
  }
 }
 function combatEffects(flashes,time,quiet,calm){
+ const land=root.LCRHills?.landOf(scene);
  if(soft&&!quiet)for(const d of scorchMap.get(scene)?.list||[])fireball(d,time,calm);
  for(const e of flashes){
   const {x,y,z,color,type}=e;
@@ -4374,35 +4486,39 @@ function combatEffects(flashes,time,quiet,calm){
   if(type==='shock'){
    // A wall of light rolls out to the edge of the blast.
    const r=(e.r||170)*Math.min(1,.25+t*1.5),tall=(quiet?14:34)*end;
-   const v=(i,d,h)=>[x+d*Math.cos(i*TAU/28),y+d*Math.sin(i*TAU/28),Math.max(.6,z-14)+h];
+   const low=Math.max(.6,z-14),land=rolls(x,y,low);
+   const v=(i,d,h)=>{const u=x+d*Math.cos(i*TAU/28),w=y+d*Math.sin(i*TAU/28);return [u,w,(land?root.LCRHills.height(land,u,w)+.6:low)+h];};
    for(let i=0;i<28;i++){
     additiveFace([v(i,r,0),v(i+1,r,0),v(i+1,r,tall),v(i,r,tall)],color,.42*end*mul);
     additiveFace([v(i,r*.72,.4),v(i+1,r*.72,.4),v(i+1,r,.4),v(i,r,.4)],color,.16*end*mul);
    }
-   gpu?.halo([x,y,z+6],(e.r||170)*.55,color,end*.3*mul,true);
+   glowOn(land,[x,y,z+6],(e.r||170)*.55,color,end*.3*mul,true);
    continue;
   }
   if(!calm&&!quiet&&(type==='wreck'||type==='break'))shards(e,time-e.time,Math.max(0,z-(type==='wreck'?18:12)));
   if(soft&&!quiet&&(type==='wreck'||type==='blast'))continue;
-  const wreck=type==='wreck',blast=type==='blast',loot=type==='collect',dust=type==='dust';
-  const floor=Math.max(0,z-(wreck?18:blast?16:type==='break'?21:dust?2:14));
+  // Wheels coming down hard throw up dust alone, with no ring or glow.
+  const plume=type==='plume',wreck=type==='wreck',blast=type==='blast',loot=type==='collect',dust=type==='dust'||plume;
+  let floor=Math.max(0,z-(wreck?18:blast?16:type==='break'?21:dust?2:14));
+  // On real hills a ring near the ground lies on it, whatever its height was.
+  if(land&&Math.abs(root.LCRHills.height(land,x,y)-floor)<26)floor=root.LCRHills.height(land,x,y);
   const radius=quiet?23:loot?19+t*16:wreck?17+t*72:blast?14+t*62:dust?8+t*44:4+t*26;
-  if(type!=='spark'){
+  if(type!=='spark'&&!plume){
    const v=(i,r)=>[x+r*Math.cos(i*TAU/16),y+r*Math.sin(i*TAU/16),floor+.61+(loot?t*24:0)];
-   for(let i=0;i<16;i++){
+   lay(x,y,floor,()=>{for(let i=0;i<16;i++){
     additiveFace([v(i,radius),v(i+.85,radius),v(i+.85,radius+3),v(i,radius+3)],color,.85*end*mul);
-   }
+   }});
   }
-  gpu?.halo([x,y,z+2],wreck?82:blast?66:40,color,Math.min(.62,end*.95)*mul,true);
+  if(!plume)glowOn(dust?null:rolls(x,y,floor),[x,y,z+2],wreck?82:blast?66:40,color,Math.min(.62,end*.95)*mul,true);
   if(quiet)continue;
   if(wreck||blast){
    if(t<.68){
     // Two expanding fronts separate the hot core from the ground pressure wave.
     const r=radius*(1.05+t*.35),thick=2.5+4*end;
     const ring=(i,d)=>[x+d*Math.cos(i*TAU/12),y+d*Math.sin(i*TAU/12),floor+.8];
-    for(let i=0;i<12;i++){
+    lay(x,y,floor,()=>{for(let i=0;i<12;i++){
      additiveFace([ring(i,r),ring(i+.8,r),ring(i+.8,r+thick),ring(i,r+thick)],'#ffe8b1',end*.42*mul);
-    }
+    }});
    }
    const count=calm?(wreck?4:3):(wreck?7:5);
    for(let i=0;i<count;i++){
@@ -4544,14 +4660,16 @@ function signalStreet(s,calm,cutaway){
   if(!relay&&d<655){
    const f=Math.cos(p.a),n=Math.sin(p.a);
    const at=(u,v)=>[x+u*f-v*n,y+u*n+v*f,z+.45];
-   face([at(-24,-25),at(24,-25),at(24,-14),at(-24,-14)],'#1c1725',.88);
-   for(let j=-23;j<18;j+=12)face([at(j,-25),at(j+6,-25),at(j+10,-14),at(j+4,-14)],color,1.2,false,1,-1,true);
+   lay(x,y,z,()=>{
+    face([at(-24,-25),at(24,-25),at(24,-14),at(-24,-14)],'#1c1725',.88);
+    for(let j=-23;j<18;j+=12)face([at(j,-25),at(j+6,-25),at(j+10,-14),at(j+4,-14)],color,1.2,false,1,-1,true);
+   });
   }
   const rx=25,ry=25;
-  for(const j of [-1,1]){
+  lay(x,y,z,()=>{for(const j of [-1,1]){
    ground(x-rx,y+ry*j-2,2*rx,4,z+.29,color,1.15,true,.9);
    ground(x+rx*j-2,y-ry,4,2*ry,z+.29,color,1.15,true,.9);
-  }
+  }});
  }
  const b=a.bus;
  if(cam.replay||a.collected||!visible(b.x,b.y,90))return;
@@ -4569,7 +4687,7 @@ function signalStreet(s,calm,cutaway){
  for(let j=0;j<sides;j++){
   const a0=j/sides*TAU+t*.2,a1=a0+TAU/sides*.84;
   const at=(u,r)=>[x+Math.cos(u)*r,y+Math.sin(u)*r,z+.37];
-  face([at(a0,52),at(a1,52),at(a1,60),at(a0,60)],j%3===0?'#fff6c8':color,1.25,false,.94,-1,true);
+  lay(x,y,z,()=>face([at(a0,52),at(a1,52),at(a1,60),at(a0,60)],j%3===0?'#fff6c8':color,1.25,false,.94,-1,true));
  }
 }
 function visible(x,y,r){
@@ -4582,8 +4700,10 @@ function halo(point,r,color,opacity){if(gpu&&view(point)[2]>NEAR)gpu.halo(point,
 function bake(s,renderer,group){
  const previous=gpu;
  gpu=renderer;
+ // On real hills the streets are drawn as if flat and laid on the land after.
+ const flat=root.LCRHills?.level(s)||{s,own:p=>p};
  try{
-  root.LCRStreets.draw({s,group,face,deckFace,box,ground,cam:null,visible:()=>true,
+  root.LCRStreets.draw({s:flat.s,group:(x,y,r,emit,footprint,...rest)=>group(x,y,r,emit,footprint&&flat.own(footprint),...rest),face,deckFace,box,ground,cam:null,visible:()=>true,
    hardware:true,halo:renderer.halo,skin:kind=>renderer.body(kind>0,kind),panel:(pts,name)=>renderer.panel(pts,name,NEAR),time:0});
  }finally{gpu=previous;}
 }
@@ -4678,9 +4798,16 @@ function draw(g,s,o){
  }
  if(wide&&!hood&&p.deck<0&&s.hills?.length&&root.LCRArenas?.terrainAt){
   const behindZ=root.LCRArenas.terrainAt(s,p.x-F[0]*cam.back,p.y-F[1]*cam.back).z;
-  const aheadZ=root.LCRArenas.terrainAt(s,p.x+F[0]*150,p.y+F[1]*150).z;
+  const aheadZ=root.LCRArenas.terrainAt(s,p.x+F[0]*150,p.y+F[1]*150).z,fall=Math.atan2((p.roadZ||0)-aheadZ,190);
+  if(root.LCRArenas.rolling?.(s)){
+   // Swing the whole rig with the hill: lower and looking up on a climb,
+   // higher and looking down on the way back. The car keeps its place.
+   const tip=limit(fall*.6,-.26,.28);
+   cam.tip=cam.tip===undefined||!(o.dt>0)?tip:ease(cam.tip,tip,1-Math.exp(-o.dt*5));
+   const swing=Math.tan(cam.tip)*cam.back;
+   cam.z+=swing;cam.lift+=swing;pitch+=cam.tip;
+  }else pitch+=limit(fall*.42,-.16,.22);
   if(cam.z<behindZ+38){const lift=behindZ+38-cam.z;cam.z+=lift;cam.lift+=lift;}
-  pitch+=limit(Math.atan2((p.roadZ||0)-aheadZ,190)*.42,-.16,.22);
  }
  // The taller chase rigs can otherwise pass through the underside of a
  // bridge. Ease down before the lens enters and preserve the car's framing.
@@ -4762,10 +4889,11 @@ function draw(g,s,o){
  if(!fossil&&!lot&&!iron&&!suburbs&&!pier&&!field)overhead();
  const {left=0,right=1540,top=0,bottom=930}=s.bounds||{};
  // Anchor tiles to the same grid at the outer wall and in the interior.
+ const land=s.full?root.LCRHills?.landOf(s):null,risen=(x,y)=>!!land&&root.LCRHills.height(land,x,y)>.05;
  const T=55,xx=left+Math.floor((cam.x-left)/T)*T,yy=top+Math.floor((cam.y-top)/T)*T;
  for(let y=Math.max(top,yy-825);y<Math.min(bottom,yy+880);y+=T)for(let x=Math.max(left,xx-825);x<Math.min(right,xx+880);x+=T){
   const v=(Math.imul(x+11,15611)^Math.imul(y+67,701))>>>0,beam=floorLight(x+T/2,y+T/2,p);
-  const d=Math.hypot(x-cam.x,y-cam.y);if(d>(s.full?820:915))continue;
+  const d=Math.hypot(x-cam.x,y-cam.y);if(d>(s.full?820:915)||risen(x+T/2,y+T/2))continue;
   const cover=s.full?limit((820-d)/165,0,1):1;
   const isLane=(y>=110&&y<=170)||(y>=750&&y<=812);
   if(pier){
@@ -4822,9 +4950,14 @@ function draw(g,s,o){
  }
  }
  const core=!s.full||visible(770,465,1090);
- if(s.full&&!gpu)root.LCRStreets.pavement({s,face,visible});
+ if(s.full&&!gpu){
+  const land=root.LCRHills?.landOf(s);
+  // On real hills the land brings its own roads. The painted lines stay on level ground.
+  if(land)root.LCRHills.sketch(land,{s,face,visible,x:cam.x,y:cam.y});
+  root.LCRStreets.pavement({s,face:land?(pts,...look)=>{if(root.LCRHills.height(land,pts[0][0],pts[0][1])<.05)face(pts,...look);}:face,visible});
+ }
  if(core){
-  if(lot)lotGround(s.full);else if(fossil)fossilPaint();else if(!iron&&!suburbs&&!pier&&!field)dockPaint();
+  if(lot)onLand(()=>lotGround(s.full));else if(fossil)onLand(fossilPaint);else if(!iron&&!suburbs&&!pier&&!field)dockPaint();
   if(admission)wetRoad();
  }
  for(const pad of s.pads||[])if(!s.full||visible(pad.x,pad.y,180))jumpLane(pad,o.reduce?0:s.time,s.props);
@@ -4887,14 +5020,14 @@ function draw(g,s,o){
  const env={s,cam,face,deckFace,box,ground,sign,visible,halo,obstructs,fallenMesh,hideScreen:hideScreen||!!(lot&&fall),time:o.reduce?0:s.time,quiet:o.reduce};
  if(s.full){
   const steam=soft&&iron&&!o.reduce?(x,y,z)=>stackSteam(x,y,z,s.time,calm):null;
-  const streets={...env,item:gpu?.item,shade:gpu?.shade,calm,steam,skin:kind=>gpu?.body(kind>0,kind),panel:(pts,name)=>gpu.panel(pts,name,NEAR),hardware:!!gpu};
+  const streets={...env,lay,item:gpu?.item,shade:gpu?.shade,calm,steam,skin:kind=>gpu?.body(kind>0,kind),panel:(pts,name)=>gpu.panel(pts,name,NEAR),hardware:!!gpu};
   if(gpu){
    const loose=root.LCRProps?.update(s,o.flashes);
    if(loose){
     gpu.loose?.(loose);
     for(const q of loose){
      const dx=q.x-cam.x,dy=q.y-cam.y,away=Math.hypot(dx,dy);
-     if(away<1500&&dx*F[0]+dy*F[1]>-30)gpu.shade?.(q.cx??q.x,q.cy??q.y,q.live?q.z-Math.max(0,q.z):q.home?q.z:0,q.a||0,q.r*1.25,q.r*1.1,.42*Math.min(1,(1500-away)/500));
+     if(away<1500&&dx*F[0]+dy*F[1]>-30)gpu.shade?.(q.cx??q.x,q.cy??q.y,q.home?q.z:s.hills?.length?root.LCRArenas.terrainAt(s,q.cx??q.x,q.cy??q.y).z:0,q.a||0,q.r*1.25,q.r*1.1,.42*Math.min(1,(1500-away)/500));
     }
    }
   }
@@ -4907,7 +5040,7 @@ function draw(g,s,o){
  for(const rm of s.remotes||[])deployedDevice(rm,'charge',s,calm,lot);
  for(const c of s.crumbs){
   if(!visible(c.x,c.y,28))continue;
-  const q=limit(c.k,2,7),z=(c.baseZ||0)+Math.max(1,c.z??c.life*17);
+  const q=limit(c.k,2,7),z=(c.baseZ||0)+(c.lies&&c.z!==undefined?c.z:Math.max(1,c.z??c.life*17));
   const colors=c.material==='panel'?panelColors(s,c):fractureColors[c.material];
   if(colors&&(q>3||c.material==='confetti')){
    fragment(c,z,colors,calm);

@@ -782,7 +782,7 @@ function create(Context){
  }
  // One recorded loop at a time. The old engine remains audible while
  // the take decodes or if this device has no sample player.
- function engineBed(t,type,v,gear,boost,air){
+ function engineBed(t,type,v,gear,boost,air,strain=0){
   const key='night-engine'+type;
   if(exhaust&&type!==engineType){
    exhaustLevel.gain.setTargetAtTime(0,t,.025);exhaust.stop(t+.14);
@@ -801,13 +801,15 @@ function create(Context){
    exhaust.connect(exhaustLevel);exhaustLevel.connect(bed);exhaust.start(t,.12);engineType=type;
   }
   const pitch=[.60,.59,.72,.63,.67,.66,.61,.51,.59,.57,.65][type]||.6;
-  const rpm=pitch+v*1.24-gear*.185+(boost?.18:air?.12:0);
+  const rpm=pitch+v*1.24-gear*.185+(boost?.18:air?.12:0)-strain*.16;
   exhaust.playbackRate.setTargetAtTime(rpm,t,.075);
-  const power=(.166+v*.241+(boost?.106:0))*(air?.73:1);
+  const power=(.166+v*.241+(boost?.106:0))*(air?.73:1)*(1+strain*.42);
   exhaustLevel.gain.setTargetAtTime(power,t,.059);
   return true;
  }
- function engine(speed,running,type=0,boost=false,slide=0,air=false,night=false){
+ // `grade` is how steeply the road climbs under the car. The engine labors on
+ // the way up and runs easy on the way down.
+ function engine(speed,running,type=0,boost=false,slide=0,air=false,night=false,grade=0){
   if(!on||!ac)return;
   if(!running){boosted=false;flush();return;}
   if(ac.state!=='running'||ac.currentTime-lastEngine<.032)return;
@@ -816,9 +818,10 @@ function create(Context){
   boosted=boost;
   const gear=Number(v>.34)+Number(v>.67)+Number(v>.92);
   lastEngine=t;
-  motor.frequency.setTargetAtTime(([43,31,36,49,34,26,32,54,39,55,28][type]??40)+v*110-gear*13+(boost?21:air?14:0),t,.058);
-  const recorded=engineBed(t,night?type:-1,v,gear,boost,air);
-  gain.gain.setTargetAtTime((.05+v*.087+(boost?.033:0))*(recorded?.12:1),t,.049);
+  const strain=air?0:Math.max(-1,Math.min(1,grade*2.4));
+  motor.frequency.setTargetAtTime(([43,31,36,49,34,26,32,54,39,55,28][type]??40)+v*110-gear*13+(boost?21:air?14:0)-strain*11,t,.058);
+  const recorded=engineBed(t,night?type:-1,v,gear,boost,air,strain);
+  gain.gain.setTargetAtTime((.05+v*.087+(boost?.033:0))*(1+strain*.42)*(recorded?.12:1),t,.049);
   if(tread){
    const slip=air?0:Math.min(1,Math.max(0,(Math.abs(slide)-52)/108));
    filter.frequency.setTargetAtTime(370+slip*1720+v*280,t,.041);

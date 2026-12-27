@@ -373,19 +373,21 @@ function draw({s,cam,face,box,ground,sign,visible,halo,time,quiet,hideScreen}){
   sign('IMPOUND  •  17',...at(0,88,10),'#ffcf86',1.36,s.props,569);
  }
  function aftermath(){
+  const land=root.LCRArenas?.rolling?.(s),low=(p,x,y)=>land?root.LCRArenas.terrainAt(s,x,y).z:p.baseZ||0;
   for(const p of s.props){
    if(!p.broken||!visible(p.x,p.y,167))continue;
    const {x,y,w,h}=p;
    if(p.kind==='kiosk'){
-    ground(x,y,w,h,.48,'#151520',1,false,.76);
+    const bz=p.baseZ||0;
+    ground(x,y,w,h,bz+.48,'#151520',1,false,.76);
     for(let i=0;i<6;i++){
      const u=x+4+i*(w-12)/6,v=y+h*(.27+(i*7%4)*.15);
-     box(u,v,7,6,0,3+(i*13)%8,'#504045');
-     if(i%2===0)strip([u,v,4],[u+7,v-4,17-i],1.4,'#9d8572');
+     box(u,v,7,6,bz,3+(i*13)%8,'#504045');
+     if(i%2===0)strip([u,v,bz+4],[u+7,v-4,bz+17-i],1.4,'#9d8572');
     }
    }
    for(let i=0;i<12;i++){
-    const u=x+(i*31%Math.round(w)),v=y+(i*13%Math.round(h)),z=.49+i*.018;
+    const u=x+(i*31%Math.round(w)),v=y+(i*13%Math.round(h)),z=low(p,u,v)+.49+i*.018;
     face([[u,v,z],[u+3+i%6,v-1,z+.28],[u+7,v+3,z],[u+2,v+5,z]],i%3?'#524047':p.kind==='gate'?'#cc7662':'#77a5a4');
    }
   }

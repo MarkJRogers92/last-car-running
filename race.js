@@ -205,7 +205,7 @@
     if (open) for (const rival of s.cars) {
       if (rival === car || !rival.hp || rival.safeUntil > s.time || rival.raceFinished || rival.cloak > 0) continue;
       const range = distance(car, rival);
-      if (range > 600 || Math.abs((car.z || 0) - (rival.z || 0)) > 32) continue;
+      if (range > 600 || A.apart(s, car, rival) > 32) continue;
       const aim = Math.abs(wrap(Math.atan2(rival.y - car.y, rival.x - car.x) - car.a));
       if (aim < (seeking ? .5 : .19)) front = Math.min(front, range);
       if (aim > 2.9) tail = Math.min(tail, range);
