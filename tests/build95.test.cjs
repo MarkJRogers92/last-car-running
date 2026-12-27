@@ -122,6 +122,44 @@ test('two cars on one slope count as level, one in the air does not',()=>{
  const m=arena('mall');assert.equal(A.apart(m,{x:0,y:0,z:5},{x:9,y:9,z:45}),40,'other arenas compare as before');
 });
 
+test('a wreck on a steep bank is as solid as one on the flat',()=>{
+ const s=arena(),b=s.bounds;let best=null;
+ for(let x=b.left+200;x<b.right-200;x+=25)for(let y=b.top+200;y<b.bottom-200;y+=25){
+  const q=A.terrainAt(s,x,y),steep=Math.hypot(q.gx,q.gy);
+  if((!best||steep>best.steep)&&!s.props.some(p=>x>p.x-120&&x<p.x+p.w+120&&y>p.y-120&&y<p.y+p.h+120))best={x,y,steep,a:Math.atan2(q.gy,q.gx)};
+ }
+ assert.ok(best.steep>.3,'a steep open bank: '+best.steep);
+ const cs=Math.cos(best.a),sn=Math.sin(best.a);
+ for(const type of [0,6,10]){
+  // Nose to tail, straight up the bank, in the two bodies' own lengths.
+  const len=require('../dist/dynamics.js').dimensions(type)[0],gap=len*2-3;
+  const at=(d,z=ground(s,best.x+cs*d,best.y+sn*d))=>({type,a:best.a,x:best.x+cs*d,y:best.y+sn*d,z,roadZ:z,vx:0,vy:0,hp:1,spec:{mass:1}});
+  for(const lift of [0,60]){
+   const car=at(0),wreck={...at(gap),hp:0,spin:0,fuel:17,born:-9,deck:-1};
+   car.z+=lift;car.vx=cs*200;car.vy=sn*200;
+   const field={...s,cars:[car],hulks:[wreck],time:0};
+   require('../dist/impact.js').pushHulks(field,1/60,(q,o,x,y)=>{o.x=x;o.y=y;return true;},require('../dist/dynamics.js').contact,[],A.apart);
+   const hit=wreck.vx*cs+wreck.vy*sn>20;
+   assert.equal(hit,!lift,lift?'a car in the air clears it':'driving into it shoves it, type '+type);
+  }
+ }
+});
+
+test('the school bus lays its stop line on the road, up a hill or down it',()=>{
+ // The west climb is about as steep as a road gets.
+ for(const [a,lift] of [[0,0],[Math.PI,0],[0,60]]){
+  const s=arena('fossil',10),back=154*Math.cos(a),[bus,r]=duel(s,[-2790,465],[-2790-back,465-60]);
+  stand(s,bus,-2790,465,a);W.step(s,{special:true,gas:0},1/60);
+  assert.equal(s.stopLines.length,1);
+  const line=s.stopLines[0],mx=(line.x1+line.x2)/2;
+  assert.ok(Math.abs(ground(s,mx,465)-bus.z)>30,'the line is well above or below the bus');
+  // Following the bus along the road, one tick short of the line.
+  stand(s,r,mx-26*Math.cos(a),465,a,260);r.z+=lift;if(lift)r.airVz=1;
+  s.events=[];W.step(s,{},1/60);
+  assert.equal(s.events.some(e=>e.type==='crossingBrake'&&e.target===1),!lift,'heading '+a+', lifted '+lift);
+ }
+});
+
 test('flat drawings are cut along the land without losing any of their area',()=>{
  const land=H.landOf(arena()),area=p=>Math.abs(p.reduce((n,a,i)=>{const b=p[(i+1)%p.length];return n+a[0]*b[1]-b[0]*a[1];},0)/2);
  for(const pts of [[[-2900,380,.3],[-2600,380,.3],[-2600,560,.3],[-2900,560,.3]],[[-2801,411,1],[-2713,455,1],[-2790,533,1]]]){

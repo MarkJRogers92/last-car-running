@@ -2469,7 +2469,7 @@ function step(s,inputs,dt,onImpact){
   }
   if(s.stopLines?.length&&!air&&!(c.safeUntil>s.time)){
    for(const line of s.stopLines){
-    if(line.owner===c.id||immune(s,c,line.owner)||line.hit.includes(c.id)||line.deck!==(c.deck??-1)||Math.abs((c.z||0)-line.z)>28)continue;
+    if(line.owner===c.id||immune(s,c,line.owner)||line.hit.includes(c.id)||line.deck!==(c.deck??-1)||apart(s,c,{x:(line.x1+line.x2)/2,y:(line.y1+line.y2)/2,z:line.z,deck:line.deck})>28)continue;
     const vx=line.x2-line.x1,vy=line.y2-line.y1,n=vx*vx+vy*vy||1;
     const dist=(x,y)=>{const t=clamp(((x-line.x1)*vx+(y-line.y1)*vy)/n,0,1);return Math.hypot(x-(line.x1+t*vx),y-(line.y1+t*vy));};
     const before=dist(ox,oy),after=dist(c.x,c.y);
@@ -2717,7 +2717,7 @@ function step(s,inputs,dt,onImpact){
    if(c.type===10){
     c.stopPaddle=oc?3.8:2.9;
     const ux=Math.cos(c.a),uy=Math.sin(c.a),cx=c.x-ux*154,cy=c.y-uy*154,lateral=oc?94:80;
-    const deck=c.deck??-1,z=c.z||0;
+    const deck=c.deck??-1,z=deck<0&&s.full&&Arenas.rolling?.(s)?floorAt(s,cx,cy):c.z||0;
     const line={x1:cx-uy*lateral,y1:cy+ux*lateral,x2:cx+uy*lateral,y2:cy-ux*lateral,life:oc?4.4:3.2,owner:c.id,deck,z,a:c.a,hit:[c.id]};
     (s.stopLines||(s.stopLines=[])).push(line);
     if(s.stopLines.length>12)s.stopLines.shift();
@@ -2879,7 +2879,7 @@ function step(s,inputs,dt,onImpact){
    reverseRam=false;
    strike(a,ramLoss(s,b,a,v,1-share,ambB),b.id,b.x,b.y,'ram',share<.5);a.ram=b.ram=advanced(s)?.55:.3;if(!a.id)shock(b,share<.5);burst(s,(a.x+b.x)*.5,(a.y+b.y)*.5,'#faca70',12,0,'panel',[a.id,b.id]);event(s,'ram',(a.x+b.x)*.5,(a.y+b.y)*.5,share>=.5?a.id:b.id);}
  }
- Impact.pushHulks(s,dt,moveWreck,Dynamics.contact,blasts);
+ Impact.pushHulks(s,dt,moveWreck,Dynamics.contact,blasts,apart);
  if(!s.explore&&!s.fuse)Impact.intercept(s,dt,blasts,coverBetween,allies);
  for(const m of s.mines){if(m.life<=0)continue;m.life-=dt;for(const c of s.cars)if(c.hp&&apart(s,c,m)<=14&&c.id!==m.owner&&!immune(s,c,m.owner)&&m.life>0&&Math.hypot(c.x-m.x,c.y-m.y)<(m.kind==='mine'?42:39)){
   if(m.kind==='mine'){
