@@ -19,6 +19,7 @@ On the hills:
 - Take a crest fast and all four wheels leave the ground. Slow down and the car hugs the road. Land hard and you feel it: dust, sparks and a jolt.
 - Climbing costs some speed, and you hear the engine strain. Coming down gives the speed back.
 - Hills stop shots, sights and rivals' eyes. Hide behind one, or fight from the top.
+- Headlights, tail lights and shadows lie along the hill you are on. When it rains, water runs down the slopes in streams that catch the sky.
 - The steepest banks show bare rock, and both skies light the slopes. The radar and the big map shade the hills and draw a line at every step of height.
 - Buildings, bridges, jump pads, the volcano, the movie screen and the gantry crane still stand on level ground, and the hills are the same every match.
 - Your times in these four arenas start over, because the old ones were set on the flat. Everything they unlocked stays, and so do your saved routes.

@@ -447,3 +447,22 @@ test('headlights lie along the hill a car is climbing',()=>{
   assert.ok(n>20,id+' has '+n+' climbs');assert.ok(lit>flat*.6,id+' lights '+(lit/flat).toFixed(2)+' of its climbs');assert.ok(lit>level*2,id+' was '+(level/flat).toFixed(2));
  }
 });
+test('a tree left out of the reflection has no puddle to stand in',()=>{
+ for(const id of HILLY){
+  const s=arena(id),land=H.landOf(s),b=s.bounds;let left=0;
+  for(let k=0;k<24;k++){
+   const pick=(q,m)=>((Math.sin(k*12.9898+q*78.233)*43758.5453)%1+1)%1*m;
+   const e=lookout(H,land,b.left+300+pick(1,b.width-600),b.top+300+pick(2,b.height-600),pick(3,6.28)),v=H.outlook(land,e);
+   for(let j=0;j<60;j++){
+    const d=250+pick(j+9,2300),a=(pick(j+400,1)-.5)*1.3,x=e.x+(e.fx*Math.cos(a)-e.fy*Math.sin(a))*d,y=e.y+(e.fy*Math.cos(a)+e.fx*Math.sin(a))*d,z=H.height(land,x,y),r=10+pick(j+900,50),top=z+30+pick(j+1300,150);
+    if(v.mirrors(x,y,r,z,top))continue;left++;
+    for(const up of [z,(z+top)/2,top])for(const side of [-r,0,r]){
+     // Where the eye would see that point of it in still water.
+     const X=x-e.fy*side,Y=y+e.fx*side,t=e.z/(e.z+up),p=[e.x+(X-e.x)*t,e.y+(Y-e.y)*t],h=H.height(land,...p);
+     assert.ok(h>=19||sightline(H,land,e,[...p,h])<.5,id+' leaves out a tree '+Math.round(d)+' ahead that a puddle shows');
+    }
+   }
+  }
+  assert.ok(left>0,id+' leaves none out');
+ }
+});

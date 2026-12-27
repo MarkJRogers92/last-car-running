@@ -84,10 +84,10 @@ function mesh(q){
 // `eye` is {x,y,z}, the way it looks {fx,fy}, its pitch {sp,cp}, and how far
 // it sees to each side of that {left,right}, for one unit of depth.
 const STRIDE=60,STEPS=47,FAN=.025;
-let rise=new Float32Array(0);
+let rise=new Float32Array(0),wet=new Float32Array(0);
 function outlook(q,eye){
  const {x,y,z,fx,fy,sp,cp}=eye,wide=Math.min(Math.PI,Math.atan(Math.max(eye.left,eye.right)/Math.max(.2,cp))+.25),n=Math.ceil(wide*2/FAN)+1;
- if(rise.length<n*STEPS)rise=new Float32Array(n*STEPS);
+ if(rise.length<n*STEPS){rise=new Float32Array(n*STEPS);wet=new Float32Array(n*2);}
  // The part of the view that shows level ground: the only part that mirrors.
  let u0=Infinity,u1=-Infinity,v0=Infinity,v1=-Infinity;
  const show=(d,a,h)=>{
@@ -105,7 +105,10 @@ function outlook(q,eye){
    most=Math.max(most,(h-4-d*.006-z)/d);
    rise[i*STEPS+k]=most;
   }
-  // Level road ends somewhere between two steps, or between two rays.
+  // How far down the eye looks to the last and the first of it. Level road
+  // ends somewhere between two steps, or between two rays.
+  const near=height(q,x,y)<LEVEL?1:first-STRIDE;
+  wet[i*2]=first?(z-LEVEL)/(last+STRIDE):1e9;wet[i*2+1]=first||near===1?z/Math.max(1,near):-1e9;
   if(first)for(const b of [a-FAN,a+FAN]){show(Math.max(1,first-STRIDE),b,0);show(last+STRIDE,b,LEVEL);}
  }
  if(height(q,x,y)<LEVEL){v0=u0=-Infinity;u1=Infinity;}
@@ -119,6 +122,16 @@ function outlook(q,eye){
    const half=Math.asin(Math.min(1,r/d)),need=(top-z)/(top>z?near:d+r);
    for(let i=Math.max(0,Math.floor((a-half+wide)/FAN)),to=Math.min(n-1,Math.ceil((a+half+wide)/FAN));i<=to;i++)if(rise[i*STEPS+k]<need)return false;
    return true;
+  },
+  // Could a puddle anywhere in view show it? Its likeness hangs as far below
+  // the ground as it stands above, and ripples swing it about a little.
+  mirrors(tx,ty,r,base,top){
+   const ex=tx-x,ey=ty-y,d=Math.hypot(ex,ey),near=d-r;
+   if(near<STRIDE)return true;
+   const a=Math.atan2(ey*fx-ex*fy,ex*fx+ey*fy),half=Math.asin(Math.min(1,r/d))+.06,low=(z+Math.max(0,base))/(d+r)-.12,high=(z+top)/near+.12;
+   if(Math.abs(a)>wide)return true;
+   for(let i=Math.max(0,Math.floor((a-half+wide)/FAN)),to=Math.min(n-1,Math.ceil((a+half+wide)/FAN));i<=to;i++)if(wet[i*2]<=high&&wet[i*2+1]>=low)return true;
+   return false;
   },
   level:v1>-Infinity?{u0,u1,v0,v1}:null
  };

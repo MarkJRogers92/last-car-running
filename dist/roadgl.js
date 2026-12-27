@@ -425,10 +425,11 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  vec2 bend=warp*vec2(.008,.041)*(1.24-.80*water);
  if(optics[0].x>0.&&!sea)bend*=mix(1.08,.60,water)*vec2(1.,1.-.23*fine);
  vec4 reflection=vec4(0.);
+ ${hill?'// Level ground mirrors the street. The first few feet of a slope lose it,\n // and the rest shines with the sky alone.\n float still=flip<0.?0.:(1.-smoothstep(1.,20.,spot.z))*(1.-smoothstep(.06,.26,climb));\n if(still>0.)':''}
  for(int i=0;i<3;i++){vec4 m=texture(mirror,uv+bend*(.45+.55*float(i)));reflection+=vec4(m.rgb*m.a,m.a)*(i==1?.4:.3);}
- ${hill?'// Level ground mirrors the street. The first few feet of a slope lose it,\n // and the rest shines with the sky alone.\n reflection*=flip<0.?0.:(1.-smoothstep(1.,20.,spot.z))*(1.-smoothstep(.06,.26,climb));':''}
- ${hill?'// Running water catches the bright band of sky along the horizon.\n incidence*=1.-.55*streams;':''}
- vec3 up=normalize(vec3(ray.xy+warp*.22,incidence+.02));
+ ${hill?'reflection*=still;':''}
+ ${hill?'// Running water catches the bright band of sky along the horizon, and wet\n // ground up on a hill looks out over the dark skyline below it.\n incidence*=1.-.55*streams;':''}
+ vec3 up=normalize(vec3(ray.xy+warp*.22,${hill?'max(incidence+.02,.17*smoothstep(4.,26.,spot.z))':'incidence+.02'}));
  vec3 above=skyAt(up,mix(5.2,2.2,water))*(1.-dim*.78);
  if(!wide&&venue==0)above=haze*1.19*(1.-dim*.78);
  vec3 reflected=above*(1.-reflection.a)+reflection.rgb;
@@ -2899,6 +2900,7 @@ function pipeline(gl){
    const k=o.k||1,r=m.r*k,dx=o.x-view.x,dy=o.y-view.y,d2=dx*dx+dy*dy;
    const a=dx*view.fx+dy*view.fy,side=dy*view.fx-dx*view.fy,depth=a*view.cp+view.eyeDepth+r+view.pitch*(Math.abs(o.z)+m.z*k);
    if(d2>(2821+r)*(2821+r)||depth<=0||side>depth*view.right+r*1.6||-side>depth*view.left+r*1.6||over?.hides(o.x,o.y,r,o.z+2*m.z*k)){o.fade=undefined;return;}
+   o.dry=!!over&&!over.mirrors(o.x,o.y,r,o.z,o.z+2*m.z*k);
    const d=Math.sqrt(d2),reach=o.reach||Math.min(2821,900+r*40);
    const fresh=view.reset||o.fade===undefined,near=d-r<reach*(fresh||!o.fade?1:1.05),clear=near&&!(o.own&&obstructs(o.own));
    const rest=near&&o.thin||0;
@@ -3003,8 +3005,13 @@ function pipeline(gl){
     for(const m of models.values())if(m)m.lod.forEach((l,i)=>{
      const n=Math.min(l.list.length,MOST-used);
      if(n<=0)return;
-     for(let j=0;j<n;j++)write(l.list[j],l.part[j],(used+j)*SIZE);
-     runs.push([m,l,m.lod[Math.min(i+1,m.lod.length-1)],used,n]);used+=n;
+     // Those a puddle can show come first, so the reflection draws no others.
+     let shown=0;
+     for(const dry of [false,true]){
+      for(let j=0;j<n;j++)if(!!l.list[j].dry===dry)write(l.list[j],l.part[j],used++*SIZE);
+      if(!dry)shown=used;
+     }
+     runs.push([m,l,m.lod[Math.min(i+1,m.lod.length-1)],used-n,n,shown-used+n]);
     });
     extra=[];
     if(used){gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferSubData(gl.ARRAY_BUFFER,0,data,0,used*SIZE);}
@@ -3015,7 +3022,8 @@ function pipeline(gl){
     const many=flip>0&&!!post;gl.uniform1f(look.smoothed,many?1:0);if(many)gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     gl.activeTexture(gl.TEXTURE14);
     let map=null;
-    for(const [m,near,less,first,n] of runs){
+    for(const [m,near,less,first,all,shown] of runs){
+     const n=flip<0?shown:all;if(!n)continue;
      // Reflections are small and rippled, so they take one step less detail.
      const l=flip<0?less:near;
      if(map!==l.skin.map){map=l.skin.map;gl.bindTexture(gl.TEXTURE_2D,map);}
