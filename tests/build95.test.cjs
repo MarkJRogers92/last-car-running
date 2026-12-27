@@ -380,3 +380,70 @@ test('without WebGL, scenery that leans with a hill still stands on it',()=>{let
   n++;
  }
 }assert.ok(n>30,'walls '+n);});
+
+// How far a sight line stays above the hills between an eye and a point.
+const sightline=(H,land,e,p)=>{const d=Math.hypot(p[0]-e.x,p[1]-e.y),n=Math.ceil(d/6);let gap=Infinity;
+ for(let i=1;i<n;i++){const t=i/n;gap=Math.min(gap,e.z+(p[2]-e.z)*t-H.height(land,e.x+(p[0]-e.x)*t,e.y+(p[1]-e.y)*t));}return gap;};
+const lookout=(H,land,x,y,a,up=80)=>({x,y,z:H.height(land,x,y)+up,fx:Math.cos(a),fy:Math.sin(a),sp:.2,cp:.98,left:.85,right:.85});
+test('whatever a hill is said to hide really is out of sight',()=>{
+ for(const id of HILLY){
+  const s=arena(id),land=H.landOf(s),b=s.bounds;let hidden=0,asked=0,missed=0;
+  for(let k=0;k<26;k++){
+   const pick=(q,m)=>((Math.sin(k*12.9898+q*78.233)*43758.5453)%1+1)%1*m;
+   const e=lookout(H,land,b.left+300+pick(1,b.width-600),b.top+300+pick(2,b.height-600),pick(3,6.28),k%3?80:14),v=H.outlook(land,e);
+   for(let j=0;j<120;j++){
+    const d=250+pick(j+9,2400),a=(pick(j+400,1)-.5)*1.4,x=e.x+(e.fx*Math.cos(a)-e.fy*Math.sin(a))*d,y=e.y+(e.fy*Math.cos(a)+e.fx*Math.sin(a))*d,r=8+pick(j+900,120),top=H.height(land,x,y)+20+pick(j+1300,120);
+    asked++;
+    const rim=[];for(let q=0;q<8;q++)rim.push([x+Math.cos(q*.785)*r,y+Math.sin(q*.785)*r,top]);rim.push([x,y,top]);
+    const seen=rim.some(p=>sightline(H,land,e,p)>0);
+    if(v.hides(x,y,r,top)){hidden++;assert.ok(!seen,id+' hides something in plain sight at '+[x,y].map(Math.round));}else if(!seen)missed++;
+   }
+  }
+  assert.ok(hidden>asked*.01&&hidden>missed*.25,id+' finds '+hidden+' of '+(hidden+missed)+' hidden things');
+ }
+});
+test('the reflected street is drawn wherever level ground is in view, and only there',()=>{
+ for(const id of HILLY){
+  const s=arena(id),land=H.landOf(s),b=s.bounds;let none=0,part=0;
+  for(let k=0;k<40;k++){
+   const pick=(q,m)=>((Math.sin(k*12.9898+q*78.233)*43758.5453)%1+1)%1*m;
+   const e=lookout(H,land,b.left+200+pick(1,b.width-400),b.top+200+pick(2,b.height-400),pick(3,6.28)),v=H.outlook(land,e).level;
+   if(!v)none++;else if(v.v0>-1)part++;
+   for(let j=0;j<160;j++){
+    const d=30+pick(j+9,2600),a=(pick(j+400,1)-.5)*1.4,x=e.x+(e.fx*Math.cos(a)-e.fy*Math.sin(a))*d,y=e.y+(e.fy*Math.cos(a)+e.fx*Math.sin(a))*d,h=H.height(land,x,y);
+    if(h>=19||sightline(H,land,e,[x,y,h])<.5)continue;
+    const along=d*Math.cos(a),depth=along*e.cp-(h-e.z)*e.sp,side=d*Math.sin(a)/depth,up=(along*e.sp+(h-e.z)*e.cp)/depth;
+    assert.ok(v&&side>=v.u0-.01&&side<=v.u1+.01&&up>=v.v0-.01&&up<=v.v1+.01,id+' misses level ground '+Math.round(d)+' ahead');
+   }
+  }
+  assert.ok(none+part>0,id+' never saves any');
+ }
+});
+test('headlights lie along the hill a car is climbing',()=>{
+ const gl=fs.readFileSync(require.resolve('../dist/roadgl.js'),'utf8');
+ // Every light and shadow of a car is measured from the plane it stands on.
+ assert.match(gl,/float alongside\(vec2 q,float z,int i\)\{return z-dot\(q,pose\[i\]\);\}/);
+ assert.match(gl,/castBeam\(q,alongside\(q,z,i\),i\)/);assert.match(gl,/here=alongside\(q,z,i\),lamp=castBeam\(q,here,i\)/);
+ assert.match(gl,/uniform2fv\(u\.pose,pose\)/);assert.match(gl,/'optics','pose'/);
+ // The formula itself, on the real roads: a climbing car lights the road ahead
+ // about as well as it does on the flat, where a level beam ran into the hill.
+ const body=/float castBeam\(vec2 q,float z,int i\)\{([\s\S]*?)\n\}/.exec(gl)[1].replace(/\b(float|vec4) (?=[a-z]+=)/g,'let ');
+ const beam=require('node:vm').runInNewContext(`(q,z,i,lamps,optics)=>{const {exp,abs,floor,min,max}=Math,mod=(a,b)=>a-b*floor(a/b),step=(a,b)=>b<a?0:1,mix=(a,b,t)=>a+(b-a)*t,
+  smoothstep=(a,b,x)=>{const t=max(0,min(1,(x-a)/(b-a)));return t*t*(3-2*t);};${body}}`);
+ for(const id of HILLY){
+  const s=arena(id),land=H.landOf(s);let lit=0,level=0,flat=0,n=0;
+  for(const {pts} of s.roads)for(let i=0;i+3<pts.length;i+=2){
+   const [x0,y0,x1,y1]=pts.slice(i,i+4),L=Math.hypot(x1-x0,y1-y0),c=(x1-x0)/L,e=(y1-y0)/L;
+   for(let at=60;at<L;at+=110)for(const way of [1,-1]){
+    const x=x0+c*at,y=y0+e*at,g=A.terrainAt(s,x,y),grade=(g.gx*c+g.gy*e)*way;
+    if(grade<.12)continue;
+    const lamps=[{x:29,y:g.z,z:1,w:0}],optics=[{x:9.5,y:11,z:0,w:0}];n++;
+    for(const d of [70,110,150]){
+     const z=H.height(land,x+c*way*d,y+e*way*d),q={x:d,y:9.5};
+     lit+=beam(q,z-d*grade,0,lamps,optics);level+=beam(q,z,0,lamps,optics);flat+=beam(q,g.z,0,lamps,optics);
+    }
+   }
+  }
+  assert.ok(n>20,id+' has '+n+' climbs');assert.ok(lit>flat*.6,id+' lights '+(lit/flat).toFixed(2)+' of its climbs');assert.ok(lit>level*2,id+' was '+(level/flat).toFixed(2));
+ }
+});

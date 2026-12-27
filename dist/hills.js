@@ -6,6 +6,8 @@
 })(typeof globalThis==='object'?globalThis:this,function(Arenas){
 'use strict';
 const landOf=s=>s?.full&&s.hills?.length?s.hills.find(h=>h.kind==='land')?.land||null:null;
+// Ground up to here still mirrors the street a little; see surface() in roadgl.js.
+const LEVEL=20;
 const height=(land,x,y)=>x<land.x||y<land.y||x>land.x+land.w||y>land.y+land.h?0:Arenas.heightOf(land,x,y);
 // The same arena with its ground pressed flat, for code that places scenery.
 // `own` leads from a pressed prop back to the real one.
@@ -76,6 +78,51 @@ function mesh(q){
  }
  return {verts:v,order:new Uint32Array(order),parts};
 }
+// What the hills hide from one eye. Rays go out over the land, each keeping the
+// steepest rise it has met so far. Anything lower than that, further out, need
+// not be drawn. Rises are taken a little low, because land swells between rays.
+// `eye` is {x,y,z}, the way it looks {fx,fy}, its pitch {sp,cp}, and how far
+// it sees to each side of that {left,right}, for one unit of depth.
+const STRIDE=60,STEPS=47,FAN=.025;
+let rise=new Float32Array(0);
+function outlook(q,eye){
+ const {x,y,z,fx,fy,sp,cp}=eye,wide=Math.min(Math.PI,Math.atan(Math.max(eye.left,eye.right)/Math.max(.2,cp))+.25),n=Math.ceil(wide*2/FAN)+1;
+ if(rise.length<n*STEPS)rise=new Float32Array(n*STEPS);
+ // The part of the view that shows level ground: the only part that mirrors.
+ let u0=Infinity,u1=-Infinity,v0=Infinity,v1=-Infinity;
+ const show=(d,a,h)=>{
+  const along=d*Math.cos(a),depth=along*cp-(h-z)*sp;
+  if(depth<4){v0=u0=-Infinity;u1=Infinity;return;}
+  const u=d*Math.sin(a)/depth,v=(along*sp+(h-z)*cp)/depth;
+  u0=Math.min(u0,u);u1=Math.max(u1,u);v0=Math.min(v0,v);v1=Math.max(v1,v);
+ };
+ for(let i=0;i<n;i++){
+  const a=i*FAN-wide,c=Math.cos(a),s=Math.sin(a),dx=fx*c-fy*s,dy=fy*c+fx*s;
+  let most=-Infinity,first=0,last=0;
+  for(let k=0;k<STEPS;k++){
+   const d=(k+1)*STRIDE,h=height(q,x+dx*d,y+dy*d);
+   if(h<LEVEL&&(h-z)/d>=most){first||=d;last=d;}
+   most=Math.max(most,(h-4-d*.006-z)/d);
+   rise[i*STEPS+k]=most;
+  }
+  // Level road ends somewhere between two steps, or between two rays.
+  if(first)for(const b of [a-FAN,a+FAN]){show(Math.max(1,first-STRIDE),b,0);show(last+STRIDE,b,LEVEL);}
+ }
+ if(height(q,x,y)<LEVEL){v0=u0=-Infinity;u1=Infinity;}
+ return {
+  // Is a thing of this radius and top wholly behind a hill?
+  hides(tx,ty,r,top){
+   const ex=tx-x,ey=ty-y,d=Math.hypot(ex,ey),near=d-r,k=Math.min(STEPS,Math.floor(near/STRIDE))-1;
+   if(k<0)return false;
+   const a=Math.atan2(ey*fx-ex*fy,ex*fx+ey*fy);
+   if(Math.abs(a)>wide)return false;
+   const half=Math.asin(Math.min(1,r/d)),need=(top-z)/(top>z?near:d+r);
+   for(let i=Math.max(0,Math.floor((a-half+wide)/FAN)),to=Math.min(n-1,Math.ceil((a+half+wide)/FAN));i<=to;i++)if(rise[i*STEPS+k]<need)return false;
+   return true;
+  },
+  level:v1>-Infinity?{u0,u1,v0,v1}:null
+ };
+}
 // The land for browsers without WebGL, which sort whole shapes by distance.
 // Coarse squares of grass, then the roads over them in small strips, so none
 // reaches from in front of a car to behind it.
@@ -126,5 +173,5 @@ function relief(q,n=3){
  }
  return {w,h,data};
 }
-return {landOf,height,level,drape,mesh,sketch,relief};
+return {landOf,height,level,drape,mesh,outlook,sketch,relief};
 });
