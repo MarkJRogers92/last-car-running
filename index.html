@@ -1,15 +1,15 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0e14"><title>Last Car Running • After Hours</title>
-<link rel="icon" type="image/png" sizes="32x32" href="icon.png?v=91">
-<link rel="manifest" href="manifest.webmanifest?v=91">
-<link rel="preload" href="bungee.woff2?v=91" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="barlow-condensed-800.woff2?v=91" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=91">
-<link rel="stylesheet" href="drivers.css?v=91"><link rel="stylesheet" href="signal.css?v=91"><link rel="stylesheet" href="night.css?v=91"></head>
+<link rel="icon" type="image/png" sizes="32x32" href="icon.png?v=92">
+<link rel="manifest" href="manifest.webmanifest?v=92">
+<link rel="preload" href="bungee.woff2?v=92" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="barlow-condensed-800.woff2?v=92" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css?v=92">
+<link rel="stylesheet" href="drivers.css?v=92"><link rel="stylesheet" href="signal.css?v=92"><link rel="stylesheet" href="night.css?v=92"></head>
 <body>
 <main id="shell" data-mode="garage">
-<header class="top"><div><h1>Last Car Running</h1><span class="tag">BUILD 91</span></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="soundAll" type="button" aria-label="Sound and music" aria-pressed="false" title="Sound and music"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="cone" d="M1.5 6h3L8.5 2.8v10.4L4.5 10h-3z"/><path class="waves" d="M10.7 5.6a3.4 3.4 0 0 1 0 4.8M12.7 3.6a6.2 6.2 0 0 1 0 8.8"/><path class="cross" d="M11 6l4 4m0-4l-4 4"/></svg><span id="soundWord">Sound off</span></button><button id="fillScreen" type="button" aria-pressed="false" title="Fill the screen. Alt and Enter" hidden>Full screen</button><button id="controls" type="button">Controls</button><button id="settingsOpen" type="button" aria-controls="settings" aria-expanded="false">Settings</button></div></header>
+<header class="top"><div><h1>Last Car Running</h1><span class="tag">BUILD 92</span></div><div class="right"><span id="arenaLabel">MALL AFTER MIDNIGHT</span><button id="soundAll" type="button" aria-label="Sound and music" aria-pressed="false" title="Sound and music"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="cone" d="M1.5 6h3L8.5 2.8v10.4L4.5 10h-3z"/><path class="waves" d="M10.7 5.6a3.4 3.4 0 0 1 0 4.8M12.7 3.6a6.2 6.2 0 0 1 0 8.8"/><path class="cross" d="M11 6l4 4m0-4l-4 4"/></svg><span id="soundWord">Sound off</span></button><button id="fillScreen" type="button" aria-pressed="false" title="Fill the screen. Alt and Enter" hidden>Full screen</button><button id="controls" type="button">Controls</button><button id="settingsOpen" type="button" aria-controls="settings" aria-expanded="false">Settings</button></div></header>
 <section id="stage" aria-label="Mall After Midnight arena">
 <canvas id="road" aria-hidden="true" hidden></canvas>
 <canvas id="view" tabindex="-1" aria-label="Car combat arena"></canvas>
@@ -172,7 +172,7 @@
   <div class="signLegs">
    <aside class="yardSign" aria-label="How to drive">
     <button type="button" id="lesson" title="Learn to drive, shoot and shield in about a minute">Driving lesson</button>
-    <div class="keyQuick"><kbd>WASD</kbd> or arrows drive. <kbd>Space</kbd> fires. Starter shots fire straight ahead with light aim assist.</div>
+    <div class="keyQuick"><kbd id="quickDrive">WASD</kbd><span id="quickArrows"> or arrows</span> drive. <kbd id="quickFire">Space</kbd> fires. Starter shots fire straight ahead with light aim assist.</div>
     <div class="touchQuick">Turn Cruise on and steer. Hold Fire to shoot. Starter shots fire straight ahead with light aim assist.</div>
     <div id="padHint" hidden>Left stick picks a mode, A plays it. D-pad changes car and arena. Right stick sideways opens Bad Blood. RB opens Bus 13. B rivals, X map size, LT lesson.</div>
    </aside>
@@ -244,7 +244,7 @@
 <div id="perks" class="scrim" hidden><section class="perkCard" aria-labelledby="perkTitle"><p class="tag" id="perkTag"></p><h2 id="perkTitle">Choose an upgrade</h2>
  <div id="perkList" tabindex="-1" role="group" aria-label="Upgrades. Press 1, 2 or 3."><button type="button" id="perk0" class="perk"><kbd>1</kbd><strong id="perkName0"></strong><span id="perkDesc0"></span><small id="perkCount0"></small></button><button type="button" id="perk1" class="perk"><kbd>2</kbd><strong id="perkName1"></strong><span id="perkDesc1"></span><small id="perkCount1"></small></button><button type="button" id="perk2" class="perk"><kbd>3</kbd><strong id="perkName2"></strong><span id="perkDesc2"></span><small id="perkCount2"></small></button></div>
 </section></div>
-<div id="replay" hidden><div id="nightSlate" hidden><i aria-hidden="true"></i><div><b id="nightCaption"></b><strong id="nightAward"></strong></div></div><div id="clipLine" hidden></div><p id="replayTag"><i></i><span id="replayProgress">REPLAY</span></p><p id="replayWho" role="status"></p><button type="button" id="replaySkip">Return to results ›</button></div>
+<div id="replay" hidden><div id="nightSlate" hidden><i aria-hidden="true"></i><div><b id="nightCaption"></b><strong id="nightAward"></strong></div></div><div id="clipLine" hidden></div><p id="replayTag"><i></i><span id="replayProgress">REPLAY</span></p><p id="replayWho" role="status"></p><p id="watchHint" hidden></p><button type="button" id="replaySkip">Return to results ›</button></div>
 <div id="result" class="scrim" hidden><section class="card end"><p class="tag" id="endTag"></p><span id="medalStamp" hidden></span><h2 id="endTitle"></h2><p class="lead" id="endText"></p><p id="endNote" hidden></p><div id="victoryCard" hidden><i id="victoryArt" class="portrait"></i><strong id="victoryName"></strong><span id="victoryText"></span><small id="victoryUnlock"></small></div><dl id="recap" class="recap" aria-label="Match statistics" hidden><div><dt>Damage dealt</dt><dd id="recapDamage"></dd></div><div><dt>Rams</dt><dd id="recapRams"></dd></div><div><dt>Wrecks</dt><dd id="recapWrecks"></dd></div><div><dt>Time</dt><dd id="recapTime"></dd></div><div><dt id="recapScoreLabel">Score</dt><dd id="recapScore"></dd></div><div><dt id="recapRankLabel">Rank</dt><dd id="recapRank"></dd></div></dl><ol id="splits" aria-label="Sprint checkpoints" hidden></ol><ul id="driverBoard" aria-label="Driver status" hidden></ul>
 <div id="matchReports">
 <section id="standings" aria-label="Driver statistics" hidden>
@@ -268,10 +268,15 @@
  <span id="unlockTask"></span>
 </section>
 <button type="button" id="airPause" class="airStrip" hidden aria-haspopup="dialog"><i></i><span><b id="airPauseHead"></b><small id="airPauseText"></small></span><em>›</em></button>
-<div id="pauseTools" class="pauseTools" hidden><button type="button" id="restartSprint" hidden>Restart sprint</button><button type="button" id="photoMode" hidden>Photo mode</button><button type="button" id="pauseLoadout" hidden>Loadout</button><button type="button" id="pauseSettings">Settings</button><button type="button" id="pauseControls">Controls</button></div><div id="runAgain"><button class="start" type="button" id="again"></button><button type="button" id="nextSprint" hidden>Next course<small id="nextName"></small></button></div><button type="button" id="watchReplay" hidden>Watch replay</button><button type="button" id="copySummary" hidden>Copy summary</button><p id="copyStatus" role="status" hidden></p><button id="back" type="button">Garage</button></section></div>
+<div id="pauseTools" class="pauseTools" hidden><button type="button" id="restartSprint" hidden>Restart sprint</button><button type="button" id="photoMode" hidden>Photo mode</button><button type="button" id="pauseLoadout" hidden>Loadout</button><button type="button" id="pauseSettings">Settings</button><button type="button" id="pauseControls">Controls</button></div><div id="runAgain"><button class="start" type="button" id="again"></button><button type="button" id="nextSprint" hidden>Next course<small id="nextName"></small></button></div><button type="button" id="watchFinish" hidden>Watch the finish</button><button type="button" id="watchReplay" hidden>Watch replay</button><button type="button" id="copySummary" hidden>Copy summary</button><p id="copyStatus" role="status" hidden></p><button id="back" type="button">Garage</button></section></div>
 <div id="settings" class="scrim settings" hidden>
  <section class="card settingsCard" aria-labelledby="settingsTitle">
   <div class="settingsHead"><h2 id="settingsTitle">Settings</h2><button type="button" id="settingsControls">Controls</button><button type="button" id="settingsClose">Done</button></div>
+  <div id="keysPage" hidden>
+   <div class="keysTop"><p id="keysNote" role="status"></p><button type="button" id="keysReset">Reset keys</button></div>
+   <div id="keysList" class="settingsList keysList"></div>
+  </div>
+  <div id="settingsMain">
   <section id="fmPanel" aria-label="87.3 FM soundtrack">
    <div class="fmBrand">87.3 <small>FM</small><div class="fmDial"></div><span id="fmStatus">Auto</span></div>
    <div class="fmSong" aria-live="polite" aria-atomic="true"><img id="nightSleeve" src="night/sleeve.webp?v=77" alt="" width="52" height="52" hidden><strong id="fmTitle">Closing Time</strong><span id="fmDetail">Synthwave / Mall After Midnight</span></div>
@@ -287,6 +292,9 @@
   <div class="settingsList">
    <section><h3>Driving and sound</h3>
    <div class="settingsRow" id="fillRow" hidden><span>Full screen <small>Alt and Enter works anywhere.</small></span><button type="button" id="fillToggle" aria-label="Full screen" aria-pressed="false">Off</button></div>
+   <div class="settingsRow" id="keysRow"><span>Keys</span><button type="button" id="keysButton" aria-label="Keys">Change</button></div>
+   <div class="settingsRow" id="lookRow" hidden><span>Mouse look <small>Turns your head. Shots still go where the car points.</small></span><button type="button" id="lookToggle" aria-label="Mouse look" aria-pressed="false" hidden>Off</button></div>
+   <div class="settingsRow volumeRow" id="lookSpeedRow" hidden><label for="lookSpeed">Mouse look speed</label><input type="range" id="lookSpeed" min="10" max="100" step="5" value="50" hidden><output id="lookSpeedValue" for="lookSpeed">50</output></div>
    <div class="settingsRow"><span>Camera</span><button id="camera" type="button" aria-label="Camera" aria-pressed="false">Chase</button></div>
    <div class="settingsRow"><span>Music</span><button id="music" type="button" aria-label="Music" aria-pressed="false">Off</button></div>
    <div class="settingsRow volumeRow"><label for="musicVolume">Music volume</label><input type="range" id="musicVolume" min="0" max="100" step="5" value="100"><output id="musicVolumeValue" for="musicVolume">100</output></div>
@@ -295,7 +303,7 @@
    <div class="settingsRow volumeRow"><label for="voicesVolume">Voice volume</label><input type="range" id="voicesVolume" min="0" max="100" step="5" value="100"><output id="voicesVolumeValue" for="voicesVolume">100</output></div>
    <div class="settingsRow" id="skillRow"><span>Rivals</span><button type="button" id="skillButton" aria-label="Rival difficulty" title="How hard rivals press you. Hard is the original challenge.">Normal</button></div>
    <div class="settingsRow" id="sizeRow"><span>Map size</span><button type="button" id="sizeButton" aria-pressed="true" aria-label="Full-size arenas" title="Switch between full-size and compact arenas">Full</button></div>
-   <div class="settingsRow"><span>Headlights <small>Press L while driving to switch beams.</small></span><button type="button" id="beamToggle" aria-pressed="false">Low</button></div>
+   <div class="settingsRow"><span>Headlights <small id="beamKey">Press L while driving to switch beams.</small></span><button type="button" id="beamToggle" aria-pressed="false">Low</button></div>
    <div class="settingsRow"><span>Rear-view mirror</span><button type="button" id="mirrorToggle" aria-label="Rear-view mirror" aria-pressed="false">Off</button></div>
    <div class="settingsRow"><span>Screen shake</span><button type="button" id="shakeToggle" aria-label="Screen shake" aria-pressed="true">On</button></div>
    <div class="settingsRow"><span>Visual effects</span><button type="button" id="fxToggle" aria-label="Visual effects" aria-pressed="false">Full</button></div>
@@ -322,6 +330,7 @@
    <div class="settingsRow"><span>Vampire<small>Lose armor over time. Wreck a rival to gain 35.</small></span><button type="button" id="mutVampire" aria-label="Vampire mutator" aria-pressed="false" title="Armor drains slowly. Every wreck restores 35 armor">Off</button></div>
    </section>
   </div>
+  </div>
  </section>
 </div>
 <div id="help" class="scrim help" hidden>
@@ -332,33 +341,34 @@
   <p class="lead"><strong>Point the car at a rival and hold Fire.</strong> Mint brackets show a clear shot. On the map, the mint arrow is you, the amber dot is your main rival, and green crosses restore armor.</p>
   <table><caption>Core controls</caption><thead><tr><th scope="col">Action</th><th scope="col">Keyboard and mouse</th><th scope="col">Controller</th><th scope="col">Touch</th></tr></thead>
   <tbody>
-   <tr><th scope="row">Steer and drive</th><td><kbd>WASD</kbd> or arrows</td><td>Left stick, RT and LT</td><td>◀ ▶ and Gas or Brake</td></tr>
-   <tr class="fireRow"><th scope="row">Fire (hold)</th><td><kbd>Space</kbd> or left button</td><td>A / ✕</td><td>Fire</td></tr>
-   <tr><th scope="row">Boost + gas</th><td><kbd>Shift</kbd></td><td>B / ○</td><td>Boost</td></tr>
-   <tr><th scope="row">Car special</th><td><kbd>E</kbd> or right button</td><td>Y / △</td><td>Special</td></tr>
-   <tr><th scope="row">Cycle weapon</th><td><kbd>Q</kbd> or mouse wheel</td><td>RB / R1</td><td>Tap ammo</td></tr>
+   <tr><th scope="row">Steer and drive</th><td><kbd id="helpDrive">WASD</kbd><span id="helpArrows"> or arrows</span></td><td>Left stick, RT and LT</td><td>◀ ▶ and Gas or Brake</td></tr>
+   <tr class="fireRow"><th scope="row">Fire (hold)</th><td><kbd id="helpKey-fire">Space</kbd> or left button</td><td>A / ✕</td><td>Fire</td></tr>
+   <tr><th scope="row">Boost + gas</th><td><kbd id="helpKey-boost">Shift / Tab</kbd></td><td>B / ○</td><td>Boost</td></tr>
+   <tr><th scope="row">Car special</th><td><kbd id="helpKey-special">E</kbd> or right button</td><td>Y / △</td><td>Special</td></tr>
+   <tr><th scope="row">Cycle weapon</th><td><kbd id="helpKey-weapon">Q</kbd> or mouse wheel</td><td>RB / R1</td><td>Tap ammo</td></tr>
   </tbody></table>
   <table><caption>Advanced &amp; energy moves</caption><thead><tr><th scope="col">Action</th><th scope="col">Keyboard and mouse</th><th scope="col">Controller</th><th scope="col">Touch</th></tr></thead>
   <tbody>
-   <tr><th scope="row">Drift + turn</th><td><kbd>X</kbd></td><td>X / □</td><td>Drift</td></tr>
-   <tr><th scope="row">Freeze bolt</th><td><kbd>F</kbd></td><td>LB (play)</td><td>Tap Freeze</td></tr>
-   <tr><th scope="row">Energy shield</th><td><kbd>R</kbd></td><td>D-pad ↑</td><td>Tap Shield</td></tr>
-   <tr><th scope="row">Rear mine</th><td><kbd>G</kbd></td><td>D-pad ↓</td><td>Tap Mine</td></tr>
-   <tr><th scope="row">Energy hop</th><td><kbd>J</kbd></td><td>Right stick ↑</td><td>Tap Hop</td></tr>
-   <tr><th scope="row">Rear-fire</th><td><kbd>B</kbd></td><td>Right stick ↓</td><td>Tap Rear</td></tr>
-   <tr><th scope="row">Select weapon</th><td><kbd>1–8</kbd> / <kbd>I</kbd></td><td>RB cycles</td><td>Loadout</td></tr>
-   <tr><th scope="row">Pause</th><td><kbd>Esc</kbd> / <kbd>P</kbd></td><td>Menu / Options</td><td>Pause button</td></tr>
-   <tr><th scope="row">Full map</th><td><kbd>M</kbd></td><td>View / Share</td><td>Tap radar</td></tr>
-   <tr><th scope="row">Special route</th><td><kbd>V</kbd></td><td>Press left stick</td><td>Map → ✦</td></tr>
-   <tr><th scope="row">Hunt rival</th><td><kbd>H</kbd></td><td>Press right stick</td><td>Map → Hunt rival</td></tr>
+   <tr><th scope="row">Drift + turn</th><td><kbd id="helpKey-drift">X</kbd></td><td>X / □</td><td>Drift</td></tr>
+   <tr><th scope="row">Freeze bolt</th><td><kbd id="helpKey-freeze">F</kbd></td><td>LB (play)</td><td>Tap Freeze</td></tr>
+   <tr><th scope="row">Energy shield</th><td><kbd id="helpKey-shield">R</kbd></td><td>D-pad ↑</td><td>Tap Shield</td></tr>
+   <tr><th scope="row">Rear mine</th><td><kbd id="helpKey-mine">G</kbd></td><td>D-pad ↓</td><td>Tap Mine</td></tr>
+   <tr><th scope="row">Energy hop</th><td><kbd id="helpKey-hop">J</kbd></td><td>Right stick ↑</td><td>Tap Hop</td></tr>
+   <tr><th scope="row">Rear-fire</th><td><kbd id="helpKey-rear">B</kbd></td><td>Right stick ↓</td><td>Tap Rear</td></tr>
+   <tr><th scope="row">Select weapon</th><td><kbd>1–8</kbd> / <kbd id="helpKey-loadout">I</kbd></td><td>RB cycles</td><td>Loadout</td></tr>
+   <tr><th scope="row">Pause</th><td><kbd>Esc</kbd> / <kbd id="helpKey-pause">P</kbd></td><td>Menu / Options</td><td>Pause button</td></tr>
+   <tr><th scope="row">Full map</th><td><kbd id="helpKey-map">M</kbd></td><td>View / Share</td><td>Tap radar</td></tr>
+   <tr><th scope="row">Special route</th><td><kbd id="helpKey-route">V</kbd></td><td>Press left stick</td><td>Map → ✦</td></tr>
+   <tr><th scope="row">Hunt rival</th><td><kbd id="helpKey-hunt">H</kbd></td><td>Press right stick</td><td>Map → Hunt rival</td></tr>
    <tr><th scope="row">Bus 13 archive</th><td><kbd>B</kbd> in garage</td><td>RB in garage</td><td>Bad Blood → Bus 13 tapes</td></tr>
-   <tr><th scope="row">Pin Bus 13</th><td><kbd>N</kbd> or <kbd>B</kbd> on map</td><td>RB on map</td><td>Map → Bus 13</td></tr>
-   <tr><th scope="row">Look behind (hold)</th><td><kbd>Z</kbd> or press the wheel</td><td colspan="2">Settings → Rear-view mirror</td></tr>
+   <tr><th scope="row">Pin Bus 13</th><td><kbd id="helpKey-bus">N</kbd> or <kbd>B</kbd> on map</td><td>RB on map</td><td>Map → Bus 13</td></tr>
+   <tr><th scope="row">Look behind (hold)</th><td><kbd id="helpKey-behind">Z</kbd> or press the wheel</td><td colspan="2">Settings → Rear-view mirror</td></tr>
    <tr><th scope="row">Full screen</th><td><kbd>Alt</kbd> + <kbd>Enter</kbd></td><td colspan="2">Computers only</td></tr>
-   <tr><th scope="row">Camera</th><td><kbd>C</kbd></td><td colspan="2">Settings → Camera</td></tr>
-   <tr><th scope="row">High beams</th><td><kbd>L</kbd></td><td colspan="2">Settings → Headlights</td></tr>
-   <tr><th scope="row">Horn</th><td><kbd>K</kbd></td><td colspan="2">Keyboard only</td></tr>
-   <tr><th scope="row">Photo mode</th><td><kbd>O</kbd></td><td colspan="2">Explore → Pause → Photo mode</td></tr>
+   <tr><th scope="row">Look around</th><td>Move the mouse</td><td colspan="2">Settings → Mouse look, computers only</td></tr>
+   <tr><th scope="row">Camera</th><td><kbd id="helpKey-camera">C</kbd></td><td colspan="2">Settings → Camera</td></tr>
+   <tr><th scope="row">High beams</th><td><kbd id="helpKey-beams">L</kbd></td><td colspan="2">Settings → Headlights</td></tr>
+   <tr><th scope="row">Horn</th><td><kbd id="helpKey-horn">K</kbd></td><td colspan="2">Keyboard only</td></tr>
+   <tr><th scope="row">Photo mode</th><td><kbd id="helpKey-photo">O</kbd></td><td colspan="2">Explore → Pause → Photo mode</td></tr>
   </tbody></table>
   <p class="guideTip"><strong>Cornering</strong> Tap Drift while turning at speed to tighten your line. Hold it to slide. Brake overrides Gas. Keep both pressed to stop, then release Gas to reverse.</p>
   <p class="guideTip"><strong>Using touch?</strong> Choose All 5 under Settings → Energy bar to add Mine, Hop and Rear. Keyboard and controller shortcuts always work.</p>
@@ -426,5 +436,5 @@
  <div class="steering"><button data-input="left" id="steerLeft" aria-label="Steer left">◀</button><button data-input="right" id="steerRight" aria-label="Steer right">▶</button><div id="steerPad" hidden role="slider" aria-label="Analog steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><i></i></div><button data-input="drift">Drift</button><button id="cruise" type="button" aria-label="Cruise throttle" aria-pressed="false">Cruise</button></div>
  <div class="actions"><button data-input="gas">Gas</button><button data-input="fire">Fire</button><button data-input="boost">Boost</button><button data-input="reverse" aria-label="Brake and reverse">Brake</button><button data-input="special" aria-label="Use special move">Special</button></div>
 </section>
-</main><script defer src="arenas.js?v=91"></script><script defer src="shows.js?v=91"></script><script defer src="signal.js?v=91"></script><script defer src="night.js?v=91"></script><script defer src="collapse.js?v=91"></script><script defer src="dynamics.js?v=91"></script><script defer src="impact.js?v=91"></script><script defer src="motion.js?v=91"></script><script defer src="world.js?v=91"></script><script defer src="sky.js?v=91"></script><script async onerror="window.LCRMaterials=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="materials.js?v=59"></script>
-<script async onerror="window.LCREffects=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="effects.js?v=59"></script><script defer src="sectors.js?v=91"></script><script defer src="roadgl.js?v=91"></script><script async onerror="window.LCRPropModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="prop-models.js?v=61"></script><script async onerror="window.LCRYardModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="yard-models.js?v=61"></script><script async onerror="window.LCRCombatModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="combat-models.js?v=71.1"></script><script async fetchpriority="low" onerror="window.LCRSignalModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="signal-models.js?v=76"></script><script async fetchpriority="low" onerror="window.LCRLandmarkModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="landmark-models.js?v=87"></script><script defer src="landmarks.js?v=91"></script><script defer src="landmark-meshes.js?v=59"></script><script defer src="props.js?v=91"></script><script defer src="streets.js?v=91"></script><script defer src="dressing.js?v=91"></script><script defer src="show-fx.js?v=91"></script><script defer src="stunts.js?v=91"></script><script defer src="collapse-fx.js?v=91"></script><script defer src="scene3d.js?v=91"></script><script defer src="sound.js?v=91"></script><script defer src="atlas.js?v=91"></script><script defer src="sprint.js?v=91"></script><script defer src="airwaves.js?v=91"></script><script defer src="panel-damage.js?v=91"></script><script defer src="traffic.js?v=91"></script><script defer src="traffic-fx.js?v=91"></script><script defer src="race.js?v=91"></script><script defer src="routes.js?v=91"></script><script defer src="drivers.js?v=91"></script><script defer src="tapes.js?v=91"></script><script defer src="highlight.js?v=91"></script><script defer src="game.js?v=91"></script></body></html>
+</main><script defer src="arenas.js?v=92"></script><script defer src="shows.js?v=92"></script><script defer src="signal.js?v=92"></script><script defer src="night.js?v=92"></script><script defer src="collapse.js?v=92"></script><script defer src="dynamics.js?v=92"></script><script defer src="impact.js?v=92"></script><script defer src="motion.js?v=92"></script><script defer src="world.js?v=92"></script><script defer src="sky.js?v=92"></script><script async onerror="window.LCRMaterials=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="materials.js?v=59"></script>
+<script async onerror="window.LCREffects=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="effects.js?v=59"></script><script defer src="sectors.js?v=92"></script><script defer src="roadgl.js?v=92"></script><script async onerror="window.LCRPropModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="prop-models.js?v=92"></script><script async onerror="window.LCRYardModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="yard-models.js?v=92"></script><script async onerror="window.LCRCombatModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="combat-models.js?v=71.1"></script><script async fetchpriority="low" onerror="window.LCRSignalModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="signal-models.js?v=76"></script><script async fetchpriority="low" onerror="window.LCRLandmarkModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="landmark-models.js?v=87"></script><script defer src="landmarks.js?v=92"></script><script defer src="landmark-meshes.js?v=59"></script><script defer src="props.js?v=92"></script><script defer src="streets.js?v=92"></script><script defer src="dressing.js?v=92"></script><script defer src="show-fx.js?v=92"></script><script defer src="stunts.js?v=92"></script><script defer src="collapse-fx.js?v=92"></script><script defer src="scene3d.js?v=92"></script><script defer src="sound.js?v=92"></script><script defer src="atlas.js?v=92"></script><script defer src="sprint.js?v=92"></script><script defer src="airwaves.js?v=92"></script><script defer src="panel-damage.js?v=92"></script><script defer src="traffic.js?v=92"></script><script defer src="traffic-fx.js?v=92"></script><script defer src="race.js?v=92"></script><script defer src="routes.js?v=92"></script><script defer src="drivers.js?v=92"></script><script defer src="tapes.js?v=92"></script><script defer src="highlight.js?v=92"></script><script defer src="game.js?v=92"></script></body></html>

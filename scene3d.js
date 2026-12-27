@@ -3763,10 +3763,10 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
  if(c.id&&scene?.onslaught&&c.cloak>0)return;
  if(c.hp>0&&c.id&&!cam.replay&&(fuse||scene?.matchRules)&&!c.tow&&!c.windup&&!c.chargeUp){
   const returning=c.safeUntil>time;
-  const payback=scene.matchRules?.drivers[0].foe===c.id,rematch=scene.rematch===c.id;
+  const payback=!cam.guest&&scene.matchRules?.drivers[0].foe===c.id,rematch=!cam.guest&&scene.rematch===c.id;
   if(c.cloak>0&&scene.matchRules)return;
-  const series=root.LCRSignal?.focus(scene)===c;
-  const flag=payback?'PAYBACK  ':rematch?'REMATCH  ':series?(scene.air.tied?'1–1  ':'VS  '):c.vendetta?'× ':'';
+  const series=!cam.guest&&root.LCRSignal?.focus(scene)===c;
+  const flag=payback?'PAYBACK  ':rematch?'REMATCH  ':series?(scene.air.tied?'1–1  ':'VS  '):c.vendetta&&!cam.guest?'× ':'';
   const teammate=root.Wreck?.allies?.(scene,0,c.id);
   const name=teammate?'ALLY  '+c.spec.name.toUpperCase():carrying?'FUSE':returning?'PROTECTED':flag+(c.rivalName||c.spec.name).toUpperCase();
   const final=scene?.duel?.id===c.id;
@@ -4439,12 +4439,13 @@ let vigCache={ctx:null,w:0,h:0,soft:false,grad:null};
 function draw(g,s,o){
  fullMap=!!s.full;dash=o.dash||1;ctx=g;w=o.w;h=o.h;cx=w/2;cy=h*.45;f=Math.min(w*.95,h*1.0);faces=[];labels=[];
  const fossil=s.arena==='fossil',admission=s.chapter==='last-admission'||s.full&&fossil,lot=s.arena==='drivein',iron=s.arena==='ironworks',suburbs=s.arena==='suburbs',pier=s.arena==='pier';
- const p=s.cars[0],isGarage=o.mode==='garage', carAngle=p.a,aspect=w/Math.max(h,1);
+ // A guest is the rival you ride along with after your own car is out.
+ const guest=o.guest||0,p=s.cars[guest],isGarage=o.mode==='garage', carAngle=p.a,aspect=w/Math.max(h,1);
  const a=isGarage?carAngle-.76+(o.orbit||0):carAngle;
  // At speed ease the chase a little toward the actual travel vector.
  // The car stays centred through a slide. Reversing and tight pivots
  // return to the nose, with no secondary camera kick on boost or impact.
- const follow=o.mode==='playing'&&!o.photo&&!o.lens&&!o.reduce&&!o.calm;
+ const follow=(o.mode==='playing'||guest)&&!o.photo&&!o.lens&&!o.reduce&&!o.calm;
  const travel=follow?p.vx*Math.cos(a)+p.vy*Math.sin(a):0;
  const speedLead=limit((travel-185)/220,0,1);
  const slip=speedLead?Math.atan2(p.vy,p.vx)-a:0;
@@ -4461,6 +4462,9 @@ function draw(g,s,o){
  // round to the front bumper. The hood rides the car, which is left undrawn.
  const outside=isGarage||o.photo||!!o.lens,behind=!outside&&!!o.rear&&o.mode==='playing',hood=!outside&&!behind&&!!o.hood;
  const seat=behind?1:hood?2:0;
+ // The mouse swings the chase camera round the car, or turns the driver's
+ // head. It is added to the eased heading, so letting go never lags behind.
+ const turn=outside||behind?0:o.lookX||0,tilt=outside||behind?0:o.lookY||0;
  const viewAngle=o.photo?carAngle-.76+(o.orbit||0):behind?a+Math.PI:hood?a:a+lead*(hit?.25:1)+look;
  const wide=s.full&&!isGarage;
  const rush=!isGarage&&!o.reduce?limit((p.vx*Math.cos(carAngle)+p.vy*Math.sin(carAngle)-55)/285,0,1):0;
@@ -4489,10 +4493,10 @@ function draw(g,s,o){
  }
  // Orbit around the actual axle. Clamping the camera to the track used to
  // push the player underneath the lens when reversing into a perimeter wall.
- if(!cam||prev!==s||isGarage||o.photo||cam.seat!==seat){cam={a:viewAngle,z,back,seat};}
+ if(!cam||prev!==s||isGarage||o.photo||cam.seat!==seat||cam.guest!==guest){cam={a:viewAngle+turn,nose:viewAngle,z,back,seat,guest};}
  else {
   const k=1-Math.exp(-o.dt*(hit?16:10+speedLead*3));
-  cam.a=viewAngle-limit(ang(viewAngle,cam.a)*(o.reduce?0:1-k),-.26,.26);
+  cam.nose=viewAngle-limit(ang(viewAngle,cam.nose)*(o.reduce?0:1-k),-.26,.26);cam.a=cam.nose+turn;
   cam.back=ease(cam.back,back,k);cam.z=ease(cam.z-(cam.lift||0),z,k);
  }
  cam.at=s.time;cam.heading=a;cam.look=look;
@@ -4506,7 +4510,7 @@ function draw(g,s,o){
  // Look along the road on a climb. Follow its height under the camera,
  // keeping the car in frame on the transition back to level ground.
  let pitch=isGarage?.093:(admission?.135:lot?.125:wide?.168:.22)+air*(o.reduce?.68:.85)*.0017+clearance*.0031;
- if(hood)pitch=.05-Math.atan(p.grade||0)-limit(p.airPitch||0,-.42,.42)*(o.reduce?0:.6);
+ if(hood)pitch=.05-(Math.atan(p.grade||0)+limit(p.airPitch||0,-.42,.42)*(o.reduce?0:.6))*Math.cos(turn);
  else if(p.deck>=0){
   const b=s.bridges[p.deck],u=b.vertical?p.y-b.y:p.x-b.x,v=b.vertical?F[1]:F[0];
   const behind=root.LCRArenas.elevation(b,u-v*cam.back);
@@ -4532,6 +4536,7 @@ function draw(g,s,o){
    cam.z-=drop;cam.lift-=drop;
   }
  }
+ pitch+=tilt;
  // Aim the lens at the body, even at the extremes of a photo orbit.
  if(o.photo){
   f*=o.photoZoom||1;cy=h*.52;
@@ -4684,7 +4689,7 @@ function draw(g,s,o){
    face(arrow.map(([a,b])=>[x+d*a,mid+b,.075]),col,.86,true,gate.broken?.39:.75);
   }
  }
- if(!isGarage&&!o.photo&&s.full&&!lens){
+ if(!isGarage&&!o.photo&&s.full&&!lens&&!guest){
   routeArrows(s);
   if(s.sprint?.gate||s.race?.gate)sprintGate(s,(s.sprint||s.race).gate);
   if(s.sprint?.echo)sprintGhost(s,s.sprint.echo,calm);
@@ -4837,9 +4842,9 @@ function draw(g,s,o){
     }
     ctx.restore();
    }
-   return {x,y,heading:cam.a};
+   return {x,y,heading:cam.a,nose:cam.nose};
  }
- return {heading:cam.a};
+ return {heading:cam.a,nose:cam.nose};
 }
 root.LCR3D={draw};
 root.LCR3D.prepare=prepare;

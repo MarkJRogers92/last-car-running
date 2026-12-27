@@ -386,7 +386,7 @@ const PREFS_KEY='lcr-prefs-v31',skillNames=['easy','normal','hard'];
 const mutKeys=['mayhem','glass','heavy','blackout','bumper','lowgrav','vampire','hardcore'];
 const mutButtons=[['mutMayhem','mayhem','Mayhem'],['mutGlass','glass','Glass'],['mutHeavy','heavy','Heavy'],['mutBlackout','blackout','Blackout'],['mutBumper','bumper','Bumper'],['mutLowgrav','lowgrav','Gravity'],['mutVampire','vampire','Vampire'],['mutHardcore','hardcore','Hardcore']];
 const gridSizes=[4,6,8,10,12];
-let prefs={volume:{music:100,effects:100,voices:100},highBeam:false,grid:6,returns:0,bounties:true,skill:'normal',sound:null,music:null,energyHud:'essential',camera:'chase',mirror:false,shake:true,fx:'full',steer:'buttons',sprintDir:'forward',sprintGhost:'best',sprintHazards:false,mutators:{mayhem:false,glass:false,heavy:false,blackout:false,bumper:false,lowgrav:false,vampire:false,hardcore:false}},audioRestored=false,settingsReturn='garage',overlayAt=0;
+let prefs={volume:{music:100,effects:100,voices:100},look:{on:false,speed:50},highBeam:false,grid:6,returns:0,bounties:true,skill:'normal',sound:null,music:null,energyHud:'essential',camera:'chase',mirror:false,shake:true,fx:'full',steer:'buttons',sprintDir:'forward',sprintGhost:'best',sprintHazards:false,mutators:{mayhem:false,glass:false,heavy:false,blackout:false,bumper:false,lowgrav:false,vampire:false,hardcore:false}},audioRestored=false,settingsReturn='garage',overlayAt=0;
 const fmTracks=window.LCRAudio?.station||[];
 const padLock=new Set();
 try{
@@ -396,6 +396,8 @@ try{
   if(gridSizes.includes(d.grid))prefs.grid=d.grid;
   if(d.highBeam===true)prefs.highBeam=true;
   for(const k in prefs.volume)if(Number.isInteger(d.volume?.[k])&&d.volume[k]>=0&&d.volume[k]<=100)prefs.volume[k]=d.volume[k];
+  if(d.look?.on===true)prefs.look.on=true;
+  if(Number.isInteger(d.look?.speed)&&d.look.speed>=10&&d.look.speed<=100)prefs.look.speed=d.look.speed;
   if(d.returns===2)prefs.returns=2;
   if(d.bounties===false)prefs.bounties=false;
   if(skillNames.includes(d.skill))prefs.skill=d.skill;
@@ -411,6 +413,7 @@ try{
   if(d.sprintGhost==='best'||d.sprintGhost==='car')prefs.sprintGhost=d.sprintGhost;
   if(typeof d.sprintHazards==='boolean')prefs.sprintHazards=d.sprintHazards;
   if(d.mutators&&typeof d.mutators==='object')for(const k of mutKeys)prefs.mutators[k]=!!d.mutators[k];
+  if(d.keys&&typeof d.keys==='object')prefs.keys=d.keys;
  }
 }catch(_){}
 audio?.setStation?.(prefs.station||'auto');
@@ -422,6 +425,51 @@ function syncSteerMode(){
  if($('steerPad'))$('steerPad').hidden=!padMode;
 }
 function savePrefs(){try{window.localStorage?.setItem(PREFS_KEY,JSON.stringify(prefs));}catch(_){}}
+// Every move with a key of its own: its name, the keys the rest of this file
+// listens for, and any second key it starts with. Only keyOf() knows what the
+// player really pressed. Escape, 1 to 8 and Enter are never given away.
+const MOVES=[
+ ['Driving'],['gas','Drive',['w','arrowup']],['brake','Brake, reverse',['s','arrowdown']],['left','Steer left',['a','arrowleft']],['right','Steer right',['d','arrowright']],
+ ['boost','Boost',['shift'],'tab'],['drift','Drift',['x']],['behind','Look behind',['z']],['camera','Camera',['c']],
+ ['Fighting'],['fire','Fire',[' ']],['special','Car special',['e']],['weapon','Next weapon',['q']],['loadout','Loadout',['i']],
+ ['freeze','Freeze bolt',['f']],['shield','Shield, restart',['r']],['mine','Rear mine',['g']],['hop','Energy hop',['j']],['rear','Rear-fire',['b']],
+ ['Everything else'],['pause','Pause',['p']],['map','Full map',['m']],['route','Special route',['v']],['hunt','Hunt rival',['h']],['bus','Pin Bus 13',['n']],
+ ['beams','High beams',['l']],['horn','Horn',['k']],['photo','Photo mode',['o']]
+].map(([id,name,own,extra])=>name?{id,name,own,usual:extra?[...own,extra]:own}:{head:id});
+const moves=MOVES.filter(m=>m.own),ownKeys=new Map(moves.flatMap(m=>m.own.map(k=>[k,m])));
+const keyNames={' ':'Space',arrowup:'↑',arrowdown:'↓',arrowleft:'←',arrowright:'→',backspace:'Bksp',delete:'Del',insert:'Ins',pageup:'PgUp',pagedown:'PgDn'};
+// A letter or a named key goes by what is printed on it. Anything else changes
+// with Shift, so it goes by its place, and keeps its character for the label.
+const keyId=e=>/^Numpad/.test(e.code||'')?e.code+'|'+(e.code==='NumpadEnter'?'Num ↵':'Num '+e.key):
+ e.key.length>1||e.key===' '||/^\p{L}$/u.test(e.key)||!e.code?e.key.toLowerCase():e.code+'|'+e.key;
+const labelKey=k=>k.indexOf('|')>0?k.slice(k.indexOf('|')+1):keyNames[k]||(k.length>1?k[0].toUpperCase()+k.slice(1):k.toUpperCase());
+const keptKey=k=>/^(Digit[1-8]\||[1-8]$)/.test(k)?'1 to 8 pick a weapon.':/^(escape|enter|alt|altgraph|control|meta|os|contextmenu|capslock|fn|dead|process|unidentified|printscreen|f\d+)$/.test(k)?'That key can’t be used. The browser or the menus need it.':'';
+const keysOf=id=>prefs.keys?.[id]||moves.find(m=>m.id===id).usual;
+let keyOwner;
+function readKeys(){
+ const taken=new Map();
+ for(const m of moves)for(const k of keysOf(m.id)){
+  const id=k.indexOf('|')>0?k.slice(0,k.indexOf('|')):k;
+  if(taken.has(id))return false;
+  taken.set(id,m);
+ }
+ keyOwner=taken;return true;
+}
+// Ignore a saved set that is damaged, or that gives one key two jobs.
+if(prefs.keys&&!(Object.entries(prefs.keys).every(([id,list])=>moves.some(m=>m.id===id)&&Array.isArray(list)&&list.length<3&&
+ list.every(k=>typeof k==='string'&&k&&k.length<24&&!keptKey(k)))&&readKeys()))delete prefs.keys;
+readKeys();
+// What a key means right now, in the letters this file has always used. Menus
+// keep their usual keys and also take the player's own Pause, Map and Loadout.
+function keyOf(e){
+ const key=e.key.toLowerCase(),m=keyOwner.get(e.code)||keyOwner.get(key);
+ if(mode!=='playing'||photoOn)return m&&(m.id==='pause'&&mode!=='garage'&&mode!=='map'||m.id==='map'&&mode==='map'||(m.id==='loadout'||m.id==='photo')&&mode==='paused')?m.own[0]:key;
+ if(!m)return ownKeys.has(key)?'':key;
+ return m.own.includes(key)?key:m.own[0];
+}
+const keyName=(id,all)=>{const list=keysOf(id).map(labelKey);return (all?list.join(' / '):list[0])||'—';};
+const goKeys=()=>'Press '+(keysOf('gas').map(labelKey).join(' or ')||'—');
+const keyed=text=>text.replace(/\{(\w+)\}/g,(_,id)=>keyName(id));
 function restoreAudio(){
  if(audioRestored||!audio)return;
  // A saved false is a decision, including on browsers with an older profile.
@@ -429,6 +477,10 @@ function restoreAudio(){
 }
 function isGarageEditable(){return mode==='garage'||(mode==='settings'&&settingsReturn==='garage');}
 function refreshSettings(){
+ for(const id of ['keysRow','keysButton'])if($(id))$(id).hidden=touchMode();
+ for(const id of ['lookRow','lookToggle'])if($(id))$(id).hidden=!canLook;
+ for(const id of ['lookSpeedRow','lookSpeed'])if($(id))$(id).hidden=!canLook||!prefs.look.on;
+ if($('lookToggle')){hudText('lookToggle',prefs.look.on?'On':'Off');hudAttr($('lookToggle'),'aria-pressed',String(prefs.look.on));}
  if($('beamToggle')){hudText('beamToggle',prefs.highBeam?'High':'Low');hudAttr($('beamToggle'),'aria-pressed',String(prefs.highBeam));}
  const cam=$('camera');
  if(cam){hudText('camera',cameraName());hudAttr(cam,'aria-pressed',String(tactical||hood));}
@@ -512,18 +564,16 @@ function refreshRulesStrip(){
  hudAttr(el,'data-mut',String(muts.length>0));
 }
 if($('rulesStrip'))$('rulesStrip').onclick=()=>{if(mode==='garage')toggleSettings(true);};
-const settingsIds=['fillToggle','camera','music','musicVolume','mute','effectsVolume','voicesVolume','skillButton','sizeButton','mirrorToggle','beamToggle','shakeToggle','fxToggle','steerToggle','energyToggle','sprintDirToggle','sprintGhostToggle','sprintHazToggle','gridToggle','returnToggle','bountyToggle',...mutButtons.map(([id])=>id),'fmPrev','fmPlay','fmNext','fmAuto','fmClassic','settingsControls','settingsClose'];
-const endIds=['again','nextSprint','watchWreck','saveWreck','shareWreck','watchReplay','copySummary','airResult','airPause','restartSprint','photoMode','pauseLoadout','pauseSettings','pauseControls','back'];
+const settingsIds=['fillToggle','keysButton','lookToggle','lookSpeed','camera','music','musicVolume','mute','effectsVolume','voicesVolume','skillButton','sizeButton','mirrorToggle','beamToggle','shakeToggle','fxToggle','steerToggle','energyToggle','sprintDirToggle','sprintGhostToggle','sprintHazToggle','gridToggle','returnToggle','bountyToggle',...mutButtons.map(([id])=>id),'fmPrev','fmPlay','fmNext','fmAuto','fmClassic','settingsControls','settingsClose'];
+const endIds=['again','nextSprint','watchWreck','saveWreck','shareWreck','watchFinish','watchReplay','copySummary','airResult','airPause','restartSprint','photoMode','pauseLoadout','pauseSettings','pauseControls','back'];
 function overlayButtons(){
- if(mode==='settings')return settingsIds.map($).filter(q=>q&&!q.hidden&&!q.disabled);
+ if(mode==='settings')return (keysOpen?keyButtons():settingsIds.map($)).filter(q=>q&&!q.hidden&&!q.disabled);
  if(mode==='paused'&&inventoryOpen)return inventoryKeys.map((_,i)=>$('slot'+i)).filter(q=>q&&!q.hidden&&!q.disabled);
  if(mode==='paused'||mode==='ended')return endIds.map($).filter(q=>q&&!q.hidden&&!q.disabled);
  return [];
 }
 function clearOverlayFocus(){
- for(const id of [...settingsIds,...endIds]){
-  const q=$(id);if(q)hudAttr(q,'data-on','false');
- }
+ for(const q of [...settingsIds.map($),...endIds.map($),...bindButtons.values()])if(q)hudAttr(q,'data-on','false');
  for(let i=0;i<inventoryKeys.length;i++){const q=$('slot'+i);if(q)hudAttr(q,'data-on','false');}
 }
 function aimOverlay(i){
@@ -539,14 +589,96 @@ function lockHeldPad(p){
  if(!p?.buttons)return;
  for(let i=0;i<16;i++)if(p.buttons[i]?.pressed)padLock.add(i);
 }
+// The keys have a page of their own inside Settings.
+let keysOpen=false,binding=null;
+const bindButtons=new Map(),bindButton=(id,slot)=>bindButtons.get(id+slot);
+const keyButtons=()=>[...bindButtons.values(),$('keysReset'),$('settingsControls'),$('settingsClose')];
+function openKeys(open,say=''){
+ if(!$('keysPage'))return;
+ const was=keysOpen;keysOpen=open;binding=null;
+ $('keysPage').hidden=!open;$('settingsMain').hidden=open;
+ hudText('settingsTitle',open?'Keys':'Settings');hudText('settingsClose',open?'Back':'Done');
+ if(open){
+  if(!bindButtons.size)buildKeys();
+  clearOverlayFocus();showKeys(say);aimOverlay(0);
+ }else if(was&&mode==='settings'){clearOverlayFocus();aimOverlay(Math.max(0,overlayButtons().indexOf($('keysButton'))));}
+}
+function buildKeys(){
+ let box;
+ for(const m of MOVES){
+  if(m.head){
+   const h=document.createElement('h3');h.textContent=m.head;
+   box=document.createElement('section');box.append(h);$('keysList').append(box);continue;
+  }
+  const row=document.createElement('div'),name=document.createElement('span');
+  row.className='settingsRow keyRow';name.textContent=m.name;row.append(name);
+  for(const slot of [0,1]){
+   const b=document.createElement('button');b.type='button';
+   b.onclick=()=>{binding={id:m.id,slot};showKeys('Press the new key for '+m.name+'. Escape cancels.');};
+   row.append(b);bindButtons.set(m.id+slot,b);
+  }
+  box.append(row);
+ }
+}
+function showKeys(say){
+ for(const m of moves)for(const slot of [0,1]){
+  const b=bindButton(m.id,slot),k=keysOf(m.id)[slot],live=binding?.id===m.id&&binding.slot===slot;
+  b.textContent=live?'Press':k?labelKey(k):slot?'Add':'Set';
+  hudAttr(b,'data-empty',String(!k&&!slot));hudAttr(b,'data-spare',String(!k&&!!slot));hudAttr(b,'data-live',String(live));
+  hudAttr(b,'aria-label',m.name+(slot?', second key: ':', key: ')+b.textContent);
+ }
+ if(say!==undefined)$('keysNote').textContent=say||'Pick a key to change it. Escape always pauses, and 1 to 8 pick a weapon.';
+ if($('keysReset'))$('keysReset').disabled=!prefs.keys;
+}
+// One key, one job. The move that had it takes the key it replaces.
+function bindKey(id,slot,key){
+ const all=Object.fromEntries(moves.map(m=>[m.id,[...keysOf(m.id)]])),same=k=>k.split('|')[0]===key.split('|')[0]||k===key;
+ const mine=all[id],old=mine[slot],from=moves.find(m=>all[m.id].some(same)),name=moves.find(m=>m.id===id).name;
+ let say=name+' uses '+labelKey(key)+' now.';
+ if(from?.id===id){const at=mine.findIndex(same);if(old)mine[at]=old;else mine.splice(at,1);}
+ else if(from){
+  const list=all[from.id],at=list.findIndex(same);
+  if(old)list[at]=old;else list.splice(at,1);
+  say+=old?' '+from.name+' takes '+labelKey(old)+'.':list.length?' '+from.name+' keeps '+labelKey(list[0])+'.':' '+from.name+' has no key.';
+ }
+ if(slot<mine.length)mine[slot]=key;else mine.push(key);
+ prefs.keys={};
+ for(const m of moves)if(all[m.id].join()!==m.usual.join())prefs.keys[m.id]=all[m.id];
+ if(!Object.keys(prefs.keys).length)delete prefs.keys;
+ return say;
+}
+function keepKeys(say){readKeys();savePrefs();showKeys(say);labelKeys();hud='';dirty=true;}
+// The next key pressed is the new one, so nothing else on the page may hear it.
+window.addEventListener('keydown',e=>{
+ if(!binding||mode!=='settings')return;
+ e.preventDefault();e.stopImmediatePropagation?.();
+ if(e.repeat)return;
+ if(e.key==='Escape'){binding=null;showKeys('');return;}
+ const key=keyId(e),kept=keptKey(key);
+ if(kept){$('keysNote').textContent=kept;return;}
+ const say=bindKey(binding.id,binding.slot,key);binding=null;keepKeys(say);
+},true);
+if($('keysButton'))$('keysButton').onclick=()=>openKeys(true);
+if($('keysReset'))$('keysReset').onclick=()=>{delete prefs.keys;binding=null;keepKeys('Back to the usual keys.');aimOverlay(0);};
+// The Controls page names the keys in use, not the ones the game came with.
+function labelKeys(){
+ for(const m of moves)if($('helpKey-'+m.id))$('helpKey-'+m.id).textContent=keyName(m.id,true);
+ const wheel=['gas','left','brake','right'],usual=wheel.every(id=>!prefs.keys?.[id]);
+ for(const id of ['helpDrive','quickDrive'])if($(id))$(id).textContent=usual?'WASD':wheel.map(k=>keyName(k)).join(' ');
+ for(const id of ['helpArrows','quickArrows'])if($(id))$(id).textContent=usual?' or arrows':'';
+ if($('quickFire'))$('quickFire').textContent=keyName('fire');
+ if($('beamKey'))$('beamKey').textContent=keyed('Press {beams} while driving to switch beams.');
+}
+labelKeys();
 function toggleSettings(open){
  if(!$('settings'))return;
  if(open===undefined)open=mode!=='settings';
+ openKeys(false);
  if(open){
   if(mode==='settings')return;
   settingsReturn=mode==='help'?helpReturn:mode;
   clearInput();show('settings');refreshSettings();aimOverlay(0);
-  if($('fmPanel')?.parentElement)$('fmPanel').parentElement.scrollTop=0;
+  if($('settingsMain')?.parentElement)$('settingsMain').parentElement.scrollTop=0;
  }else if(mode==='settings'){
   clearOverlayFocus();
   const dest=settingsReturn;
@@ -558,8 +690,9 @@ function toggleSettings(open){
  }
 }
 if($('settingsOpen'))$('settingsOpen').onclick=()=>toggleSettings(mode!=='settings');
-if($('settingsClose'))$('settingsClose').onclick=()=>toggleSettings(false);
+if($('settingsClose'))$('settingsClose').onclick=()=>keysOpen?openKeys(false):toggleSettings(false);
 if($('settingsControls'))$('settingsControls').onclick=()=>{
+ openKeys(false);
  helpReturn='settings';
  clearOverlayFocus();clearInput();show('help');
  $('helpClose').textContent='Back to settings';
@@ -574,6 +707,7 @@ function toggleBeams(){
  dirty=true;
 }
 if($('beamToggle'))$('beamToggle').onclick=toggleBeams;
+if($('lookToggle'))$('lookToggle').onclick=()=>{prefs.look.on=!prefs.look.on;savePrefs();refreshSettings();};
 if($('mirrorToggle'))$('mirrorToggle').onclick=()=>{prefs.mirror=!prefs.mirror;savePrefs();refreshSettings();syncMirror();dirty=true;};
 if($('shakeToggle'))$('shakeToggle').onclick=()=>{prefs.shake=!prefs.shake;if(!prefs.shake)shake=0;savePrefs();refreshSettings();};
 if($('fxToggle'))$('fxToggle').onclick=()=>{prefs.fx=prefs.fx==='calm'?'full':'calm';savePrefs();refreshSettings();dirty=true;};
@@ -768,7 +902,7 @@ function pushFeed(text,tone='ko',seconds=3.8){
 function renderFeed(){
  if(!killfeed)return;
  feed=feed.filter(e=>e.until>state.time);
- killfeed.hidden=mode!=='playing'||!feed.length;
+ killfeed.hidden=mode!=='playing'&&!watching()||!feed.length;
  for(let i=0;i<3;i++){
   const el=kfSlots[i];if(!el)continue;
   const item=i<2?feed[i]:null;el.hidden=!item;
@@ -860,7 +994,7 @@ function updateWeapon(c){
  if(mark)hudAttr(mark,'d',weaponMarks[icon]||weaponMarks.standard);
  const readout=closed?'GUNS LOCKED':jam?'GUN JAM':ready?'BREAKER ×1':key==='remote'&&c.armedRemote?(W.remoteDanger(state,c)?'GET CLEAR':'DETONATE!'):describe(key);
  const next=W.nextWeapon(c),swap=next!==key;
- const button=padHint.hidden?(touchMode()?'TAP':'Q'):'RB';
+ const button=padHint.hidden?(touchMode()?'TAP':keyName('weapon').toUpperCase()):'RB';
  const note=closed?'UNTIL GATE 1':ready?'THEN '+describe(key):swap?button+' ↻ '+describe(next):item?'AUTO EQUIP':'∞ AMMO';
  if(arsenal.disabled!==!swap)arsenal.disabled=!swap;
  arsenal.style.setProperty('--weapon',ready?'#65efff':item?.color||'#eff4eb');
@@ -1037,7 +1171,7 @@ function show(newMode){
  if(tactics)tactics.hidden=mode!=='playing'||!!intro||!!state.sprint||!(state.chapter||state.full);
  if($('weaponBar'))$('weaponBar').hidden=mode!=='playing'||!!intro||gunsOff();
  if($('sprintDelta'))$('sprintDelta').hidden=mode!=='playing'||!state.sprint;
- if(killfeed)killfeed.hidden=mode!=='playing'||!feed.length;
+ if(killfeed)killfeed.hidden=mode!=='playing'&&!watching()||!feed.length;
  radio.hidden=mode!=='playing'||!intro;
  tell.hidden=mode!=='playing'||!tell.textContent;
  const bossBar=$('bossBar');if(bossBar)bossBar.hidden=mode!=='playing'||!!intro||!state.boss||!(state.cars[1]?.hp>0);
@@ -1067,6 +1201,7 @@ function show(newMode){
  hudAttr(headsEl,'data-sprint',String(!!state.sprint));
  if($('copySummary'))$('copySummary').hidden=mode!=='ended'||!!lesson||!(state.onslaught||won||state.sprint||state.fuse||state.eventId);
  if($('watchReplay')){$('watchReplay').hidden=mode!=='ended'||!!state.sprint||!!lesson||tactical||!!reduceMotion?.matches||tape.length<10;$('watchReplay').textContent=moments.length?'Watch your highlights':'Watch replay';}
+ if($('watchFinish'))$('watchFinish').hidden=!canWatch();
  if($('photoMode'))$('photoMode').hidden=mode!=='paused'||!state.explore||!!state.sprint||!!lesson;
  if($('copyStatus')){$('copyStatus').hidden=true;$('copyStatus').textContent='';}
  if($('pauseTools'))$('pauseTools').hidden=mode!=='paused';
@@ -1076,6 +1211,8 @@ function show(newMode){
  if($('photoTools'))$('photoTools').hidden=!photoOn;
  archive?.strip(state,mode);
  if(wasLive!==nowLive)resize();
+ if(mode==='garage'||mode==='ended')viewX=viewY=0;
+ syncPointer();
 }
 const reduceMotion=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
 const blankMatch=()=>({dealt:0,taken:0,kos:0,rams:0,score:0});
@@ -1113,7 +1250,7 @@ function lossNote(){
 const incomingSectors=[];
 function flash(type,x,y,z,life,color,r,car){
  const e={type,x,y,z,life,color,time:state.time,...(r?{r}:{}),...(car===undefined?{}:{car})};
- flashes.push(e);reel.push(e);
+ flashes.push(e);if(!watching())reel.push(e);
  if(flashes.length>36)flashes.shift();
  if(reel.length>160)reel.shift();
 }
@@ -1318,6 +1455,7 @@ function setReplaySegment(r,segment,index){
  hudText('replayProgress','HIGHLIGHTS '+(index+1)+' / '+r.segments.length);
 }
 function stepReplay(dt){
+ if(watching()){stepWatch(dt);return;}
  const r=replay,d=r.now-r.hit;
  if(r.winner&&r.hold!=null){
   r.hold-=dt;
@@ -1349,6 +1487,7 @@ function stepReplay(dt){
 }
 function closeReplay(complete=false){
  if(!replay)return;
+ if(replay.live){closeWatch();return;}
  const {which,again,film,winner:featured}=replay;replay=null;
  if(featured)audio?.cancelDialogue?.();
  film?.stop(complete);
@@ -1357,7 +1496,7 @@ function closeReplay(complete=false){
 }
 function replayAgain(){
  if(mode!=='ended'||tape.length<10||tactical||reduceMotion?.matches||state.sprint)return;
- const lastHit=knock&&knock.at>=tape[0].time&&state.time-knock.at<=1?knock:null;
+ const lastHit=knock&&knock.at>=tape[0].time&&(match.closed??state.time)-knock.at<=1?knock:null;
  const target=lastHit?.target??0,by=lastHit?.by??0,kind=lastHit?.kind||'run',at=lastHit?.at??tape.at(-1).time;
  const segments=moments.filter(m=>m.hit!==at||m.target!==target).sort((a,b)=>a.hit-b.hit).map(m=>({...m,frames:m.frames.map(savedFrame)}));
  const end=Math.max(tape[0].time,Math.min(tape.at(-1).time,at));
@@ -1369,7 +1508,95 @@ function replayAgain(){
  clearInput();show('replay');audio?.effect('rewind');
 }
 if($('watchReplay'))$('watchReplay').onclick=replayAgain;
+// Out of the fight, but the fight goes on. The same match keeps running with
+// nobody at your wheel, and the chase camera rides with whoever is left.
+// Your score, records and the driver table closed when you went out.
+const watching=()=>mode==='replay'&&!!replay?.live;
+const inFight=c=>c.hp>0||!!c.backAt,fighters=()=>state.cars.filter(inFight);
+const canWatch=()=>mode==='ended'&&!won&&!!state.matchRules?.done&&!state.eventId&&!state.campaign&&!lesson&&!!window.LCR3D&&fighters().length>1;
+// Sounds are heard from the seat you are in.
+const ear=()=>watching()?state.cars[replay.id]:state.cars[0];
+function watchFinish(){
+ if(!canWatch())return;
+ const by=state.cars[lastBlow?.by],p=state.cars[0];
+ const near=fighters().sort((a,b)=>Number(!a.hp)-Number(!b.hp)||Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y))[0];
+ state.watching=true;delete state.crown;state.events.length=0;feed=[];acc=0;shake=0;
+ replay={live:true,again:true,id:by?.id&&inFight(by)?by.id:near.id,ready:last+400,lost:0,over:0};
+ hudAttr($('replay'),'data-live','true');hudAttr($('replay'),'data-night','false');
+ if($('nightSlate'))$('nightSlate').hidden=true;if($('clipLine'))$('clipLine').hidden=true;
+ hudText('replaySkip','Results ›');
+ clearInput();show('replay');audio?.cancelDialogue?.();labelWatch();
+}
+function labelWatch(){
+ const left=fighters(),c=state.cars[replay.id],alone=left.length<2;
+ hudText('replayProgress',alone?'THAT’S IT':'LIVE   •   '+left.length+' LEFT');
+ hudText('replayWho',alone?(left[0]?carLabel(left[0].id)+' IS THE LAST CAR RUNNING':'NOBODY MADE IT OUT'):
+  carLabel(c.id)+(c.hp>0?'':c.backAt?'   •   COMING BACK':'   •   WRECKED'));
+ const hint=$('watchHint');if(!hint)return;
+ hint.hidden=alone;hudText('watchHint',touchMode()?'Tap for the next car':padHint.hidden?'← → or click for another car. Esc for results':'LB RB for another car. B for results');
+}
+function rideWith(step){
+ const left=fighters();if(left.length<2)return;
+ const at=left.findIndex(c=>c.id===replay.id);
+ replay.id=left[at<0?0:(at+step+left.length)%left.length].id;replay.lost=0;
+ audio?.effect?.('change');labelWatch();dirty=true;
+}
+// Rivals still make sparks, noise and headlines. Nothing here reaches the score.
+function watchImpact(q){
+ const c=state.cars[q.target];
+ if(q.ko){
+  const credited=q.credited&&q.by!==q.target&&q.by>=0;
+  pushFeed((credited?carLabel(q.by)+' ✕ '+carLabel(q.target):carLabel(q.target)+' WRECKED')+' · '+(blowNames[q.kind]||(q.kind||'shot').toUpperCase()),'ko',4.6);
+  if(q.target===replay.id)replay.next=credited?q.by:null;
+ }else if(c&&q.kind!=='ram'&&q.kind!=='burn'){
+  const a=Math.atan2(q.dy,q.dx);
+  flash('spark',c.x+Math.cos(a)*18,c.y+Math.sin(a)*18,13+(c.z||0),.23,'#ffe3a1');
+ }
+}
+function stepWatch(dt){
+ const r=replay;
+ fastFrames=limit(fastFrames+(dt>0&&dt<.014?1:-2),0,8);acc+=dt;
+ while(acc>=1/60){
+  if((fastFrames>=4||motionFrames.has(state))&&acc<2/60)rememberMotion(state);
+  W.step(state,{},1/60,watchImpact);acc-=1/60;
+ }
+ for(const k of state.events.splice(0)){
+  eventFX(k);
+  if(k.type==='respawn'){const c=state.cars[k.car];flash('shock',c.x,c.y,9+(c.z||0),.65,'#7dffd2',86);pushFeed(carLabel(k.car)+' IS BACK','ice',2);}
+  if((k.type==='fire'||k.type.endsWith('Fire')||k.type==='remotePlant')&&state.cars[k.car])aimFlash(k);
+  playEvent(k);
+ }
+ shake=0;fireSound();renderFeed();dirty=true;
+ // Stay a moment with a wreck, then join whoever did it.
+ if(!inFight(state.cars[r.id])){
+  r.lost+=dt;
+  if(r.lost>1.7&&fighters().length>1){
+   const by=state.cars[r.next],p=state.cars[r.id];
+   r.id=(by?.id&&inFight(by)?by:fighters().sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y))[0]).id;r.lost=0;
+  }
+ }
+ if(fighters().length<2){
+  const c=fighters()[0];
+  if(!r.over){audio?.effect?.('finish');if(c&&r.id!==c.id&&inFight(state.cars[r.id]))r.id=c.id;}
+  r.over+=dt;
+  if(c&&r.over>1.4)r.id=c.id;
+  if(r.over>4.2){closeWatch();return;}
+ }
+ labelWatch();
+}
+function drawWatch(delta){
+ const view=motionFrames.has(state)?motionFrame(state,fastFrames>=4?limit(acc*60,0,1):1):state;
+ window.LCR3D.draw(g,view,{w:pw,h:ph,dt:delta,guest:replay.id,mode:'replay',flashes,dash,calm:prefs.fx==='calm',reduce:!!reduceMotion?.matches});
+}
+function closeWatch(){
+ const left=fighters();replay=null;feed=[];flashes=[];audio?.fire?.(0,0);
+ hudAttr($('replay'),'data-live','false');if($('watchHint'))$('watchHint').hidden=true;
+ if(left.length<2)$('endText').textContent=$('endText').textContent.replace(/( left\.)(?: .* was the last car running\.| Nobody made it out\.)?/,'$1 '+(left[0]?(state.cars[left[0].id].rivalName||state.cars[left[0].id].spec.name)+' was the last car running.':'Nobody made it out.'));
+ show('ended');($('watchFinish')&&!$('watchFinish').hidden?$('watchFinish'):$('again')).focus({preventScroll:true});
+}
+if($('watchFinish'))$('watchFinish').onclick=watchFinish;
 function drawReplay(delta){
+ if(watching()){drawWatch(delta);return;}
  const r=replay,frames=r.frames||tape,i=frameAt(frames,r.now),a=frames[i],b=frames[i+1]||a,gap=Math.max(0,r.now-a.time),k=b===a?0:limit(gap/(b.time-a.time),0,1);
  for(const q of filmed)r.view[q]=a[q]&&(q==='shots'||q==='crumbs'?a[q].map(o=>({...o,x:o.x+(o.vx||0)*gap,y:o.y+(o.vy||0)*gap})):a[q]);
  if('show' in a)r.view.show=a.show;
@@ -1417,7 +1644,7 @@ function drawReplay(delta){
   r.film?.frame($('road'),cv,progress,last);
  }
 }
-if($('replay'))$('replay').onclick=()=>{if(mode==='replay'&&last>=replay.ready)closeReplay();};
+if($('replay'))$('replay').onclick=()=>{if(mode==='replay'&&last>=replay.ready)watching()?rideWith(1):closeReplay();};
 if($('replaySkip'))$('replaySkip').onclick=e=>{e?.stopPropagation?.();if(mode==='replay'&&last>=replay.ready)closeReplay();};
 // Alt and Enter is the usual way to fill the screen on a computer. Nothing
 // else on the page should hear that Enter.
@@ -1426,7 +1653,7 @@ window.addEventListener('keydown',e=>{
  e.preventDefault();e.stopImmediatePropagation?.();toggleFill();
 },true);
 window.addEventListener('keydown',e=>{
- const key=e.key.toLowerCase();
+ const key=keyOf(e);
  if(mode==='map'&&e.target&&e.target===$('routeCode')){
   e.stopImmediatePropagation?.();
   if(key==='enter'){$('routeImport').click();e.preventDefault();}
@@ -1453,6 +1680,13 @@ window.addEventListener('keydown',e=>{
  if(mode!=='replay'||e.ctrlKey||e.metaKey||e.altKey||e.key==='Tab')return;
  // The fight only just ended, so a fire key still being tapped must not skip.
  e.preventDefault();e.stopImmediatePropagation?.();
+ if(watching()){
+  if(e.repeat||last<replay.ready)return;
+  if(key==='escape'||key==='enter')closeWatch();
+  else if(key==='arrowleft'||key==='a')rideWith(-1);
+  else if(key==='arrowright'||key==='d'||key===' ')rideWith(1);
+  return;
+ }
  if(!e.repeat&&last>=replay.ready)closeReplay();
 });
 function playEvent(e){
@@ -1478,7 +1712,7 @@ function playEvent(e){
  if(e.type==='fire'&&e.gun==='breaker'||e.type==='rearFire'&&e.gun&&e.gun!=='standard'&&e.gun!=='weapon')return;
  if((e.type==='fire'||e.type==='rearFire')&&(e.gun==='weapon'||!e.gun&&state.shots.some(q=>q.owner===e.car&&q.power&&q.life>1.35)))e={...e,type:'bank'};
  if(e.car===0&&e.type!=='bankHit'){audio.effect(e.type==='transfer'||e.type==='beam'?'launch':e.type==='spray'?'boost':e.type);return;}
- const p=state.cars[0],dx=e.x-p.x,dy=e.y-p.y,d=Math.max(1,Math.hypot(dx,dy));
+ const p=ear(),dx=e.x-p.x,dy=e.y-p.y,d=Math.max(1,Math.hypot(dx,dy));
  if(e.car!==undefined&&!window.LCRAudio.specials?.includes(e.type)&&!['fareRush','tiltRebound','crossingGuard','fire','rearFire','bank','bankHit','remotePlant','remoteDet','bowled','beamed','twisted','wreck','blast','ram','seekerFire','scatterFire','napalmFire','mortarFire','railFire','emp','afterburn','riptide','crossfire','freezeFire','freezeHit','shield','breaker','land','slag','lightning','bossMark','bossStoke','bossRage','bossBroken','furnace','tide','shatter'].includes(e.type))return;
  const pan=(dy*Math.cos(p.a)-dx*Math.sin(p.a))/d;
  // Explosions carry much further than gunfire, but arrive quiet and dull.
@@ -1487,10 +1721,17 @@ function playEvent(e){
  const cue=e.type==='showStart'&&state.show?.kind?state.show.kind:e.type;
  if(volume>.035)audio.effect(cue,pan*.83,volume,Math.min(1,far));
 }
+// Light the muzzle that just fired.
+function aimFlash(k){
+ const c=state.cars[k.car];
+ c.visualFire=state.time+.065;
+ c.visualGun=k.gun||(k.type==='remotePlant'?'remote':k.type==='fire'?'standard':k.type.slice(0,-4));
+ c.visualRear=k.type==='rearFire'||!!k.rear;
+}
 // How much fire is burning around the player, and on which side.
 function fireSound(){
  if(!audio?.enabled||!audio.fire)return;
- const p=state.cars[0],fx=Math.cos(p.a),fy=Math.sin(p.a);let level=0,side=0;
+ const p=ear(),fx=Math.cos(p.a),fy=Math.sin(p.a);let level=0,side=0;
  const add=(q,size)=>{
   const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy),k=Math.max(0,1-d/520),v=size*k*k;
   level+=v;side+=v*(dy*fx-dx*fy)/Math.max(60,d);
@@ -1699,7 +1940,7 @@ function queueTap(action){
  if(action==='fire')tapFire=true;
  if(action==='special')tapSpecial=true;
 }
-function clearInput(){tapFire=tapSpecial=tapDrift=tapFreeze=tapShield=tapMine=tapHop=tapRear=false;analogSteer=0;if($('steerPad'))$('steerPad').style.setProperty('--steer','0');setCruise(false);keys.clear();mouse.clear();held.clear();for(const b of touch.querySelectorAll('button'))b.classList.remove('active');}
+function clearInput(){tapFire=tapSpecial=tapDrift=tapFreeze=tapShield=tapMine=tapHop=tapRear=false;analogSteer=0;if($('steerPad'))$('steerPad').style.setProperty('--steer','0');setCruise(false);keys.clear();pressed.clear();mouse.clear();held.clear();for(const b of touch.querySelectorAll('button'))b.classList.remove('active');}
 const atlas=window.LCRAtlas;
 function editRoute(slot=0){
  if(!Routes||mode!=='map'||!state.routeStart)return;
@@ -1857,10 +2098,11 @@ if(atlas){
  };
  window.addEventListener('keydown',e=>{
   if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
-  if(e.key.toLowerCase()==='v')toggleAttraction();
-  if(e.key.toLowerCase()==='h')toggleHunt();
+  const k=keyOf(e);
+  if(k==='v')toggleAttraction();
+  if(k==='h')toggleHunt();
   if(mode==='map'&&e.key.toLowerCase()==='o'&&!$('mapObjective')?.hidden)$('mapObjective')?.click();
-  if(e.key.toLowerCase()==='m'&&state.full&&(mode==='playing'||mode==='map')){e.preventDefault();toggleMap();}
+  if(k==='m'&&state.full&&(mode==='playing'||mode==='map')){e.preventDefault();toggleMap();}
   if(mode==='map'&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();nextPin(e.key==='ArrowLeft'?-1:1);}
  });
 }
@@ -1998,7 +2240,7 @@ function start(explore=false,onslaught=false,daily=null,rush=false,sprint=false,
   }
  }else if(state.chapter){
   const story=chapters[state.chapter];
-  $('tip').textContent=state.attraction?state.attraction.title+'. '+state.attraction.tip+' '+(touchMode()?'Pin it on the map.':'Press V to pin it.'):tips[state.chapter];
+  $('tip').textContent=state.attraction?state.attraction.title+'. '+state.attraction.tip+' '+(touchMode()?'Pin it on the map.':keyed('Press {route} to pin it.')):tips[state.chapter];
   $('speaker').textContent=(bout<0?'':(bout+1)+'/'+activeRun().length+'. ')+story.speaker;$('line').textContent=story.line;
  }
  drivers?.start(state);
@@ -2058,7 +2300,7 @@ function setupSprint(route){
   hudText('sprintVenue','Make your run • '+arenaMeta().name);
   hudText('sprintName',Routes.title(route));
   hudText('sprintTarget',r.best?(r.ghost?'Race the ghost. ':'Best time ')+Sprint.clock(r.best.splits.at(-1)):'Six gates. Set your first time.');
-  hudText('sprintGo',touchMode()?'Hold Gas to start.':padHint.hidden?'Press W or ↑ to start, R to restart.':'Press RT to start.');
+  hudText('sprintGo',touchMode()?'Hold Gas to start.':padHint.hidden?goKeys()+keyed(' to start, {shield} to restart.'):'Press RT to start.');
   return;
  }
  const id=arenaMeta().id,reverse=prefs.sprintDir==='reverse',record=courseBest(id,reverse),pace=sprintPace(record);
@@ -2082,11 +2324,11 @@ function setupSprint(route){
  for(const [i,key] of ['goldTime','silverTime','bronzeTime'].entries())hudText(key,Sprint.clock(r.targets[i]));
  hudText('sprintTarget',pace?Sprint.medal(id,pace.end)+' in '+W.GARAGE[pace.car].name+'. Each gate refills boost.':'Six gates. Each one refills boost.');
  const goal=pace?(r.ghost?'The pink ghost ran ':'Your best is ')+Sprint.clock(pace.end)+'. ':'';
- hudText('sprintGo',goal+(touchMode()||pw<=660?'Hold Gas to start.':padHint.hidden?'Press W or ↑ to start, R to restart.':'Press RT to start.'));
+ hudText('sprintGo',goal+(touchMode()||pw<=660?'Hold Gas to start.':padHint.hidden?goKeys()+keyed(' to start, {shield} to restart.'):'Press RT to start.'));
 }
 function sprintPause(){
  const r=state.sprint;
- return (r.custom?Routes.title(r.custom):Sprint.courses[r.id].name)+(r.reverse?' Reverse':'')+' · '+r.splits.length+' of '+r.gates.length+' gates · '+Sprint.clock(r.ticks)+'. Follow the gold arrows. Each gate refills boost. Press R during play to restart.';
+ return (r.custom?Routes.title(r.custom):Sprint.courses[r.id].name)+(r.reverse?' Reverse':'')+' · '+r.splits.length+' of '+r.gates.length+' gates · '+Sprint.clock(r.ticks)+'. Follow the gold arrows. Each gate refills boost. '+keyed('Press {shield} during play to restart.');
 }
 function sprintHud(r){
  const g=r.gate;if(!g)return;
@@ -2248,7 +2490,7 @@ function meetReady(){
  hudText('sprintTarget',r?'First through six gates wins. Guns go live at gate one. Wrecked cars return at their last gate.':
   c.attack?'Wreck the carrier or stall it for '+Math.ceil(c.clock)+'s. Clear escorts for double damage. Get a run-up to ram.':
   'Stay in the gold ring to halve damage. Watch the brake lights on turns. Clear raiders for speed.');
- hudText('sprintGo',touchMode()?'Hold Gas to start.':padHint.hidden?'Press W or ↑ to start.':'Press RT to start.');
+ hudText('sprintGo',touchMode()?'Hold Gas to start.':padHint.hidden?goKeys()+' to start.':'Press RT to start.');
 }
 function eventPause(){
  const r=state.race,c=state.convoy;
@@ -2291,7 +2533,7 @@ function finishEvent(){
  if(won)audio?.voice?.('win');
 }
 function result(which){
- finale=null;photoOn=false;won=which==='win';audio?.setBoss?.(false);
+ finale=null;photoOn=false;won=which==='win';match.closed=state.time;audio?.setBoss?.(false);
  if(state.fuse)return finishFuse();
  if(state.eventId)return finishEvent();
  archiveWinner(true);
@@ -2453,7 +2695,7 @@ function matchFormat(){
  const q=state.matchRules;
  return q.count+' cars, '+(q.returns?'two respawns':'one life')+' each';
 }
-function pause(){if(photoOn){togglePhoto(false);return;}if(mode==='map'){toggleMap();return;}if(mode==='settings'){toggleSettings(false);return;}if(mode==='help'){toggleHelp();return;}if(mode==='paused'){if(inventoryOpen){closeInventory();return;}lockHeldPad(activePad);show('playing');$('view').focus();return;}if(mode!=='playing')return;const isCamp=runList===campaign;$('endTag').textContent=arenaMeta().name.toUpperCase()+' / PAUSE';$('endTitle').textContent='Pit Stop';$('endText').textContent=state.eventId?eventPause():state.fuse?'Pass the charge by contact. You have unlimited boost while carrying it. Stay clear at zero.':state.sprint?sprintPause():lesson?'The lesson is paused. Leave any time and restart it from the garage.':state.explore?'You’ve visited '+visited.size+' of '+state.districts.length+' districts. Open the map to plan your next route.':state.rush?'Boss Rush · '+state.wave+' of 3 · '+W.BOSSES[state.cars[1].bossKind].name:bout<0?(state.matchRules?matchFormat()+'. Last one running wins.':'The match is paused.'):(isCamp?'Chapter ':'Bout ')+(bout+1)+' of '+activeRun().length+'. Returning to the garage ends this run.';if($('endNote')){$('endNote').hidden=!state.perks;if(state.perks)$('endNote').textContent='Upgrades: '+perkSummary();}$('back').textContent=bout<0?'Garage':(isCamp?'Leave campaign':'Leave circuit');$('again').textContent=state.explore?'Keep driving':'Resume match';show('paused');clearInput();overlayAt=0;$('again').focus();}
+function pause(){if(photoOn){togglePhoto(false);return;}if(mode==='map'){toggleMap();return;}if(mode==='settings'){if(keysOpen)openKeys(false);else toggleSettings(false);return;}if(mode==='help'){toggleHelp();return;}if(mode==='paused'){if(inventoryOpen){closeInventory();return;}lockHeldPad(activePad);show('playing');$('view').focus();return;}if(mode!=='playing')return;const isCamp=runList===campaign;$('endTag').textContent=arenaMeta().name.toUpperCase()+' / PAUSE';$('endTitle').textContent='Pit Stop';$('endText').textContent=state.eventId?eventPause():state.fuse?'Pass the charge by contact. You have unlimited boost while carrying it. Stay clear at zero.':state.sprint?sprintPause():lesson?'The lesson is paused. Leave any time and restart it from the garage.':state.explore?'You’ve visited '+visited.size+' of '+state.districts.length+' districts. Open the map to plan your next route.':state.rush?'Boss Rush · '+state.wave+' of 3 · '+W.BOSSES[state.cars[1].bossKind].name:bout<0?(state.matchRules?matchFormat()+'. Last one running wins.':'The match is paused.'):(isCamp?'Chapter ':'Bout ')+(bout+1)+' of '+activeRun().length+'. Returning to the garage ends this run.';if($('endNote')){$('endNote').hidden=!state.perks;if(state.perks)$('endNote').textContent='Upgrades: '+perkSummary();}$('back').textContent=bout<0?'Garage':(isCamp?'Leave campaign':'Leave circuit');$('again').textContent=state.explore?'Keep driving':'Resume match';show('paused');clearInput();overlayAt=0;$('again').focus();}
 $('start').onclick=()=>start();
 const unlockNote=had=>{const now=earnedList().filter(n=>!had.includes(n));return now.length?'★ Unlocked: '+now.join(', ')+'.':'';};
 // Onslaught pauses after each wave so the player can take one upgrade.
@@ -2504,17 +2746,17 @@ window.addEventListener('keydown',e=>{
 // Words come in threes: keyboard, touch, controller.
 let lesson=null,nextLesson=null;
 const LESSON=[
- {title:'Drive',say:['Hold W to drive. Steer with A and D.','Tap Cruise to drive. Steer with ◀ and ▶.','Hold RT to drive. Steer with the left stick.'],
+ {title:'Drive',say:['Hold {gas} to drive. Steer with {left} and {right}.','Tap Cruise to drive. Steer with ◀ and ▶.','Hold RT to drive. Steer with the left stick.'],
   part:q=>Math.min(1,q.far/450)*.6+Math.min(1,q.turned/.5)*.4},
- {title:'Boost',say:['Hold Shift while you drive. The orange bar is your boost.','Hold Boost while you drive. The orange bar is your boost.','Hold B while you drive. The orange bar is your boost.'],
+ {title:'Boost',say:['Hold {boost} while you drive. The orange bar is your boost.','Hold Boost while you drive. The orange bar is your boost.','Hold B while you drive. The orange bar is your boost.'],
   part:q=>q.boosted/.8},
- {title:'Shoot',say:['Point the car at the glowing crate and hold Space.','Point the car at the glowing crate and hold Fire.','Point the car at the glowing crate and hold A.'],
+ {title:'Shoot',say:['Point the car at the glowing crate and hold {fire}.','Point the car at the glowing crate and hold Fire.','Point the car at the glowing crate and hold A.'],
   begin:()=>placeCrate(),part:q=>Number(!!q.crate?.broken)},
- {title:'Drift',say:['Get up to speed, then hold X and steer. That charges a Breaker.','Get up to speed, then hold Drift and steer. That charges a Breaker.','Get up to speed, then hold X and steer. That charges a Breaker.'],
+ {title:'Drift',say:['Get up to speed, then hold {drift} and steer. That charges a Breaker.','Get up to speed, then hold Drift and steer. That charges a Breaker.','Get up to speed, then hold X and steer. That charges a Breaker.'],
   begin:()=>{const c=state.cars[0];c.breaker=false;c.charge=0;},part:q=>q.charged?1:state.cars[0].charge||0},
- {title:'Breaker',say:['Press Space. A Breaker shot smashes straight through cover.','Tap Fire. A Breaker shot smashes straight through cover.','Press A. A Breaker shot smashes straight through cover.'],
+ {title:'Breaker',say:['Press {fire}. A Breaker shot smashes straight through cover.','Tap Fire. A Breaker shot smashes straight through cover.','Press A. A Breaker shot smashes straight through cover.'],
   begin:()=>{state.cars[0].breaker=true;},part:q=>Number(!!q.breaker)},
- {title:'Shield',say:['You’re on fire! Press R to raise Shield and put it out.','You’re on fire! Tap Shield to put it out.','You’re on fire! Press D-pad ↑ to raise Shield and put it out.'],
+ {title:'Shield',say:['You’re on fire! Press {shield} to raise Shield and put it out.','You’re on fire! Tap Shield to put it out.','You’re on fire! Press D-pad ↑ to raise Shield and put it out.'],
   begin:()=>{const c=state.cars[0];c.boost=100;c.energyCool=c.shieldCool=c.shield=0;},part:q=>Number(!!q.shield)}
 ];
 function placeCrate(){
@@ -2539,7 +2781,7 @@ function openStep(i){
 }
 function coach(){
  const q=lesson,at=LESSON[q.step],way=!padHint.hidden?2:touchMode()?1:0;
- let text=q.wait?'Nice.':at.say[way];
+ let text=q.wait?'Nice.':way?at.say[way]:keyed(at.say[0]);
  if(!q.wait&&at.title==='Shoot'){
   if(!q.crate)text='Drive to open ground and a crate will appear.';
   else{
@@ -2696,8 +2938,8 @@ for(let i=0;i<inventoryKeys.length;i++){
  }
 }
 window.addEventListener('keydown',e=>{
- if(e.repeat&&!litVolume()||e.ctrlKey||e.metaKey||e.altKey)return;
- const kl=e.key.toLowerCase();
+ if(e.repeat&&!litSlider()||e.ctrlKey||e.metaKey||e.altKey)return;
+ const kl=keyOf(e);
  if(photoOn){
   if(['escape','p','o'].includes(kl)){e.preventDefault();e.stopImmediatePropagation?.();togglePhoto(false);}
   else if(['a','d','w','s','arrowleft','arrowright','arrowup','arrowdown'].includes(kl)){e.preventDefault();keys.add(kl);}
@@ -2708,8 +2950,8 @@ window.addEventListener('keydown',e=>{
  if(kl==='k'&&mode!=='settings'&&mode!=='help'){honkHorn();return;}
  if(kl==='o'&&state.explore&&!state.sprint&&!lesson&&(mode==='playing'||mode==='paused')){e.preventDefault();togglePhoto();return;}
  if(mode==='settings'){
-  const bar=/^Arrow(Left|Right)$/.test(e.key)&&litVolume();
-  if(bar){e.preventDefault();nudgeVolume(bar,e.key==='ArrowRight'?1:-1);return;}
+  const bar=/^Arrow(Left|Right)$/.test(e.key)&&litSlider();
+  if(bar){e.preventDefault();nudgeSlider(bar,e.key==='ArrowRight'?1:-1);return;}
   if(e.key==='ArrowUp'||e.key==='ArrowLeft'){e.preventDefault();aimOverlay(overlayAt-1);return;}
   if(e.key==='ArrowDown'||e.key==='ArrowRight'){e.preventDefault();aimOverlay(overlayAt+1);return;}
  }
@@ -2868,8 +3110,15 @@ function coverNotice(e){
 }
 const EMPTY_SET=new Set();
 const control=new Set(['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d',' ','shift','x','e','q','f','r','g','j','b','z','escape','p']);
-window.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k==='enter'&&mode==='playing'&&intro&&e.target!==$('loadingSkip')){e.preventDefault();skipIntro();return;}if(k===' '&&mode==='playing'&&holdUntil&&e.target===$('loadingSkip'))return;if(!control.has(k))return;if((k==='escape'||k==='p')&&!e.repeat&&mode!=='garage'){e.preventDefault();pause();return;}if(mode!=='playing'){if(['settings','help','paused','ended'].includes(mode)&&k!=='enter')e.preventDefault();return;}e.preventDefault();if(k==='q'){if(!e.repeat&&!holdUntil&&!state.sprint)changeWeapon();return;}if(k==='r'&&state.sprint&&!holdUntil){if(!e.repeat)startSprint();return;}keys.add(k);if(!e.repeat){if(k===' ')queueTap('fire');else if(k==='e')queueTap('special');else if(k==='x')queueTap('drift');else if(!state.sprint){if(k==='f')tapFreeze=true;else if(k==='r')tapShield=true;else if(k==='g')tapMine=true;else if(k==='j')tapHop=true;else if(k==='b')tapRear=true;}}});
-window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+// A key can be bound to anything, so remember what each one was pressed as.
+const pressed=new Map();
+window.addEventListener('keydown',e=>{const k=keyOf(e);if(k==='enter'&&mode==='playing'&&intro&&e.target!==$('loadingSkip')){e.preventDefault();skipIntro();return;}if(k===' '&&mode==='playing'&&holdUntil&&e.target===$('loadingSkip'))return;if(e.key==='Tab'&&(mode!=='playing'||holdUntil)||!control.has(k))return;if(k==='escape'&&(e.timeStamp||last)-freedAt<400){freedAt=-1e4;e.preventDefault();return;}if((k==='escape'||k==='p')&&!e.repeat&&mode!=='garage'){e.preventDefault();pause();return;}if(mode!=='playing'){if(['settings','help','paused','ended'].includes(mode)&&k!=='enter')e.preventDefault();return;}e.preventDefault();if(k==='q'){if(!e.repeat&&!holdUntil&&!state.sprint)changeWeapon();return;}if(k==='r'&&state.sprint&&!holdUntil){if(!e.repeat)startSprint();return;}keys.add(k);pressed.set(e.code||k,k);if(!e.repeat){if(k!=='escape'&&k!=='p')syncPointer();if(k===' ')queueTap('fire');else if(k==='e')queueTap('special');else if(k==='x')queueTap('drift');else if(!state.sprint){if(k==='f')tapFreeze=true;else if(k==='r')tapShield=true;else if(k==='g')tapMine=true;else if(k==='j')tapHop=true;else if(k==='b')tapRear=true;}}});
+window.addEventListener('keyup',e=>{
+ const key=e.key.toLowerCase(),id=pressed.has(e.code)?e.code:key,k=pressed.get(id)??key;
+ pressed.delete(id);
+ for(const other of pressed.values())if(other===k)return;
+ keys.delete(k);
+});
 // The mouse works the car but never aims it. Pointer events report a second
 // button as a movement, so play listens to the plain mouse ones.
 const mouseJobs=['fire','rear','special'];
@@ -2880,11 +3129,15 @@ window.addEventListener('pointerdown',e=>{pointerKind=e.pointerType||'mouse';},t
 window.addEventListener('mousedown',e=>{
  const job=mouseJobs[e.button];
  if(!job||!mouseDrives(e))return;
+ // The arrow is hidden, so a click anywhere is a click on Skip.
+ if(caught()&&holdUntil&&$('loadingSkip')&&!$('loadingSkip').hidden)$('loadingSkip').click();
+ syncPointer();
  e.preventDefault();mouse.add(job);queueTap(job);
 });
 window.addEventListener('mouseup',e=>mouse.delete(mouseJobs[e.button]));
 window.addEventListener('mousemove',e=>{
  if(mouse.size&&e.buttons===0)mouse.clear();
+ if(caught()){turnView(e.movementX,e.movementY);return;}
  if(e.clientX===pointerX&&e.clientY===pointerY)return;
  pointerX=e.clientX;pointerY=e.clientY;pointerAt=last;
 });
@@ -2901,6 +3154,47 @@ window.addEventListener('wheel',e=>{
  if(wheelSpent||Math.abs(wheelSum)<40)return;
  wheelSpent=true;wheelTurn=last;changeWeapon(Math.sign(turn));
 },{passive:false});
+// Mouse look. It turns the head, never the gun. The browser hands over the
+// pointer while driving, so the view can keep turning past the window's edge.
+const canLook=!!cv.requestPointerLock&&!!document.exitPointerLock&&!!window.LCR3D&&!touchMode();
+let viewX=0,viewY=0,viewMoved=0,viewHeld=false,letGo=false,freedAt=-1e4;
+const caught=()=>canLook&&document.pointerLockElement===cv;
+const canTurn=()=>canLook&&prefs.look.on&&mode==='playing'&&!photoOn&&!tactical;
+function syncPointer(){
+ if(!canLook)return;
+ if(!canTurn()){if(caught()){letGo=true;document.exitPointerLock();}return;}
+ if(caught())return;
+ // A refusal is no trouble. The next key or click in the match asks again.
+ try{cv.requestPointerLock()?.catch?.(()=>{});}catch(_){}
+}
+document.addEventListener?.('pointerlockchange',e=>{
+ if(caught()){letGo=false;if(!canTurn())syncPointer();return;}
+ const mine=letGo;letGo=false;
+ if(mine||!prefs.look.on)return;
+ // Escape took the pointer. Some browsers also send that key to the page.
+ freedAt=e?.timeStamp||last;if(mode==='playing')pause();
+});
+function turnView(dx,dy){
+ if(!canTurn()||viewHeld||looksBack())return;
+ // Some systems report one wild jump as the pointer is captured.
+ const step=v=>limit(v||0,-150,150)*prefs.look.speed*.000056,far=hood?1.9:2.6;
+ viewX=limit(viewX+step(dx),-far,far);viewY=limit(viewY+step(dy)*.5,-.2,.17);viewMoved=last;
+}
+function stepView(dt,fire){
+ viewHeld=!!fire;
+ if(!viewX&&!viewY)return;
+ if(looksBack()){viewX=viewY=0;return;}
+ // A shot brings the view home and it stays home. Otherwise it waits a second.
+ if(fire)viewMoved=-1e4;
+ if(last-viewMoved<1000)return;
+ const k=Math.exp(-dt*(fire?16:4.2));viewX*=k;viewY*=k;
+ if(Math.abs(viewX)<.004&&Math.abs(viewY)<.004)viewX=viewY=0;
+}
+function setLookSpeed(value){
+ const level=limit(Math.round(value)||0,10,100),bar=$('lookSpeed');prefs.look.speed=level;
+ if(bar){bar.value=String(level);bar.style?.setProperty('--full',(level-10)/.9+'%');}
+ hudText('lookSpeedValue',String(level));
+}
 function restPointer(){hudAttr($('shell'),'data-idle',String(mode==='playing'&&last-pointerAt>2000));}
 // Full screen. Escape leaves it before the page hears the key, so a match
 // pauses by itself instead of driving on.
@@ -3018,15 +3312,22 @@ function setVolume(kind,value){
  hudText(kind+'VolumeValue',String(level));
 }
 // The bar a key or a controller is on, if the lit row is one.
-const litVolume=()=>mode==='settings'?volumeBars.find(k=>$(k+'Volume')&&$(k+'Volume')===overlayButtons()[overlayAt]):undefined;
-function nudgeVolume(kind,step){setVolume(kind,prefs.volume[kind]+step*10);savePrefs();}
+const sliders=[...volumeBars.map(k=>k+'Volume'),'lookSpeed'];
+const litSlider=()=>mode==='settings'?sliders.find(id=>$(id)&&$(id)===overlayButtons()[overlayAt]):undefined;
+function nudgeSlider(id,step){
+ const kind=id.slice(0,-6);
+ if(id==='lookSpeed')setLookSpeed(prefs.look.speed+step*10);else setVolume(kind,prefs.volume[kind]+step*10);
+ savePrefs();
+}
+for(const id of sliders)if($(id))$(id).onfocus=()=>{const i=overlayButtons().indexOf($(id));if(i>=0)overlayAt=i;};
+setLookSpeed(prefs.look.speed);
+if($('lookSpeed'))$('lookSpeed').oninput=()=>{setLookSpeed(Number($('lookSpeed').value));savePrefs();};
 for(const kind of volumeBars){
  setVolume(kind,prefs.volume[kind]);
  const bar=$(kind+'Volume');if(!bar)continue;
  bar.oninput=()=>{setVolume(kind,Number(bar.value));savePrefs();};
  // Let go and hear where it landed. Music is already playing.
  bar.onchange=()=>{if(kind==='effects')audio?.effect?.('change');if(kind==='voices')audio?.voice?.('start');};
- bar.onfocus=()=>{const i=overlayButtons().indexOf(bar);if(i>=0)overlayAt=i;};
 }
 function setAudio(sound,music){
  // Start both inside the gesture, music first, even if resume takes time.
@@ -3134,12 +3435,13 @@ function input(){const h=held.size?new Set(held.values()):EMPTY_SET,k=(...a)=>a.
   syncPad();return idleActions();
  }
  if(mode==='settings'){
-  const bar=(press(14)||press(15))&&litVolume();
-  if(bar){nudgeVolume(bar,press(15)?1:-1);syncPad();return idleActions();}
+  const bar=(press(14)||press(15))&&litSlider();
+  if(bar){nudgeSlider(bar,press(15)?1:-1);syncPad();return idleActions();}
   const step=Number(press(13)||press(15))-Number(press(12)||press(14));
   if(step)aimOverlay(overlayAt+step);
   if(press(0))overlayButtons()[overlayAt]?.click?.();
-  if(press(1)||press(8)||press(9))toggleSettings(false);
+  if((press(1)||press(8)||press(9))&&binding){binding=null;showKeys('');}
+  else if(press(1)||press(8)||press(9))keysOpen?openKeys(false):toggleSettings(false);
   syncPad();return idleActions();
  }
  if(mode==='help'){
@@ -3185,7 +3487,8 @@ function input(){const h=held.size?new Set(held.values()):EMPTY_SET,k=(...a)=>a.
  if(way&&!gpLast.flick&&mode==='playing'&&!intro&&!wasGarage){if(way<0)tapHop=true;else tapRear=true;}
  gpLast.flick=way;
  if(mode==='replay'){
-  if((press(0)||press(1)||press(9))&&last>=replay.ready)closeReplay();
+  if(watching()&&last>=replay.ready&&(press(0)||press(4)||press(5)||press(14)||press(15)))rideWith(press(4)||press(14)?-1:1);
+  else if((press(0)||press(1)||press(9))&&last>=replay.ready)closeReplay();
   syncPad();fireLock=true;return idleActions();
  }
  if(mode==='perk'){
@@ -3605,7 +3908,7 @@ function mapDraw(){
   const w=pw/dash,h=ph/dash;
   g.save();g.scale(dash,dash);
   if(round)atlas.dial(g,w,h,{mph:mphOf(state.cars[0]),boosting});
-  atlas.radar(g,state,w,h,padHint.hidden?touchMode()?'MAP':w<600?'M':'M MAP':'VIEW',tactical,round?atlas.DIAL*2+12:0);
+  atlas.radar(g,state,w,h,padHint.hidden?touchMode()?'MAP':w<600||keyName('map').length>3?keyName('map').toUpperCase():keyName('map').toUpperCase()+' MAP':'VIEW',tactical,round?atlas.DIAL*2+12:0);
   g.restore();
   return;
  }
@@ -3638,7 +3941,7 @@ function mapDraw(){
  g.lineWidth=2.5;g.strokeStyle='#07141a';g.stroke();g.fillStyle='#fff8dd';g.fill();g.restore();
 }
 let tactical=prefs.camera==='tactical',hood=prefs.camera==='hood',hud='',boosting=false;
-const hudPrev=[],drawOpts={w:0,h:0,dt:0,preview:0,flashes:null,shake:0,boosting:false,reduce:false,calm:false,orbit:0,mode:'garage',rear:false,hood:false,dash:1};
+const hudPrev=[],drawOpts={w:0,h:0,dt:0,preview:0,flashes:null,shake:0,boosting:false,reduce:false,calm:false,orbit:0,mode:'garage',rear:false,hood:false,lookX:0,lookY:0,dash:1};
 const camToggle=$('camera');
 const cameraName=()=>tactical?'Tactical':hood?'Hood':'Chase';
 // Tactical stays one press from Chase, where it has always been.
@@ -3646,12 +3949,13 @@ function toggleCamera(){
  prefs.camera=tactical?'hood':hood?'chase':'tactical';tactical=prefs.camera==='tactical';hood=prefs.camera==='hood';
  savePrefs();dirty=true;cx=state.cars[0].x;cy=state.cars[0].y;
  hudText('camera',cameraName());camToggle.setAttribute('aria-pressed',String(tactical||hood));syncMirror();
+ viewX=viewY=0;syncPointer();
  if(mode==='playing')toast(cameraName().toUpperCase()+' CAMERA',.9);
 }
 const looksBack=()=>mode==='playing'&&!photoOn&&!tactical&&!finale&&(keys.has('z')||mouse.has('rear'));
 camToggle.onclick=toggleCamera;
 refreshSettings();
-window.addEventListener('keydown',e=>{if(!photoOn&&mode!=='help'&&mode!=='settings'&&!holdUntil&&!e.repeat&&e.key.toLowerCase()==='c'){e.preventDefault();toggleCamera();}});
+window.addEventListener('keydown',e=>{if(!photoOn&&mode!=='help'&&mode!=='settings'&&!holdUntil&&!e.repeat&&keyOf(e)==='c'){e.preventDefault();toggleCamera();}});
 function draw(delta){
  if(mode==='map'){atlas.chart(state);return;}
  // Assigning either canvas dimension clears its pixels. Resize only as part
@@ -3672,7 +3976,7 @@ function draw(delta){
   drawOpts.w=pw;drawOpts.h=ph;drawOpts.dt=delta;drawOpts.preview=preview;drawOpts.flashes=flashes;drawOpts.shake=shake;
   drawOpts.boosting=boosting&&mode==='playing'||mode==='garage'&&trying?.kind==='flame';drawOpts.reduce=!!reduceMotion?.matches;drawOpts.calm=prefs.fx==='calm';
   drawOpts.orbit=photoOn?photoOrbit:mode==='garage'?garageOrbit:0;
-  drawOpts.dash=dash;drawOpts.rear=looksBack();drawOpts.hood=hood&&!photoOn&&!finale&&state.cars[0].hp>0&&mode!=='garage';
+  drawOpts.dash=dash;drawOpts.rear=looksBack();drawOpts.lookX=viewX;drawOpts.lookY=viewY;drawOpts.hood=hood&&!photoOn&&!finale&&state.cars[0].hp>0&&mode!=='garage';
   drawOpts.photo=photoOn;drawOpts.photoZoom=photoZoom;drawOpts.photoTilt=photoTilt;
   drawOpts.intro=!!intro||!!holdUntil||!!finale;
   drawOpts.mode=mode==='help'&&helpReturn==='garage'||mode==='settings'&&settingsReturn==='garage'?'garage':mode;
@@ -3680,7 +3984,7 @@ function draw(delta){
   if(!photoOn)mapDraw();
  }
  syncMirror();
- if(mode==='playing'&&prefs.mirror&&!tactical&&!intro)drawRearView(view,aim?.heading??view.cars[0].a);
+ if(mode==='playing'&&prefs.mirror&&!tactical&&!intro)drawRearView(view,aim?.nose??aim?.heading??view.cars[0].a);
  if(mode==='playing'&&(impact.out||impact.in)){
   const h=impact.in;
   const incoming=h?{...h,angle:overhead?h.bearing+PI*.5:h.bearing-(aim?.heading??state.cars[0].a)}:null;
@@ -3749,7 +4053,7 @@ function hazardCue(s){
  }
  return '';
 }
-const tacticsKeys=[['Freeze',45,'F','LB'],['Shield',40,'R','↑'],['Mine',30,'G','↓'],['Hop',25,'J','RS↑'],['Rear',20,'B','RS↓']];
+const tacticsKeys=[['Freeze',45,'freeze','LB'],['Shield',40,'shield','↑'],['Mine',30,'mine','↓'],['Hop',25,'hop','RS↑'],['Rear',20,'rear','RS↓']];
 const shieldThaw=c=>c.frozen>0&&!W.shieldWait(c)&&c.boost>=W.energyCost(state,c,'shield');
 function energyHud(v){
  const wait=Math.max(v.energyCool||0,v.empStall||0);
@@ -3769,7 +4073,7 @@ function energyHud(v){
   hudAttr(btn,'data-urgent',String(shield&&shieldThaw(v)));
   hudAttr(btn,'aria-label',detonate?'Detonate Nova Shield':action+', '+cost+' boost, '+(cooling?(Math.ceil(delay*10)/10).toFixed(1)+'s cooldown':ready?'ready':'not enough boost'));
   btn.style.setProperty('--fill',Math.min(100,v.boost/cost*100)+'%');
-  hudText('key'+action,padHint.hidden?key:pad);
+  hudText('key'+action,padHint.hidden?keyName(key):pad);
   hudText('cost'+action,cooling?(Math.ceil(delay*10)/10).toFixed(1)+'s':String(cost));
  }
 }
@@ -4036,7 +4340,7 @@ function battleHud(){
   const remain=Math.max(0,f.end-now),mine=!f.holder;
   kind=mine?'hot':'cool';label=mine?'YOU HAVE IT':carLabel(f.holder);
   value=remain.toFixed(1)+'s';frac=remain/f.span;
-  line=!now?(touchMode()?'Hold Gas':padHint.hidden?'Press W or ↑':'Press RT')+' to start. Tag any car.':mine?'Hit a rival. Unlimited boost!':'Dodge the car marked FUSE.';
+  line=!now?(touchMode()?'Hold Gas':padHint.hidden?goKeys():'Press RT')+' to start. Tag any car.':mine?'Hit a rival. Unlimited boost!':'Dodge the car marked FUSE.';
  }else if(p.backAt){
   kind='return';label='WRECKED';value=Math.max(0,p.backAt-now).toFixed(1)+'s';frac=1-(p.backAt-now)/2.5;
   line=foe?'Wrecked by '+carLabel(foe.id):p.returns?'Rejoining the fight':'Last life coming up';
@@ -4068,7 +4372,7 @@ function battleHud(){
  const level=Math.round(frac*100)+'%';
  if(level!==battleLevel)$('battleBar').style.setProperty('--level',battleLevel=level);
 }
-function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0,(t-last)/1000));last=t;restPointer();const actions=input();
+function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0,(t-last)/1000));last=t;restPointer();const actions=input();if(mode==='playing')stepView(dt,actions.fire||tapFire);
  if(photoOn){
   const axis=i=>{const v=activePad?.axes?.[i]||0;return Math.abs(v)>.17?v:0;};
   const x=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'))+axis(0);
@@ -4240,12 +4544,7 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
     toast(W.supplies[state.drop.kind].label.toUpperCase()+' DROP: '+area,3.2);
    }
    if(k.type==='claimed')pushFeed(carLabel(k.car)+' CLAIMED THE DROP','gold',3);
-   if((k.type==='fire'||k.type.endsWith('Fire')||k.type==='remotePlant')&&state.cars[k.car]){
-    const c=state.cars[k.car];
-    c.visualFire=state.time+.065;
-    c.visualGun=k.gun||(k.type==='remotePlant'?'remote':k.type==='fire'?'standard':k.type.slice(0,-4));
-    c.visualRear=k.type==='rearFire'||!!k.rear;
-   }
+   if((k.type==='fire'||k.type.endsWith('Fire')||k.type==='remotePlant')&&state.cars[k.car])aimFlash(k);
    if(k.car===0&&k.type==='transfer'){cx=k.x;cy=k.y;const v=atlas.view(state);v.updated=-1;if(v.target?.other!==undefined)atlas.clear(state);toast('SHORTCUT: '+window.LCRArenas.district(state,k.x,k.y));}
    if(k.car===0&&k.type==='breaker')toast('BREAKER FIRED',.85);
    if(k.car===0&&k.type==='charged')toast('BREAKER READY. FIRE THROUGH COVER',1.35);
