@@ -109,7 +109,7 @@ function eruption(e,q){
  if(!quiet)for(let i=0;i<(calm?14:44);i++){
   const life=2.4+chance(i)*1.6,beat=time/life+chance(i*7),ph=beat%1,k=Math.floor(beat)*17+i,d=60+chance(k)*460,o=(chance(k+.2)-.5)*d*1.5,w=.5+chance(k+.8)*.9;
   const x=cam.x+F[0]*d+R[0]*(o+ph*40),y=cam.y+F[1]*d+R[1]*(o+ph*40),z=cam.z-20+150*chance(k+.5)-ph*90;
-  if(z>1)additiveFace([[x-R[0]*w,y-R[1]*w,z],[x,y,z+w],[x+R[0]*w,y+R[1]*w,z],[x,y,z-w]],i%3?'#ff7a26':'#ffc060',.9*Math.sin(ph*Math.PI)*power);
+  if(z>1+(e.floor?.(x,y)||0))additiveFace([[x-R[0]*w,y-R[1]*w,z],[x,y,z+w],[x+R[0]*w,y+R[1]*w,z],[x,y,z-w]],i%3?'#ff7a26':'#ffc060',.9*Math.sin(ph*Math.PI)*power);
  }
  for(const [i,k] of q.marks.entries()){
   const seed=Math.round(k.x*3+k.y)%997,t=(time-k.from)/(k.at-k.from);
@@ -244,8 +244,10 @@ function twister(e,q){
  const lean=h=>[Math.sin(time*1.25+h*2.7)*62*h,Math.cos(time*.95+h*2.2)*52*h],wide=h=>34+60*h+230*Math.pow(h,2);
  // The pull reaches this far; the inner ring is what throws a car.
  const at=(i,d,h)=>[x+ROUND[i][0]*d,y+ROUND[i][1]*d,z+h];
- for(let i=0;i<28;i+=2)additiveFace([at(i,q.r-5,.6),at(i+1,q.r-5,.6),at(i+1,q.r,.6),at(i,q.r,.6)],'#a9c8ff',.42*grow);
- for(let i=0;i<28;i++)additiveFace([at(i,60,.66),at(i+1,60,.66),at(i+1,66,.66),at(i,66,.66)],'#e6f0ff',.75*grow);
+ spread(e,x,y,z,()=>{
+  for(let i=0;i<28;i+=2)additiveFace([at(i,q.r-5,.6),at(i+1,q.r-5,.6),at(i+1,q.r,.6),at(i,q.r,.6)],'#a9c8ff',.42*grow);
+  for(let i=0;i<28;i++)additiveFace([at(i,60,.66),at(i+1,60,.66),at(i+1,66,.66),at(i,66,.66)],'#e6f0ff',.75*grow);
+ });
  if(puff){
   const n=calm?44:92;
   for(let i=0;i<n;i++){
@@ -253,8 +255,8 @@ function twister(e,q){
    puff(SMOKE,14+(i*7)%30,x+lx+Math.cos(a)*d,y+ly+Math.sin(a)*d,z+12+h*tall*Math.max(.25,grow),r,a*.5,k*1.04,k*.98,k*1.02,.95*grow,0,z-40);
   }
   for(let i=0;i<(calm?8:18);i++){
-   const ph=(time*.95+i/18)%1,a=i*2.4+time*3.4,d=50+190*ph,r=30+56*ph;
-   puff(SMOKE,8+ph*44,x+Math.cos(a)*d,y+Math.sin(a)*d,z+r*.55,r,a,.74,.64,.55,.7*grow*Math.min(1,ph*6)*(1-ph),0,z);
+   const ph=(time*.95+i/18)%1,a=i*2.4+time*3.4,d=50+190*ph,r=30+56*ph,X=x+Math.cos(a)*d,Y=y+Math.sin(a)*d,low=e.floor?.(X,Y)??z;
+   puff(SMOKE,8+ph*44,X,Y,low+r*.55,r,a,.74,.64,.55,.7*grow*Math.min(1,ph*6)*(1-ph),0,low);
   }
   for(let i=0;i<7;i++){const a=i*TAU/7+time*.5;puff(SMOKE,20+i*3,x+Math.cos(a)*190,y+Math.sin(a)*190,z+tall+50,250,i,.34,.34,.42,.8*grow,0,z);}
  }else for(let k=0;k<9;k++){
@@ -327,14 +329,15 @@ const looks={eruption,crane,saucer,bowl,twister,wheel,landing:(e,q)=>root.LCRAir
 function draw(e){const q=e.s.show;if(q)looks[q.kind]?.(e,q);}
 function lights(s,push,time,fx){
  const q=s.show;if(!q)return;
+ const low=s.hills?.length&&root.LCRArenas?.terrainAt&&Number.isFinite(q.x)?root.LCRArenas.terrainAt(s,q.x,q.y).z:0;
  if(q.kind==='eruption'){
   const p=s.props.find(p=>p.feature==='volcano'&&p.h>p.w);
-  if(p)push(p.x+p.w/2,p.y+p.h/2,150,900,'#ff5a1c',1.5*fx,7);
+  if(p)push(p.x+p.w/2,p.y+p.h/2,(p.baseZ||0)+150,900,'#ff5a1c',1.5*fx,7);
   for(const k of q.marks)if(time<k.at)push(k.x,k.y,k.z+40,k.r*2.6,'#ff6a22',(.25+.9*(time-k.from)/(k.at-k.from))*fx,8.4);
  }else if(q.kind==='crane'){for(const k of q.marks)if(time<k.at)push(k.x,k.y,k.z+90,300,'#ffb04a',.9*fx,8);}
- else if(q.kind==='saucer')push(q.x,q.y,70,430,'#5fffb8',(time>q.at-.5&&time<q.until-.8?1.9:.6)*fx,8.8);
- else if(q.kind==='bowl')push(q.x,q.y,90,330,'#ff4fa0',1.1*fx,8);
- else if(q.kind==='wheel')push(q.x,q.y,q.r,260,'#ff9a43',1.0*fx,8);
+ else if(q.kind==='saucer')push(q.x,q.y,low+70,430,'#5fffb8',(time>q.at-.5&&time<q.until-.8?1.9:.6)*fx,8.8);
+ else if(q.kind==='bowl')push(q.x,q.y,low+90,330,'#ff4fa0',1.1*fx,8);
+ else if(q.kind==='wheel')push(q.x,q.y,low+q.r,260,'#ff9a43',1.0*fx,8);
  else if(q.kind==='twister')push(q.x,q.y,(q.z||0)+120,420,'#a9c0ff',.5*fx,7);
 }
 root.LCRShowFX={draw,prop,lights};

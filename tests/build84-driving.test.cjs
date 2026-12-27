@@ -1,6 +1,6 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const {W,setup}=require('./game-harness.cjs');
+const {W,A,setup}=require('./game-harness.cjs');
 
 function straight(type=0,mph=75){
  const s=W.create(type,'mall','explore','full');
@@ -88,12 +88,12 @@ test('descending off Carnival Bluff never traps a driver inside the forest barri
   const s=W.create(4,'suburbs',mode,'full'),p=s.cars[0];
   s.cars.length=1;
   const wall=s.props.find(q=>q.style==='forest'&&q.x<-3000&&q.y>0);
-  Object.assign(p,{x:-2840,y:2206,a:Math.PI,vx:-240,vy:0,z:110,roadZ:110,deck:-1});
+  Object.assign(p,{x:-2840,y:2206,a:Math.PI,vx:-240,vy:0,z:A.terrainAt(s,-2840,2206).z,roadZ:A.terrainAt(s,-2840,2206).z,deck:-1});
   for(let i=0;i<80;i++){
    W.step(s,{gas:1},1/60);
    assert.ok(p.x>=wall.x+wall.w+19,'entered the woods at tick '+i);
   }
-  assert.equal(p.z,0);
+  assert.ok(Math.abs(p.z-A.terrainAt(s,p.x,p.y).z)<.5,'back on the ground');
   const at=p.y;
   for(let i=0;i<70&&p.a<1.5*Math.PI-.03;i++)drive(s,{gas:1,steer:1});
   assert.ok(Math.abs(Math.cos(p.a))<.06,'driver turned parallel to the barrier');

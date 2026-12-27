@@ -48,6 +48,13 @@ function lay(x,y,z,draw){
  hug={land,z};
  try{draw();}finally{hug=null;}
 }
+// The same for painted lines that cover a wide area.
+function onLand(draw){
+ const land=root.LCRHills?.landOf(scene);
+ if(!land)return draw();
+ hug={land,z:0};
+ try{draw();}finally{hug=null;}
+}
 // A round glow is a flat picture that faces the camera, and a slope would cut
 // it off in a straight line. Closer and smaller looks the same and clears it.
 function glowOn(land,p,r,...look){
@@ -1253,10 +1260,10 @@ function gatherLights(s,flashes,time,quiet,calm){
   push((a.x1+a.x2)*.5,(a.y1+a.y2)*.5,(a.z1+a.z2)*.5,240,a.color||'#66e3ff',1.8*fx,8.5);
  }
  if(s.hazards)for(const h of s.hazards){
-  if(h.kind==='spray')push(h.x,h.y-106,54,283,'#50f3f9',1.44,4);
-  else if(h.kind==='beam')push(h.x,h.y,78,294,'#55ffe3',1.75,5);
+  if(h.kind==='spray')push(h.x,h.y-106,(h.baseZ||0)+54,283,'#50f3f9',1.44,4);
+  else if(h.kind==='beam')push(h.x,h.y,(h.baseZ||0)+78,294,'#55ffe3',1.75,5);
   else if(h.kind==='tram')push(h.cx+h.dir*63,h.y,24,156,'#ffce67',1.45,4);
-  else if(h.kind==='slagVent'&&h.state==='active')push(h.x,h.y,22,260,'#ff5d1f',1.8*fx,7.2);
+  else if(h.kind==='slagVent'&&h.state==='active')push(h.x,h.y,(h.baseZ||0)+22,260,'#ff5d1f',1.8*fx,7.2);
   else if(h.kind==='lightning'&&h.state==='active')push(h.x,h.y,(h.baseZ||0)+24,300,'#7ceeff',2.2*fx,8);
   else if(h.kind==='spotlight'&&h.cx!==undefined)push(h.cx,h.cy,(h.baseZ||0)+30,200,'#ffe89a',1.0,5);
  }
@@ -1358,6 +1365,7 @@ function weather(s,p,storm,calm,still){
  const wet=!(bugs||mill||sand),time=s.time||0;
  const ink=second&&s.arena==='airport'?'#ffcf95':second?(wet?'#a9c6dc':bugs?'#eeff85':pier?'#ffe2b0':'#a9bddb'):pier?'#b3eaff':park?'#9adff3':mill?'#ff8944':s.arena==='airport'?'#cfe0ff':sand?'#ffd39a':bugs?'#eeff85':'#ebbde2';
  const density=s.arena==='airport'?second?1.4:.34:second&&sand?.30:wx?(wet?wx.rain:1-.7*wx.storm):1;
+ const land=root.LCRHills?.landOf(s);
  const count=Math.floor((bugs?168:sand?194:mill?260:park?365:490)*density*(calm?.43:1)*(1-fxLevel*.23));
  const dx=still?0:p.vx||0,dy=still?0:p.vy||0;
  const windX=pier?-59:bugs?0:sand?48:19,windY=bugs?0:pier?-49:sand?-24:-13;
@@ -1376,6 +1384,7 @@ function weather(s,p,storm,calm,still){
   if(fade<.03)continue;
   const alpha=fade*(wet?.22+.15*storm:bugs?.65:mill?.64:.34)*(.60+.40*k);
   const tip=[cam.x+x,cam.y+y,cam.z+z];
+  if(land&&tip[2]<root.LCRHills.height(land,tip[0],tip[1])+1)continue;
   if(bugs){
    const pulse=.5+.5*Math.sin(time*(1.3+k)+i*2.3);
    if(gpu?.halo)gpu.halo(tip,1.8+k*1.2,ink,alpha*pulse,true);
@@ -1663,29 +1672,29 @@ function drawArcs(s,time,quiet){
   gpu?.halo([mx,my,(a.z1+a.z2)*.5],42,col,.48*alpha,true);
  }
 }
-function waterfall(h,time){
- const {x,y}=h;
+function waterfall(h,time,low){
+ const {x,y}=h,top=low(x,y-226);
  // The static water and stepped rock face are baked. These highlights move
  // from the lip to the spray in front of the basalt, including on Canvas.
  for(let i=0;i<36;i++){
   const t=(i*.618+time*(.62+i%4*.048))%1;
   const u=x+(i<18?-1:1)*(35+i%18*7.75);
-  const v=y-226+53*t*t,z=225*(1-t*t);
+  const v=y-226+53*t*t,z=top+225*(1-t*t);
   additiveFace([[u-2,v,z],[u+3,v,z],[u+4,v+6,z-24],[u-2,v+6,z-24]],'#c2fbff',.6*(1-t*.41));
-  gpu?.halo([u,y-175+36*t,17+t*23],32+t*31,'#abffff',.16*(1-t),true);
+  gpu?.halo([u,y-175+36*t,low(u,y-175+36*t)+17+t*23],32+t*31,'#abffff',.16*(1-t),true);
  }
  for(let j=0;j<12;j++){
   const t=(time*.52+j/12)%1,v=y-166+t*257,w=145-66*t;
-  const row=(i,z)=>[x+i*w/4,v+9*Math.sin(i*2+j)+12*Math.cos(i),z];
+  const row=(i,z)=>{const X=x+i*w/4,Y=v+9*Math.sin(i*2+j)+12*Math.cos(i);return [X,Y,low(X,Y)+z];};
   for(let i=-4;i<4;i++){
    const a=row(i,1),b=row(i+1,1);
-   face([a,b,[b[0],b[1]+5,1],[a[0],a[1]+5,1]],'#87f4ff',1,true,.76*(1-t),0,true);
+   face([a,b,[b[0],b[1]+5,b[2]],[a[0],a[1]+5,a[2]]],'#87f4ff',1,true,.76*(1-t),0,true);
   }
  }
 }
-function liftBeam(h,time){
+function liftBeam(h,time,base=0){
  const {x,y,r}=h;
- const point=(a,z,d)=>[x+d*Math.cos(a),y+d*Math.sin(a),z];
+ const point=(a,z,d)=>[x+d*Math.cos(a),y+d*Math.sin(a),base+z];
  for(let i=0;i<16;i++){
   const a=i*TAU/16,b=a+TAU/16;
   additiveFace([point(a,188,38),point(a,1,r),point(b,1,r),point(b,188,38)],'#57f7dc',.065+.04*(i%2));
@@ -1694,7 +1703,7 @@ function liftBeam(h,time){
   const u=a+time*.7;
   gpu?.halo(point(u,207,121),25,i%2?'#ffbe54':'#6affef',.53,true);
  }
- gpu?.halo([x,y,184],89,'#58ffff',.7,true);
+ gpu?.halo([x,y,base+184],89,'#58ffff',.7,true);
 }
 function streetcar(h,time){
  const x=h.cx,y=h.y,d=h.dir;
@@ -1745,8 +1754,8 @@ function drawHazards(s,time,quiet){
   if(h.kind==='spray'||h.kind==='beam'){
    const spray=h.kind==='spray',ready=!(s.cars[0].routeReady>s.time);
    bed(rad,.39,h.color,ready?.26:.08,true);
-   if(spray)waterfall(h,quiet?0:time);
-   else liftBeam(h,quiet?0:time);
+   if(spray)waterfall(h,quiet?0:time,(u,v)=>s.hills?.length?root.LCRArenas.terrainAt(s,u,v).z:0);
+   else liftBeam(h,quiet?0:time,hz);
    const color=ready?h.color:'#acabb7';
    lay(rx,ry,hz,()=>{for(let i=0;i<16;i++){
     const a=i*TAU/16,b=a+.28;
@@ -1760,15 +1769,15 @@ function drawHazards(s,time,quiet){
    if(warn||act){
     const pulse=quiet?.75:.55+.45*Math.sin(time*14);
     pool(rad*.92,act?'#ff521c':'#ffaa33',(act?.86:.5)*pulse);
-    gpu?.halo([rx,ry,act?26:12],rad*(act?1.4:.9),act?'#ff6222':'#ffbb44',act?.65:.32,true);
+    gpu?.halo([rx,ry,hz+(act?26:12)],rad*(act?1.4:.9),act?'#ff6222':'#ffbb44',act?.65:.32,true);
    }
    if(act){
     for(let i=0;i<6;i++){
      const ph=quiet?.45:(time*3.2+i/6)%1,r0=rad*(.2+(i%3)*.22),ang0=i*TAU/6+time;
      const u=rx+Math.cos(ang0)*r0,v=ry+Math.sin(ang0)*r0,ht=38+ph*62;
-     additiveFace([[u-R[0]*9,v-R[1]*9,1],[u+R[0]*9,v+R[1]*9,1],[u,v,ht]],i%2?'#ff7524':'#ffe066',.75*(1-ph*.5));
+     additiveFace([[u-R[0]*9,v-R[1]*9,hz+1],[u+R[0]*9,v+R[1]*9,hz+1],[u,v,hz+ht]],i%2?'#ff7524':'#ffe066',.75*(1-ph*.5));
     }
-   }else if(warn)sign('SLAG!',rx,ry,32,'#ffbb4d',.8,s.props,480);
+   }else if(warn)sign('SLAG!',rx,ry,hz+32,'#ffbb4d',.8,s.props,480);
   }else if(h.kind==='lightning'){
    const warn=h.state==='warn',act=h.state==='active';
    bed(rad,.3,'#1a2b3b',.52);
@@ -2324,10 +2333,10 @@ function cargoBeacon(q,s,reduce){
  const {x,y}=q,bz=q.z||0,left=Math.max(0,q.ready-s.time),gold='#ffbc42';
  const tick=reduce?0:s.time*2;
  const pt=(i,r,z)=>[x+Math.cos(i*TAU/12)*r,y+Math.sin(i*TAU/12)*r,bz+z];
- for(let i=0;i<12;i++){
+ lay(x,y,bz,()=>{for(let i=0;i<12;i++){
   const j=i+tick*.33;
   face([pt(j,34,.55),pt(j+.8,34,.55),pt(j+.8,39,.55),pt(j,39,.55)],i%3?'#ffad27':'#fff2b9',1,true,.93,0,true);
- }
+ }});
  gpu?.halo([x,y,bz+3],68,gold,.68);
  if(left){
   const z=reduce?47:6+left*40;
@@ -4410,6 +4419,7 @@ function shards(e,age,floor){
  }
 }
 function combatEffects(flashes,time,quiet,calm){
+ const land=root.LCRHills?.landOf(scene);
  if(soft&&!quiet)for(const d of scorchMap.get(scene)?.list||[])fireball(d,time,calm);
  for(const e of flashes){
   const {x,y,z,color,type}=e;
@@ -4433,7 +4443,9 @@ function combatEffects(flashes,time,quiet,calm){
   if(soft&&!quiet&&(type==='wreck'||type==='blast'))continue;
   // Wheels coming down hard throw up dust alone, with no ring or glow.
   const plume=type==='plume',wreck=type==='wreck',blast=type==='blast',loot=type==='collect',dust=type==='dust'||plume;
-  const floor=Math.max(0,z-(wreck?18:blast?16:type==='break'?21:dust?2:14));
+  let floor=Math.max(0,z-(wreck?18:blast?16:type==='break'?21:dust?2:14));
+  // On real hills a ring near the ground lies on it, whatever its height was.
+  if(land&&Math.abs(root.LCRHills.height(land,x,y)-floor)<26)floor=root.LCRHills.height(land,x,y);
   const radius=quiet?23:loot?19+t*16:wreck?17+t*72:blast?14+t*62:dust?8+t*44:4+t*26;
   if(type!=='spark'&&!plume){
    const v=(i,r)=>[x+r*Math.cos(i*TAU/16),y+r*Math.sin(i*TAU/16),floor+.61+(loot?t*24:0)];
@@ -4889,7 +4901,7 @@ function draw(g,s,o){
   root.LCRStreets.pavement({s,face:land?(pts,...look)=>{if(root.LCRHills.height(land,pts[0][0],pts[0][1])<.05)face(pts,...look);}:face,visible});
  }
  if(core){
-  if(lot)lotGround(s.full);else if(fossil)fossilPaint();else if(!iron&&!suburbs&&!pier&&!field)dockPaint();
+  if(lot)onLand(()=>lotGround(s.full));else if(fossil)onLand(fossilPaint);else if(!iron&&!suburbs&&!pier&&!field)dockPaint();
   if(admission)wetRoad();
  }
  for(const pad of s.pads||[])if(!s.full||visible(pad.x,pad.y,180))jumpLane(pad,o.reduce?0:s.time,s.props);
@@ -4952,14 +4964,14 @@ function draw(g,s,o){
  const env={s,cam,face,deckFace,box,ground,sign,visible,halo,obstructs,fallenMesh,hideScreen:hideScreen||!!(lot&&fall),time:o.reduce?0:s.time,quiet:o.reduce};
  if(s.full){
   const steam=soft&&iron&&!o.reduce?(x,y,z)=>stackSteam(x,y,z,s.time,calm):null;
-  const streets={...env,item:gpu?.item,shade:gpu?.shade,calm,steam,skin:kind=>gpu?.body(kind>0,kind),panel:(pts,name)=>gpu.panel(pts,name,NEAR),hardware:!!gpu};
+  const streets={...env,lay,item:gpu?.item,shade:gpu?.shade,calm,steam,skin:kind=>gpu?.body(kind>0,kind),panel:(pts,name)=>gpu.panel(pts,name,NEAR),hardware:!!gpu};
   if(gpu){
    const loose=root.LCRProps?.update(s,o.flashes);
    if(loose){
     gpu.loose?.(loose);
     for(const q of loose){
      const dx=q.x-cam.x,dy=q.y-cam.y,away=Math.hypot(dx,dy);
-     if(away<1500&&dx*F[0]+dy*F[1]>-30)gpu.shade?.(q.cx??q.x,q.cy??q.y,q.live?q.z-Math.max(0,q.z):q.home?q.z:0,q.a||0,q.r*1.25,q.r*1.1,.42*Math.min(1,(1500-away)/500));
+     if(away<1500&&dx*F[0]+dy*F[1]>-30)gpu.shade?.(q.cx??q.x,q.cy??q.y,q.home?q.z:s.hills?.length?root.LCRArenas.terrainAt(s,q.cx??q.x,q.cy??q.y).z:0,q.a||0,q.r*1.25,q.r*1.1,.42*Math.min(1,(1500-away)/500));
     }
    }
   }

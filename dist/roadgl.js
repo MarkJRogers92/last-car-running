@@ -216,7 +216,16 @@ const castFS=`#version 300 es
 precision highp float;
 void main(){}
 `;
-const skyline=root.LCRSky.air+lightSpace+`
+// Plain colors of each venue's ground: road, verge, bare earth, steep rock and
+// paving. The hills and their reflections share them.
+const inks=`
+vec3 roadInk(){return venue==0?vec3(.150,.140,.190):venue==1?vec3(.112,.160,.196):venue==3?vec3(.142,.118,.118):venue==6?vec3(.128,.136,.158):venue==4?vec3(.118,.128,.166):venue==5?vec3(.135,.125,.158):vec3(.235,.148,.172);}
+vec3 vergeInk(){return venue==0?vec3(.118,.104,.158):venue==1?vec3(.096,.190,.150):venue==3?vec3(.185,.120,.098):venue==6?vec3(.128,.158,.108):venue==4?vec3(.088,.150,.118):venue==5?vec3(.176,.142,.153):vec3(.330,.176,.130);}
+vec3 earthInk(){return venue==1?vec3(.225,.205,.165):venue==2?vec3(.40,.235,.17):venue==3?vec3(.125,.088,.078):venue==4?vec3(.165,.150,.135):venue==6?vec3(.190,.165,.125):vec3(.16,.14,.15);}
+vec3 rockInk(){return venue==2?vec3(.455,.235,.165):venue==3?vec3(.172,.128,.120):venue==4?vec3(.215,.210,.222):vec3(.262,.250,.232);}
+vec3 slabInk(){return venue==0?vec3(.232,.205,.268):venue==1?vec3(.225,.235,.212):venue==2?vec3(.420,.285,.235):venue==3?vec3(.255,.190,.168):venue==4?vec3(.245,.252,.285):venue==6?vec3(.262,.258,.252):vec3(.238,.226,.250);}
+`;
+const skyline=inks+root.LCRSky.air+lightSpace+`
 uniform vec3 keyCol,skyFill,groundTint,warmCol,sheenCol;
 uniform vec4 cloudCol;
 uniform float snow;
@@ -311,15 +320,14 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  float soak=venue==0?.10:venue==2?-.05:.02;
  float water=smoothstep(.44-weather.x*.22,.62-weather.x*.22,wear+soak+(.5-skin.b)*.22*fine);
  ${hill?'water*=1.-smoothstep(.06,.26,climb);':''}
- vec3 base=venue==0?vec3(.150,.140,.190):venue==1?vec3(.112,.160,.196):venue==3?vec3(.142,.118,.118):venue==6?vec3(.128,.136,.158):venue==4?vec3(.118,.128,.166):venue==5?vec3(.135,.125,.158):vec3(.235,.148,.172);
+ vec3 base=roadInk();
  if(wide){
-  vec3 apron=venue==0?vec3(.118,.104,.158):venue==1?vec3(.096,.190,.150):venue==3?vec3(.185,.120,.098):venue==6?vec3(.128,.158,.108):venue==4?vec3(.088,.150,.118):venue==5?vec3(.176,.142,.153):vec3(.330,.176,.130);
-  vec3 earth=venue==1?vec3(.225,.205,.165):venue==2?vec3(.40,.235,.17):venue==3?vec3(.125,.088,.078):venue==4?vec3(.165,.150,.135):venue==6?vec3(.190,.165,.125):vec3(.16,.14,.15);
-  apron=mix(apron,earth,dirt*.72*(1.-lane));
+  vec3 apron=vergeInk();
+  apron=mix(apron,earthInk(),dirt*.72*(1.-lane));
   ${hill?`// Grass lets go of the steepest banks. The stone under it lies in layers.
   float crag=smoothstep(.29,.40,climb+.15*(wear-.5)+.09*(grit-.5));
   float layer=noiseAt(vec2(spot.z*.30+wear*2.4,dot(p,vec2(.013,-.011))));
-  apron=mix(apron,(venue==2?vec3(.455,.235,.165):vec3(.262,.250,.232))*(.60+.72*layer),crag*.88);`:''}
+  apron=mix(apron,rockInk()*(.60+.72*layer),crag*.88);`:''}
   if(yard>0.)base=mix(base,venue==2?vec3(.250,.165,.180):venue==6?vec3(.205,.208,.214):vec3(.128,.126,.150),yard);
   if(pave>0.){
    // Slabs laid in courses, with a band of darker stone every sixth row.
@@ -327,7 +335,7 @@ vec3 surface(vec2 p,float depth,vec3 ray){
    vec2 q=p/size;q.x+=venue==0?0.:.5*mod(floor(q.y),2.);
    vec2 cell=floor(q),side=(.5-abs(fract(q)-.5))*size;
    float tone=noiseAt(cell*3.7+.5),far=clamp(1.25-depth/950.,0.,1.),soft=.35+depth*.0024;
-   vec3 slab=venue==0?vec3(.232,.205,.268):venue==1?vec3(.225,.235,.212):venue==2?vec3(.420,.285,.235):venue==3?vec3(.255,.190,.168):venue==4?vec3(.245,.252,.285):venue==6?vec3(.262,.258,.252):vec3(.238,.226,.250);
+   vec3 slab=slabInk();
    if(venue==0){
     slab*=mix(1.,.80,mod(cell.x+cell.y,2.)*far);
     if(mod(cell.x,6.)==0.||mod(cell.y,6.)==0.)slab=mix(slab,vec3(.150,.225,.262),.75*far);
@@ -465,10 +473,10 @@ void main(){
  vec3 ray=way/t;vec2 p=spot.xy,at=(p-limits.xy)/limits.zw;
  float climb=length(lean),wear=noiseAt(p*.031),mark=texture(street,at).r,lane=smoothstep(.32,.82,mark);
  vec4 plot=texture(plan,at);
- vec3 base=venue==1?vec3(.112,.160,.196):vec3(.235,.148,.172),apron=venue==1?vec3(.096,.190,.150):vec3(.330,.176,.130);
- apron=mix(apron,venue==1?vec3(.225,.205,.165):vec3(.40,.235,.17),smoothstep(.16,.62,plot.b+.42*(wear-.5))*.72);
- apron=mix(apron,(venue==2?vec3(.455,.235,.165):vec3(.262,.250,.232))*.96,smoothstep(.29,.40,climb+.15*(wear-.5))*.88);
- apron=mix(apron,venue==1?vec3(.225,.235,.212):vec3(.420,.285,.235),smoothstep(.3,.7,plot.r));
+ vec3 base=roadInk(),apron=vergeInk();
+ apron=mix(apron,earthInk(),smoothstep(.16,.62,plot.b+.42*(wear-.5))*.72);
+ apron=mix(apron,rockInk()*.96,smoothstep(.29,.40,climb+.15*(wear-.5))*.88);
+ apron=mix(apron,slabInk(),smoothstep(.3,.7,plot.r));
  base=mix(apron,base,lane)*mix(.50,1.,smoothstep(.06,.26,mark))*(1.02+.52*wear)*groundTint;
  vec3 key=keyWay();float turned=dot(lean,-normalize(key.xy+1e-4));
  vec3 color=base*(1.-dim*.58)*clamp(1.+turned*(turned<0.?.72:1.35),.68,1.65);

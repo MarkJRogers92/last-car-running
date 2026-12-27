@@ -626,23 +626,15 @@ function ironworks({wall,marker,road,landmark,shortcut,bridge,supply,caches,barr
  start([4200,465,Math.PI],[2500,465,0],[200,-2100,0],[-1650,1950,0]);
  start([-1650,2600,-1.57],[-1650,1050,1.57],[4200,3000,Math.PI],[450,-1100,0]);
 }
-function suburbs({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,plateau,slope,setpiece}){
+function suburbs({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,setpiece}){
  // Asymmetrical multi-tier neighborhood valley carved out of wooded ridges and ravines.
  marker(-1650,-1350,'ELMWOOD TERRACE');marker(2550,-1500,'HILLCREST OVERLOOK');marker(1620,-1850,'CHAPEL RIDGE');
  marker(-1950,465,'MAPLE STRIP');marker(650,465,'GAS ROW');marker(3150,465,'EAST VALLEY');
  marker(-2050,2250,'CARNIVAL BLUFF');marker(900,1480,'SUNKEN BELTWAY');marker(2950,1480,'STORM RAVINE');
  marker(1850,2480,'CULVERT RUN');
- // Multi-tier elevation plateaus + wide graded hill roads (grade <= 0.19 so every ramp drives smoothly).
- plateau(-2750,-2050,2350,1450,95,'terrace','ELMWOOD TERRACE');
- slope(-2150,-620,400,600,'y',95,0,'hillroad');
- slope(-420,-1550,620,400,'x',95,0,'hillroad');
- plateau(1100,-2200,3000,1450,185,'terrace','HILLCREST OVERLOOK');
- slope(140,-1550,980,400,'x',0,185,'hillroad');
- slope(3450,-770,400,1000,'y',185,0,'hillroad');
- plateau(-2850,1650,1700,1200,110,'terrace','CARNIVAL BLUFF');
- slope(-2550,950,400,720,'y',0,110,'hillroad');
- slope(-1170,2150,670,400,'x',110,0,'hillroad');
- // Valley road network (z=0), clear of compact pads (310,148) & (1230,782) and both bridge spans.
+ // The hills are in land.js: Elmwood, the Overlook and Carnival Bluff stand
+ // over the valley, with a crest or two on every street between them.
+ // Valley roads, clear of compact pads (310,148) & (1230,782) and both bridge spans.
  road(260,-2550,465,240,465);road(260,1290,465,4200,465);
  road(118,240,465,585,465,630,320,910,320,955,465,1290,465);
  road(118,585,465,630,610,910,610,955,465);
@@ -650,18 +642,20 @@ function suburbs({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrel
  road(118,620,782,1400,782);
  road(250,-2550,1480,4150,1480);
  road(240,-500,2550,3250,2550);
- road(240,-2350,465,-2350,1650);
+ road(240,-2350,465,-2350,1850);
  road(240,-200,465,-200,2550);
  road(240,1700,465,1700,2550);
  road(240,3200,465,3200,2550);
  road(240,4150,-750,4150,1480);
  road(240,200,-1350,200,465);
- road(240,3650,-750,3650,465);
- // Upper-tier neighborhood loops (drawn on top of plateaus at their respective heights).
+ road(240,3650,-980,3650,465);
+ // The hill roads up to the three neighborhoods.
+ road(240,-1950,-900,-1950,465);road(240,-700,-1350,1350,-1350);road(240,-1380,2350,-200,2350);
+ // The neighborhood loops on top.
  road(220,-2450,-1850,-700,-1850,-700,-900,-2450,-900,-2450,-1850);
  road(220,1350,-1950,3750,-1950,3750,-980,1350,-980,1350,-1950);
  road(210,-2600,1850,-1380,1850,-1380,2620,-2600,2620,-2600,1850);
- // Two z=0 viaduct bridges with clear ramps both ways and open cross-roads underneath.
+ // Two viaduct bridges with clear ramps both ways and open cross-roads underneath.
  bridge(-200,1480,true,'Beltway Overpass');
  bridge(3200,1480,false,'Ravine Span');
  // Asymmetrical outer ridge/ravine cliffs carving the square bounds into an organic valley.
@@ -670,17 +664,17 @@ function suburbs({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrel
  wall(3450,1750,1530,1630,'cliff','STORM RAVINE');wall(2400,2760,2580,620,'pine');
  wall(-3380,1750,480,1630,'forest');wall(-3380,2950,2750,430,'cliff');
  wall(-1100,2750,1400,630,'forest');
- // Elmwood Terrace suburban houses & yards (z=95)
- wall(-1690,-1670,480,440,'plinth','ELMWOOD HOUSE',16);landmark('subhouse',-1450,-1450,111,480,0,'Elmwood House');
+ // Elmwood Terrace suburban houses & yards
+ wall(-1690,-1670,480,440,'plinth','ELMWOOD HOUSE',16);landmark('subhouse',-1450,-1450,16,480,0,'Elmwood House');
  wall(-2320,-1620,420,420,'suburb','PORCH LOT');
  wall(-1140,-1620,310,360,'lawn','OAK YARD');
- // Hillcrest Overlook summit landmarks (z=185)
- wall(2310,-1790,480,480,'plinth','WATER TOWER',16);landmark('watertower',2550,-1550,201,460,0,'Water Tower');
- wall(1520,-1800,380,340,'plinth','CHAPEL RIDGE',16);landmark('steeple',1710,-1630,201,420,0,'Chapel Ridge');
+ // Hillcrest Overlook summit landmarks
+ wall(2310,-1790,480,480,'plinth','WATER TOWER',16);landmark('watertower',2550,-1550,16,460,0,'Water Tower');
+ wall(1520,-1800,380,340,'plinth','CHAPEL RIDGE',16);landmark('steeple',1710,-1630,16,420,0,'Chapel Ridge');
  wall(2950,-1720,450,430,'suburb','CUL-DE-SAC');
- // Carnival Bluff abandoned Ferris wheel (z=110)
- wall(-2290,2020,480,460,'plinth','CARNIVAL BLUFF',16);landmark('ferris',-2050,2250,126,470,.2,'Carnival Bluff');
- // Valley strip buildings (z=0), carefully kept clear of roads, pads & bridge approaches.
+ // Carnival Bluff abandoned Ferris wheel
+ wall(-2290,2020,480,460,'plinth','CARNIVAL BLUFF',16);landmark('ferris',-2050,2250,16,470,.2,'Carnival Bluff');
+ // Valley strip buildings, carefully kept clear of roads, pads & bridge approaches.
  wall(340,940,420,360,'suburb','STAR MART');
  wall(1900,820,420,440,'suburb','MAPLE SHOPS');
  wall(3460,690,480,520,'suburb','EAST GARAGE');
@@ -695,7 +689,7 @@ function suburbs({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrel
  shortcut(-1050,100,282,230,'suburb','SUBURB GARAGE',false,'rail');
  shortcut(1020,1680,480,550,'depot','CULVERT BAY',false,'mortar',{offset:74,label:'BUS BARN'});
  shortcut(1950,-420,1070,460,'suburb','MIDWAY SHED',true,'overdrive',{offset:450,label:'RIDGE STORE',farStyle:'lawn'});
- // Deliberate supply rows across all elevation tiers (z=0, 95, 110, 185).
+ // Deliberate supply rows, uphill and down.
  supply('SFBNHR',-2200,465,-1450,465,-700,465,650,465,1650,465,2850,465);
  supply('LOMHBS',3600,465,4050,465,4150,100,4150,950,4150,1380,3200,900);
  supply('RFBSHN',-2350,1480,-1650,1480,-950,1480,550,1480,1250,1480,2100,1480);
@@ -709,7 +703,7 @@ function suburbs({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrel
  supply('CJ',-200,90,3200,2200);
  supply('DD',-600,1920,1700,1200);
  setpiece(-2050,1960,'wheel','FERRIS STRUT','overdrive');
- landmark('celltower',3175,-1505,297,420,0,'Hillcrest Relay');
+ landmark('celltower',3175,-1505,112,420,0,'Hillcrest Relay');
  landmark('billboard',550,1120,112,340,0,'Star Mart Sign');
  landmark('monolith',1260,1985,110,360,0,'Summit Arch');
  landmark('bunker',-1740,930,112,330,0,'West Vault');
@@ -717,7 +711,7 @@ function suburbs({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrel
  barrels(-1020,380,-1020,550,620,380,680,380,740,380,2080,550,1620,1640,3120,2460);
  // 6 full-map jump pads (+ 2 from lanes['hillcrest'] = 8 total).
  pad(-1580,465,1);pad(1950,465,1);pad(850,1480,1);pad(2450,2550,-1);pad(-1450,-900,1);pad(2600,-1950,-1);
- // Paired storm-drain portal linking SW Ravine (z=0) <-> NE Hillcrest Overlook (z=185).
+ // Paired storm drains from the southwest ravine up to the Overlook.
  link(-920,1480,3940,-1480);
  // Route hazard + ridge lightning.
  hazard({kind:'spotlight',x:650,y:1480,r:82,orbit:220,speed:.52,phase:.4,route:'Beltway Sweep',tip:'Slip past the sweeping spotlight across the Sunken Beltway.',color:'#ffe080'});

@@ -130,6 +130,8 @@ function target(s,i,t){
 // A container needs open, level ground that no route or pickup depends on.
 function roomFor(s,x,y,w,h){
  const l=x-w/2,t=y-h/2,gap=(p,m)=>l-m<p.x+(p.w||0)&&l+w+m>p.x&&t-m<p.y+(p.h||0)&&t+h+m>p.y;
+ // On real hills it needs a level spot too, or a corner would hang in the air.
+ if(Arenas?.rolling?.(s)){const z=[[0,0],[1,0],[1,1],[0,1]].map(([u,v])=>Arenas.terrainAt(s,l+w*u,t+h*v).z);if(Math.max(...z)-Math.min(...z)>9)return false;}
  return inside(s,x,y,120)&&!s.props.some(p=>!p.broken&&gap(p,40))&&!s.pickups.some(p=>gap(p,42))&&
   !(s.portals||[]).some(p=>gap(p,120))&&!(s.pads||[]).some(p=>gap(p,150))&&!(s.hazards||[]).some(p=>p.kind!=='wheel'&&Math.hypot(p.x-x,p.y-y)<(p.r||60)+90);
 }

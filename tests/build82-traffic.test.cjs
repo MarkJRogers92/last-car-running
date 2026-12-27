@@ -77,7 +77,8 @@ test('escorting carries the convoy to a real destination while no escort loses o
   const escorted=board(id),q=T.beginConvoy(escorted,id);
   for(let i=0;i<180*60&&!q.done;i++){
    escorted.time+=1/60;
-   for(const c of escorted.cars){c.safeUntil=0;if(q.team[c.id]===0)Object.assign(c,{x:q.target.x,y:q.target.y,hp:c.maxHp});else Object.assign(c,{x:escorted.bounds.left+100,y:escorted.bounds.bottom-100});}
+   const z=A.rolling(escorted)?A.terrainAt(escorted,q.target.x,q.target.y).z:0;
+   for(const c of escorted.cars){c.safeUntil=0;if(q.team[c.id]===0)Object.assign(c,{x:q.target.x,y:q.target.y,hp:c.maxHp,...(A.rolling(escorted)?{z,roadZ:z}:{})});else Object.assign(c,{x:escorted.bounds.left+100,y:escorted.bounds.bottom-100});}
    T.tick(escorted,1/60);
   }
   assert.equal(q.done,true,id);assert.equal(q.winner,0,id);assert.equal(q.progress,100,id);assert.ok(q.escortTime>0,id);

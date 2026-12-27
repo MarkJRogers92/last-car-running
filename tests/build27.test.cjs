@@ -1,6 +1,6 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const A=require('../dist/arenas.js'),W=require('../dist/world.js');
+const A=require('../dist/arenas.js'),W=require('../dist/world.js'),slabs=require('./slabs.cjs');
 const step=(s,n,cmd)=>{for(let i=0;i<n;i++)W.step(s,cmd,1/60);};
 const hill=(car=0,mode='explore')=>W.create(car,'suburbs',mode,'full');
 
@@ -55,7 +55,7 @@ test('a slow bump gives one actionable hint and the basic gun opens the lane',()
 });
 
 function ridge(){
- const s=hill(2,'classic');s.cars.length=1;
+ const s=slabs(hill(2,'classic'));s.cars.length=1;
  Object.assign(s.cars[0],{x:1330,y:-1150,z:185,roadZ:185,a:0,vx:0,vy:0});
  return s;
 }
@@ -75,14 +75,14 @@ test('mines, decoys and cargo stay on the upper road',()=>{
  for(const cmd of [{mine:true},{special:true}]){
   const s=ridge();step(s,1,cmd);assert.equal(s.mines[0].z,185);
  }
- const s=W.create(2,'suburbs','classic','full',1);
+ const s=slabs(W.create(2,'suburbs','classic','full',1));
  Object.assign(s.cars[0],ridge().cars[0]);
  s.time=12;step(s,1,{});
  assert.equal(s.drop.z,185);
  assert.equal(s.drop.z,A.terrainAt(s,s.drop.x,s.drop.y).z);
 });
 test('lightning hits cars at the three actual plateau heights',()=>{
- for(const h of hill().hazards.filter(h=>h.kind==='lightning')){
+ for(const h of slabs(hill()).hazards.filter(h=>h.kind==='lightning')){
   const s=ridge(),c=s.cars[0],hp=c.hp;
   Object.assign(c,{x:h.x,y:h.y,z:h.baseZ,roadZ:h.baseZ});
   s.time=h.period-.46-h.phase;

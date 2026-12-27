@@ -1,5 +1,6 @@
 // Makes the height map of an arena with real hills and writes dist/land.js.
 //   node tools/build95-land.cjs [preview.ppm]
+//   ONLY=suburbs node tools/build95-land.cjs [preview.ppm]   tries one arena, writes nothing
 // Hand-placed ridges plus a little natural roll, levelled under everything
 // that needs level ground, with the roads graded through them.
 'use strict';
@@ -10,7 +11,7 @@ const CELL=50,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=t=>{t=clamp(t,0,1);r
 // Level at whatever height suits them: buildings, gates, set pieces and the
 // road under a painted jump ramp.
 const steady=s=>[
- ...s.props.filter(p=>p.kind==='wall'&&p.bridge===undefined&&!['forest','pine','stone','foot'].includes(p.style)).map(p=>[p.x-46,p.y-46,p.w+92,p.h+92]),
+ ...s.props.filter(p=>p.kind==='wall'&&p.bridge===undefined&&!['forest','pine','stone','cliff','foot','scrap'].includes(p.style)).map(p=>[p.x-46,p.y-46,p.w+92,p.h+92]),
  ...s.props.filter(p=>p.kind==='gate'||p.feature==='shutter'||p.feature==='setpiece').map(p=>[p.x-60,p.y-60,p.w+120,p.h+120]),
  ...s.pads.map(p=>[p.x-120,p.y-64,240,128])];
 const spans=s=>s.bridges.map(b=>b.vertical?[b.x-310,b.y-b.reach-190,620,2*b.reach+380]:[b.x-b.reach-190,b.y-310,2*b.reach+380,620]);
@@ -68,7 +69,31 @@ drivein:{margin:900,steep:.44,
  roll:40,
  // The movie screen, its forecourt and the ground it falls on.
  floor:s=>[[300,90,1240,760],...spans(s)],
- level:steady}};
+ level:steady},
+// Three hilltop neighborhoods over a valley. A top is a box with a height and
+// a long foot; the ridges cross the streets on it and between.
+suburbs:{margin:900,steep:.42,
+ tops:[[-2350,-1800,1550,850,760,105],[1450,-1900,2200,850,900,205],[-2500,1950,1000,600,640,130]],
+ ridges:[
+  // Maple Strip and East Valley.
+  [-920,240,-880,690,580,270],[-2090,240,-2050,690,470,185],[2700,230,2740,700,640,285],[-2790,300,-2790,640,420,120],
+  // The beltway.
+  [-1330,1300,-1290,1660,620,260],[1480,1220,1500,1720,600,290],
+  // Culvert Run.
+  [560,2380,600,2720,520,205],[1240,2400,1270,2720,440,150],[2960,2380,2990,2720,480,190],
+  // The streets between them.
+  [1530,2030,1880,2050,520,260],[3970,860,4330,900,480,195],[3970,-150,4330,-120,500,200],[40,-720,380,-690,520,190],
+  [3030,900,3370,930,320,90],[-2520,960,-2180,990,420,140],[660,-1530,700,-1180,520,120],[-780,2200,-750,2500,420,150],
+  // Rolling streets on the hilltops.
+  [-1160,-2030,-1130,-1700,420,95],[-2060,-1060,-2030,-740,420,80],[-2620,-1380,-2280,-1350,420,90],
+  [2160,-2120,2190,-1800,460,95],[3220,-1130,3250,-820,460,90],[1960,-1130,1990,-820,440,85],[1180,-1520,1520,-1500,380,60],[3580,-1500,3920,-1470,420,85],
+  [-2000,2470,-1970,2770,400,80],[-2010,1720,-1980,1990,380,70],
+  // Past the fence.
+  [-4100,-1800,-3900,2600,620,240],[5550,-1700,5600,2300,620,260],[-2200,-3300,3600,-3340,640,260],[-1800,4080,3200,4120,620,230]],
+ roll:44,
+ floor:s=>[[-60,-60,1660,1050],...spans(s)],
+ // The street the Elmwood house falls on.
+ level:s=>[...steady(s),[-1690,-1960,480,300],[860,1680,200,540]]}};
 const hash=(i,j)=>{let h=Math.imul(i,374761393)^Math.imul(j,668265263);h=Math.imul(h^h>>>13,1274126177);return ((h^h>>>16)>>>0)/4294967296;};
 const noise=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),u=ease(x-i),v=ease(y-j);
  return (hash(i,j)*(1-u)+hash(i+1,j)*u)*(1-v)+(hash(i,j+1)*(1-u)+hash(i+1,j+1)*u)*v;};
@@ -89,7 +114,8 @@ function make(id){
    const wob=1+.34*(noise(x/470+ax,y/470)-.5)+.14*(noise(x/170,y/170+ay)-.5),d=Math.hypot(x-ax-dx*t,y-ay-dy*t)*wob/r;
    if(d<1)sum=Math.hypot(sum,h*bump(d)/peak);
   }
-  z[i]=sum+plan.roll*ease((noise(x/610+7,y/610+3)-.2)*1.5)+8*noise(x/210,y/210);
+  let top=0;for(const [a,b,w,h,foot,high] of plan.tops||[]){const wob=1+.3*(noise(x/520+a,y/520)-.5);top=Math.hypot(top,high*ease(1-Math.hypot(x-clamp(x,a,a+w),y-clamp(y,b,b+h))*wob/foot));}
+  z[i]=top+sum+plan.roll*ease((noise(x/610+7,y/610+3)-.2)*1.5)+8*noise(x/210,y/210);
  }
  const inside=(q,x,y)=>Math.hypot(x-clamp(x,q[0],q[0]+q[2]),y-clamp(y,q[1],q[1]+q[3]));
  // Buildings that touch share one level.
@@ -159,8 +185,8 @@ function make(id){
  for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const k=j*nx+i;most=Math.max(most,Math.hypot(z[k+1]-z[k-1],z[k+nx]-z[k-nx])/(2*CELL));}
  return {id,s,z,x0,y0,nx,ny,lanes,pads,sample:(x,y)=>sample(z,x,y),tall,most,text:data.toString('base64')};
 }
-const made=Object.keys(PLAN).map(make);
-fs.writeFileSync(dist+'land.js','// Heights of the ground, made by tools/build95-land.cjs. Do not edit.\n(function(root){\nconst land={\n'+
+const only=process.env.ONLY,made=Object.keys(PLAN).filter(id=>!only||id===only).map(make);
+if(!only)fs.writeFileSync(dist+'land.js','// Heights of the ground, made by tools/build95-land.cjs. Do not edit.\n(function(root){\nconst land={\n'+
  made.map(m=>` ${m.id}:{x:${m.x0},y:${m.y0},cell:${CELL},nx:${m.nx},ny:${m.ny},unit:.02,data:'${m.text}'}`).join(',\n')+
  "\n};\nif(typeof module==='object')module.exports=land;else root.LCRLand=land;\n})(typeof globalThis==='object'?globalThis:this);\n");
 for(const m of made){

@@ -283,15 +283,16 @@ test('Pier has 60 pickups + Napalm + The Crest, Wheel picks nearest corridor, Sp
  // Spotlight breaks Cloak and applies 1.25x vulnerability
  const ss=W.create(0,'suburbs','classic','full');ss.props=[];ss.pickups=[];ss.nextDrop=1e9;ss.cars.length=2;
  ss.hazards=[{kind:'spotlight',x:-220,y:0,cx:0,cy:0,r:100,orbit:220,speed:0.0001,phase:0}];
- Object.assign(ss.cars[0],{x:0,y:0,a:0,vx:0,vy:0,hp:100,maxHp:100,cloak:5,cool:9,alt:9,energyCool:9});
- Object.assign(ss.cars[1],{x:400,y:0,a:Math.PI,vx:0,vy:0,cool:9,alt:9,energyCool:9});
+ const low=x=>{const z=A.terrainAt(ss,x,0).z;return {z,roadZ:z};};
+ Object.assign(ss.cars[0],{...low(0),x:0,y:0,a:0,vx:0,vy:0,hp:100,maxHp:100,cloak:5,cool:9,alt:9,energyCool:9});
+ Object.assign(ss.cars[1],{...low(400),x:400,y:0,a:Math.PI,vx:0,vy:0,cool:9,alt:9,energyCool:9});
  W.step(ss,{},1/60);
  assert.equal(ss.cars[0].cloak,0,'Spotlight breaks Cloak');
  assert.ok(ss.cars[0].spotted>0,'Spotlight marks car spotted');
  const dmgRun=(spotted)=>{
   const s=W.create(0,'suburbs','classic','full');s.props=[];s.pickups=[];s.hazards=[];s.nextDrop=1e9;s.cars.length=2;
-  Object.assign(s.cars[0],{x:0,y:0,a:0,vx:0,vy:0,hp:200,maxHp:200,spotted:spotted?1:0,cool:9,alt:9,energyCool:9});
-  Object.assign(s.cars[1],{x:90,y:0,a:Math.PI,vx:0,vy:0,cool:0,alt:9,energyCool:9,rail:2,equipped:'rail'});
+  Object.assign(s.cars[0],{...low(0),x:0,y:0,a:0,vx:0,vy:0,hp:200,maxHp:200,spotted:spotted?1:0,cool:9,alt:9,energyCool:9});
+  Object.assign(s.cars[1],{...low(90),x:90,y:0,a:Math.PI,vx:0,vy:0,cool:0,alt:9,energyCool:9,rail:2,equipped:'rail'});
   W.step(s,{},1/60);
   // Force direct shot hit
   s.shots.push({x:20,y:0,vx:-500,vy:0,life:1,owner:1,power:false,bounces:0});

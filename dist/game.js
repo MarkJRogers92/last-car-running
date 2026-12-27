@@ -105,7 +105,7 @@ function loadCareer(){
 // compared, so they make way. What they unlocked still counts, in `past`.
 function resetGround(c){
  if(c.ground===GROUND)return c;
- for(const id of ['fossil','drivein']){
+ for(const id of ['fossil','drivein','suburbs']){
   const old=c.sprints[id];
   if(old){
    c.past.sprint.push(id);
@@ -1855,8 +1855,10 @@ function fireSound(){
 // How high the ground, or the car it happened to, stands at an event.
 function footing(e){
  const c=state.cars[e.car];
- if(c&&Math.hypot(c.x-e.x,c.y-e.y)<60)return c.z||0;
- return state.hills?.length?window.LCRArenas.terrainAt(state,e.x,e.y).z:0;
+ const near=c&&Math.hypot(c.x-e.x,c.y-e.y)<60;
+ if(near&&(c.deck>=0||!window.LCRArenas?.rolling?.(state)))return c.z||0;
+ const low=state.hills?.length?window.LCRArenas.terrainAt(state,e.x,e.y).z:0;
+ return near?low+Math.max(0,(c.z||0)-(c.roadZ||0)):low;
 }
 function eventFX(e){
  const {x,y,type}=e,base=footing(e);

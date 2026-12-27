@@ -126,7 +126,7 @@ test('fog hides a quiet car from rivals, and a shot or a boost gives it away',()
 });
 
 test('a gust warns first, then shoves cars the way it blows, and the next comes from another side',()=>{
- const s=alone('suburbs','gusts'),c=s.cars[0];assert.equal(I.gust(s),null);
+ const s=alone('mall','gusts'),c=s.cars[0];assert.equal(I.gust(s),null);
  s.time=9.02;let g=I.gust(s);assert.ok(g.warn&&g.force===0);
  Object.assign(c,{a:g.a-Math.PI/2,vx:0,vy:0});const from=[c.x,c.y];s.time=8.9;
  step(s,30);assert.ok(Math.hypot(c.x-from[0],c.y-from[1])<1,'nothing moves during the warning');

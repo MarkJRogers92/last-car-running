@@ -79,9 +79,9 @@ function mesh(q){
 // The land for browsers without WebGL, which sort whole shapes by distance.
 // Coarse squares of grass, then the roads over them in small strips, so none
 // reaches from in front of a car to behind it.
-const GRASS={soil:['#2c493f','#2f4d42'],road:['#343c40','#373f43']},SAND={soil:['#5b3c39','#613f3b'],road:['#45343b','#49373e']};
+const GRASS={soil:['#2c493f','#2f4d42'],road:['#343c40','#373f43']},SAND={soil:['#5b3c39','#613f3b'],road:['#45343b','#49373e']},TURF={soil:['#25392f','#283d33'],road:['#31353f','#343843']};
 function sketch(q,{s,face,visible,x,y,reach=1500}){
- const look=s.arena==='drivein'?SAND:GRASS;
+ const look={drivein:SAND,suburbs:TURF}[s.arena]||GRASS;
  const n=2,size=q.cell*n,at=(X,Y,up)=>[X,Y,height(q,X,Y)+up],far=(X,Y)=>Math.hypot(X-x,Y-y)>reach;
  const col=v=>Math.max(0,Math.min(q.nx-1,Math.floor((v-q.x)/size)*n)),row=v=>Math.max(0,Math.min(q.ny-1,Math.floor((v-q.y)/size)*n));
  for(let j=row(y-reach);j<Math.min(q.ny-n,row(y+reach));j+=n)for(let i=col(x-reach);i<Math.min(q.nx-n,col(x+reach));i+=n){

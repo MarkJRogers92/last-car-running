@@ -2083,7 +2083,7 @@ function stepHazards(s,dt,strike,jets){
    h.trail=(h.trail||0)-dt;
    if(h.trail<=0){h.trail=.45;spawnFire(s,h.x,h.y,h.z,-1);}
    if(!s.explore)for(const c of s.cars){
-    if(!c.hp||c.ram>0||Math.abs((c.z||0)-h.z)>36||Math.hypot(c.x-h.x,c.y-h.y)>h.r+4)continue;
+    if(!c.hp||c.ram>0||apart(s,c,h)>36||Math.hypot(c.x-h.x,c.y-h.y)>h.r+4)continue;
     const dx=c.x-h.x,dy=c.y-h.y,n=Math.max(1,Math.hypot(dx,dy));
     c.vx+=dx/n*280/c.spec.mass;c.vy+=dy/n*280/c.spec.mass;c.ram=.65;
     strike(c,22,-1,h.x,h.y,'wheel',false);
@@ -2097,7 +2097,7 @@ function stepHazards(s,dt,strike,jets){
    if(h.state==='active'&&prev!=='active')event(s,'slag',h.x,h.y);
    if(h.state==='active'&&!s.explore){
     for(const c of s.cars){
-     if(!c.hp||(c.z||0)>=30||Math.hypot(c.x-h.x,c.y-h.y)>(h.r||68))continue;
+     if(!c.hp||apart(s,c,{x:h.x,y:h.y,z:h.baseZ})>=30||Math.hypot(c.x-h.x,c.y-h.y)>(h.r||68))continue;
      if(Impact.hazard(s,c,'crusher',h.x,h.y,strike))continue;
      strike(c,18*dt,-1,h.x,h.y,'slag',false);
      if(!(c.shield>0)){c.burning=Math.max(c.burning||0,2.4);c.burnBy=-1;}
@@ -2122,8 +2122,10 @@ function stepHazards(s,dt,strike,jets){
   }else if(h.kind==='spotlight'){
    const orbit=h.orbit||220,spd=h.speed||.55,ang=s.time*spd+(h.phase||0);
    h.cx=h.x+Math.cos(ang)*orbit;h.cy=h.y+Math.sin(ang)*orbit;
+   // The pool of light climbs and dips with the ground.
+   if(Arenas.rolling?.(s))h.baseZ=floorAt(s,h.cx,h.cy);
    if(!s.explore)for(const c of s.cars){
-    if(!c.hp||Math.abs((c.z||0)-(h.baseZ||0))>=35||Math.hypot(c.x-h.cx,c.y-h.cy)>(h.r||82))continue;
+    if(!c.hp||apart(s,c,{x:h.cx,y:h.cy,z:h.baseZ})>=35||Math.hypot(c.x-h.cx,c.y-h.cy)>(h.r||82))continue;
     c.spotted=.4;if(c.cloak>0)c.cloak=0;
    }
    }else if(h.kind==='tram'){
@@ -3081,7 +3083,7 @@ function step(s,inputs,dt,onImpact){
     s.arcs.push({x1:ev.x,y1:ev.y,z1:40+floorAt(s,ev.x,ev.y),x2:r.x,y2:r.y,z2:18+(r.z||0),color:'#72efff',life:.55});
    }
   }else if(ev.trigger==='slagWave'){
-   for(let k=0;k<4;k++){const a=k*TAU/4;spawnFire(s,ev.x+Math.cos(a)*85,ev.y+Math.sin(a)*85,floorAt(s,ev.x,ev.y),-1);}
+   for(let k=0;k<4;k++){const a=k*TAU/4,x=ev.x+Math.cos(a)*85,y=ev.y+Math.sin(a)*85;spawnFire(s,x,y,floorAt(s,x,y),-1);}
    explode(ev.x,ev.y,floorAt(s,ev.x,ev.y),260,26,-1,'setpiece',true);
   }else if(ev.trigger==='flood'){
    for(const r of s.cars){

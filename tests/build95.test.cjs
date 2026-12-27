@@ -3,7 +3,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const {W,A,setup}=require('./game-harness.cjs');
 const H=require('../dist/hills.js'),S=require('../dist/sprint.js'),Routes=require('../dist/routes.js');
-const HILLY=['fossil','drivein'],arena=(id='fossil',car=0)=>W.create(car,id,'classic','full');
+const HILLY=['fossil','drivein','suburbs'],arena=(id='fossil',car=0)=>W.create(car,id,'classic','full');
 const ground=(s,x,y)=>A.terrainAt(s,x,y).z;
 // Put a car on the ground at (x,y), pointing and moving along a.
 function stand(s,c,x,y,a=0,v=0){
@@ -45,7 +45,7 @@ test('buildings, bridges, water and jump pads keep level ground',()=>{for(const 
  const s=arena(id);
  for(const p of s.props){
   // Woods and rocks belong on a hillside. Everything built does not.
-  if(p.bridge!==undefined||Math.max(p.w,p.h)<140||['forest','pine','stone'].includes(p.style))continue;
+  if(p.bridge!==undefined||Math.max(p.w,p.h)<140||['forest','pine','stone','cliff'].includes(p.style))continue;
   const z=[[0,0],[1,0],[1,1],[0,1],[.5,.5]].map(([u,v])=>ground(s,p.x+p.w*u,p.y+p.h*v));
   assert.ok(Math.max(...z)-Math.min(...z)<2.5,(p.name||p.style)+' at '+p.x+','+p.y+' tilts by '+(Math.max(...z)-Math.min(...z)));
   assert.ok(Math.abs((p.baseZ||0)-z[4])<2.5,'stands on the ground');
@@ -306,3 +306,37 @@ test('the page and the offline copy carry the land files in order',()=>{
  assert.ok(at('land')>0&&at('land')<at('arenas')&&at('arenas')<at('hills')&&at('hills')<at('world'));
  assert.match(fs.readFileSync(require.resolve('../dist/sw.js'),'utf8'),/ land arenas hills /);
 });
+
+test('hazards that move or reach across a slope judge a car by the ground it is on',()=>{for(const id of HILLY){
+ const s=arena(id),c=s.cars[0];for(const o of s.cars)if(o.id)o.hp=0;
+ s.props=[];s.pickups=[];s.nextDrop=1e9;
+ // The brightest spot of each map to try: the steepest open ground near the middle.
+ let best=[0,0,0];
+ for(let x=-2000;x<=3500;x+=50)for(let y=-1800;y<=2400;y+=50){const q=A.terrainAt(s,x,y),g=Math.hypot(q.gx,q.gy);if(g>best[0]&&g<.45)best=[g,x,y];}
+ const [grade,x,y]=best,to=A.terrainAt(s,x,y),up=[to.gx/grade,to.gy/grade];assert.ok(grade>.3,id);
+ const at=d=>{const X=x+up[0]*d,Y=y+up[1]*d;Object.assign(c,{x:X,y:Y,a:0,vx:0,vy:0,z:ground(s,X,Y),roadZ:ground(s,X,Y),airVz:0,hp:c.maxHp,spotted:0,burning:0,safeUntil:0,shield:0});};
+ for(const d of [-60,60]){
+  s.hazards=[{kind:'spotlight',x:x-220,y,cx:x,cy:y,r:100,orbit:220,speed:1e-6,phase:0}];at(d);W.step(s,{},1/60);
+  assert.ok(c.spotted>0,id+' spotlight '+d);assert.ok(Math.abs(s.hazards[0].baseZ-ground(s,s.hazards[0].cx,s.hazards[0].cy))<.01);
+  s.hazards=[{kind:'slagVent',x,y,r:90,period:7.5,phase:0,baseZ:to.z}];s.time=7;at(d);W.step(s,{},1/60);
+  assert.ok(c.burning>0,id+' vent '+d);
+ }
+ s.hazards=[{kind:'spotlight',x:x-220,y,cx:x,cy:y,r:100,orbit:220,speed:1e-6,phase:0}];at(0);c.z+=90;c.airVz=1;W.step(s,{},1/60);
+ assert.ok(!(c.spotted>0),'jumping over the light still works');
+}});
+
+test('what streets.js draws every frame stands on the hill, not under it',()=>{for(const id of HILLY){
+ const {source}=require('./game-harness.cjs'),vm=require('node:vm');
+ const root={LCRArenas:A,LCRHills:require('../dist/hills.js')};root.window=root;const box=vm.createContext(root);
+ for(const f of ['landmark-meshes','streets','landmarks'])vm.runInContext(source(f+'.js'),box);
+ const s=arena(id),low=[];let n=0,laid=false;root.LCRStreets.prepare(s);
+ // One door in two is open, and a few things lie in pieces.
+ s.props.filter(p=>p.feature==='shutter').forEach((p,i)=>{p.broken=!!(i%2);});
+ for(const p of s.props.filter(p=>p.feature==='breakable'||p.kind==='kiosk').slice(0,6))p.broken=true;
+ const see=(what,points)=>{n++;if(!laid&&points.every(p=>p[2]<ground(s,p[0],p[1])-7))low.push(what+' '+points[0].map(Math.round));};
+ const kit={s,cam:{x:0,y:0,z:300,a:0},time:3,hardware:true,quiet:false,visible:()=>true,obstructs:()=>false,skin(){},sign:(t,x,y,z)=>see('sign '+t,[[x,y,z]]),
+  face:p=>see('face',p),deckFace(){},halo:p=>see('glow',[p]),panel:(p,t)=>see('board '+t,p),
+  box:(x,y,w,h,z,t)=>see('box',[[x,y,z+t],[x+w,y,z+t],[x+w,y+h,z+t],[x,y+h,z+t]]),ground:(x,y,w,h,z)=>see('paint',[[x,y,z],[x+w,y,z],[x+w,y+h,z],[x,y+h,z]])};
+ root.LCRStreets.draw({...kit,lay:(x,y,z,draw)=>{assert.ok(Math.abs(z-ground(s,x,y))<9);laid=true;draw();laid=false;}});root.LCRPlaces.draw(kit);
+ assert.ok(n>300,id+' '+n);assert.deepEqual([...new Set(low)].slice(0,12),[],id);
+}});

@@ -556,10 +556,32 @@ function pavement({s,face,visible,group}){
  }
 }
 const pieces=new WeakMap();
-function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,skin=()=>{},quiet=false,obstructs=()=>false,item,shade,calm=false,fallenMesh,steam}){
+function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,skin=()=>{},quiet=false,obstructs=()=>false,item,shade,calm=false,fallenMesh,steam,lay}){
  const fixed=!!group;
  const park=s.arena==='fossil',lot=s.arena==='drivein',iron=s.arena==='ironworks',sub=s.arena==='suburbs',pier=s.arena==='pier',air=s.arena==='airport',mall=!park&&!lot&&!iron&&!sub&&!pier&&!air;
  const rand=(n)=>((Math.imul(n,1664525)+1013904223)>>>0)/4294967296;
+ // Draw something as if it stood at height 0, z higher up. Only for what is
+ // drawn every frame: baked scenery is lifted as a whole when it is stored.
+ const rolling=!!root.LCRArenas?.rolling?.(s);
+ function raised(z,paint){
+  if(!z)return paint();
+  const was=[cam,face,box,ground,halo,panel,sign],up=pts=>pts.map(p=>[p[0],p[1],p[2]+z]);
+  cam={...cam,z:cam.z-z};
+  face=(pts,...look)=>was[1](up(pts),...look);
+  box=(x,y,w,h,low,...rest)=>was[2](x,y,w,h,low+z,...rest);
+  ground=(x,y,w,h,low,...rest)=>was[3](x,y,w,h,low+z,...rest);
+  halo=(p,...look)=>was[4]([p[0],p[1],p[2]+z],...look);
+  panel=(pts,name)=>was[5](up(pts),name);
+  sign=(text,x,y,low,...look)=>was[6](text,x,y,low+z,...look);
+  try{return paint();}finally{[cam,face,box,ground,halo,panel,sign]=was;}
+ }
+ // Pieces that fall over come to rest on the slope beside them.
+ function strewn(z,paint){
+  const was=[face,box],lift=(x,y)=>root.LCRArenas.terrainAt(s,x,y).z-z;
+  face=(pts,...look)=>was[0](pts.map(p=>[p[0],p[1],p[2]+lift(p[0],p[1])]),...look);
+  box=(x,y,w,h,low,...rest)=>was[1](x,y,w,h,low+lift(x+w/2,y+h/2),...rest);
+  try{paint();}finally{[face,box]=was;}
+ }
  function stroke(a,b,r,c,lit=false){
   const u=b[0]-a[0],v=b[1]-a[1],w=b[2]-a[2];
   if(fixed){
@@ -1704,8 +1726,8 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   const {x,y}=p,bz=p.z||0;
   if(!visible(x,y,110))return;
   const t=time*1.6,pt=(i,r,z)=>[x+r*Math.cos(i),y+r*Math.sin(i),bz+z];
-  const pulse=.6+.37*Math.sin(t*2);
-  for(let i=0;i<24;i++){
+  const pulse=.6+.37*Math.sin(t*2),lie=lay&&rolling?draw=>lay(x,y,bz,draw):draw=>draw();
+  lie(()=>{for(let i=0;i<24;i++){
    const a=i*TAU/24,b=a+TAU/24;
    face([pt(a,15,.52),pt(b,15,.52),pt(b,62,.52),pt(a,62,.52)],'#6642b5',1,false,.52);
    face([pt(a,52,.63),pt(b-.04,52,.63),pt(b-.04,64,.63),pt(a,64,.63)],i%2?'#d29aff':'#7c68eb',1,false,1,0,true);
@@ -1713,7 +1735,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
    const z=(t*16+i*9)%112;
    stroke(pt(a+t*.44,41,z),pt(b+t*.44,39,z+24),1.45,'#b879ff',true);
    face([pt(a,52,1),pt(b,52,1),pt(b,43,82),pt(a,43,82)],'#9762ff',1,false,.13*pulse);
-  }
+  }});
   halo([x,y,bz+25],68,'#9e49ff',.55);
   sign('SHORTCUT',x,y,bz+118,'#dcacff',1.02,s.props,710);
  }
@@ -2131,14 +2153,17 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
  for(const p of s.props){
   if(p.feature!=='shutter'&&(!p.style||hardware&&p.style!=='lake'&&p.style!=='pool'&&p.style!=='slag'))continue;
   if(!visible(p.x+p.w/2,p.y+p.h/2,Math.hypot(p.w,p.h)/2+65)||obstructs(p))continue;
-  if(p.feature==='shutter')shutter(p);
+  if(p.feature==='shutter')raised(p.baseZ,()=>shutter(p));
+  else if(p.style==='lake'||p.style==='pool'||p.style==='slag')raised(p.baseZ,()=>{bluffs(p);frontage(p);});
   else{building(p);frontage(p);}
  }
  if(iron&&steam&&!quiet)for(const p of s.props){
   if(p.style!=='foundry'&&p.style!=='smelter'||obstructs(p))continue;
   chimneys(p,(x,y,roof,top,i)=>{if(i!==1&&visible(x,y,120))steam(x,y,top);});
  }
- for(const p of s.props)if(p.feature==='breakable'||p.feature==='pump')breakable(p);
+ for(const p of s.props)if(p.feature==='breakable'||p.feature==='pump'){
+  if(p.broken&&rolling)strewn(p.baseZ||0,()=>breakable(p));else breakable(p);
+ }
  // Emergency lanterns are restricted to nearby poles. Their low, slow
  // pulse leaves the horizon and road markings legible during an outage.
  const outage=s.air?.dim||0;
@@ -2153,7 +2178,8 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
   }
  }
  chaseLights();
- for(const q of s.structures)if(q.mesh!==fallenMesh)tower(q);
+ // On real hills a landmark's own height is measured from the ground under it.
+ for(const q of s.structures)if(q.mesh!==fallenMesh)raised(rolling?root.LCRArenas.terrainAt(s,q.x,q.y).z:0,()=>tower(q));
  for(const p of s.portals)shortcut(p);
 }
 // How far a front stands out from its wall, and the height where that trim
