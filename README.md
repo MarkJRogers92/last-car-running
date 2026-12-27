@@ -24,6 +24,14 @@ On the hills:
 - Buildings, bridges, jump pads, the volcano, the movie screen and the gantry crane still stand on level ground, and the hills are the same every match.
 - Your times in these four arenas start over, because the old ones were set on the flat. Everything they unlocked stays, and so do your saved routes.
 
+On all seven maps:
+
+- Bridges have proper walls, pillars, warning stripes and lamps, on the ramps and underneath.
+- Rain and snow stop at a roof. Drive under a bridge, through a passage or inside the old mall and it is dry.
+- Cars cast a shadow, tail glow and headlights on the Pier's timber decks and on every bridge, so they no longer seem to float.
+- The nose, body and wheels move smoothly through a jump. They used to snap flat on leaving the ground and again on landing.
+- The Drive-In's shipping containers have ribs, doors, markings and numbers. The skywalk at the Mall is a real steel bridge with neon.
+
 ## Build 94 · Final boarding
 
 **A seventh arena: Redeye Airport.** A working airport at night, with a dust storm as its second sky.

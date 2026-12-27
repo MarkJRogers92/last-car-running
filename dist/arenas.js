@@ -732,6 +732,23 @@ function bridgeUV(p,b){
 function elevation(b,u){
  return clamp((b.reach-Math.abs(u))/(b.reach-b.half),0,1)*b.rise;
 }
+// Every roof a car can drive under: x and y from, x and y to, and its height.
+// Rain and snow stop there. The ramps of a bridge are solid, so only its middle
+// span counts, and the old mall is open where its skylight is broken.
+const covers=new WeakMap();
+function roofs(s){
+ const fell=s.night?.sites?.[0]?.fellAt;
+ let out=covers.get(s.props);
+ if(out)return fell==null?out:out.filter(r=>!r[5]);
+ out=[];
+ for(const p of s.props)if(p.feature==='shutter')out.push([p.x,p.y,p.x+p.w,p.y+p.h,(p.baseZ||0)+87]);
+ for(const b of s.bridges||[])out.push(b.vertical?[b.x-b.r,b.y-b.half,b.x+b.r,b.y+b.half,b.rise-13]:[b.x-b.half,b.y-b.r,b.x+b.half,b.y+b.r,b.rise-13]);
+ if((s.arena||'mall')==='mall')out.push([0,0,1540,270,149],[0,438,1540,930,149],[0,270,454,438,149],[1110,270,1540,438,149]);
+ // The glass roof of the Orbit Gallery, until somebody drops it.
+ if(s.full&&(s.arena||'mall')==='mall')out.push([-1184,292,-796,638,200,true]);
+ covers.set(s.props,out);return roofs(s);
+}
+const sheltered=(s,x,y,z)=>roofs(s).some(r=>x>r[0]&&y>r[1]&&x<r[2]&&y<r[3]&&z<r[4]);
 // Ground that rolls: heights on a grid, made by tools/build95-land.cjs. Each
 // cell is two flat triangles, cut from its first corner to its last, and the
 // drawn surface uses the same two, so nothing floats or sinks. The slope runs
@@ -1138,5 +1155,5 @@ function route(s,c,target){
  c.way={x:p.x,y:p.y,approach:p.approach};c.wayId=target.id;c.routeUntil=s.time+.42;
  return c.way;
 }
-return {setup,layouts,terrainAt,heightOf:landHeight,rolling,crest,above,apart,roadHeight,trackShot,linkRide,district,path,route,passable,boxDistance,bridgeUV,elevation};
+return {setup,layouts,roofs,sheltered,terrainAt,heightOf:landHeight,rolling,crest,above,apart,roadHeight,trackShot,linkRide,district,path,route,passable,boxDistance,bridgeUV,elevation};
 });

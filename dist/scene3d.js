@@ -173,6 +173,17 @@ function storefront(x,y,width,name,copy,col,side){
  box(a-1,y-width/2,2,width,95,3,col);
  box(a-1,y-width/2,2,width,69,2,col);
  if((cam.x-x)*side<=0)return;
+ // It hangs right over the road, so it has to hold up from under the bumper:
+ // steel panels, a tube along the top and a row of bulbs.
+ const X=x+side*3.4,near=side*.35,to=y-width/2,part=(u,v,z,h,c,d=0,lit=false,l=1)=>face([[X+d*near,to+u,z],[X+d*near,to+v,z],[X+d*near,to+v,h],[X+d*near,to+u,h]],c,l,false,1,-3-d,lit);
+ const bays=Math.round(width/21),bay=width/bays;
+ for(let i=0;i<bays;i++){
+  const u=i*bay;
+  part(u+1,u+bay-1,78,93.5,i%2?'#3b3348':'#42394f',1);part(u+1,u+bay-1,78,79.2,'#1b1722',2);part(u+1,u+bay-1,92.4,93.5,'#665a78',2);
+  for(const v of [u+3,u+bay-4])for(const z of [80.5,90.5])part(v,v+1,z,z+1,'#8d82a0',3);
+  for(const v of [u+bay*.25,u+bay*.75])part(v-.8,v+.8,69.6,71.4,'#ffe1a6',3,true);
+ }
+ part(0,width,94.6,95.8,col,3,true);
  sign(name,a+side*.8,y,84,col,1.26);
  sign(copy,a+side*.9,y,73,'#e8ccb1',.60);
 }
@@ -1297,8 +1308,20 @@ function gatherLights(s,flashes,time,quiet,calm){
 // A fixed field of particles in world space. The nearest copy of each
 // particle wraps only beyond the visible volume, where it has faded out.
 const weatherField=Array.from({length:490},(_,i)=>[chance(i+.05)*500,chance(i+.35)*500,chance(i+.67)*246,chance(i+.96)]);
+// The roofs close enough to keep rain off what the lens can see.
+const nearRoofs=s=>(root.LCRArenas?.roofs?.(s)||[]).filter(r=>cam.x>r[0]-250&&cam.y>r[1]-250&&cam.x<r[2]+250&&cam.y<r[3]+250);
+const under=(r,p)=>p[0]>r[0]&&p[1]>r[1]&&p[0]<r[2]&&p[1]<r[3]&&p[2]<r[4];
+// How much of the space before the lens is open sky, from 0 to 1. The streaks
+// painted over the picture stand for the rain there, so they fade at a roof.
+function openAir(s){
+ const near=nearRoofs(s);if(!near.length)return 1;
+ let open=0;
+ for(let i=0;i<8;i++){const d=6+i*17;if(!near.some(r=>under(r,[cam.x+F[0]*d,cam.y+F[1]*d,cam.z])))open+=1/8;}
+ return open*open;
+}
 // The same field of points, packed closer round the lens so it snows thickly.
 function snowfall(s,p,calm,still){
+ const cover=nearRoofs(s);
  const time=s.time||0,count=Math.floor(490*(calm?.45:1)*(1-fxLevel*.2));
  const wide=w/(2*f),tall=h/(2*f),dx=still?0:p.vx||0,dy=still?0:p.vy||0;
  for(let i=0;i<count;i++){
@@ -1314,7 +1337,9 @@ function snowfall(s,p,calm,still){
   const fade=Math.min(1,(depth-14)/16,(far-Math.hypot(x,y))/32,(high*.5-Math.abs(z))/16,(cam.z+z)/9);
   if(fade<.03)continue;
   // Six corners read as a round flake. It smears past a moving driver.
-  const tip=[cam.x+x,cam.y+y,cam.z+z],size=(.20+.30*k)*(i%3?.8:1.5),alpha=fade*(.40+.42*k),reach=.007,a=R[0]*size,b=R[1]*size;
+  const tip=[cam.x+x,cam.y+y,cam.z+z];
+  if(cover.some(r=>under(r,tip)))continue;
+  const size=(.20+.30*k)*(i%3?.8:1.5),alpha=fade*(.40+.42*k),reach=.007,a=R[0]*size,b=R[1]*size;
   const sx=dx*reach,sy=dy*reach;
   additiveFace([[tip[0]+sx,tip[1]+sy,tip[2]+size],[tip[0]+a*.87+sx*.5,tip[1]+b*.87+sy*.5,tip[2]+size*.5],[tip[0]+a*.87,tip[1]+b*.87,tip[2]-size*.5],
    [tip[0],tip[1],tip[2]-size],[tip[0]-a*.87,tip[1]-b*.87,tip[2]-size*.5],[tip[0]-a*.87+sx*.5,tip[1]-b*.87+sy*.5,tip[2]+size*.5]],'#e2eaff',alpha);
@@ -1365,7 +1390,7 @@ function weather(s,p,storm,calm,still){
  const wet=!(bugs||mill||sand),time=s.time||0;
  const ink=second&&s.arena==='airport'?'#ffcf95':second?(wet?'#a9c6dc':bugs?'#eeff85':pier?'#ffe2b0':'#a9bddb'):pier?'#b3eaff':park?'#9adff3':mill?'#ff8944':s.arena==='airport'?'#cfe0ff':sand?'#ffd39a':bugs?'#eeff85':'#ebbde2';
  const density=s.arena==='airport'?second?1.4:.34:second&&sand?.30:wx?(wet?wx.rain:1-.7*wx.storm):1;
- const land=root.LCRHills?.landOf(s);
+ const land=root.LCRHills?.landOf(s),cover=wet?nearRoofs(s):[];
  const count=Math.floor((bugs?168:sand?194:mill?260:park?365:490)*density*(calm?.43:1)*(1-fxLevel*.23));
  const dx=still?0:p.vx||0,dy=still?0:p.vy||0;
  const windX=pier?-59:bugs?0:sand?48:19,windY=bugs?0:pier?-49:sand?-24:-13;
@@ -1385,6 +1410,7 @@ function weather(s,p,storm,calm,still){
   const alpha=fade*(wet?.22+.15*storm:bugs?.65:mill?.64:.34)*(.60+.40*k);
   const tip=[cam.x+x,cam.y+y,cam.z+z];
   if(land&&tip[2]<root.LCRHills.height(land,tip[0],tip[1])+1)continue;
+  if(cover.some(r=>under(r,tip)))continue;
   if(bugs){
    const pulse=.5+.5*Math.sin(time*(1.3+k)+i*2.3);
    if(gpu?.halo)gpu.halo(tip,1.8+k*1.2,ink,alpha*pulse,true);
@@ -1425,7 +1451,7 @@ function stormFlash(s,mode,reduce){
 }
 function weatherOverlay(s,calm){
  const {wx:weather,second}=skyOf(s);if(!weather)return;
- const fog=limit(weather.fog||0,0,1),rain=calm?0:limit(weather.rain||0,0,1);
+ const fog=limit(weather.fog||0,0,1),rain=calm?0:limit(weather.rain||0,0,1)*openAir(s);
  if(fog>.01){
   ctx.fillStyle='rgba(137,157,170,'+(fog*.09)+')';ctx.fillRect(0,0,w,h);
   for(let i=0;i<3;i++){
@@ -2204,6 +2230,8 @@ function tireWake(c,m,time){
   }
  }
 }
+// How far a wheel can rise before it would come out through the bodywork.
+const WHEEL_RISE=3.4;
 function roadMotion(s,reduce,calm){
  let marks=skidMap.get(s);
  if(!marks||marks.length&&s.time<marks.at(-1).t){marks=[];skidMap.set(s,marks);}
@@ -2226,6 +2254,15 @@ function roadMotion(s,reduce,calm){
   const track=carInfo?.axles?.[2]||carWidth,ys=[track,-track,track,-track],wheelStep=Math.min(dt,.05),wheelSteps=Math.max(1,Math.ceil(wheelStep/(1/120))),wheelDt=wheelStep/wheelSteps;
   m.wheelZ??=[0,0,0,0];m.wheelV??=[0,0,0,0];
   const bridge=c.deck>=0?s.bridges?.[c.deck]:null,side=crossSlope(s,c,ca,sa);
+  // On the ground a wheel is measured from the slope, in the air from the body.
+  // Carry it over when that changes, so that it stays where it was.
+  const standing=!(c.flight>0)&&z<1,turned=m.stance&&m.standing!==standing,was=m.stance||[0,0,0];
+  const slope=[10*Math.hypot(1,c.grade||0)*Math.hypot(1,side)-10,Math.atan(side),Math.atan(c.grade||0)];
+  if(turned){
+   const from=[was[0]+m.bob+m.heave,was[1]+m.lean,was[2]+m.pitch],to=standing?slope:m.slope;
+   for(let wi=0;wi<4;wi++)m.wheelZ[wi]=limit(m.wheelZ[wi]+(standing?1:-1)*(from[0]-to[0]+ys[wi]*(from[1]-to[1])+xs[wi]*(from[2]-to[2])),-7,WHEEL_RISE);
+  }
+  m.slope=slope;
   for(let wi=0;wi<4;wi++){
    const wx=c.x+xs[wi]*ca-ys[wi]*sa,wy=c.y+xs[wi]*sa+ys[wi]*ca;
    let target=z>1?-2.8:0;
@@ -2237,14 +2274,22 @@ function roadMotion(s,reduce,calm){
      root.LCRDynamics.surface(s,wx,wy)==='grass'?2.4:0;
     // The axles already lie along the slope. A spring only takes up what
     // the ground does beyond that.
-    target=limit(floor-(c.roadZ||0)-xs[wi]*(c.grade||0)-ys[wi]*side+edge,-7,7);
+    target=limit(floor-(c.roadZ||0)-xs[wi]*(c.grade||0)-ys[wi]*side+edge,-7,WHEEL_RISE);
     if(m.z>1)m.wheelV[wi]+=Math.min(62,26+m.z*3)*(1+(xs[wi]>0?-1:1)*(c.airPitch||0));
    }
    for(let k=0;k<wheelSteps;k++){
     m.wheelV[wi]+=((target-m.wheelZ[wi])*210-m.wheelV[wi]*24)*wheelDt;
-    m.wheelZ[wi]=limit(m.wheelZ[wi]+m.wheelV[wi]*wheelDt,-7,7);
+    m.wheelZ[wi]=limit(m.wheelZ[wi]+m.wheelV[wi]*wheelDt,-7,WHEEL_RISE);
    }
   }
+  // The body rests on all four: height, roll and pitch of the plane through
+  // them. A single wheel then only moves by the twist that is left over.
+  const [ra,rb,fa,fb]=m.wheelZ,nose=(fa+fb-ra-rb)/(2*Math.max(12,xs[2]-xs[0]));
+  const goal=standing?[slope[0]+(ra+rb+fa+fb)/4-(xs[0]+xs[2])/2*nose,slope[1]+(ra+fa-rb-fb)/(4*track),slope[2]+nose]:[0,0,limit(c.airPitch||0,-.42,.42)];
+  // Leaving the ground it levels out, and landing it settles, but never at once.
+  const fade=Math.exp(-dt*(standing?15:7));
+  m.slip=turned?goal.map((v,i)=>was[i]-v):(m.slip||[0,0,0]).map(v=>v*fade);
+  m.stance=goal.map((v,i)=>v+m.slip[i]);m.standing=standing;
   const stage=damageStage(c.hp/c.maxHp);
   if(stage<2||calm)m.panel=null;
   else if(m.stage<2&&!BOSS_KITS[c.bossKind]){
@@ -2918,13 +2963,22 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
  const road=(x,y,z)=>[c.x+x*ca-y*sa,c.y+x*sa+y*ca,z];
  const roll=rollPose(c,scene?.time??time,W,info?.hi[2]||29,quiet||calm),pivot=roll?.mid??10;
  const grounded=!roll&&!(c.flight>0)&&lift-(c.roadZ||0)<1;
- const bank=grounded?m.bank||0:0,lean=roll?.angle??(m.lean+Math.atan(bank));
- const cosine=Math.cos(lean),sine=Math.sin(lean),grade=(roll?0:m.pitch)+Math.atan(c.grade||0)+limit(c.airPitch||0,-.42,.42),nose=Math.cos(grade),rise=Math.sin(grade);
+ const bank=grounded?m.bank||0:0,climb=Math.atan(c.grade||0),tip=Math.atan(bank),cg=Math.cos(climb),sg=Math.sin(climb),cb=Math.cos(tip),sb=Math.sin(tip);
+ // Both the body and the wheels stand square to the slope, which is a little
+ // higher over the middle of the car the steeper it is.
+ const sit=grounded?10/(cg*cb)-10:0,stance=!roll&&m.stance||[sit,tip,climb+limit(c.airPitch||0,-.42,.42)],lean=roll?.angle??(m.lean+stance[1]);
+ const cosine=Math.cos(lean),sine=Math.sin(lean),grade=(roll?0:m.pitch)+stance[2],nose=Math.cos(grade),rise=Math.sin(grade);
  function tr(x,y,z){
   const dz=z-pivot,up=dz*cosine+y*sine;
-  return road(x*nose-up*rise+(roll?0:m.kickX||0),y*cosine-dz*sine+(roll?0:m.kickY||0),(roll?.up??(10+m.bob+(m.heave||0)))+up*nose+x*rise+lift);
+  return road(x*nose-up*rise+(roll?0:m.kickX||0),y*cosine-dz*sine+(roll?0:m.kickY||0),(roll?.up??(10+m.bob+(m.heave||0)))+stance[0]+up*nose+x*rise+lift);
  }
- const axle=(x,y,z)=>grounded?road(x,y,z+lift+x*(c.grade||0)+y*bank):tr(x,y,z);
+ // The wheels tilt with the slope like the body does, or their tops would lean
+ // out of the arches.
+ const axle=(x,y,z)=>{
+  if(!grounded)return tr(x,y,z);
+  const up=(z-10)*cb+y*sb;
+  return road(x*cg-up*sg,y*cb-(z-10)*sb,10+sit+up*cg+x*sg+lift);
+ };
  // The detailed model, once its pictures are ready. Everything below that
  // builds a body from flat panels is the fallback for Canvas and older cards.
  const hanging=hangingSide(c,stage);

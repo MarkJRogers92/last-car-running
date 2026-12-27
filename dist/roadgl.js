@@ -142,36 +142,43 @@ vec3 localLight(vec2 p){
 // Everything that lights or shades the open road, in one place. `glow` holds
 // flashes, tail lamps and street pools, with the cars' shadows in alpha.
 // `beam` holds headlight strength and direction, so the grain can catch it.
-const groundLight=`
+const beneath=`
+// One car's shadow and tail lamps on the surface under it. `+'`here`'+` is how high
+// that surface is, measured along the slope the car stands on.
+void beneath(vec2 p,vec2 q,float here,int i,inout vec4 glow){
+ float L=lamps[i].x;
+ if(q.x>L+25.||q.x< -L-128.||abs(q.y)>76.)return;
+ float track=optics[i].z;
+ vec2 back=vec2((q.x+L+8.)/26.,(abs(q.y)-10.)/9.);
+ vec3 customBoost=i==0&&dot(boostCol,vec3(1.))>.01?boostCol:vec3(.08,.74,1.);
+ vec3 tail=mix(vec3(.93,.033,.076),customBoost,lamps[i].w);
+ float over=max(0.,lamps[i].y-here),strength=1.-smoothstep(4.,70.,over);
+ glow.rgb+=tail*exp(-dot(back,back))*.60*lamps[i].z*strength;
+ vec2 offset=vec2(.52,.28)*clamp(14.+over*.32,12.,42.);
+ vec2 projected=vehicleSpace(p+offset,i);
+ vec2 shadow=max(abs(projected)-vec2(L*.76,12.),0.);
+ float contact=1.-smoothstep(0.,14.+over*.3,length(shadow));
+ glow.a*=1.-(.19+.56*strength)*contact;
+ if(track>0.&&strength>0.){
+  // Wheel contact stays dense inside the softer shadow of the chassis.
+  vec2 tyre=(abs(q)-vec2(L*.63,track))/vec2(10.,5.2);
+  glow.a*=1.-.49*strength*max(0.,1.-dot(tyre,tyre)*.52);
+  vec2 trail=vec2((q.x+L+23.)/45.,(abs(q.y)-track*.82)/4.5);
+  glow.rgb+=tail*max(0.,1.-dot(trail,trail))*.20*strength*lamps[i].z;
+ }
+}
+`;
+const groundLight=beneath+`
 void groundLight(vec2 p,float z,out vec4 glow,out vec4 beam){
  vec3 cl=combatLight(p,z);
 vec3 groundGlow=tame(cl,.95)+localLight(p)*.52*(1.-dim);
  glow=vec4(groundGlow,1.);beam=vec4(0.);
  for(int i=0;i<carCount;i++){
   vec2 q=vehicleSpace(p,i);
-  float L=lamps[i].x;
   if(abs(q.x)>500.||abs(q.y)>210.)continue;
   float here=alongside(q,z,i),lamp=castBeam(q,here,i);
   beam+=vec4(lamp,lamp*car[i].zw,0.);
-  if(q.x>L+25.||q.x< -L-128.||abs(q.y)>76.)continue;
-  float track=optics[i].z;
-  vec2 back=vec2((q.x+L+8.)/26.,(abs(q.y)-10.)/9.);
-  vec3 customBoost=i==0&&dot(boostCol,vec3(1.))>.01?boostCol:vec3(.08,.74,1.);
-  vec3 tail=mix(vec3(.93,.033,.076),customBoost,lamps[i].w);
-  float over=max(0.,lamps[i].y-here),strength=1.-smoothstep(4.,70.,over);
-  glow.rgb+=tail*exp(-dot(back,back))*.60*lamps[i].z*strength;
-  vec2 offset=vec2(.52,.28)*clamp(14.+over*.32,12.,42.);
-  vec2 projected=vehicleSpace(p+offset,i);
-  vec2 shadow=max(abs(projected)-vec2(L*.76,12.),0.);
-  float contact=1.-smoothstep(0.,14.+over*.3,length(shadow));
-  glow.a*=1.-(.19+.56*strength)*contact;
-  if(track>0.&&strength>0.){
-   // Wheel contact stays dense inside the softer shadow of the chassis.
-   vec2 tyre=(abs(q)-vec2(L*.63,track))/vec2(10.,5.2);
-   glow.a*=1.-.49*strength*max(0.,1.-dot(tyre,tyre)*.52);
-   vec2 trail=vec2((q.x+L+23.)/45.,(abs(q.y)-track*.82)/4.5);
-   glow.rgb+=tail*max(0.,1.-dot(trail,trail))*.20*strength*lamps[i].z;
-  }
+  beneath(p,q,here,i,glow);
  }
  beam*=ceiling(beam.x,1.14,.3);
 }
@@ -429,8 +436,9 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  for(int i=0;i<3;i++){vec4 m=texture(mirror,uv+bend*(.45+.55*float(i)));reflection+=vec4(m.rgb*m.a,m.a)*(i==1?.4:.3);}
  ${hill?'reflection*=still;':''}
  ${hill?'// Running water catches the bright band of sky along the horizon, and wet\n // ground up on a hill looks out over the dark skyline below it.\n incidence*=1.-.55*streams;':''}
- vec3 up=normalize(vec3(ray.xy+warp*.22,${hill?'max(incidence+.02,.17*smoothstep(4.,26.,spot.z))':'incidence+.02'}));
- vec3 above=skyAt(up,mix(5.2,2.2,water))*(1.-dim*.78);
+ ${hill?'// The grain of the tarmac would break the moon up into specks on a slope.':''}
+ vec3 up=normalize(vec3(ray.xy+warp*${hill?'.05':'.22'},${hill?'max(incidence+.02,.17*smoothstep(4.,26.,spot.z))':'incidence+.02'}));
+ vec3 above=skyAt(up,mix(5.2,${hill?'3.2':'2.2'},water))*(1.-dim*.78);
  if(!wide&&venue==0)above=haze*1.19*(1.-dim*.78);
  vec3 reflected=above*(1.-reflection.a)+reflection.rgb;
  float fresnel=pow(max(0.,1.-incidence),4.);
@@ -549,7 +557,7 @@ void main(){
  // A soft shadow lying on the ground.
  if(info.z==20.)uvLight=vec2(floor(info.y)*.5-1.,fract(info.y)*4.-1.);
 }`;
-const geomFS=common+skyline+`
+const geomFS=common+skyline+beneath+`
 uniform float flip,presence,hdr,reflectionReach;
 uniform sampler2D signs,street,plan;
 in vec3 world;
@@ -777,14 +785,18 @@ void main(){
     col+=tone*pow(max(0.,dot(r,key)),18.)*polish*sun;
     if(r.z>-.02)col+=skyAt(r,5.)*(.05+edge)*polish;
    }
-   if(attr.y==5.){
-    for(int i=0;i<carCount;i++){
-     vec2 q=vehicleSpace(world.xy,i);
-     float h=1.-smoothstep(8.,33.,abs(lamps[i].y-alongside(q,world.z,i)));
-     vec2 ds=max(abs(q)-vec2(lamps[i].x*.72,max(10.,optics[i].z*.83)),0.);
-     col*=1.-.74*h*(1.-smoothstep(0.,17.,length(ds)));
-     vec2 back=vec2((q.x+lamps[i].x+9.)/21.,(abs(q.y)-10.)/10.);
-     col+=vec3(.37,.035,.02)*h*exp(-dot(back,back))*lamps[i].z;
+   if(attr.y==5.||turned||int(attr.y)-10==8){
+    // Bridges and timber decks carry traffic, so they are lit like the road. A
+    // car that passes below one leaves nothing on it.
+    if(n.z>.5){
+     vec4 under=vec4(0.,0.,0.,1.);
+     for(int i=0;i<carCount;i++){
+      vec2 q=vehicleSpace(world.xy,i);
+      float here=alongside(q,world.z,i);
+      if(here-lamps[i].y<14.)beneath(world.xy,q,here,i,under);
+     }
+     col+=under.rgb*(.62+.20*wash.a)+vec3(.41,.385,.28)*light*(.16+.95*(base.r+base.g+base.b));
+     col*=under.a;
     }
    }else col*=1.-(.30+.18*wash.a)*(1.-smoothstep(.5,21.,world.z));
    col+=vec3(.14,.18,.28)*storm*(.4+.6*max(0.,n.z));

@@ -486,5 +486,66 @@ test('every wheel turns on the ground beneath it, up, down and across a hill',()
    }
   }
   assert.ok(n>60,id+' had '+n+' wheels to check');
+  // Where the slope changes all at once, a wheel still stays under its arch.
+  let worst=[0,0,0,0];
+  for(let x=b.left+300;x<b.right-300;x+=37)for(let y=b.top+300;y<b.bottom-300;y+=41){
+   const q=A.terrainAt(s,x,y);if(q.gx*q.gx+q.gy*q.gy>.2)continue;
+   for(const a of [0,.8,1.6,2.4]){const ca=Math.cos(a),sa=Math.sin(a),dx=xs[2]*ca-13*sa,dy=xs[2]*sa+13*ca,t=H.height(land,x+dx,y+dy)-q.z-dx*q.gx-dy*q.gy;if(t>worst[0])worst=[t,x,y,a];}
+  }
+  assert.ok(worst[0]>5,id+' has a sharp edge to try');
+  let most=0;const [,x,y,a]=worst;s.cars=[c];
+  for(let i=0;i<60;i++){stand(s,c,x-Math.cos(a)*(30-i)*.5,y-Math.sin(a)*(30-i)*.5,a,30);s.time+=1/60;win.LCR3D.roadMotion(s,false,false);most=Math.max(most,...win.LCR3D.chassis.get(c).wheelZ);}
+  assert.ok(most<=3.5,id+' lifted a wheel by '+most.toFixed(1));
+  // The body follows its four wheels, so what is left in each arch is small.
+  const m=win.LCR3D.chassis.get(c),[up,lean,nose]=m.stance.map((v,i)=>v-m.slope[i]);
+  for(let w=0;w<4;w++){const left=m.wheelZ[w]-up-ys[w]*lean-xs[w]*nose;assert.ok(Math.abs(left)<=1.8,id+' wheel '+w+' is '+left.toFixed(1)+' out of its arch');}
  }
+});
+
+test('leaving the ground and landing never snap the car to another pose',()=>{
+ const src=fs.readFileSync(require.resolve('../dist/scene3d.js'),'utf8').replace('root.LCR3D={draw};','root.LCR3D={draw,roadMotion,chassis};');
+ const win={LCRArenas:A,LCRHills:H};win.window=win;require('node:vm').runInNewContext(src,win);
+ for(const id of HILLY){
+  const s=arena(id),b=s.bounds,c=s.cars[0];s.cars=[c];let tried=0;
+  for(let k=0;k<400&&tried<12;k++){
+   const x=b.left+400+(k*617)%(b.width-800),y=b.top+400+(k*383)%(b.height-800),q=A.terrainAt(s,x,y),slope=Math.hypot(q.gx,q.gy);
+   if(slope<.2||slope>.4)continue;
+   const a=Math.atan2(q.gy,q.gx)+.8,tilt=()=>Math.max(...was)-Math.min(...was);let was=null,most=0;tried++;
+   const frame=up=>{
+    stand(s,c,x,y,a,12);if(up){c.z+=up;c.grade=0;c.airVz=60;}
+    s.time+=1/60;win.LCR3D.roadMotion(s,false,false);
+    const m=win.LCR3D.chassis.get(c),now=m.stance&&[[23,13],[23,-13],[-23,13],[-23,-13]].map(([u,v])=>m.stance[0]+v*m.stance[1]+u*m.stance[2]);
+    if(was&&now)most=Math.max(most,...now.map((v,i)=>Math.abs(v-was[i])));was=now;
+   };
+   for(let i=0;i<40;i++)frame(0);
+   const level=tilt();
+   for(let i=0;i<50;i++)frame(6);
+   assert.ok(level>5&&tilt()<level*.1,id+' levels out in the air: '+tilt().toFixed(1)+' of '+level.toFixed(1));
+   for(let i=0;i<40;i++)frame(0);
+   assert.ok(Math.abs(tilt()-level)<.6,id+' lies on the slope again');
+   assert.ok(most<level*.2,id+' moved a corner '+most.toFixed(1)+' of '+level.toFixed(1)+' in one frame');
+  }
+  assert.ok(tried>8,id+' had '+tried+' slopes');
+ }
+});
+
+test('rain and snow stop at every roof a car can drive under',()=>{
+ for(const id of ['mall','fossil','drivein','ironworks','suburbs','pier','airport']){
+  const s=W.create(0,id,'classic','full'),gates=s.props.filter(p=>p.feature==='shutter');
+  assert.ok(gates.length>0,id);
+  for(const g of gates){
+   const x=g.x+g.w/2,y=g.y+g.h/2,z=ground(s,x,y);
+   assert.ok(A.sheltered(s,x,y,z+20),id+' passage '+g.name);assert.ok(!A.sheltered(s,x,y,z+160),'above its roof');
+  }
+  for(const b of s.bridges){
+   const z=ground(s,b.x,b.y);
+   assert.ok(A.sheltered(s,b.x,b.y,z+20),id+' under '+b.name);assert.ok(!A.sheltered(s,b.x,b.y,z+b.rise+20),'on top of it');
+   assert.ok(!A.sheltered(s,b.vertical?b.x+b.r+30:b.x,b.vertical?b.y:b.y+b.r+30,z+20)||gates.length>0&&id==='mall','beside it');
+  }
+ }
+ // The old mall keeps its roof, apart from the broken skylight in the middle.
+ const s=W.create(0,'mall','classic','full');
+ assert.ok(A.sheltered(s,200,465,20));assert.ok(A.sheltered(s,770,800,20));assert.ok(!A.sheltered(s,770,350,20));assert.ok(!A.sheltered(s,2300,465,20));
+ // A glass roof that has come down keeps nothing dry.
+ assert.ok(A.sheltered(s,-990,465,20));s.night={sites:[{fellAt:3}]};assert.ok(!A.sheltered(s,-990,465,20));assert.ok(A.sheltered(s,200,465,20));
 });
