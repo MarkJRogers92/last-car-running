@@ -4,6 +4,19 @@ Take on up to eleven opponents across six arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 91 · At the wheel
+
+This one is for playing at a computer.
+
+- Play with the mouse if you like. The left button fires, the right button uses your special, and the wheel changes weapons. Steering stays on the keyboard. The pointer hides while you drive.
+- Weapon keys **1–8** now work while you hold Boost.
+- Hold **Z**, or press the wheel, to look behind. **C** adds a Hood camera after Tactical.
+- **Full screen** is at the top of the garage and in Settings. **Alt + Enter** works anywhere. Leaving it during a match pauses.
+- Settings has a volume slider each for music, effects and voices.
+- The dash grows with the window, and a round speedometer sits beside the map. Wide and 1440p monitors are filled from edge to edge, and the garage no longer prints the car over the sign there.
+- With one headlight broken, the light fades across the road instead of stopping on a straight line. Names over cars and roadside words use the lettering of the signs.
+- The crown goes to somebody you can reach. The Flatliner's rival driver no longer fires the EMP the instant anyone comes near. In a new player's first match the crown, the pacts and the radio contest wait 30 seconds.
+
 ## Build 90 · Storm performance
 
 - The game reuses the outlines of burning fuel and scorch marks, so it spends less time drawing busy crash scenes.
@@ -572,13 +585,13 @@ For one fight, choose an arena and press **Start match**. At Fossil Falls, turn 
 
 Each full map has two elevated crossings, eight jumps, breakable shortcuts, explosive FUEL barrels and a pair of purple transfer rings at opposite ends. Rematches rotate through three starting grids. The **Full map ⇄** switch in the garage returns the circuit and single matches to their original compact layouts.
 
-- Drive with WASD or arrows. Hold Space to fire. Shift boosts, X drifts and E uses your car’s special.
+- Drive with WASD or arrows. Hold Space to fire. Shift boosts, X drifts and E uses your car’s special. The left and right mouse buttons also fire and use the special, and the wheel changes weapons.
 - Spend boost energy with **F** (Freeze bolt), **R** (Energy shield), or **G** (Rear mine). On a gamepad during play: LB freezes, D-pad ↑ shields, D-pad ↓ drops a mine.
 - Drive through glowing pickups to equip them. Press Q, use the right bumper, or tap the ammo display to cycle between the starter gun and loaded weapons. The second line previews the next choice.
 - Drive fast along the blue arrows or hold Drift through a fast turn to earn one Breaker. It fires automatically on your next shot and leaves your selected ammunition intact.
 - On touchscreens, tap Cruise for automatic throttle and Brake to cancel it. Check Controls for the complete keyboard, touch and gamepad guide.
 - M, the controller View button or a tap on the radar pauses a full-map run and opens the street map. Choose a pickup type or mark a road to trace a route. Zoom in and drag for a closer look.
-- C switches between Chase and Tactical. P or Escape pauses the fight.
+- C goes through Chase, Tactical and Hood. Hold Z to look behind. P or Escape pauses the fight.
 
 See the [driver’s guide](docs/after-hours-circuit.md) for routes and weapon details, and [AGENTS.md](AGENTS.md) for architecture, test invariants, and the GitHub Pages release workflow.
 

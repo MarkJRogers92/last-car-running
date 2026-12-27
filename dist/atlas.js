@@ -582,7 +582,32 @@ function map(g,s,v,ox,oy,k,width,height,big){
  pointer(g,X(p.x),Y(p.y),p.a,big?9.2:6.8,you);
  g.restore();
 }
-function radar(g,s,w,h,device,tactical){
+// The speedometer beside the radar, in the same black and yellow. Its face
+// stops at 160, above anything the garage can do on level ground.
+const DIAL=46;
+function dial(g,w,h,{mph=0,boosting=false}={}){
+ const x=w-176-10-12-DIAL,y=h-10-DIAL,top=160,turn=v=>Math.PI*(.75+1.5*clamp(v/top,0,1)),reach=DIAL-9;
+ const hot=boosting?'#ff8a2b':'#f2b21b',at=turn(mph);
+ g.save();g.translate(x,y);
+ const ring=(r,color)=>{g.fillStyle=color;g.beginPath();g.arc(0,0,r,0,TAU);g.fill();};
+ ring(DIAL,'#17140f');ring(DIAL-2,'#f2b21b');ring(DIAL-4,'#17140f');
+ g.lineCap='butt';g.lineWidth=5;
+ g.strokeStyle='#3a3427';g.beginPath();g.arc(0,0,reach-1.5,turn(0),turn(top));g.stroke();
+ if(mph>0){g.strokeStyle=hot;g.beginPath();g.arc(0,0,reach-1.5,turn(0),at);g.stroke();}
+ g.strokeStyle='#e8e2d2';
+ for(let v=0;v<=top;v+=20){
+  const a=turn(v),cos=Math.cos(a),sin=Math.sin(a),long=v%40?4:7;
+  g.lineWidth=v%40?1.2:2;g.beginPath();g.moveTo(cos*(reach+1),sin*(reach+1));g.lineTo(cos*(reach+1-long),sin*(reach+1-long));g.stroke();
+ }
+ g.fillStyle='#e8e2d2';g.textAlign='center';g.textBaseline='alphabetic';
+ g.font='900 25px '+TYPE;g.fillText(String(mph),0,8);
+ g.font='800 9px '+TYPE;g.fillStyle='#f2b21b';g.fillText('MPH',0,20);
+ // A red pointer on the rim keeps clear of the number.
+ g.rotate(at);g.fillStyle='#ff4a3d';g.strokeStyle='#17140f';g.lineWidth=1.5;
+ g.beginPath();g.moveTo(reach+3,0);g.lineTo(reach-13,-4);g.lineTo(reach-13,4);g.closePath();g.stroke();g.fill();
+ g.restore();
+}
+function radar(g,s,w,h,device,tactical,aside=0){
  const v=navigate(s),p=s.cars[0],tiny=w<600||h<342;
  const width=tiny?Math.round(clamp(w*.31,98,128)):176,height=tiny?64:103;
  const k=width/(tiny?1480:1760),x=w-width-10,y=h-height-10,cap=tiny?18:21;
@@ -610,7 +635,7 @@ function radar(g,s,w,h,device,tactical){
   if(v.target)pointer(g,x+width/2+Math.cos(a)*m,y+height/2+Math.sin(a)*m,a,5.5,pin);
   if(!tiny&&v.target){
    const b=h-32;
-   dot(g,x-25,b,16,'#17140fef');pointer(g,x-25,b,rel,9,pin);
+   dot(g,x-25-aside,b,16,'#17140fef');pointer(g,x-25-aside,b,rel,9,pin);
   }
  }
 }
@@ -692,5 +717,5 @@ function chart(s){
   btn.setAttribute('aria-pressed',String(v.target?.kind===kind));
  }
 }
-root.LCRAtlas={radar,tactical,danger,chart,mark,choose,nearestPickup,signalVisible,clear,view,navigate,hunt,attraction,bus,collapse,pinObjective};
+root.LCRAtlas={radar,dial,DIAL,tactical,danger,chart,mark,choose,nearestPickup,signalVisible,clear,view,navigate,hunt,attraction,bus,collapse,pinObjective};
 })(globalThis);

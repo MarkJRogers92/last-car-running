@@ -153,7 +153,8 @@ test('Campaign final boss spawns as The Warden, enraged EMP widens to r=300/20dm
  Object.assign(s4.cars[0],{x:0,y:0,a:0,vx:0,vy:0,hp:100,maxHp:100,cool:9,alt:9,energyCool:9});
  Object.assign(s4.cars[1],{x:140,y:0,a:Math.PI,vx:0,vy:0,type:4,boss:false,bossKind:undefined,alt:0,cool:9,energyCool:9,hp:100,maxHp:100});
  let empSeen=false;
- for(let i=0;i<15;i++){
+ // His pulse beats about every two seconds. Watch for one whole beat.
+ for(let i=0;i<130;i++){
   W.step(s4,{},1/60);
   if(s4.events.some(e=>e.type==='emp'&&e.car===1))empSeen=true;
  }

@@ -111,9 +111,14 @@ git diff --check
    - `trying` in `dist/game.js` is the look being tried on in Customize. It is only for looking at: `toggleLooks(false)` clears it, and it must never be saved or reach a match.
    - The fonts are stored in `dist/` with their licence, take the build number in `?v=`, and are listed in `shellAssets` in `dist/sw.js`. `--mono` now names the sign lettering drawn 18% larger, for readouts that were sized for a wider font.
    - The driving lesson (`LESSON` in `dist/game.js`) is an Explore match. `leaveLesson()` restores the player's arena and map size.
-   - Canvas text never uses the bare `monospace` font, which turns into Courier: world labels use Arial like the printed signs, readouts use the `--mono` stack (`tests/build46.test.cjs`). Words on breakable signs live in `lettering` in `dist/streets.js` and must also be in `extras` there, or nothing is printed.
+   - Canvas text never uses the bare `monospace` font, which turns into Courier: world labels use `LETTERS` in `dist/scene3d.js`, the lettering of the signs, and readouts use the `--mono` stack (`tests/build46.test.cjs`). `labelTile()` keeps no picture until `lettersReady()`, or a name stays in the stand-in font. Words on breakable signs live in `lettering` in `dist/streets.js` and must also be in `extras` there, or nothing is printed.
    - `powerBand()` in `dist/scene3d.js` draws the ring for every timed power, and `turned()`/`casing()` in `weaponPods()` build the weapons.
    - Full-map combat finishes through `beginFinale()` in `dist/game.js`. Compact maps go straight to `result()`. Night Sprint finishes through `finishSprint()`.
+   - The dash is laid out for a 1280 by 720 window. `dashScale()` in `dist/game.js` sets `--dash` on `#stage`, and one rule in `dist/style.css` applies it as `zoom` to every match plate. Add a new plate to that rule, and divide any `vw` or `vh` in it by `--dash`. The radar and speedometer use the same number, and it is 1 on touch.
+   - Mouse play lives in `mouse` in `dist/game.js` and listens to plain mouse events, because pointer events report a second button as a movement. A tap sends a pretend click, so `pointerKind` is checked first. Weapon keys go by `e.code`, since Shift is Boost.
+   - `o.rear` and `o.hood` in `LCR3D.draw()` choose another seat on the same car. A change of seat must be a cut, never a swing (`tests/build91.test.cjs`).
+   - Voices have their own bus, `vox`, in `dist/sound.js`. Full volume on all three sliders is the mix every sound was balanced at. `mix` and `bgmGain` must be created before it.
+   - `W.easeIn(s)` holds back the crown, pacts and radio contest. Only `start()` calls it, for a player with no wrecks and no score.
    - Keep static scenery preloaded per map in `dist/roadgl.js` (`prepare()`); breakable props (shutters, crates, barrels) stay dynamic.
 
 ## Publishing to GitHub & GitHub Pages

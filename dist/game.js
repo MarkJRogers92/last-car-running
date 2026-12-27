@@ -1,13 +1,13 @@
 'use strict';
 const TYPE='"Barlow Small","Arial Narrow",Arial,sans-serif';
 const $=x=>document.getElementById(x), W=window.Wreck, cv=$('view'), g=cv.getContext('2d'), PI=Math.PI;
-let state=W.create(), mode='garage', choice=0, arena=0, cx=770,cy=470,pw=1,ph=1,dpr=1,zoom=1,acc=0,last=0,toastUntil=0,gpLast=[],dirty=true,helpReturn='garage',rivalMatch=false;
+let state=W.create(), mode='garage', choice=0, arena=0, cx=770,cy=470,pw=1,ph=1,dash=1,dpr=1,zoom=1,acc=0,last=0,toastUntil=0,gpLast=[],dirty=true,helpReturn='garage',rivalMatch=false;
 const Signal=window.LCRSignal,Night=window.LCRNight;
 const Race=window.LCRRace,Traffic=window.LCRTraffic,Panels=window.LCRPanels,Airwaves=window.LCRAirwaves,Routes=window.LCRRoutes;
 const routeBook=Routes?.library({getItem:k=>window.localStorage.getItem(k),setItem:(k,v)=>window.localStorage.setItem(k,v)},W.GARAGE.length);
 const audio=window.LCRAudio?.create(window.AudioContext||window.webkitAudioContext);
 const clips=window.LCRHighlight?.create($,audio);
-const keys=new Set(),held=new Map(),touch=$('touch'),garage=$('garage'),desc=document.createElement('p');
+const keys=new Set(),mouse=new Set(),held=new Map(),touch=$('touch'),garage=$('garage'),desc=document.createElement('p');
 desc.id='carDesc';garage.after(desc);
 const limit=(x,a,b)=>Math.max(a,Math.min(b,x));
 const circuit=[
@@ -386,7 +386,7 @@ const PREFS_KEY='lcr-prefs-v31',skillNames=['easy','normal','hard'];
 const mutKeys=['mayhem','glass','heavy','blackout','bumper','lowgrav','vampire','hardcore'];
 const mutButtons=[['mutMayhem','mayhem','Mayhem'],['mutGlass','glass','Glass'],['mutHeavy','heavy','Heavy'],['mutBlackout','blackout','Blackout'],['mutBumper','bumper','Bumper'],['mutLowgrav','lowgrav','Gravity'],['mutVampire','vampire','Vampire'],['mutHardcore','hardcore','Hardcore']];
 const gridSizes=[4,6,8,10,12];
-let prefs={highBeam:false,grid:6,returns:0,bounties:true,skill:'normal',sound:null,music:null,energyHud:'essential',camera:'chase',mirror:false,shake:true,fx:'full',steer:'buttons',sprintDir:'forward',sprintGhost:'best',sprintHazards:false,mutators:{mayhem:false,glass:false,heavy:false,blackout:false,bumper:false,lowgrav:false,vampire:false,hardcore:false}},audioRestored=false,settingsReturn='garage',overlayAt=0;
+let prefs={volume:{music:100,effects:100,voices:100},highBeam:false,grid:6,returns:0,bounties:true,skill:'normal',sound:null,music:null,energyHud:'essential',camera:'chase',mirror:false,shake:true,fx:'full',steer:'buttons',sprintDir:'forward',sprintGhost:'best',sprintHazards:false,mutators:{mayhem:false,glass:false,heavy:false,blackout:false,bumper:false,lowgrav:false,vampire:false,hardcore:false}},audioRestored=false,settingsReturn='garage',overlayAt=0;
 const fmTracks=window.LCRAudio?.station||[];
 const padLock=new Set();
 try{
@@ -395,13 +395,14 @@ try{
   if(d.station==='classic'||fmTracks.some(t=>t.key===d.station))prefs.station=d.station;
   if(gridSizes.includes(d.grid))prefs.grid=d.grid;
   if(d.highBeam===true)prefs.highBeam=true;
+  for(const k in prefs.volume)if(Number.isInteger(d.volume?.[k])&&d.volume[k]>=0&&d.volume[k]<=100)prefs.volume[k]=d.volume[k];
   if(d.returns===2)prefs.returns=2;
   if(d.bounties===false)prefs.bounties=false;
   if(skillNames.includes(d.skill))prefs.skill=d.skill;
   if(typeof d.sound==='boolean')prefs.sound=d.sound;
   if(typeof d.music==='boolean')prefs.music=d.music;
   if(d.energyHud==='all')prefs.energyHud='all';
-  if(d.camera==='chase'||d.camera==='tactical')prefs.camera=d.camera;
+  if(['chase','tactical','hood'].includes(d.camera))prefs.camera=d.camera;
   if(typeof d.mirror==='boolean')prefs.mirror=d.mirror;
   if(typeof d.shake==='boolean')prefs.shake=d.shake;
   if(d.fx==='full'||d.fx==='calm')prefs.fx=d.fx;
@@ -430,7 +431,7 @@ function isGarageEditable(){return mode==='garage'||(mode==='settings'&&settings
 function refreshSettings(){
  if($('beamToggle')){hudText('beamToggle',prefs.highBeam?'High':'Low');hudAttr($('beamToggle'),'aria-pressed',String(prefs.highBeam));}
  const cam=$('camera');
- if(cam){hudText('camera',tactical?'Tactical':'Chase');hudAttr(cam,'aria-pressed',String(tactical));}
+ if(cam){hudText('camera',cameraName());hudAttr(cam,'aria-pressed',String(tactical||hood));}
  labelSound();
  const all=prefs.energyHud==='all';
  hudText('energyToggle',all?'All 5':'Essential');
@@ -511,7 +512,7 @@ function refreshRulesStrip(){
  hudAttr(el,'data-mut',String(muts.length>0));
 }
 if($('rulesStrip'))$('rulesStrip').onclick=()=>{if(mode==='garage')toggleSettings(true);};
-const settingsIds=['camera','music','mute','skillButton','sizeButton','mirrorToggle','beamToggle','shakeToggle','fxToggle','steerToggle','energyToggle','sprintDirToggle','sprintGhostToggle','sprintHazToggle','gridToggle','returnToggle','bountyToggle',...mutButtons.map(([id])=>id),'fmPrev','fmPlay','fmNext','fmAuto','fmClassic','settingsControls','settingsClose'];
+const settingsIds=['fillToggle','camera','music','musicVolume','mute','effectsVolume','voicesVolume','skillButton','sizeButton','mirrorToggle','beamToggle','shakeToggle','fxToggle','steerToggle','energyToggle','sprintDirToggle','sprintGhostToggle','sprintHazToggle','gridToggle','returnToggle','bountyToggle',...mutButtons.map(([id])=>id),'fmPrev','fmPlay','fmNext','fmAuto','fmClassic','settingsControls','settingsClose'];
 const endIds=['again','nextSprint','watchWreck','saveWreck','shareWreck','watchReplay','copySummary','airResult','airPause','restartSprint','photoMode','pauseLoadout','pauseSettings','pauseControls','back'];
 function overlayButtons(){
  if(mode==='settings')return settingsIds.map($).filter(q=>q&&!q.hidden&&!q.disabled);
@@ -799,9 +800,9 @@ const tips={
  'boss':'Use Energy Hop to clear mines and Rear-Fire when The Warden gives chase. Save Shield for the hit.'
 };
 function gunsOff(){return !!(state.fuse||state.sprint||state.mutators?.bumper);}
-function changeWeapon(){
+function changeWeapon(step=1){
  if(mode!=='playing'||intro||gunsOff()||arsenal.disabled)return;
- const c=state.cars[0],key=W.cycle(c);
+ const c=state.cars[0],key=W.cycle(c,step);
  const label=W.supplies[key]?.label.toUpperCase()||'STANDARD';
  toast(c.breaker?'AFTER BREAKER: '+label:key==='standard'?'STANDARD. UNLIMITED':label+' EQUIPPED',.88);
  audio?.effect('change');
@@ -874,6 +875,8 @@ function syncMirror(){
  if(!rearView)return;
  const hide=!prefs.mirror||mode!=='playing'||!!intro||tactical||!!lesson;
  if(rearView.hidden!==hide)rearView.hidden=hide;
+ // Keep its place on the dash while you look behind, so nothing else moves.
+ hudAttr(rearView,'data-back',String(looksBack()));
 }
 function isSlotSelectable(c,slot){
  if(!c)return false;
@@ -1416,6 +1419,12 @@ function drawReplay(delta){
 }
 if($('replay'))$('replay').onclick=()=>{if(mode==='replay'&&last>=replay.ready)closeReplay();};
 if($('replaySkip'))$('replaySkip').onclick=e=>{e?.stopPropagation?.();if(mode==='replay'&&last>=replay.ready)closeReplay();};
+// Alt and Enter is the usual way to fill the screen on a computer. Nothing
+// else on the page should hear that Enter.
+window.addEventListener('keydown',e=>{
+ if(!e.altKey||e.key!=='Enter'||e.repeat)return;
+ e.preventDefault();e.stopImmediatePropagation?.();toggleFill();
+},true);
 window.addEventListener('keydown',e=>{
  const key=e.key.toLowerCase();
  if(mode==='map'&&e.target&&e.target===$('routeCode')){
@@ -1690,7 +1699,7 @@ function queueTap(action){
  if(action==='fire')tapFire=true;
  if(action==='special')tapSpecial=true;
 }
-function clearInput(){tapFire=tapSpecial=tapDrift=tapFreeze=tapShield=tapMine=tapHop=tapRear=false;analogSteer=0;if($('steerPad'))$('steerPad').style.setProperty('--steer','0');setCruise(false);keys.clear();held.clear();for(const b of touch.querySelectorAll('button'))b.classList.remove('active');}
+function clearInput(){tapFire=tapSpecial=tapDrift=tapFreeze=tapShield=tapMine=tapHop=tapRear=false;analogSteer=0;if($('steerPad'))$('steerPad').style.setProperty('--steer','0');setCruise(false);keys.clear();mouse.clear();held.clear();for(const b of touch.querySelectorAll('button'))b.classList.remove('active');}
 const atlas=window.LCRAtlas;
 function editRoute(slot=0){
  if(!Routes||mode!=='map'||!state.routeStart)return;
@@ -1947,7 +1956,10 @@ function start(explore=false,onslaught=false,daily=null,rush=false,sprint=false,
  if(explore&&!sprint&&!lesson&&Routes){
   const {x,y,deck}=state.cars[0];state.routeStart={x,y,deck};
  }
- if(state.matchRules&&state.full&&!options.eventId)Traffic?.beginRadio(state,arenaMeta().id);
+ if(state.matchRules&&state.full&&!options.eventId){
+  Traffic?.beginRadio(state,arenaMeta().id);
+  if(bout<0&&!career.totalWrecks&&!career.bestScore)W.easeIn(state);
+ }
  if(fuse)W.startFuse(state);
  else if(sprint)setupSprint(options.route);
  else if(rush)W.startRush(state);
@@ -2479,14 +2491,14 @@ function choosePerk(i){
 for(let j=0;j<3;j++)if($('perk'+j)){$('perk'+j).onclick=()=>choosePerk(j);$('perk'+j).onpointerenter=()=>{if(offer[j])aimPerk(j);};}
 window.addEventListener('keydown',e=>{
  if(mode!=='perk'||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
- const k=e.key.toLowerCase(),back=['arrowleft','arrowup','a','w'].includes(k),on=['arrowright','arrowdown','d','s'].includes(k),slot=/^[1-3]$/.test(k);
+ const k=e.key.toLowerCase(),back=['arrowleft','arrowup','a','w'].includes(k),on=['arrowright','arrowdown','d','s'].includes(k),number=Number(/^Digit([1-3])$/.exec(e.code||'')?.[1]||(/^[1-3]$/.test(k)?k:0)),slot=number>0;
  if(!back&&!on&&!slot&&k!=='enter'&&k!==' ')return;
  // Choosing resumes the fight. The same key press must not also swap a weapon
  // or fire, so the driving controls never see it.
  e.preventDefault();e.stopImmediatePropagation?.();
  if(back)aimPerk(perkAt-1);
  else if(on)aimPerk(perkAt+1);
- else choosePerk(slot?Number(k)-1:perkAt);
+ else choosePerk(slot?number-1:perkAt);
 });
 // The first drive: six short steps on the full mall map, with nothing to lose.
 // Words come in threes: keyboard, touch, controller.
@@ -2684,7 +2696,7 @@ for(let i=0;i<inventoryKeys.length;i++){
  }
 }
 window.addEventListener('keydown',e=>{
- if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(e.repeat&&!litVolume()||e.ctrlKey||e.metaKey||e.altKey)return;
  const kl=e.key.toLowerCase();
  if(photoOn){
   if(['escape','p','o'].includes(kl)){e.preventDefault();e.stopImmediatePropagation?.();togglePhoto(false);}
@@ -2696,6 +2708,8 @@ window.addEventListener('keydown',e=>{
  if(kl==='k'&&mode!=='settings'&&mode!=='help'){honkHorn();return;}
  if(kl==='o'&&state.explore&&!state.sprint&&!lesson&&(mode==='playing'||mode==='paused')){e.preventDefault();togglePhoto();return;}
  if(mode==='settings'){
+  const bar=/^Arrow(Left|Right)$/.test(e.key)&&litVolume();
+  if(bar){e.preventDefault();nudgeVolume(bar,e.key==='ArrowRight'?1:-1);return;}
   if(e.key==='ArrowUp'||e.key==='ArrowLeft'){e.preventDefault();aimOverlay(overlayAt-1);return;}
   if(e.key==='ArrowDown'||e.key==='ArrowRight'){e.preventDefault();aimOverlay(overlayAt+1);return;}
  }
@@ -2717,9 +2731,10 @@ window.addEventListener('keydown',e=>{
  }
  if(mode==='garage'&&!looksOpen&&kl==='t'){startSprint();return;}
  if(mode!=='playing'&&mode!=='paused'||intro||mode==='playing'&&holdUntil)return;
- const k=kl;
+ // Shift is Boost, and it turns 3 into #. Go by the key's place on the top row.
+ const k=kl,digit=Number(/^Digit([1-8])$/.exec(e.code||'')?.[1]||(/^[1-8]$/.test(k)?k:0));
  if(k==='i'){e.preventDefault();toggleInventory();}
- else if(/^[1-8]$/.test(k)&&(mode==='playing'||inventoryOpen)){e.preventDefault();selectSlot(Number(k)-1);}
+ else if(digit&&(mode==='playing'||inventoryOpen)){e.preventDefault();selectSlot(digit-1);}
  else if(k==='escape'&&inventoryOpen){e.preventDefault();e.stopImmediatePropagation?.();closeInventory();}
 });
 
@@ -2733,6 +2748,8 @@ function drawRearView(s,heading=s.cars[0]?.a){
  if(!mirrorContext)mirrorContext=canvas.getContext('2d');
  const m=mirrorContext;if(!m)return;
  mirrorAt=s.time;mirrorState=s;
+ // The glass is always 224 by 78 here. A bigger dash gives it finer pixels.
+ const fine=(canvas.width||224)/224;m.setTransform?.(fine,0,0,fine,0,0);
  const p=s.cars[0],F=Math.cos(heading),G=Math.sin(heading),eyeZ=(p.z||p.roadZ||0)+40,w=224,h=78,f=108,near=8,far=850;
  const local=(x,y,z)=>[(y-p.y)*F-(x-p.x)*G,-((x-p.x)*F+(y-p.y)*G),z];
  // Clip the near plane before projecting, including structures that cross it.
@@ -2850,9 +2867,65 @@ function coverNotice(e){
  if(prop)toast(coverName(prop)+' DOWN. DEBRIS',1.2,true);
 }
 const EMPTY_SET=new Set();
-const control=new Set(['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d',' ','shift','x','e','q','f','r','g','j','b','escape','p']);
+const control=new Set(['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d',' ','shift','x','e','q','f','r','g','j','b','z','escape','p']);
 window.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k==='enter'&&mode==='playing'&&intro&&e.target!==$('loadingSkip')){e.preventDefault();skipIntro();return;}if(k===' '&&mode==='playing'&&holdUntil&&e.target===$('loadingSkip'))return;if(!control.has(k))return;if((k==='escape'||k==='p')&&!e.repeat&&mode!=='garage'){e.preventDefault();pause();return;}if(mode!=='playing'){if(['settings','help','paused','ended'].includes(mode)&&k!=='enter')e.preventDefault();return;}e.preventDefault();if(k==='q'){if(!e.repeat&&!holdUntil&&!state.sprint)changeWeapon();return;}if(k==='r'&&state.sprint&&!holdUntil){if(!e.repeat)startSprint();return;}keys.add(k);if(!e.repeat){if(k===' ')queueTap('fire');else if(k==='e')queueTap('special');else if(k==='x')queueTap('drift');else if(!state.sprint){if(k==='f')tapFreeze=true;else if(k==='r')tapShield=true;else if(k==='g')tapMine=true;else if(k==='j')tapHop=true;else if(k==='b')tapRear=true;}}});
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+// The mouse works the car but never aims it. Pointer events report a second
+// button as a movement, so play listens to the plain mouse ones.
+const mouseJobs=['fire','rear','special'];
+let pointerKind='mouse',pointerX=0,pointerY=0,pointerAt=0,wheelSum=0,wheelAt=-1000,wheelTurn=-1000,wheelStep=0,wheelSpent=false;
+const mouseDrives=e=>mode==='playing'&&!photoOn&&pointerKind==='mouse'&&!e.target?.closest?.('button,input,a');
+// A tap sends a pretend click afterwards. Remember what really touched the page.
+window.addEventListener('pointerdown',e=>{pointerKind=e.pointerType||'mouse';},true);
+window.addEventListener('mousedown',e=>{
+ const job=mouseJobs[e.button];
+ if(!job||!mouseDrives(e))return;
+ e.preventDefault();mouse.add(job);queueTap(job);
+});
+window.addEventListener('mouseup',e=>mouse.delete(mouseJobs[e.button]));
+window.addEventListener('mousemove',e=>{
+ if(mouse.size&&e.buttons===0)mouse.clear();
+ if(e.clientX===pointerX&&e.clientY===pointerY)return;
+ pointerX=e.clientX;pointerY=e.clientY;pointerAt=last;
+});
+window.addEventListener('contextmenu',e=>{if(mouseDrives(e))e.preventDefault();});
+// A notched wheel repeats one large step. A trackpad sends a long tail of
+// changing ones, and the whole flick should move a single weapon along.
+window.addEventListener('wheel',e=>{
+ if(mode!=='playing'||photoOn||e.ctrlKey||!e.deltaY)return;
+ e.preventDefault();
+ if(holdUntil||state.sprint)return;
+ const turn=e.deltaY*(e.deltaMode===1?33:e.deltaMode===2?400:1),rested=last-wheelAt>=80,notch=Math.abs(turn)>=50&&turn===wheelStep&&last-wheelTurn>=60;
+ if(rested||notch||turn*wheelSum<0){wheelSum=0;wheelSpent=false;}
+ wheelAt=last;wheelStep=turn;wheelSum+=turn;
+ if(wheelSpent||Math.abs(wheelSum)<40)return;
+ wheelSpent=true;wheelTurn=last;changeWeapon(Math.sign(turn));
+},{passive:false});
+function restPointer(){hudAttr($('shell'),'data-idle',String(mode==='playing'&&last-pointerAt>2000));}
+// Full screen. Escape leaves it before the page hears the key, so a match
+// pauses by itself instead of driving on.
+const page=document.documentElement,filled=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
+const canFill=!!(page?.requestFullscreen||page?.webkitRequestFullscreen)&&(document.fullscreenEnabled??document.webkitFullscreenEnabled??true)&&!touchMode();
+function labelFill(){
+ for(const id of ['fillScreen','fillRow','fillToggle'])if($(id))$(id).hidden=!canFill;
+ const on=filled();
+ if($('fillScreen'))hudAttr($('fillScreen'),'aria-pressed',String(on));
+ if($('fillToggle')){hudText('fillToggle',on?'On':'Off');hudAttr($('fillToggle'),'aria-pressed',String(on));}
+}
+function toggleFill(){
+ if(!canFill)return;
+ try{
+  const done=filled()?(document.exitFullscreen||document.webkitExitFullscreen).call(document):(page.requestFullscreen||page.webkitRequestFullscreen).call(page);
+  done?.catch?.(()=>{});
+ }catch(_){}
+}
+if($('fillScreen'))$('fillScreen').onclick=toggleFill;
+if($('fillToggle'))$('fillToggle').onclick=toggleFill;
+for(const name of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener?.(name,()=>{
+ labelFill();
+ if(!filled()&&mode==='playing')pause();
+});
+labelFill();
 window.addEventListener('blur',()=>{clearInput();photoDrag=null;if(mode==='playing')pause();});
 document.addEventListener?.('visibilitychange',()=>{
  const hid=!!document.hidden;
@@ -2933,6 +3006,27 @@ function labelSound(){
   const pending=!audioRestored&&onStart(key);
   hudText(id,pending?'On start':enabled?'On':'Off');hudAttr($(id),'aria-pressed',String(pending||enabled));
  }
+}
+// One slider each for music, effects and voices, in whole percent.
+const volumeBars=['music','effects','voices'];
+function setVolume(kind,value){
+ const level=limit(Math.round(value)||0,0,100);
+ prefs.volume[kind]=level;audio?.setVolume?.(kind,level/100);
+ if(kind==='voices'){drivers?.setVoice?.(level/100);archive?.setVoice?.(level/100);}
+ const bar=$(kind+'Volume');
+ if(bar){bar.value=String(level);bar.style?.setProperty('--full',level+'%');}
+ hudText(kind+'VolumeValue',String(level));
+}
+// The bar a key or a controller is on, if the lit row is one.
+const litVolume=()=>mode==='settings'?volumeBars.find(k=>$(k+'Volume')&&$(k+'Volume')===overlayButtons()[overlayAt]):undefined;
+function nudgeVolume(kind,step){setVolume(kind,prefs.volume[kind]+step*10);savePrefs();}
+for(const kind of volumeBars){
+ setVolume(kind,prefs.volume[kind]);
+ const bar=$(kind+'Volume');if(!bar)continue;
+ bar.oninput=()=>{setVolume(kind,Number(bar.value));savePrefs();};
+ // Let go and hear where it landed. Music is already playing.
+ bar.onchange=()=>{if(kind==='effects')audio?.effect?.('change');if(kind==='voices')audio?.voice?.('start');};
+ bar.onfocus=()=>{const i=overlayButtons().indexOf(bar);if(i>=0)overlayAt=i;};
 }
 function setAudio(sound,music){
  // Start both inside the gesture, music first, even if resume takes time.
@@ -3040,6 +3134,8 @@ function input(){const h=held.size?new Set(held.values()):EMPTY_SET,k=(...a)=>a.
   syncPad();return idleActions();
  }
  if(mode==='settings'){
+  const bar=(press(14)||press(15))&&litVolume();
+  if(bar){nudgeVolume(bar,press(15)?1:-1);syncPad();return idleActions();}
   const step=Number(press(13)||press(15))-Number(press(12)||press(14));
   if(step)aimOverlay(overlayAt+step);
   if(press(0))overlayButtons()[overlayAt]?.click?.();
@@ -3159,7 +3255,7 @@ function input(){const h=held.size?new Set(held.values()):EMPTY_SET,k=(...a)=>a.
  const brake=k('s','arrowdown')||h.has('reverse')?1:v(6);
  if(cruise&&brake>.05)setCruise(false);
  return {steer:steer||analogSteer||(Math.abs(axis)>.17?axis:0),analog:!steer,
-  gas:brake>.05?-brake:throttle||(cruise?1:0),holdBrake:brake>.05&&throttle>.05,fire:k(' ')||h.has('fire')||live(0)&&!fireLock,boost:k('shift')||h.has('boost')||live(1),drift:k('x')||h.has('drift')||live(2),special:k('e')||h.has('special')||live(3)&&!exploreHeld,freeze:k('f'),shield:k('r'),mine:k('g'),hop:k('j'),rear:k('b')};
+  gas:brake>.05?-brake:throttle||(cruise?1:0),holdBrake:brake>.05&&throttle>.05,fire:k(' ')||mouse.has('fire')||h.has('fire')||live(0)&&!fireLock,boost:k('shift')||h.has('boost')||live(1),drift:k('x')||h.has('drift')||live(2),special:k('e')||mouse.has('special')||h.has('special')||live(3)&&!exploreHeld,freeze:k('f'),shield:k('r'),mine:k('g'),hop:k('j'),rear:k('b')};
 }
 const floor=document.createElement('canvas');floor.width=W.WIDTH;floor.height=W.HEIGHT;const fg=floor.getContext('2d');fg.fillStyle='#2f323e';fg.fillRect(0,0,floor.width,floor.height);
 let noise=5;const rnd=()=>{noise=(noise*1664525+1013904223)>>>0;return noise/4294967296;};
@@ -3179,7 +3275,16 @@ function resize(){
  dirty=true;
  const b=cv.getBoundingClientRect();
  pw=Math.max(1,b.width);ph=Math.max(1,b.height);dpr=Math.min(window.devicePixelRatio||1,1.7);
+ dash=dashScale(pw,ph,touchMode());
+ $('stage')?.style?.setProperty('--dash',String(dash));
+ const glass=$('rearCanvas'),across=Math.round(224*Math.min(3,dash*dpr));
+ if(glass&&glass.width!==across){glass.width=across;glass.height=Math.round(across*78/224);mirrorState=null;}
 }
+// The dash was drawn for a 1280 by 720 window. Grow it with a bigger one, and
+// never shrink it: small windows have their own layout.
+function dashScale(w,h,touch){return touch?1:Math.round(limit(Math.min(w/1280,h/720),1,2.5)*20)/20;}
+// The round speedometer needs a computer's room. Phones keep the number.
+const roomForDial=()=>!!(state.full&&atlas?.dial)&&!touchMode()&&pw>=900&&ph>=480;
 window.addEventListener('lcr-redraw',()=>{dirty=true});
 new ResizeObserver(resize).observe(cv);resize();
 function block(x,y,w,h,z,front,top){g.fillStyle='#06070b90';g.fillRect(x+6,y+6,w+9,h+9);g.fillStyle=front;g.fillRect(x,y-z+3,w,h+z);g.fillStyle=top;g.fillRect(x,y-z,w,h);g.fillStyle='#ffffff28';g.fillRect(x+1,y-z,w-2,2);g.strokeStyle='#0009';g.strokeRect(x+.5,y-z+.5,w-1,h-1);}
@@ -3490,15 +3595,23 @@ function drawTactical(delta,state){
  mapDraw();
  return {x:pw/2+(player.x-mx)*zoom,y:ph/2+(player.y-my)*zoom-19};
 }
+const mphOf=c=>Math.round(Math.hypot(c.vx,c.vy)*.28);
 function mapDraw(){
  if(mode==='garage'||mode==='help'||pw<260||ph<150||intro)return;
+ const round=roomForDial();
+ hudAttr($('heads'),'data-dial',String(round));
  if(state.full){
-  if(mode==='playing')atlas.radar(g,state,pw,ph,padHint.hidden?touchMode()?'MAP':pw<600?'M':'M MAP':'VIEW',tactical);
+  if(mode!=='playing')return;
+  const w=pw/dash,h=ph/dash;
+  g.save();g.scale(dash,dash);
+  if(round)atlas.dial(g,w,h,{mph:mphOf(state.cars[0]),boosting});
+  atlas.radar(g,state,w,h,padHint.hidden?touchMode()?'MAP':w<600?'M':'M MAP':'VIEW',tactical,round?atlas.DIAL*2+12:0);
+  g.restore();
   return;
  }
  const width=pw<600||ph<320?99:158,height=width*W.HEIGHT/W.WIDTH;
  const scale=width/W.WIDTH;
- g.save();g.translate(pw-width-10,ph-height-10);
+ g.save();g.scale(dash,dash);g.translate(pw/dash-width-10,ph/dash-height-10);
  g.fillStyle='#17140fee';g.fillRect(0,0,width,height);
  g.strokeStyle='#f2b21b';g.lineWidth=2;g.strokeRect(0,0,width,height);
  for(const p of state.props){
@@ -3524,10 +3637,18 @@ function mapDraw(){
  g.beginPath();g.moveTo(6,0);g.lineTo(-4,4);g.lineTo(-2,0);g.lineTo(-4,-4);g.closePath();
  g.lineWidth=2.5;g.strokeStyle='#07141a';g.stroke();g.fillStyle='#fff8dd';g.fill();g.restore();
 }
-let tactical=prefs.camera==='tactical',hud='',boosting=false;
-const hudPrev=[],drawOpts={w:0,h:0,dt:0,preview:0,flashes:null,shake:0,boosting:false,reduce:false,calm:false,orbit:0,mode:'garage'};
+let tactical=prefs.camera==='tactical',hood=prefs.camera==='hood',hud='',boosting=false;
+const hudPrev=[],drawOpts={w:0,h:0,dt:0,preview:0,flashes:null,shake:0,boosting:false,reduce:false,calm:false,orbit:0,mode:'garage',rear:false,hood:false,dash:1};
 const camToggle=$('camera');
-function toggleCamera(){tactical=!tactical;prefs.camera=tactical?'tactical':'chase';savePrefs();dirty=true;cx=state.cars[0].x;cy=state.cars[0].y;camToggle.textContent=tactical?'Tactical':'Chase';camToggle.setAttribute('aria-pressed',String(tactical));syncMirror();}
+const cameraName=()=>tactical?'Tactical':hood?'Hood':'Chase';
+// Tactical stays one press from Chase, where it has always been.
+function toggleCamera(){
+ prefs.camera=tactical?'hood':hood?'chase':'tactical';tactical=prefs.camera==='tactical';hood=prefs.camera==='hood';
+ savePrefs();dirty=true;cx=state.cars[0].x;cy=state.cars[0].y;
+ hudText('camera',cameraName());camToggle.setAttribute('aria-pressed',String(tactical||hood));syncMirror();
+ if(mode==='playing')toast(cameraName().toUpperCase()+' CAMERA',.9);
+}
+const looksBack=()=>mode==='playing'&&!photoOn&&!tactical&&!finale&&(keys.has('z')||mouse.has('rear'));
 camToggle.onclick=toggleCamera;
 refreshSettings();
 window.addEventListener('keydown',e=>{if(!photoOn&&mode!=='help'&&mode!=='settings'&&!holdUntil&&!e.repeat&&e.key.toLowerCase()==='c'){e.preventDefault();toggleCamera();}});
@@ -3551,6 +3672,7 @@ function draw(delta){
   drawOpts.w=pw;drawOpts.h=ph;drawOpts.dt=delta;drawOpts.preview=preview;drawOpts.flashes=flashes;drawOpts.shake=shake;
   drawOpts.boosting=boosting&&mode==='playing'||mode==='garage'&&trying?.kind==='flame';drawOpts.reduce=!!reduceMotion?.matches;drawOpts.calm=prefs.fx==='calm';
   drawOpts.orbit=photoOn?photoOrbit:mode==='garage'?garageOrbit:0;
+  drawOpts.dash=dash;drawOpts.rear=looksBack();drawOpts.hood=hood&&!photoOn&&!finale&&state.cars[0].hp>0&&mode!=='garage';
   drawOpts.photo=photoOn;drawOpts.photoZoom=photoZoom;drawOpts.photoTilt=photoTilt;
   drawOpts.intro=!!intro||!!holdUntil||!!finale;
   drawOpts.mode=mode==='help'&&helpReturn==='garage'||mode==='settings'&&settingsReturn==='garage'?'garage':mode;
@@ -3946,7 +4068,7 @@ function battleHud(){
  const level=Math.round(frac*100)+'%';
  if(level!==battleLevel)$('battleBar').style.setProperty('--level',battleLevel=level);
 }
-function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0,(t-last)/1000));last=t;const actions=input();
+function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0,(t-last)/1000));last=t;restPointer();const actions=input();
  if(photoOn){
   const axis=i=>{const v=activePad?.axes?.[i]||0;return Math.abs(v)>.17?v:0;};
   const x=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'))+axis(0);
@@ -4259,7 +4381,7 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
   drivers?.tick(state,actions.gas||actions.steer||actions.fire||actions.special||actions.boost,intro,finale);
   songCard(dt);
  }
- if(mode!=='garage'){const v=state.cars[0],boss=state.boss&&state.cars[1];let a=0;for(let i=0;i<state.cars.length;i++)if(state.cars[i].hp>0||state.cars[i].backAt)a++;const left=Math.ceil(Math.max(0,300-state.time)),spd=Math.round(Math.hypot(v.vx,v.vy)*.28);
+ if(mode!=='garage'){const v=state.cars[0],boss=state.boss&&state.cars[1];let a=0;for(let i=0;i<state.cars.length;i++)if(state.cars[i].hp>0||state.cars[i].backAt)a++;const left=Math.ceil(Math.max(0,300-state.time)),spd=mphOf(v);
  let changed=hud===''||hudPrev.length===0;
  const set=(i,val)=>{if(hudPrev[i]!==val){hudPrev[i]=val;changed=true;}};
  set(0,Math.ceil(v.hp));set(1,Math.round(v.boost));set(2,v.ammo);set(3,Math.ceil(v.alt));set(4,a);set(5,left);set(6,v.spec.name);

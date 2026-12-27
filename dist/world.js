@@ -536,11 +536,11 @@ function shotAge(q){
  return Number.isFinite(elapsed)?Math.max(0,elapsed):0;
 }
 const gunColor=key=>supplies[key==='ricochet'?'weapon':key]?.color||(key==='breaker'||key==='freeze'?'#68f5ff':'#ffdc9f');
-function nextWeapon(c){
+function nextWeapon(c,step=1){
  if(c.seeker===undefined)return equipped(c);
  const i=rack.indexOf(equipped(c));
  for(let j=1;j<=rack.length;j++){
-  const key=rack[(i+j)%rack.length];
+  const key=rack[(i+step*j+rack.length)%rack.length];
   if(loaded(c,key))return key;
  }
 }
@@ -548,8 +548,8 @@ function selectWeapon(c,key){
  if(c.seeker===undefined||!rack.includes(key)||!loaded(c,key))return false;
  c.equipped=key;return true;
 }
-function cycle(c){
- const key=nextWeapon(c);
+function cycle(c,step=1){
+ const key=nextWeapon(c,step);
  if(c.seeker!==undefined)c.equipped=key;
  return key;
 }
@@ -1191,11 +1191,22 @@ function crownTick(s,field){
  // respawn or expose a cloaked car. Wait for a hit in a quiet opening.
  const eligible=s.cars.filter(c=>c.hp>0&&!(c.safeUntil>s.time||c.cloak>0)&&drivers[c.id].heat>0);
  if(!eligible.length){rules.nextCrown=s.time+.5;return;}
- eligible.sort((a,b)=>Number(a.id===rules.lastCrown)-Number(b.id===rules.lastCrown)||drivers[b.id].heat-drivers[a.id].heat);
- const c=eligible[0];
+ // Leave out anybody too far off to reach in time, as long as a nearer rival
+ // could wear it. Across the map a crown is only a timer on the dash.
+ const p=s.cars[0],near=eligible.filter(c=>Math.hypot(c.x-p.x,c.y-p.y)<3500),pool=near.some(c=>c.id)?near:eligible;
+ pool.sort((a,b)=>Number(a.id===rules.lastCrown)-Number(b.id===rules.lastCrown)||drivers[b.id].heat-drivers[a.id].heat);
+ const c=pool[0];
  for(const d of drivers)d.heat=0;
  s.crown={id:c.id,span:15,end:s.time+15};
  event(s,'crowned',c.x,c.y,c.id);
+}
+// A first match is plain driving and shooting for a while. The crown, the pacts
+// between rivals and the radio contest all wait their turn.
+function easeIn(s,until=30){
+ const rules=s.matchRules,air=s.broadcast,wait=air?Math.max(0,s.time+until-air.starts):0;
+ if(rules)rules.nextCrown=Math.max(rules.nextCrown,s.time+until);
+ if(s.night)s.night.nextPact=Math.max(s.night.nextPact||0,s.time+until);
+ if(air){air.starts+=wait;air.end+=wait;}
 }
 function advanceMatch(s){
  const rules=s.matchRules;
@@ -1901,9 +1912,11 @@ function ai(s,c){
    wantMine=plan.wantMine&&canEnergy&&!wantShield&&!wantFreeze&&c.boost>=45;
   }
  }
+ // The Flatliner's pulse beats about every two seconds. Fired the moment
+ // anybody came close, it made her outlive the rest of the field.
  const useSpecial=c.type===6?c.burning>0||d<190&&sameStreet(c,nearest)&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y):
   c.type===7?d<220&&Math.abs(dx*Math.cos(c.a)+dy*Math.sin(c.a))<60&&sameStreet(c,nearest)&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y):
-  c.type===4&&!c.bossKind?!c.alt&&d<205&&sameStreet(c,nearest)&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y):
+  c.type===4&&!c.bossKind?!c.alt&&d<205&&Math.sin(s.time*3+c.id*5)>.98&&sameStreet(c,nearest)&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y):
   !c.rivalName&&(!s.night||![1,5,8,10].includes(c.type))&&d<170&&Math.abs(aim)<.58&&Math.sin(s.time*3+c.id*5)>.94;
  const ram=canRam&&counter!=='ram'&&(c.tactic==='Bruiser'||read?.finish||s.night&&c.type===1)&&!escape&&!danger&&!diversion&&!ambush&&!c.exit&&
   d>65&&d<245&&Math.abs(aim)<.18&&Math.abs(gap(face,c.a))<.18&&c.boost>30&&
@@ -3031,5 +3044,5 @@ function step(s,inputs,dt,onImpact){
  if(s.matchRules&&!s.convoy&&!s.race)advanceMatch(s);
  if(s.broadcast&&!s.broadcast.done&&s.matchRules.done)ext.LCRTraffic.finishRadio(s);
 }
-return {WIDTH,HEIGHT,bounds,GARAGE,ARENAS,SKILLS,MUTATORS,WEAPONS,PERKS,RARES,BOSSES,bossForWave,perkOffer,takePerk,energyCost,shieldWait,canPopShield,create,stockArena,startRush,startFuse,setupMatch,step,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,triggerWeapon,remoteDanger,shotGun,shotAge,gunColor,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep,shotHeading,coverBetween,allies,ramForecast,Dynamics};
+return {WIDTH,HEIGHT,bounds,easeIn,GARAGE,ARENAS,SKILLS,MUTATORS,WEAPONS,PERKS,RARES,BOSSES,bossForWave,perkOffer,takePerk,energyCost,shieldWait,canPopShield,create,stockArena,startRush,startFuse,setupMatch,step,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,triggerWeapon,remoteDanger,shotGun,shotAge,gunColor,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep,shotHeading,coverBetween,allies,ramForecast,Dynamics};
 });

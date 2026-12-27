@@ -1,6 +1,8 @@
 (function(root){
 'use strict';
-let gpu,horizon=1180,fullMap=false;
+let gpu,horizon=1180,fullMap=false,dash=1;
+// Where the hood camera sits: ahead of the car's middle, and above the road.
+const HOOD=[9,20];
 const NEAR=7,TAU=2*Math.PI,limit=(n,a,b)=>Math.max(a,Math.min(b,n));
 const UNIT={};for(const n of [6,8,10,12,36])UNIT[n]=Array.from({length:n},(_,i)=>[Math.cos(i*TAU/n),Math.sin(i*TAU/n)]);
 const ease=(a,b,k)=>a+(b-a)*k,ang=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
@@ -118,7 +120,8 @@ function blocked(x,y,z,props){
 function sign(text,x,y,z,color,scale=1,props,range=670,armor,cap=36,pickup=false,car=0){
  const p=view([x,y,z]);if(p[2]<NEAR*2||p[2]>range)return;const a=screen(p);if(a[0]<-220||a[0]>w+220||a[1]<-30||a[1]>h+30)return;
  if(props&&(a[0]<0||a[0]>w||blocked(x,y,z,props)))return;
- const size=limit(f/p[2]*10*scale,armor===undefined?8:11,w<500?Math.min(cap,armor===undefined?22:16):armor===undefined?cap:25);
+ // Names grow with the dash, so a far one can still be read on a big screen.
+ const size=limit(f/p[2]*10*scale,(armor===undefined?8:11)*dash,w<500?Math.min(cap,armor===undefined?22:16):(armor===undefined?cap:25)*dash);
  const inset=Math.ceil(size*text.length*.36+4);
  const opacity=fullMap?limit((range-p[2])/Math.min(116,range*.26),0,1):1;
  labels.push({text,armor,opacity,pickup,car,marker:!!props,x:props?limit(a[0],inset,w-inset):a[0],y:a[1],s:size,d:p[2],color});
@@ -3955,7 +3958,7 @@ function arrangeLabels(aim,target){
    if(!other)break;
    t.y=other.top-11;
   }
-  used.push({x:t.x,half,top:t.y-t.s,bottom:t.y+(t.armor===undefined?2:10),car:t.armor===undefined?0:t.y+f*39/t.d});
+  used.push({x:t.x,half,top:t.y-t.s,bottom:t.y+(t.armor===undefined?2:10*dash),car:t.armor===undefined?0:t.y+f*39/t.d});
  }
 }
 // In a crowd only the car in the sights and the nearest rival speak at full
@@ -3970,13 +3973,22 @@ function quietLabels(aim,target){
 // budget also bounds memory for longer names and high-density displays.
 const letterTiles=new Map();
 let letterPixels=0;
+// Names over cars and roadside words use the lettering of the signs and the dash.
+const LETTERS='"Barlow Small","Arial Narrow",Arial,sans-serif';
+let lettered=false;
+// Until that typeface arrives, draw each name afresh. A kept tile would stay in
+// the stand-in for the rest of the visit.
+function lettersReady(){
+ if(!lettered)lettered=!!(root.document?.fonts?.check?.('800 12px "Barlow Small"')??true);
+ return lettered;
+}
 function drawLetters(g,t,x,y){
- g.font='900 '+t.s+'px Arial,sans-serif';g.textAlign='center';g.lineJoin='round';
+ g.font='800 '+t.s+'px '+LETTERS;g.textAlign='center';g.lineJoin='round';
  g.strokeStyle='#11101f';g.lineWidth=Math.max(2.5,t.s*.2);
  g.strokeText(t.text,x,y);g.fillStyle=t.color;g.fillText(t.text,x,y);
 }
 function labelTile(t){
- if(!gpu||typeof root.OffscreenCanvas!=='function')return;
+ if(!gpu||typeof root.OffscreenCanvas!=='function'||!lettersReady())return;
  const size=t.s<=10?Math.ceil(t.s):Math.ceil(t.s/3)*3;
  const key=size+'|'+t.color+'|'+t.text;
  let tile=letterTiles.get(key);
@@ -4004,9 +4016,9 @@ function drawLabel(t){
  }
  else drawLetters(ctx,t,t.x,t.y);
  if(t.armor!==undefined){
-  const width=limit(t.s*4,36,76),x=t.x-width/2,y=t.y+4;
-  ctx.fillStyle='#0c0c18';ctx.fillRect(x-1,y-1,width+2,5);
-  ctx.fillStyle=t.armor<.35?'#ff5e68':'#ffbc75';ctx.fillRect(x,y,width*t.armor,3);
+  const width=limit(t.s*4,36*dash,76*dash),x=t.x-width/2,y=t.y+4*dash,tall=3*dash;
+  ctx.fillStyle='#0c0c18';ctx.fillRect(x-1,y-1,width+2,tall+2);
+  ctx.fillStyle=t.armor<.35?'#ff5e68':'#ffbc75';ctx.fillRect(x,y,width*t.armor,tall);
  }
  ctx.globalAlpha=1;
 }
@@ -4425,7 +4437,7 @@ function prepare(s){
 }
 let vigCache={ctx:null,w:0,h:0,soft:false,grad:null};
 function draw(g,s,o){
- fullMap=!!s.full;ctx=g;w=o.w;h=o.h;cx=w/2;cy=h*.45;f=Math.min(w*.95,h*1.0);faces=[];labels=[];
+ fullMap=!!s.full;dash=o.dash||1;ctx=g;w=o.w;h=o.h;cx=w/2;cy=h*.45;f=Math.min(w*.95,h*1.0);faces=[];labels=[];
  const fossil=s.arena==='fossil',admission=s.chapter==='last-admission'||s.full&&fossil,lot=s.arena==='drivein',iron=s.arena==='ironworks',suburbs=s.arena==='suburbs',pier=s.arena==='pier';
  const p=s.cars[0],isGarage=o.mode==='garage', carAngle=p.a,aspect=w/Math.max(h,1);
  const a=isGarage?carAngle-.76+(o.orbit||0):carAngle;
@@ -4445,7 +4457,11 @@ function draw(g,s,o){
  const hit=follow&&p.hit>0;
  const target=hit||Math.abs(rate)>5||p.flight>0?0:limit(rate*.049,-.12,.12)*limit((travel-96)/190,0,1);
  const look=continuous?ease(cam.look||0,target,1-Math.exp(-elapsed*(hit?20:12))):0;
- const viewAngle=o.photo?carAngle-.76+(o.orbit||0):a+lead*(hit?.25:1)+look;
+ // Two other seats on the same car. Looking behind turns the chase camera
+ // round to the front bumper. The hood rides the car, which is left undrawn.
+ const outside=isGarage||o.photo||!!o.lens,behind=!outside&&!!o.rear&&o.mode==='playing',hood=!outside&&!behind&&!!o.hood;
+ const seat=behind?1:hood?2:0;
+ const viewAngle=o.photo?carAngle-.76+(o.orbit||0):behind?a+Math.PI:hood?a:a+lead*(hit?.25:1)+look;
  const wide=s.full&&!isGarage;
  const rush=!isGarage&&!o.reduce?limit((p.vx*Math.cos(carAngle)+p.vy*Math.sin(carAngle)-55)/285,0,1):0;
  const narrow=aspect<.85;
@@ -4453,8 +4469,8 @@ function draw(g,s,o){
  if(o.mode==='playing'&&!o.reduce&&o.boosting)f*=.928;
  const clearance=isGarage?0:[0,14,24,5,9,18,12,9,7,5,19][p.type]||0;
  const pullback=s.night?speedLead:0;
- const z=isGarage?38:o.photo?48+(o.photoTilt||0):(narrow?67:58)+clearance+rush*(narrow?4:6)+(wide?9:0)+pullback*(narrow?4:7);
- const back=isGarage||o.photo?(p.type===1||p.type===2||p.type===4||p.type===5||p.type===10?124:108):(narrow?120:116)+clearance*1.25+rush*(narrow?13:22)+(wide?15:0)+pullback*9;
+ const z=isGarage?38:hood?HOOD[1]+clearance*.3:o.photo?48+(o.photoTilt||0):(narrow?67:58)+clearance+rush*(narrow?4:6)+(wide?9:0)+pullback*(narrow?4:7);
+ const back=hood?-HOOD[0]:isGarage||o.photo?(p.type===1||p.type===2||p.type===4||p.type===5||p.type===10?124:108):(narrow?120:116)+clearance*1.25+rush*(narrow?13:22)+(wide?15:0)+pullback*9;
  if(isGarage){
   // Frame the car between the driver files and the nameplate. The portrait
   // sign scrolls, but the showroom stays put when a new car is selected.
@@ -4473,7 +4489,7 @@ function draw(g,s,o){
  }
  // Orbit around the actual axle. Clamping the camera to the track used to
  // push the player underneath the lens when reversing into a perimeter wall.
- if(!cam||prev!==s||isGarage||o.photo){cam={a:viewAngle,z,back};}
+ if(!cam||prev!==s||isGarage||o.photo||cam.seat!==seat){cam={a:viewAngle,z,back,seat};}
  else {
   const k=1-Math.exp(-o.dt*(hit?16:10+speedLead*3));
   cam.a=viewAngle-limit(ang(viewAngle,cam.a)*(o.reduce?0:1-k),-.26,.26);
@@ -4481,7 +4497,7 @@ function draw(g,s,o){
  }
  cam.at=s.time;cam.heading=a;cam.look=look;
  const air=(p.z||0)-(p.roadZ||0);
- cam.lift=(p.roadZ||0)+air*(o.reduce?.68:.85);
+ cam.lift=(p.roadZ||0)+air*(hood?1:o.reduce?.68:.85);
  cam.z+=cam.lift;
  cam.x=p.x-Math.cos(cam.a)*cam.back;
  cam.y=p.y-Math.sin(cam.a)*cam.back;
@@ -4490,7 +4506,8 @@ function draw(g,s,o){
  // Look along the road on a climb. Follow its height under the camera,
  // keeping the car in frame on the transition back to level ground.
  let pitch=isGarage?.093:(admission?.135:lot?.125:wide?.168:.22)+air*(o.reduce?.68:.85)*.0017+clearance*.0031;
- if(p.deck>=0){
+ if(hood)pitch=.05-Math.atan(p.grade||0)-limit(p.airPitch||0,-.42,.42)*(o.reduce?0:.6);
+ else if(p.deck>=0){
   const b=s.bridges[p.deck],u=b.vertical?p.y-b.y:p.x-b.x,v=b.vertical?F[1]:F[0];
   const behind=root.LCRArenas.elevation(b,u-v*cam.back);
   const ahead=root.LCRArenas.elevation(b,u+v*124);
@@ -4498,7 +4515,7 @@ function draw(g,s,o){
   cam.lift+=diff;cam.z+=diff;
   pitch+=Math.atan2(behind-ahead,cam.back+124);
  }
- if(wide&&p.deck<0&&s.hills?.length&&root.LCRArenas?.terrainAt){
+ if(wide&&!hood&&p.deck<0&&s.hills?.length&&root.LCRArenas?.terrainAt){
   const behindZ=root.LCRArenas.terrainAt(s,p.x-F[0]*cam.back,p.y-F[1]*cam.back).z;
   const aheadZ=root.LCRArenas.terrainAt(s,p.x+F[0]*150,p.y+F[1]*150).z;
   if(cam.z<behindZ+38){const lift=behindZ+38-cam.z;cam.z+=lift;cam.lift+=lift;}
@@ -4506,7 +4523,7 @@ function draw(g,s,o){
  }
  // The taller chase rigs can otherwise pass through the underside of a
  // bridge. Ease down before the lens enters and preserve the car's framing.
- if(wide&&p.deck<0)for(const b of s.bridges){
+ if(wide&&!hood&&p.deck<0)for(const b of s.bridges){
   const [u,v]=root.LCRArenas.bridgeUV(cam,b);
   const distance=Math.max(0,Math.abs(u)-b.half,Math.abs(v)-b.r);
   const drop=Math.max(0,cam.z-(b.rise-25))*limit(1-distance/100,0,1);
@@ -4680,7 +4697,7 @@ function draw(g,s,o){
   if(c.sunk){if(!isGarage&&visible(c.x,c.y,160))sunkSplash(c,s.time,o.reduce||calm);continue;}
   if(c.hp<=0&&hulks.some(q=>q&&q.id===c.id&&q.born<=s.time))continue;
   gpu?.veil?.(c.id&&!o.photo&&!cam.replay?sheerness(c,o.dt):1);
-  if(!c.id||!isGarage&&(!s.full||visible(c.x,c.y,105)))model(c,s.time,s.props,admission,s.chapter||s.full,!c.id&&o.boosting,o.reduce,calm);
+  if(!c.id?!hood:!isGarage&&(!s.full||visible(c.x,c.y,105)))model(c,s.time,s.props,admission,s.chapter||s.full,!c.id&&o.boosting,o.reduce,calm);
  }
  gpu?.veil?.(1);
  for(const hulk of hulks){
@@ -4808,8 +4825,8 @@ function draw(g,s,o){
     if(onScreen)continue;
     const bear=Math.atan2(r.y-p.y,r.x-p.x)-cam.a;
     const ex=Math.sin(bear),ey=-Math.cos(bear),m=Math.min((w*.46)/Math.max(.001,Math.abs(ex)),(h*.41)/Math.max(.001,Math.abs(ey)));
-    const ix=limit(w*.5+ex*m,22,w-22),iy=limit(h*.5+ey*m,72,h-(w<600?92:125));
-    ctx.save();ctx.translate(ix,iy);ctx.rotate(bear);
+    const ix=limit(w*.5+ex*m,22,w-22),iy=limit(h*.5+ey*m,72*dash,h-(w<600?92:125)*dash);
+    ctx.save();ctx.translate(ix,iy);ctx.rotate(bear);ctx.scale(dash,dash);
     ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(5,5);ctx.lineTo(-5,5);ctx.closePath();
     // Distinguish the last rival or wave boss by shape as well as color.
     const priority=s.duel?.id===r.id||s.onslaught&&r.boss;
