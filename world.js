@@ -2377,7 +2377,8 @@ function step(s,inputs,dt,onImpact){
    if(c.roofAt<=s.time){delete c.roofAt;event(s,'roofSlide',c.x,c.y,c.id,c.z||0);}
   }else if(c.spinOut){c.a+=c.spinOut*dt;c.spinOut*=Math.exp(-dt*3.5);if(Math.abs(c.spinOut)<.02)delete c.spinOut;}
   if(s.panels)ext.LCRPanels.tick(s,c,dt);
-  const human=isHuman(s,c.id),carIn=s.humans?(inputs&&inputs[c.id]||{}):(c.id===0?(inputs||{}):{});
+  // Only the host sends null for a bot takeover. Missing controls still mean idle.
+  const human=isHuman(s,c.id)&&!(s.humans&&inputs?.[c.id]===null),carIn=s.humans?(inputs&&inputs[c.id]||{}):(c.id===0?(inputs||{}):{});
   let q=rolling?{gas:0,steer:0}:s.fuse?(human?{gas:carIn.gas,steer:carIn.steer,boost:carIn.boost,drift:carIn.drift}:fuseDriver(s,c)):human?carIn:(s.race||s.convoy?eventDriver(s,c):s.broadcast?ext.LCRTraffic.ai(s,c,ai(s,c)):ai(s,c));
   if(protectedCar(s,c)||s.race&&!ext.LCRRace.weaponsOpen(s))q={gas:q.gas,steer:q.steer,boost:q.boost,drift:q.drift,hop:q.hop};
   else if(s.panels&&ext.LCRPanels.jammed(c))q={...q,fire:false,rear:false};
