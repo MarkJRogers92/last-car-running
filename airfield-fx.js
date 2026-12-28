@@ -86,7 +86,7 @@ function taxi(e,h){
  if(far)return;
  beams(e,q,at,1,1);exhaust(e,h,at);
  if(!sign)return;
- const ready=!(s.cars[0].routeReady>s.time);
+ const ready=!((e.me||s.cars[0]).routeReady>s.time);
  if(ready)for(const v of [-1,1]){
   // Only the wing on this side of the plane is worth pointing at.
   if(((cam.y-h.y)*Math.cos(q.a)-(cam.x-h.x)*Math.sin(q.a))*v<-90)continue;

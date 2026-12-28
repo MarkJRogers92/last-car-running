@@ -16,8 +16,9 @@ const sites={
 };
 const actions={mall:'HIT THE CABINETS',fossil:'BREAK THE SUPPORT',drivein:'SMASH THE GATE',
  ironworks:'SHOOT THE HOIST',suburbs:'SMASH THE FENCE',pier:'HIT THE MOORING',airport:'HIT THE WINCH'};
-function prompt(s){
- const q=s.night?.sites?.[0],p=s.cars[0];
+const pushEvent=(s,ev)=>{s.events.push(s.humans?{...ev,eid:(s.nextEventId=(s.nextEventId||0)+1)}:ev);};
+function prompt(s,viewCar=0){
+ const q=s.night?.sites?.[0],p=s.cars[viewCar];
  return q&&q.warnedAt===null&&p?.hp>0&&Math.hypot(p.x-q.tx,p.y-q.ty)<420?actions[q.arena]:'';
 }
 const floor=(s,x,y)=>s.hills?.length?Arenas.terrainAt(s,x,y).z:0;
@@ -44,7 +45,7 @@ function trigger(s,by){
  const q=s.night?.sites?.[0];if(!q||q.warnedAt!==null)return;
  q.warnedAt=s.time;q.fellAt=s.time+1.85;
  q.by=Number.isInteger(by)&&s.cars[by]?by:-1;
- s.events.push({type:'collapseWarn',name:q.name,arena:q.arena,x:q.x,y:q.y,z:q.z,car:q.by});
+ pushEvent(s,{type:'collapseWarn',name:q.name,arena:q.arena,x:q.x,y:q.y,z:q.z,car:q.by});
 }
 // The cross-pier has a permanent water rail. A pair of fishing launches
 // slide down the failed hoist, cross the deck and go over the far rail.
@@ -60,7 +61,7 @@ function tick(s,strike){
  if(q.resolvedAt===null){
   q.resolvedAt=s.time;
   const group=q.arena==='mall'?{}:undefined;
-  s.events.push({type:'collapse',name:q.name,x:q.x,y:q.y,z:q.z,car:q.by,explosive:!!group});
+  pushEvent(s,{type:'collapse',name:q.name,x:q.x,y:q.y,z:q.z,car:q.by,explosive:!!group});
   for(const c of s.cars){
    if(!c.hp||c.safeUntil>s.time||Math.abs((c.z||0)-q.z)>48)continue;
    const dx=c.x-q.x,dy=c.y-q.y,d=Math.max(Math.abs(dx)/q.w,Math.abs(dy)/q.h);
@@ -81,7 +82,7 @@ function tick(s,strike){
    if(x*x/(66*66)+y*y/(39*39)>1)continue;
    q.boats[i]|=1<<c.id;c.vx-=184/c.spec.mass;c.vy+=(i?1:-1)*62/c.spec.mass;
    strike(c,19,q.by,b.x,b.y,'runaway',q.by>=0&&c.id!==q.by);
-   s.events.push({type:'runaway',x:c.x,y:c.y,z:b.z,car:c.id});
+   pushEvent(s,{type:'runaway',x:c.x,y:c.y,z:b.z,car:c.id});
   }
  }
  if(s.time>=q.fellAt+2.46)q.done=true;
@@ -92,8 +93,8 @@ function phase(q,time,quiet){
  return clamp((time-q.fellAt+.86)/.86);
 }
 // A driver can enter the strike zone after the original radio warning.
-function cue(s){
- const q=s.night?.sites?.[0],c=s.cars[0];
+function cue(s,viewCar=0){
+ const q=s.night?.sites?.[0],c=s.cars[viewCar];
  if(!q||q.done||q.fellAt===null||!c?.hp||c.safeUntil>s.time)return '';
  if(s.time<q.fellAt){
   const t=Math.min(.38,q.fellAt-s.time),x=c.x-q.x,y=c.y-q.y;

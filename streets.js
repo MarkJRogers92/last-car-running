@@ -591,7 +591,7 @@ function pavement({s,terrain,face,visible,group}){
 const pieces=new WeakMap();
 // Yards, rock and woods that follow the slope they stand on.
 const leans=new Set(['stone','forest','pine','cliff','yard','scrap','containers']);
-function draw({s,terrain,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,skin=()=>{},quiet=false,obstructs=()=>false,item,shade,calm=false,fallenMesh,steam,lay}){
+function draw({s,terrain,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,skin=()=>{},quiet=false,obstructs=()=>false,item,shade,calm=false,fallenMesh,steam,lay,me=s.cars?.[0]}){
  const fixed=!!group;
  const park=s.arena==='fossil',lot=s.arena==='drivein',iron=s.arena==='ironworks',sub=s.arena==='suburbs',pier=s.arena==='pier',air=s.arena==='airport',mall=!park&&!lot&&!iron&&!sub&&!pier&&!air;
  const rand=(n)=>((Math.imul(n,1664525)+1013904223)>>>0)/4294967296;
@@ -819,7 +819,7 @@ function draw({s,terrain,cam,face,deckFace,box,ground,visible,sign,halo,panel,ti
  function bridge(b){
   if(!visible(b.x,b.y,b.reach+150))return;
   const at=(u,v,d=0)=>[b.x+(b.vertical?v:u),b.y+(b.vertical?u:v),d+root.LCRArenas.elevation(b,u)];
-  const aboard=!fixed&&s.bridges[s.cars[0].deck]===b;
+  const aboard=!fixed&&s.bridges[me.deck]===b;
   const sheet=(a,c,l,r,h,col)=>deckFace([at(a,l,h),at(a,r,h),at(c,r,h),at(c,l,h)],col,aboard);
   const panelSide=(a,c,v,z,h,col,lit=false)=>face([at(a,v,z),at(c,v,z),at(c,v,h),at(a,v,h)],col,1,false,1,lit?-2:-1,lit);
   const col=park?'#4ec0ba':lot?'#ff945e':air?'#ffb347':iron?'#ffa45a':'#75bce3';

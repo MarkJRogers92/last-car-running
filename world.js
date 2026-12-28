@@ -15,6 +15,9 @@ const sameStreet=(a,b)=>a.deck===b.deck||Math.abs((a.roadZ||0)-(b.roadZ||0))<18;
 const allies=(s,a,b)=>!!s.convoy&&ext.LCRTraffic.allied(s,a,b);
 const protectedCar=(s,c)=>(s.convoy||s.race)&&c.safeUntil>s.time;
 const immune=(s,c,owner)=>allies(s,c.id,owner)||protectedCar(s,c);
+const isHuman=(s,id)=>s.humans?s.humans.includes(id):id===0;
+const nextEid=s=>(s.nextEventId=(s.nextEventId||0)+1);
+const pushEvent=(s,ev)=>{s.events.push(s.humans?{...ev,eid:nextEid(s)}:ev);};
 const GARAGE=[
  {name:'Tape Deck',shape:'COUPE',color:'#e15568',accent:'#6bf9f3',turn:3.65,max:355,mass:.78,hp:92,acc:530,special:'Sidecut',desc:'Highest top speed. Snap sideways to dodge a hit.'},
  {name:'Repo Truck',shape:'TOW TRUCK',color:'#efb851',accent:'#edfa93',turn:2.76,max:290,mass:1.55,hp:135,acc:430,special:'Tow Line',desc:'Heavy hitter. Tug a nearby rival off their line.'},
@@ -97,7 +100,7 @@ function bossForWave(s,wave){
  return s.bossLine[(s.rush?wave-1:wave/3-1)%s.bossLine.length];
 }
 const PATCH={id:'patch',name:'Patch-Up',desc:'Repair to full armor.',max:Infinity};
-const perk=(s,c,id)=>c.id===0&&s.perks?.[id]||0;
+const perk=(s,c,id)=>!s.humans&&c.id===0&&s.perks?.[id]||0;
 // Three different choices the player can still use. The roll has its own seed,
 // so choosing perks never changes how the arena or the rivals behave.
 // Clearing a boss wave rolls the rare list first.
@@ -274,7 +277,7 @@ function charge(s,c){
 }
 // A button tap trims the line at speed. Sticks already supply a ramp.
 // Changing direction to catch a slide gets instant steering authority.
-function turnInput(c,q,speed,dt,air,analog,forward){
+function turnInput(c,q,speed,dt,air,analog,forward,human=!c.id){
  const steer=q.steer||0,sign=Math.sign(steer);
  const corner=!air&&forward>75&&Math.abs(steer)>.22;
  // Tap Drift to tuck the nose in. Hold to let the rear tires slide.
@@ -284,7 +287,7 @@ function turnInput(c,q,speed,dt,air,analog,forward){
  c.drifting=corner&&!!q.drift;
  const flick=!!c.flick;
  if(flick)c.flick=sign*Math.max(0,Math.abs(c.flick)-dt);
- const digital=!c.id&&!analog&&Math.abs(steer)===1&&corner;
+ const digital=human&&!analog&&Math.abs(steer)===1&&corner;
  const age=digital&&c.turnHeld*sign>0?Math.abs(c.turnHeld):0;
  c.turnHeld=digital?sign*Math.min(.1,age+dt):0;
  const slide=c.vy*Math.cos(c.a)-c.vx*Math.sin(c.a);
@@ -333,7 +336,7 @@ function stunt(s,c,q,ox,dt){
  // A real sideways slide builds charge. Let go or straighten and it bleeds away.
  const sideways=Math.abs(c.vy*Math.cos(c.a)-c.vx*Math.sin(c.a));
  const sliding=q.drift&&Math.abs(q.steer)>.22&&sideways>54&&Math.hypot(c.vx,c.vy)>130;
- if(sliding&&!c.id&&s.tricks)ext.LCRAirwaves.slide(s);
+ if(sliding&&!s.humans&&!c.id&&s.tricks)ext.LCRAirwaves.slide(s);
  if(!c.breaker&&!s.mutators?.bumper&&!s.sprint&&!s.fuse){
   const chargeRate=(sliding?dt/.43:-dt*1.3)*(sliding?1+.5*perk(s,c,'drift'):1);
   c.charge=clamp(c.charge+chargeRate,0,1);
@@ -457,7 +460,7 @@ function create(choice=0,arena='mall',match='classic',size='compact',round=0,rem
  }
  return s;}
 function rand(s){s.seed=(s.seed*1664525+1013904223)>>>0;return s.seed/4294967296;}
-function event(s,type,x,y,car,z){s.events.push({type,x,y,car,...(z!==undefined?{z}:{})});if(s.events.length>Math.max(50,s.cars.length*24))s.events.shift();}
+function event(s,type,x,y,car,z){pushEvent(s,{type,x,y,car,...(z!==undefined?{z}:{})});if(s.events.length>Math.max(50,s.cars.length*24))s.events.shift();}
 // Each supply has a silhouette, ammunition limit and refill interval.
 // 'weapon' remains the original ricochet slot, including classic saves.
 const WEAPONS={
@@ -701,7 +704,7 @@ function forwardTarget(s,c,range,cone,bullet=false){
 }
 // Preview and launch use the same correction, including its angular limit.
 function shotHeading(s,c,gun){
- const target=s.assist&&c.id===0&&(gun==='standard'||gun==='weapon')&&forwardTarget(s,c,520,.11,true);
+ const target=s.assist&&isHuman(s,c.id)&&(gun==='standard'||gun==='weapon')&&forwardTarget(s,c,520,.11,true);
  return c.a+(target?clamp(gap(Math.atan2(target.y-c.y,target.x-c.x),c.a),-.08,.08):0);
 }
 function firePack(s,c,key,angle=c.a){
@@ -712,7 +715,7 @@ function firePack(s,c,key,angle=c.a){
  if(ambush)c.cloak=0;
  c[key]--;
  if(!c[key])delete c.equipped;
- c.cool=(spec.cool+(c.id?(c.boss?spec.bossAdd:spec.aiAdd):0))*od;
+ c.cool=(spec.cool+(isHuman(s,c.id)?0:(c.boss?spec.bossAdd:spec.aiAdd)))*od;
  for(let i=spread?-2:0;i<=(spread?2:0);i++){
   const a=angle+i*spreadStep,v=spec.speed;
   const shot={x:c.x+Math.cos(angle)*31,y:c.y+Math.sin(angle)*31,vx:Math.cos(a)*v,vy:Math.sin(a)*v,
@@ -770,6 +773,17 @@ function burst(s,x,y,color,count=12,baseZ=0,material,from){
  if(material){bit.material=material;bit.piece=i;}
  if(from)bit.from=from[i%from.length];
  s.crumbs.push(bit);}if(s.crumbs.length>220)s.crumbs.splice(0,s.crumbs.length-220);}
+// Loose pieces fly, bounce and fade. A friend's screen calls this by itself while
+// it is not stepping the match.
+function settle(s,dt){
+ for(const c of s.crumbs){c.life-=dt;c.x+=c.vx*dt;c.y+=c.vy*dt;c.vx*=Math.pow(.05,dt);c.vy*=Math.pow(.05,dt);
+  if(c.z!==undefined){
+   c.vz-=480*dt;c.z+=c.vz*dt;c.spin+=c.k*dt*2.8;
+   const low=1+(c.lies?floorAt(s,c.x,c.y)-c.baseZ:0);
+   if(c.z<low){c.z=low;c.vz=Math.abs(c.vz)*.31;c.vx*=.64;c.vy*=.64;}
+  }
+ }s.crumbs=s.crumbs.filter(c=>c.life>0);
+}
 // A wreck leaves one small repair and at most one partial clip. Keep both
 // on the road the car occupied, even if it was jumping when it was hit.
 function salvage(s,c){
@@ -803,12 +817,19 @@ function* roadSites(s,spacing=380){
 }
 // Favor a race both drivers can reach without landing a crate on either car.
 function dispatch(s){
- const player=s.cars[0],rivals=s.cars.filter(c=>c.id&&c.hp);
- if(!player.hp||!rivals.length)return;
+ const alive=s.humans?s.cars.filter(c=>c.hp>0):null;
+ const player=s.cars[0],rivals=s.humans?null:s.cars.filter(c=>c.id&&c.hp);
+ if(s.humans?alive.length<2:(!player.hp||!rivals.length))return;
  const distance=(a,x,y)=>Math.hypot(a.x-x,a.y-y);
  let best=Infinity,site;
  for(const [x,y] of roadSites(s)){
-  const me=distance(player,x,y),them=Math.min(...rivals.map(c=>distance(c,x,y)));
+  let me,them;
+  if(s.humans){
+   const dists=alive.map(c=>distance(c,x,y)).sort((a,b)=>a-b);
+   me=dists[0];them=dists[1];
+  }else{
+   me=distance(player,x,y);them=Math.min(...rivals.map(c=>distance(c,x,y)));
+  }
   if(Math.min(me,them)<230)continue;
   const cost=Math.abs(me-920)+Math.abs(them-1020)*.68+(s.lastSite&&distance(s.lastSite,x,y)<900?1400:0);
   if(cost>=best||s.props.some(p=>!p.broken&&intersects(x,y,p,80))||
@@ -880,11 +901,13 @@ function damage(s,c,n,sx=c.x,sy=c.y){
    // gets recorded below only if this impact earned them the knockout.
    s.matchRules.drivers[c.id].foe=null;
   }
-  if(s.full&&c.id&&!c.sunk)salvage(s,c);
+  if(s.full&&(s.humans||c.id)&&!c.sunk)salvage(s,c);
   burst(s,c.x,c.y,'#ff8a44',32,0,'panel',[c.id]);event(s,'wreck',c.x,c.y,c.id);
  }
 }
-function hitProp(s,p,n,vx,vy,onDetonate){if(p.broken||p.kind==='wall'||p.kind==='fountain')return;p.hp-=n;if(p.hp>0)return;p.broken=true;p.brokenAt=s.time;const x=p.x+p.w/2,y=p.y+p.h/2;
+function hitProp(s,p,n,vx,vy,onDetonate){if(p.broken||p.kind==='wall'||p.kind==='fountain')return;p.hp-=n;
+ if(s.humans){const idx=s.props.indexOf(p);if(idx>=0){const list=s.dirtyProps||(s.dirtyProps=[]);if(!list.includes(idx))list.push(idx);}}
+ if(p.hp>0)return;p.broken=true;p.brokenAt=s.time;const x=p.x+p.w/2,y=p.y+p.h/2;
  if(p.collapse&&s.night)Collapse?.trigger(s,onDetonate?.by);
  if(p.feature==='nightCollapse'){burst(s,x,y,'#ffc34c',16,p.baseZ,'barrier');return;}
  if(p.feature==='barrel'||p.feature==='pump'){burst(s,x,y,'#ff6d30',24,p.baseZ,'fuel');event(s,'blast',x,y,undefined,p.baseZ);if(onDetonate)onDetonate(x,y,p);return;}
@@ -894,11 +917,13 @@ function hitProp(s,p,n,vx,vy,onDetonate){if(p.broken||p.kind==='wall'||p.kind===
   const a=s.air,by=onDetonate?.by,z=p.baseZ||0;
   if(p.model==='roadblock'){
    burst(s,x,y,'#ffb132',22,z,'barrier');
-   s.events.push({type:'laneOpen',car:by,x,y,z});
+   pushEvent(s,{type:'laneOpen',car:by,x,y,z});
   }else if(p.model==='relay'){
    burst(s,x,y,'#ffca53',16,z,'sign');
-   if(!s.mutators?.blackout&&!a.cut){a.intercept=true;a.darkAt=Math.min(a.darkAt,s.time+3.5);}
-   s.events.push({type:'switchOff',car:by,x,y,z});
+   // Only you can cut the lights early. A rival who clips the relay just
+   // knocks it down, and the blackout keeps its time.
+   if(!(by>0)&&!s.mutators?.blackout&&!a.cut){a.intercept=true;a.darkAt=Math.min(a.darkAt,s.time+3.5);}
+   pushEvent(s,{type:'switchOff',car:by,x,y,z});
   }else{
    // Let hitProp award a shutter's ordinary supply and mark its true
    // collision footprint as broken. A blast and a ram cannot pay twice.
@@ -921,14 +946,14 @@ function hitProp(s,p,n,vx,vy,onDetonate){if(p.broken||p.kind==='wall'||p.kind===
     if(p.model==='hydrant')c.burning=0;
     hit.push(c.id);
    }
-   s.events.push({type:'signalTrap',car:by,x,y,z,hit,opened:opened?door.name:''});
+   pushEvent(s,{type:'signalTrap',car:by,x,y,z,hit,opened:opened?door.name:''});
   }
   return;
  }
  if(p.feature==='setpiece'){
   burst(s,x,y,'#ffaa38',34);
   if(!s.sprint)s.pickups.push({x:x+38,y,kind:'repair',permanent:false,ready:0,...(p.baseZ?{z:p.baseZ}:{})});
-  s.events.push({type:'setpiece',x,y,trigger:p.trigger,name:p.name,by:onDetonate?.by});
+  pushEvent(s,{type:'setpiece',x,y,trigger:p.trigger,name:p.name,by:onDetonate?.by});
   if(p.trigger==='wheel'&&!s.sprint)s.hazards.push({kind:'wheel',x,y,z:p.baseZ||0,vx:210,vy:115,r:58,life:14,trail:0});
   return;
  }
@@ -994,7 +1019,7 @@ function metalImpact(s,c,other,speed,kind,canRoll,ux,uy,pointX=c.x+ux*20,pointY=
 function metalWall(s,c,speed,nx,ny){
  if(!s.night||speed<130||c.metalWallAt>s.time-.45||!metalImpact(s,c,null,speed,'wall',false,-nx,-ny))return;
  c.metalWallAt=s.time;
- if(speed>=180)s.events.push({type:'metalWall',kind:'wall',at:s.time,car:c.id,wall:'wall',
+ if(speed>=180)pushEvent(s,{type:'metalWall',kind:'wall',at:s.time,car:c.id,wall:'wall',
   speed,x:c.x,y:c.y,air:c.flight>0||(c.z||0)-(c.roadZ||0)>14});
 }
 function metalPair(s,a,b,v,share,nx,ny,pointX,pointY,sideA,sideB){
@@ -1009,7 +1034,7 @@ function metalPair(s,a,b,v,share,nx,ny,pointX,pointY,sideA,sideB){
  const roll=v>245&&(kind==='t-bone'||airborne);
  const hitA=metalImpact(s,a,b,v,kind,roll&&share<.42,nx,ny,pointX,pointY);
  const hitB=metalImpact(s,b,a,v,kind,roll&&share>.58,-nx,-ny,pointX,pointY);
- if(v>=180&&(hitA||hitB))s.events.push({type:'metalImpact',at:s.time,a:a.id,b:b.id,speed:v,kind,air:airborne,
+ if(v>=180&&(hitA||hitB))pushEvent(s,{type:'metalImpact',at:s.time,a:a.id,b:b.id,speed:v,kind,air:airborne,
   x:(a.x+b.x)*.5,y:(a.y+b.y)*.5,roll:a.metal?.rollStarted===s.time||b.metal?.rollStarted===s.time});
 }
 
@@ -1102,7 +1127,7 @@ function rivalStyle(spec){
  return 'Survivor';
 }
 function fillGrid(s,spots,history,count){
- const fixed=c=>!c.id||c.rivalName||c.vendetta||c.id===s.rematch||c.id===s.invited;
+ const fixed=c=>isHuman(s,c.id)||c.rivalName||(!s.humans&&(c.vendetta||c.id===s.rematch||c.id===s.invited));
  const pinned=s.cars.filter(fixed),reserved=new Set(pinned.map(c=>c.type));
  // Start at the arena's rotating guest. Stable sorting keeps its order for
  // unseen cars, including any new arrivals since the last save.
@@ -1131,6 +1156,7 @@ function fillGrid(s,spots,history,count){
   const house=!guests.length,type=house?s.cars[0].type:guests.shift(),[x,y,a]=spot,spec=GARAGE[type],z=floorAt(s,x,y);
   const c={...s.cars[0],id:s.cars.length,type,spec,x,y,a,z,roadZ:z,hp:spec.hp,maxHp:spec.hp};
   for(const key of ['paint','plate','glow','flame','horn','wrap','fit'])delete c[key];
+  delete c.rivalName;
   if(house)Object.assign(c,{house:true,rivalName:'Pace Car',paint:'#eef2ec',glow:'#ff9028',plate:'PACE'});
   s.cars.push(c);
  }
@@ -1142,7 +1168,7 @@ function fillGrid(s,spots,history,count){
 function setupMatch(s,count,returns,bounties=true,history,rematch,guest){
  // Hold a seat for the driver who ended the player's last run here. They
  // keep their normal tactics. Only a grudge takes up a hunter slot.
- if(Number.isInteger(rematch)&&GARAGE[rematch]){
+ if(!s.humans&&Number.isInteger(rematch)&&GARAGE[rematch]){
   let rival=s.cars.find(c=>c.id&&c.type===rematch);
   if(!rival){
    rival=s.cars.slice().reverse().find(c=>c.id&&!c.vendetta&&!c.rivalName);
@@ -1151,7 +1177,7 @@ function setupMatch(s,count,returns,bounties=true,history,rematch,guest){
   }
   if(rival)s.rematch=rival.id;
  }
- if(Number.isInteger(guest)&&GARAGE[guest]&&guest!==s.cars[0].type){
+ if(!s.humans&&Number.isInteger(guest)&&GARAGE[guest]&&guest!==s.cars[0].type){
   let seat=s.cars.find(c=>c.id&&c.type===guest);
   if(!seat){
    seat=s.cars.slice().reverse().find(c=>c.id&&!c.vendetta&&!c.rivalName&&c.id!==s.rematch);
@@ -1181,7 +1207,7 @@ function setupMatch(s,count,returns,bounties=true,history,rematch,guest){
    }
   }
  }
- if(rivals&&Number.isInteger(guest)&&GARAGE[guest]&&!s.invited&&guest!==s.cars[0].type){
+ if(!s.humans&&rivals&&Number.isInteger(guest)&&GARAGE[guest]&&!s.invited&&guest!==s.cars[0].type){
   const seat=s.cars.find(c=>c.id&&c.type===guest)||s.cars[5];
   if(seat){
    const spec=GARAGE[guest];
@@ -1196,7 +1222,7 @@ function setupMatch(s,count,returns,bounties=true,history,rematch,guest){
  // Statistics belong to drivers. A wreck replaces the car, never the driver.
  const drivers=s.cars.map(()=>({dealt:0,kos:0,crowns:0,paybacks:0,heat:0,foe:null}));
  s.matchRules={count:s.cars.length,returns,spots,drivers,bounties,nextCrown:7};
- if(rivals)s.matchRules.rivals=rivals;
+ if(rivals&&!s.humans)s.matchRules.rivals=rivals;
  if(returns){
   for(const c of s.cars)c.returns=returns;
   s.matchRules.fresh=s.cars.map(c=>({...c}));
@@ -1207,7 +1233,7 @@ const contender=c=>c.hp>0||!!c.backAt;
 function contestHit(s,victim,by,loss,kind){
  const rules=s.matchRules,driver=rules.drivers[by];
  if(!driver||rules.done||by===victim.id)return;
- if(s.night&&loss>0&&by>0&&victim.id>0&&kind!=='burn'){
+ if(s.night&&!s.humans&&loss>0&&by>0&&victim.id>0&&kind!=='burn'){
   const pair=s.night.pact;
   if(pair&&pair.until>s.time&&!pair.broken&&
      (pair.car===by&&pair.ally===victim.id||pair.ally===by&&pair.car===victim.id))
@@ -1217,7 +1243,7 @@ function contestHit(s,victim,by,loss,kind){
  if(victim.hp)return;
  driver.kos++;
  // Only another rival can start a feud. Player grudges are tracked separately.
- if(rules.rivals&&by>0&&victim.id&&!victim.house&&!s.cars[by].house){
+ if(rules.rivals&&!s.humans&&by>0&&victim.id&&!victim.house&&!s.cars[by].house){
   const feuds=rules.rivals.feuds,winner=s.cars[by].type;
   if(feuds[winner]===victim.type)delete feuds[winner];
   feuds[victim.type]=winner;
@@ -1234,9 +1260,10 @@ function contestHit(s,victim,by,loss,kind){
 // claimant. A crown on a wrecked car never follows it through a respawn.
 function crownTick(s,field){
  const rules=s.matchRules,drivers=rules.drivers;
+ const active=s.humans?field>2:contender(s.cars[0]);
  if(s.crown){
   const marked=s.cars[s.crown.id],held=marked.hp>0&&s.time>=s.crown.end;
-  if(marked.hp&&!held&&field>2&&contender(s.cars[0]))return;
+  if(marked.hp&&!held&&field>2&&active)return;
   const winner=held?marked:s.cars[rules.claim];
   if(winner?.hp>0){
    drivers[winner.id].crowns++;
@@ -1247,14 +1274,15 @@ function crownTick(s,field){
   rules.lastCrown=marked.id;rules.nextCrown=s.time+9;
   delete rules.claim;delete s.crown;
  }
- if(field<=2||!contender(s.cars[0])||s.time<rules.nextCrown)return;
+ if(field<=2||!active||s.time<rules.nextCrown)return;
  // Give a new driver the spotlight each time. Don't mark a protected
  // respawn or expose a cloaked car. Wait for a hit in a quiet opening.
  const eligible=s.cars.filter(c=>c.hp>0&&!(c.safeUntil>s.time||c.cloak>0)&&drivers[c.id].heat>0);
  if(!eligible.length){rules.nextCrown=s.time+.5;return;}
  // Leave out anybody too far off to reach in time, as long as a nearer rival
  // could wear it. Across the map a crown is only a timer on the dash.
- const p=s.cars[0],near=eligible.filter(c=>Math.hypot(c.x-p.x,c.y-p.y)<3500),pool=near.some(c=>c.id)?near:eligible;
+ const people=s.humans?s.cars.filter(c=>c.hp>0&&isHuman(s,c.id)):[s.cars[0]];
+ const near=eligible.filter(c=>people.some(p=>Math.hypot(c.x-p.x,c.y-p.y)<3500)),pool=near.some(c=>s.humans||c.id)?near:eligible;
  pool.sort((a,b)=>Number(a.id===rules.lastCrown)-Number(b.id===rules.lastCrown)||drivers[b.id].heat-drivers[a.id].heat);
  const c=pool[0];
  for(const d of drivers)d.heat=0;
@@ -1276,7 +1304,9 @@ function advanceMatch(s){
  if(rules.done&&!s.watching)return;
  for(const c of s.cars)if(c.backAt&&s.time>=c.backAt){
   const spot=gridSpot(s,rules.spots);if(!spot)continue;
-  const [x,y,heading]=spot,a=Number.isFinite(heading)?heading:Math.atan2(s.cars[0].y-y,s.cars[0].x-x),z=floorAt(s,x,y);
+  const [x,y,heading]=spot,b=bounds(s);
+  const cx=s.humans?(b.left+b.right)/2:s.cars[0].x,cy=s.humans?(b.top+b.bottom)/2:s.cars[0].y;
+  const a=Number.isFinite(heading)?heading:Math.atan2(cy-y,cx-x),z=floorAt(s,x,y);
   s.cars[c.id]={...rules.fresh[c.id],x,y,a,z,roadZ:z,vx:0,vy:0,returns:c.returns,safeUntil:s.time+2};
   if(s.stopLines)s.stopLines=s.stopLines.filter(line=>line.owner!==c.id);
   s.remotes=s.remotes.filter(m=>m.owner!==c.id);
@@ -1288,11 +1318,11 @@ function advanceMatch(s){
  const field=s.cars.filter(contender);
  if(rules.bounties)crownTick(s,field.length);
  for(const d of rules.drivers)if(d.foe!==null&&!contender(s.cars[d.foe]))d.foe=null;
- if(!s.duel&&field.length===2&&contender(s.cars[0])){
+ if(!s.duel&&field.length===2&&(s.humans||contender(s.cars[0]))){
   s.duel={id:field[1].id,at:s.time};
   event(s,'showdown',field[1].x,field[1].y,field[1].id);
  }
- if(!contender(s.cars[0])||field.length===1&&s.cars[0].hp>0){
+ if(s.humans?field.length<=1:(!contender(s.cars[0])||field.length===1&&s.cars[0].hp>0)){
   rules.done=true;rules.finishedAt=s.time;rules.left=field.length;
  }
 }
@@ -1302,6 +1332,13 @@ function outcome(s){if(s.explore)return null;
  if(s.rush)return !s.cars[0].hp?'loss':s.wave===s.bossLine.length&&!s.cars[1].hp?'win':null;
  if(s.onslaught)return s.cars[0].hp<=0?'loss':null;
  const alive=s.cars.filter(contender);
+ if(s.humans){
+  if(alive.length>1)return null;
+  if(!alive.length){s.mpWinner=null;return 'draw';}
+  if(alive[0].backAt)return null;
+  s.mpWinner=alive[0].id;
+  return 'done';
+ }
  if(!alive.length)return 'draw';
  if(!contender(s.cars[0]))return 'loss';
  if(s.cars[0].backAt)return null;
@@ -1410,13 +1447,14 @@ function hairpinExit(s,c,a){
 // A full-map match opens gently on Easy and Normal. Rivals start on each other,
 // and only a car the player has just hit, or one with a grudge, comes for them.
 function welcome(s){
- const calm=s.full&&!s.onslaught&&SKILLS[s.skill]?.calm;
+ const calm=!s.humans&&s.full&&!s.onslaught&&SKILLS[s.skill]?.calm;
  return !calm||s.time>=calm*3?3:s.time<calm?0:1;
 }
 // Keep one rival in pursuit when a long run separates the field.
 // Pick the best intercept each second. The others can finish their own
 // fights. Cars still use the same top speeds and boost costs as the player.
 function assignChase(s){
+ if(s.humans)return;
  const p=s.cars[0];
  if(!p.hp||s.time<s.checkChase)return;
  if(!welcome(s)){s.chaser=-1;return;}
@@ -1450,6 +1488,7 @@ function intercept(s,c,t){
 // Choose who may hunt the player. Favor cars already in the chase, the pursuer
 // assigned above and anyone the player has just hit, so a fight never goes cold.
 function assignHunters(s){
+ if(s.humans)return;
  const base=SKILLS[s.skill]?.hunters??3;
  const cap=s.onslaught?(s.skill==='easy'?(s.wave>=7?3:s.wave>=4?2:1):s.skill==='normal'?(s.wave>=7?3:2):base):base;
  if(cap>=3){s.hunters=null;return;}
@@ -1484,7 +1523,8 @@ function nightField(s){
  if(!n||!s.matchRules||s.matchRules.done||s.onslaught||s.rush||s.fuse||s.explore)return;
  const legal=c=>c?.hp>0&&!(c.safeUntil>s.time||c.cloak>0);
  const p=n.pact;
- if(p&&(p.until<=s.time||![p.car,p.ally,p.target].every(i=>legal(s.cars[i]))))breakPact(s,p.until<=s.time?'time':'out');
+ if(s.humans&&p)breakPact(s,'out');
+ else if(p&&(p.until<=s.time||![p.car,p.ally,p.target].every(i=>legal(s.cars[i]))))breakPact(s,p.until<=s.time?'time':'out');
  if(n.until>s.time)return;
  n.until=s.time+1.2;
  const drivers=s.matchRules.drivers;
@@ -1504,7 +1544,7 @@ function nightField(s){
   }
   if(n.pact&&n.pact.target!==next)breakPact(s,'lead');
  }
- if(next<0||field.length<4||n.pact||s.boss||s.time<(n.nextPact||0))return;
+ if(s.humans||next<0||field.length<4||n.pact||s.boss||s.time<(n.nextPact||0))return;
  // No new hunter slots. Respect an active vendetta, cloak and opening grace.
  const eligible=c=>c.id&&c.id!==next&&!(c.nightRevenge?.until>s.time)&&
   (next?!(c.vendetta||c.id===s.chaser):s.skill!=='easy'&&(!s.hunters||s.hunters.includes(c.id)));
@@ -1555,18 +1595,18 @@ function lastSeen(s,c,q){
 }
 function opponent(s,c){
  // A grudge uses one of the allowed hunter slots, even at long range.
- const eligible=!s.hunters||s.hunters.includes(c.id);
- if(!allies(s,0,c.id)&&!protectedCar(s,s.cars[0])&&(c.vendetta||s.full&&c.id===s.chaser)&&(!s.vendetta||eligible)&&s.cars[0].hp&&!(s.cars[0].cloak>0&&Math.hypot(s.cars[0].x-c.x,s.cars[0].y-c.y)>95)&&!(s.element&&hidden(s,s.cars[0],Math.hypot(s.cars[0].x-c.x,s.cars[0].y-c.y))))return s.cars[0];
+ const eligible=s.humans||!s.hunters||s.hunters.includes(c.id);
+ if(!s.humans&&!allies(s,0,c.id)&&!protectedCar(s,s.cars[0])&&(c.vendetta||s.full&&c.id===s.chaser)&&(!s.vendetta||eligible)&&s.cars[0].hp&&!(s.cars[0].cloak>0&&Math.hypot(s.cars[0].x-c.x,s.cars[0].y-c.y)>95)&&!(s.element&&hidden(s,s.cars[0],Math.hypot(s.cars[0].x-c.x,s.cars[0].y-c.y))))return s.cars[0];
  const distance=q=>Math.hypot(q.x-c.x,q.y-c.y);
  const enemy=q=>q.id!==c.id&&q.hp>0&&!allies(s,c.id,q.id)&&!protectedCar(s,q);
  const visible=s.cars.filter(q=>enemy(q)&&!hidden(s,q,distance(q)));
  let pool=visible.length?visible:s.cars.filter(enemy);
- if(!eligible&&(pool.length>1||s.vendetta))pool=pool.filter(q=>q.id);
- if(s.vendetta&&advanced(s)&&s.cars[0].cloak>0&&distance(s.cars[0])>95)pool=pool.filter(q=>q.id);
+ if(!s.humans&&!eligible&&(pool.length>1||s.vendetta))pool=pool.filter(q=>q.id);
+ if(!s.humans&&s.vendetta&&advanced(s)&&s.cars[0].cloak>0&&distance(s.cars[0])>95)pool=pool.filter(q=>q.id);
  // Pursue a nearby bounty when both choices are viable. Keep hunter
  // limits, the opening grace period and a grudge's priority intact.
- const nemesis=s.matchRules?.rivals?.feuds[c.type];
- const night=s.night,pact=night?.pacts?.[c.id];
+ const nemesis=s.humans?undefined:s.matchRules?.rivals?.feuds[c.type];
+ const night=s.night,pact=s.humans?null:night?.pacts?.[c.id];
  const pactLive=pact&&!pact.broken&&pact.until>s.time;
  const partner=pact?.car===c.id?s.cars[pact.ally]:pact?.ally===c.id?s.cars[pact.car]:null;
  const leader=night&&s.cars[night.leader];
@@ -1615,7 +1655,7 @@ function kickback(s,c,speed,nx,ny,x,y){
  const corner=nx&&ny,normal=corner?Math.SQRT1_2:.35,tangent=corner?0:sign*Math.sqrt(1-normal*normal);
  c.vx=(nx*normal-ny*tangent)*mag;c.vy=(ny*normal+nx*tangent)*mag;
  c.a=Math.atan2(c.vy,c.vx);c.x=x;c.y=y;c.tiltWindow=0;
- if(!c.id&&s.tricks&&!s.mutators?.bumper){charge(s,c);ext.LCRAirwaves.rebound(s);}
+ if(!s.humans&&!c.id&&s.tricks&&!s.mutators?.bumper){charge(s,c);ext.LCRAirwaves.rebound(s);}
  c.boost=Math.min(100,c.boost+18);event(s,'tiltRebound',x,y,c.id);
  Object.assign(s.events.at(-1),{nx,ny,angle:c.a,tangent:sign,magnitude:mag});
  return true;
@@ -1833,7 +1873,7 @@ function ramForecast(s,c,t){
  if(v<=105||!sameStreet(c,t)||t.safeUntil>s.time+run||allies(s,c.id,t.id))return {dealt:0,taken:0,commit:false};
  const mod=(p,q)=>(advanced(s)&&p.shield>run?.25:1)*(advanced(s)&&p.juggernaut>run?.55:1)*
   (advanced(s)&&p.spotted>run?1.25:1)*(s.mutators?.glass?1.5:1)*(s.race?.5:1)*
-  (p.id===0?(SKILLS[s.skill]?.hurt??1):1)*(1+.35*perk(s,q,'bumper'));
+  (!s.humans&&p.id===0?(SKILLS[s.skill]?.hurt??1):1)*(1+.35*perk(s,q,'bumper'));
  const dealt=ramLoss(s,c,t,v,share,c.cloak>run)*mod(t,c);
  const taken=ramLoss(s,t,c,v,1-share,t.cloak>run)*mod(c,t);
  const finish=dealt>=t.hp,commit=taken<c.hp&&share>=.42&&(finish||
@@ -1862,7 +1902,7 @@ function ai(s,c){
   else if(s.time<c.reckoning)return {gas:0,steer:0};
   else if(s.time<c.reckoning+.68)return {gas:1,boost:true,steer:0};
   else delete c.reckoning;
- }else if(c.vendetta&&c.heat>=2&&!nearest.id&&s.time>=(c.nextCharge||2)&&!c.empStall&&!c.frozen&&
+ }else if(!s.humans&&c.vendetta&&c.heat>=2&&!nearest.id&&s.time>=(c.nextCharge||2)&&!c.empStall&&!c.frozen&&
     !c.tow&&!c.windup&&!c.chargeUp&&d>142&&d<397&&Math.abs(gap(face,c.a))<.15&&
     sameStreet(c,nearest)&&!lineBlocked(s,c.x,c.y,nearest.x,nearest.y)){
   c.reckoning=s.time+1.05;c.nextCharge=s.time+(c.heat>=3?6:9);
@@ -2174,6 +2214,7 @@ function layMine(s,c,ux,uy,offset,life,kind){
  s.mines.push({x,y,owner:c.id,life,...(kind?{kind}:{}),...(z?{z}:{})});
 }
 function step(s,inputs,dt,onImpact){
+ if(s.humans&&onImpact){const raw=onImpact;onImpact=rec=>raw({...rec,eid:nextEid(s)});}
  const {left,right,top,bottom}=bounds(s);
  // Stop lines are brief, single-use hazards. Drivers cross each one once,
  // on its deck, and a jump passes over it.
@@ -2191,11 +2232,11 @@ function step(s,inputs,dt,onImpact){
   if(hp<=c.hp)return;
   if(s.panels&&kind!=='burn'&&kind!=='overtime'&&kind!=='slag')ext.LCRPanels.hit(s,c,sx,sy,hp-c.hp,kind);
   if(!c.hp){
-   if(c.id===0&&s.tricks)s.tricks.armed=null;
+   if(!s.humans&&c.id===0&&s.tricks)s.tricks.armed=null;
    if(s.race)ext.LCRRace.wreck(s,c,credited?by:-1);
    if(s.convoy)ext.LCRTraffic.wreck(s,c,credited?by:-1);
   }
-  if(by===0&&credited&&s.tricks)ext.LCRAirwaves.hit(s,c,kind,reverseRam,projectile);
+  if(!s.humans&&by===0&&credited&&s.tricks)ext.LCRAirwaves.hit(s,c,kind,reverseRam,projectile);
  }
  function environment(c,n,kind,speed,sx=c.x,sy=c.y){
   const hp=c.hp;
@@ -2216,12 +2257,12 @@ function step(s,inputs,dt,onImpact){
   if(advanced(s)&&victim.spotted>0&&amount>0){
    amount*=1.25;
   }
-  if(s.skill&&by>=0&&by!==victim.id){
+  if(s.skill&&!s.humans&&by>=0&&by!==victim.id){
    if(victim.id===0)amount*=(SKILLS[s.skill]?.hurt??1)*(s.perks?1+Math.min(.5,.06*Math.max(0,s.wave-6)):1);
    else if(by===0)victim.grudge=s.time+4;
   }
   if(s.mutators?.glass&&amount>0)amount*=1.5;
-  if(by===0&&victim.id&&kind==='ram'&&s.perks){
+  if(!s.humans&&by===0&&victim.id&&kind==='ram'&&s.perks){
    amount*=1+.35*perk(s,s.cars[0],'bumper');
    if(perk(s,s.cars[0],'hotrod')&&!(victim.shield>0)&&!(victim.juggernaut>0)){
     if(victim.frozen>0&&perk(s,s.cars[0],'thermal'))thermalShock(victim);
@@ -2238,7 +2279,7 @@ function step(s,inputs,dt,onImpact){
   if(s.mutators?.vampire&&by>=0&&by!==victim.id&&hp>0&&victim.hp===0){
    const killer=s.cars[by];if(killer?.hp>0)killer.hp=Math.min(killer.maxHp,killer.hp+35);
   }
-  if(s.perks){
+  if(s.perks&&!s.humans){
    const me=s.cars[0];
    if(by===0&&victim.id&&kind==='ram'&&me.hp>0&&perk(s,me,'leech'))me.hp=Math.min(me.maxHp,me.hp+.5*(hp-victim.hp));
    if(by===0&&victim.id&&hp>0&&victim.hp===0)spoils(victim);
@@ -2319,8 +2360,8 @@ function step(s,inputs,dt,onImpact){
  const sky=Impact.rules(s),wind=sky.gust?Impact.gust(s):null,shotsBefore=s.shots.length;
  if(wind&&wind.n!==s.gusts){s.gusts=wind.n;event(s,'gust',s.cars[0].x,s.cars[0].y,0);}
  if(s.air)Signal?.tick(s);
- if(s.full&&!s.explore&&!s.convoy&&!s.race){deliveries(s);assignChase(s);}
- if(s.skill&&!s.explore&&!s.fuse&&!s.convoy&&!s.race)assignHunters(s);
+ if(s.full&&!s.explore&&!s.convoy&&!s.race){deliveries(s);if(!s.humans)assignChase(s);}
+ if(s.skill&&!s.humans&&!s.explore&&!s.fuse&&!s.convoy&&!s.race)assignHunters(s);
  if(s.night)nightField(s);
  for(const c of s.cars){
   if(c.hp<=0){
@@ -2336,7 +2377,8 @@ function step(s,inputs,dt,onImpact){
    if(c.roofAt<=s.time){delete c.roofAt;event(s,'roofSlide',c.x,c.y,c.id,c.z||0);}
   }else if(c.spinOut){c.a+=c.spinOut*dt;c.spinOut*=Math.exp(-dt*3.5);if(Math.abs(c.spinOut)<.02)delete c.spinOut;}
   if(s.panels)ext.LCRPanels.tick(s,c,dt);
-  let q=rolling?{gas:0,steer:0}:s.fuse?(c.id?fuseDriver(s,c):{gas:inputs.gas,steer:inputs.steer,boost:inputs.boost,drift:inputs.drift}):c.id?(s.race||s.convoy?eventDriver(s,c):s.broadcast?ext.LCRTraffic.ai(s,c,ai(s,c)):ai(s,c)):inputs;
+  const human=isHuman(s,c.id),carIn=s.humans?(inputs&&inputs[c.id]||{}):(c.id===0?(inputs||{}):{});
+  let q=rolling?{gas:0,steer:0}:s.fuse?(human?{gas:carIn.gas,steer:carIn.steer,boost:carIn.boost,drift:carIn.drift}:fuseDriver(s,c)):human?carIn:(s.race||s.convoy?eventDriver(s,c):s.broadcast?ext.LCRTraffic.ai(s,c,ai(s,c)):ai(s,c));
   if(protectedCar(s,c)||s.race&&!ext.LCRRace.weaponsOpen(s))q={gas:q.gas,steer:q.steer,boost:q.boost,drift:q.drift,hop:q.hop};
   else if(s.panels&&ext.LCRPanels.jammed(c))q={...q,fire:false,rear:false};
   if(c.safeUntil&&(s.time>=c.safeUntil||q.fire||q.special||q.mine||q.freeze||q.rear))delete c.safeUntil;
@@ -2404,7 +2446,7 @@ function step(s,inputs,dt,onImpact){
   const regenRate=(c.spotted>0?8.5:17)*(1+.4*perk(s,c,'tank'))*(sky.boost||1);
   if(sky.sight&&boosting)c.seenUntil=s.time+1.2;
   c.boost=clamp(c.boost+dt*(boosting?(od?0:-43):regenRate),0,100);
-  const holding=!c.id&&inputs.holdBrake&&mq.gas<0;
+  const holding=human&&carIn.holdBrake&&mq.gas<0;
   const travel=c.vx*Math.cos(c.a)+c.vy*Math.sin(c.a);
   const reverse=!holding&&mq.gas<-.1&&travel<22?-1:1;
   const steer=mq.steer||0,handbrake=mq.drift&&!air&&!frozen,entry=handbrake&&!c.handbrake;
@@ -2412,7 +2454,7 @@ function step(s,inputs,dt,onImpact){
   // A deliberate reverse handbrake turn pivots around the front tires.
   // Hold the existing world velocity through the pivot so the exit is
   // forward. Releasing the brake early lets the driver catch it partway.
-  if(entry&&!holding&&travel< -66&&Math.abs(steer)>.45&&!c.id&&!rolling){
+  if(entry&&!holding&&travel< -66&&Math.abs(steer)>.45&&human&&!rolling){
    c.pivot={start:s.time,from:c.a,sign:-Math.sign(steer),duration:.45+.13*spec.mass};
   }
   if(c.pivot&&(!handbrake||rolling||c.empStall>0))delete c.pivot;
@@ -2422,7 +2464,7 @@ function step(s,inputs,dt,onImpact){
    c.a=pivot.from+Math.PI*pivot.sign*t*t*(3-2*t);
    if(t===1)delete c.pivot;
   }else{
-   c.a+=turnInput(c,mq,speed,dt,air,inputs.analog,travel)*spec.turn*(.46+Math.min(speed/160,.54))*dt*reverse*(air?1.05:1);
+   c.a+=turnInput(c,mq,speed,dt,air,carIn.analog,travel,human)*spec.turn*(.46+Math.min(speed/160,.54))*dt*reverse*(air?1.05:1);
   }
   const [ux,uy]=dir(c.a),forward=c.vx*ux+c.vy*uy;
   const hardBrake=c.type===3&&mq.gas<0&&forward>22;
@@ -2452,7 +2494,7 @@ function step(s,inputs,dt,onImpact){
    c.airPitch=clamp((c.airPitch||0)+(mq.gas||0)*dt*.58,-.72,.72);
   }else c.airPitch=(c.airPitch||0)*Math.exp(-dt*5.5);
   if(!air&&!(c.deck>=0))for(const z of s.zones)if(Math.hypot(c.x-z.x,c.y-z.y)<z.r+18){c.vx*=Math.pow(.14,dt);c.vy*=Math.pow(.14,dt);}
-  if(!c.id&&s.tricks)ext.LCRAirwaves.drive(s,boosting);
+  if(!s.humans&&!c.id&&s.tricks)ext.LCRAirwaves.drive(s,boosting);
   if(wind?.force&&!(c.safeUntil>s.time)&&!(c.deck>=0)){
    // Mostly sideways. Along the road it is only a stiff breeze.
    const push=wind.force*300*dt*(air?.45:1)/Math.sqrt(spec.mass),side=(Math.sin(wind.a)*ux-Math.cos(wind.a)*uy)*push,along=(Math.cos(wind.a)*ux+Math.sin(wind.a)*uy)*push*.22;
@@ -2512,8 +2554,8 @@ function step(s,inputs,dt,onImpact){
    const shutter=p.feature==='shutter';
    if(shutter&&Math.abs(p.across?c.vy:c.vx)>=178)hitProp(s,p,p.hp,c.vx,c.vy,det);
    else if(speed>95)hitProp(s,p,(speed-75)*.24*spec.mass*(ramb?2.2:c.juggernaut>0?1.5:1),c.vx,c.vy,det);
-   if(shutter&&!p.broken&&!c.id&&!(p.hintUntil>s.time)){
-    event(s,'shutterHint',c.x,c.y,0);p.hintUntil=s.time+4;
+   if(shutter&&!p.broken&&human&&!(p.hintUntil>s.time)){
+    event(s,'shutterHint',c.x,c.y,c.id);p.hintUntil=s.time+4;
    }
    if(!p.broken){
     if(c.type===9&&c.tiltWindow>0&&!(c.empStall>0)&&!(c.frozen>0)){
@@ -2569,7 +2611,7 @@ function step(s,inputs,dt,onImpact){
     const skill=allies(s,0,c.id)?'normal':s.skill;
     botDelay=skill==='hard' ? .25 : skill==='easy' ? .35 : .30;
    }
-   c.cool=(advanced(s)?(power?.37:gunDelay[c.type])+(c.id?botDelay:0):power?.32:.26+(c.id?.23:0))*(od?.68:1);
+   c.cool=(advanced(s)?(power?.37:gunDelay[c.type])+(isHuman(s,c.id)?0:botDelay):power?.32:.26+(isHuman(s,c.id)?0:.23))*(od?.68:1);
    // Only the player's forward bullets get a small correction at launch.
    // The car keeps its heading, and rear fire and Breakers stay manual.
    const heading=shotHeading(s,c,breaker?'breaker':gun);
@@ -2631,7 +2673,7 @@ function step(s,inputs,dt,onImpact){
   if(q.special&&!s.sprint&&!s.fuse&&!s.explore&&!c.alt&&c.hp&&!frozen&&!stalled&&(c.type!==8||c.fareCharge>=1)){
    const oc=perk(s,c,'overclock');
    c.alt=oc?4.55:7;
-   if(!c.id&&s.tricks&&c.type!==5)ext.LCRAirwaves.special(s,speed);
+   if(!s.humans&&!c.id&&s.tricks&&c.type!==5)ext.LCRAirwaves.special(s,speed);
    if(c.type===0){if(advanced(s)){const nx=ox-uy*(q.steer<0?-16:16),ny=oy+ux*(q.steer<0?-16:16);if(!safePush(s,c,nx,ny)){c.x=ox;c.y=oy;}c.boost=Math.min(100,c.boost+20);if(oc)c.shield=Math.max(c.shield||0,1.2);}else{c.x=ox;c.y=oy;}c.a+=(q.steer<0?-1:1)*.52;c.vx+=-uy*(q.steer<0?-205:205);c.vy+=ux*(q.steer<0?-205:205);}
    if(c.type===1){const range=(advanced(s)?245:205)+(oc?60:0);const rivals=s.cars.filter(r=>(q.towId===undefined||q.towId===r.id)&&r.id!==c.id&&r.hp>0&&!immune(s,r,c.id)&&sameStreet(c,r)&&Math.hypot(r.x-c.x,r.y-c.y)<range&&!lineBlocked(s,c.x,c.y,r.x,r.y));const t=rivals.sort((a,b)=>Math.hypot(a.x-c.x,a.y-c.y)-Math.hypot(b.x-c.x,b.y-c.y))[0];if(t){const g=Math.max(1,Math.hypot(t.x-c.x,t.y-c.y));const pull=oc?460:350;t.vx+=(c.x-t.x)/g*pull;t.vy+=(c.y-t.y)/g*pull;strike(t,oc?24:12,c.id,c.x,c.y,'special');}else if(advanced(s))c.alt=1;}
    if(c.type===2){
@@ -2661,7 +2703,7 @@ function step(s,inputs,dt,onImpact){
    }
    if(c.type===5){
     c.ramBoost=oc?1.7:1.15;
-    if(!c.id&&s.tricks)ext.LCRAirwaves.special(s,speed);
+    if(!s.humans&&!c.id&&s.tricks)ext.LCRAirwaves.special(s,speed);
     c.vx+=ux*(oc?380:280);c.vy+=uy*(oc?380:280);
     burst(s,c.x,c.y,'#ffae42',16);event(s,'afterburn',c.x,c.y,c.id);
    }
@@ -2882,7 +2924,7 @@ function step(s,inputs,dt,onImpact){
   if(v>105&&!a.ram&&!b.ram){const ambA=advanced(s)&&a.cloak>0,ambB=advanced(s)&&b.cloak>0;
    if(ambA){a.cloak=0;event(s,'ambush',a.x,a.y,a.id);}
    if(ambB){b.cloak=0;event(s,'ambush',b.x,b.y,b.id);}
-   reverseRam=s.tricks&&!a.id&&a.type===10&&(a.vx+nx*contactImpulse/mA)*Math.cos(a.a)+(a.vy+ny*contactImpulse/mA)*Math.sin(a.a)<-50;
+   reverseRam=!s.humans&&s.tricks&&!a.id&&a.type===10&&(a.vx+nx*contactImpulse/mA)*Math.cos(a.a)+(a.vy+ny*contactImpulse/mA)*Math.sin(a.a)<-50;
    strike(b,ramLoss(s,a,b,v,share,ambA),a.id,a.x,a.y,'ram',share>=.5);
    reverseRam=false;
    strike(a,ramLoss(s,b,a,v,1-share,ambB),b.id,b.x,b.y,'ram',share<.5);a.ram=b.ram=advanced(s)?.55:.3;if(!a.id)shock(b,share<.5);burst(s,(a.x+b.x)*.5,(a.y+b.y)*.5,'#faca70',12,0,'panel',[a.id,b.id]);event(s,'ram',(a.x+b.x)*.5,(a.y+b.y)*.5,share>=.5?a.id:b.id);}
@@ -2917,7 +2959,7 @@ function step(s,inputs,dt,onImpact){
   // EMP neutralizes explosives before they move or detonate.
   if(shot.life<=0)continue;
   projectile=shot;
-  if(!shot.owner&&s.tricks)shot.firedAt??=s.time;
+  if(!s.humans&&!shot.owner&&s.tricks)shot.firedAt??=s.time;
   if(shot.lock!==undefined)guide(s,shot,dt);
   const floorZ=s.full&&Arenas.terrainAt?Arenas.terrainAt(s,shot.x,shot.y).z:0;
   if(shot.vz!==undefined&&!(shot.deck>=0))climbShot(s,shot,dt);
@@ -3036,7 +3078,7 @@ function step(s,inputs,dt,onImpact){
     }
    }
   });
-  if(s.perks&&!s.explore&&activeShow&&!s.show){
+  if(s.perks&&!s.humans&&!s.explore&&activeShow&&!s.show){
    const ev=s.events[s.events.length-1];
    if(ev?.type==='showEnd'&&ev.clean&&s.cars[0].hp>0&&perk(s,s.cars[0],'showman')){
     s.cars[0].hp=Math.min(s.cars[0].maxHp,s.cars[0].hp+25);
@@ -3105,7 +3147,7 @@ function step(s,inputs,dt,onImpact){
     s.waveTimer=2.4;
     s.cars[0].hp=Math.min(s.cars[0].maxHp,s.cars[0].hp+35);
     s.cars[0].boost=100;
-    s.events.push({type:'waveClear',car:0,x:s.cars[0].x,y:s.cars[0].y,wave:s.wave});
+    pushEvent(s,{type:'waveClear',car:0,x:s.cars[0].x,y:s.cars[0].y,wave:s.wave});
    }else{
     s.waveTimer-=dt;
     if(s.waveTimer<=0){
@@ -3142,24 +3184,21 @@ function step(s,inputs,dt,onImpact){
      // Supply Line packs rotate, so a long run sees every weapon.
      const packs=['rail','mortar','remote','seeker','napalm','scatter','weapon'].filter(k=>advanced(s)&&s.cars[0].seeker!==undefined||k==='weapon');
      for(let i=perk(s,s.cars[0],'crate');i>0&&!s.mutators?.bumper;i--){pickup(s.cars[0],packs[(s.wave+i*2)%packs.length]);s.cars[0].boost=100;}
-     s.events.push({type:'waveStart',car:0,x:s.cars[0].x,y:s.cars[0].y,wave:s.wave});
+     pushEvent(s,{type:'waveStart',car:0,x:s.cars[0].x,y:s.cars[0].y,wave:s.wave});
     }
    }
   }
  }
- for(const c of s.crumbs){c.life-=dt;c.x+=c.vx*dt;c.y+=c.vy*dt;c.vx*=Math.pow(.05,dt);c.vy*=Math.pow(.05,dt);
-  if(c.z!==undefined){
-   c.vz-=480*dt;c.z+=c.vz*dt;c.spin+=c.k*dt*2.8;
-   const low=1+(c.lies?floorAt(s,c.x,c.y)-c.baseZ:0);
-   if(c.z<low){c.z=low;c.vz=Math.abs(c.vz)*.31;c.vx*=.64;c.vy*=.64;}
-  }
- }s.crumbs=s.crumbs.filter(c=>c.life>0);
+ settle(s,dt);
  if(s.time>300&&!s.onslaught){for(const c of s.cars)if(c.hp>0)environment(c,dt*4,'overtime',0);}
  if(s.fuse)tickFuse(s);
  if(s.race)ext.LCRRace.tick(s,dt);
  if(s.convoy||s.broadcast)ext.LCRTraffic.tick(s,dt);
  if(s.matchRules&&!s.convoy&&!s.race)advanceMatch(s);
  if(s.broadcast&&!s.broadcast.done&&s.matchRules.done)ext.LCRTraffic.finishRadio(s);
+ // The road and the armor report jumps, landings and saves on their own.
+ // Number those too, or a friend's game never hears of them.
+ if(s.humans)for(const e of s.events)if(e.eid===undefined)e.eid=nextEid(s);
 }
-return {WIDTH,HEIGHT,bounds,easeIn,GARAGE,ARENAS,SKILLS,MUTATORS,WEAPONS,PERKS,RARES,BOSSES,bossForWave,perkOffer,takePerk,energyCost,shieldWait,canPopShield,create,stockArena,startRush,startFuse,setupMatch,step,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,triggerWeapon,remoteDanger,shotGun,shotAge,gunColor,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep,shotHeading,coverBetween,allies,ramForecast,Dynamics,Weather:Impact};
+return {WIDTH,HEIGHT,bounds,easeIn,GARAGE,ARENAS,SKILLS,MUTATORS,WEAPONS,PERKS,RARES,BOSSES,bossForWave,perkOffer,takePerk,energyCost,shieldWait,canPopShield,create,stockArena,startRush,startFuse,setupMatch,step,settle,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,triggerWeapon,remoteDanger,shotGun,shotAge,gunColor,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep,shotHeading,coverBetween,allies,ramForecast,Dynamics,Weather:Impact};
 });

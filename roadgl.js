@@ -2599,7 +2599,7 @@ function pipeline(gl){
   activeReflectionReach=distance;reached=looks.length;
   for(const u of looks)if(u.reflectionReach){gl.useProgram(u.p);gl.uniform1f(u.reflectionReach,distance);}
  }
- function begin({ctx,w,h,f,cx,cy,F,sp,cp,cam,s,boosting,lights,storm,calm,pressure=0,photo=false,dt=0,time=0,dim=0,mode=''}){
+ function begin({ctx,w,h,f,cx,cy,F,sp,cp,cam,s,boosting,lights,storm,calm,pressure=0,photo=false,dt=0,time=0,dim=0,mode='',me=s.cars[0]}){
   view.pressure=photo?0:Math.max(0,Math.min(2,Number.isFinite(pressure)?pressure:0));
   view.reflectionReach=reflectionBudget(view.pressure,photo);
   const output=ctx.canvas;
@@ -2636,7 +2636,7 @@ function pipeline(gl){
   air=moodOf(s);paintSky(venue,hour);
   rush=calm||mode==='photo'||mode==='garage'?0:rush+((boosting?1:0)-rush)*Math.min(1,dt*7);
   if(rush<.004)rush=0;
-  const p0=s.cars[0],hpFrac=p0&&p0.maxHp?p0.hp/p0.maxHp:1,lowA=!calm&&mode==='playing'&&p0?.hp>0&&hpFrac<.25?(1-hpFrac/.25)*(.65+.35*Math.sin(time*7)):0;
+  const p0=me,hpFrac=p0&&p0.maxHp?p0.hp/p0.maxHp:1,lowA=!calm&&mode==='playing'&&p0?.hp>0&&hpFrac<.25?(1-hpFrac/.25)*(.65+.35*Math.sin(time*7)):0;
   mood[0]=lowA;
   mood[1]=!calm&&mode==='playing'&&p0?.cloak>0?Math.min(1,p0.cloak/.4):0;
   mood[2]=!calm&&mode==='playing'&&p0?.overdrive>0?Math.min(1,p0.overdrive/.5):0;
@@ -3077,8 +3077,8 @@ function pipeline(gl){
     for(const i of s.air.active)if(s.props[i]?.model)get('signal-'+s.props[i].model);
     get('signal-cassette');get('signal-beacon');
    },
-   waiting(list,s){
-    const player=s.cars[0];
+   waiting(list,s,me=0){
+    const player=s.cars[me]||s.cars[0];
     const assets=list===fixed&&sectors?sectors.assets(player.x,player.y):list;
     let loading=false;
     for(const o of assets){
@@ -3249,11 +3249,11 @@ function pipeline(gl){
  }
  // True while anything this level shows is still on its way. A file that is
  // lost sets its name to 0 in index.html, so only `undefined` means it may come.
- function waiting(s){
+ function waiting(s,me){
   return root.LCRMaterials===undefined||matLoaded&&!fine&&!matFailed||
    root.LCREffects===undefined||!!films?.waiting()||
    !!garage?.waiting(carTypes(s))||fetchAirport(s)||
-   !!s.full&&(root.LCRPropModels===undefined||root.LCRYardModels===undefined||resident!==s.mapName||!!stock?.waiting(standing,s)||!!stock?.waiting(root.LCRProps?.layout(s)||[],s));
+   !!s.full&&(root.LCRPropModels===undefined||root.LCRYardModels===undefined||resident!==s.mapName||!!stock?.waiting(standing,s,me)||!!stock?.waiting(root.LCRProps?.layout(s)||[],s,me));
  }
  function progress(s){
   const total=s.full?4:3;
@@ -3343,10 +3343,10 @@ root.LCRRoad={
  // True once this machine has turned out to draw the simple Canvas picture.
  plain(){return lost;},
  // False on Canvas and older cards, which draw the plain shapes anyway.
- waiting(s){
+ waiting(s,me){
   if(lost)return false;
   if(!renderer)return root.LCRMaterials===undefined||root.LCREffects===undefined||carsComing(s)||fetchAirport(s)||(!!s.full&&(root.LCRPropModels===undefined||root.LCRYardModels===undefined));
-  return !!renderer.waiting(s);
+  return !!renderer.waiting(s,me);
  },
  progress(s){
   if(lost)return [s.full?4:3,s.full?4:3];

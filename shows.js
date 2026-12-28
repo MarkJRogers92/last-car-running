@@ -34,7 +34,9 @@ const inside=(s,x,y,m)=>{const b=s.bounds;return x>b.left+m&&x<b.right-m&&y>b.to
 const walled=(s,x,y,m)=>s.props.some(p=>!p.broken&&(p.kind==='wall'||p.kind==='fountain')&&x>p.x-m&&x<p.x+p.w+m&&y>p.y-m&&y<p.y+p.h+m);
 
 function begin(s,api){
- const plan=planOf(s),p=s.cars[0],q={kind:plan.kind,from:s.time,at:s.time+plan.warn,hurt:[],hits:{}};
+ const plan=planOf(s),alive=living(s),p=s.humans?alive[Math.floor(rnd(s)*alive.length)]:s.cars[0];
+ if(!p)return false;
+ const q={kind:plan.kind,from:s.time,at:s.time+plan.warn,hurt:[],hits:{}};
  const lead=ahead(p,plan.warn*.5);
  q.x=clamp(lead.x,s.bounds.left+150,s.bounds.right-150);q.y=clamp(lead.y,s.bounds.top+150,s.bounds.bottom-150);
  if(q.kind==='eruption')Object.assign(q,{marks:[],left:13,due:q.at-BOMB.fall,until:q.at+9});
@@ -122,7 +124,16 @@ function place(q){
 // Where the next rock or container comes down: on the player, on a rival, or
 // somewhere between them.
 function target(s,i,t){
- const p=s.cars[0],foes=living(s).filter(c=>c.id),pick=i%3===0&&p.hp>0?p:i%3===1&&foes.length?foes[Math.floor(rnd(s)*foes.length)]:null;
+ const alive=living(s);
+ if(s.humans){
+  const anchor=alive[Math.floor(rnd(s)*alive.length)];
+  if(!anchor)return {x:(s.bounds.left+s.bounds.right)/2,y:(s.bounds.top+s.bounds.bottom)/2,z:null};
+  const pick=i%3!==2?alive[Math.floor(rnd(s)*alive.length)]:null;
+  if(pick&&Math.hypot(pick.x-anchor.x,pick.y-anchor.y)<1500){const o=ahead(pick,t*.85);return {x:o.x+(rnd(s)-.5)*90,y:o.y+(rnd(s)-.5)*90,z:pick.deck>=0?pick.z||0:null};}
+  const a=anchor.a+(rnd(s)-.5)*2.6,d=170+rnd(s)*380;
+  return {x:anchor.x+anchor.vx*t*.6+Math.cos(a)*d,y:anchor.y+anchor.vy*t*.6+Math.sin(a)*d,z:null};
+ }
+ const p=s.cars[0],foes=alive.filter(c=>c.id),pick=i%3===0&&p.hp>0?p:i%3===1&&foes.length?foes[Math.floor(rnd(s)*foes.length)]:null;
  if(pick&&Math.hypot(pick.x-p.x,pick.y-p.y)<1500){const o=ahead(pick,t*.85);return {x:o.x+(rnd(s)-.5)*90,y:o.y+(rnd(s)-.5)*90,z:pick.deck>=0?pick.z||0:null};}
  const a=p.a+(rnd(s)-.5)*2.6,d=170+rnd(s)*380;
  return {x:p.x+p.vx*t*.6+Math.cos(a)*d,y:p.y+p.vy*t*.6+Math.sin(a)*d,z:null};
@@ -164,7 +175,7 @@ function step(s,dt,api){
  if(!q){
   if(s.time<wait.next)return;
   // Never on top of a boss, a cleared wave or the closing seconds.
-  if(!s.cars[0].hp||s.boss&&s.onslaught||s.waveTimer>0||!s.onslaught&&!s.explore&&(s.time>268||living(s).length<2)){wait.next=s.time+4;return;}
+  if((!s.humans&&!s.cars[0].hp)||s.boss&&s.onslaught||s.waveTimer>0||!s.onslaught&&!s.explore&&(s.time>268||living(s).length<2)){wait.next=s.time+4;return;}
   if(!begin(s,api))wait.next=s.time+6;
   return;
  }
@@ -189,12 +200,18 @@ function step(s,dt,api){
    if(rock){blast(s,q,k,BOMB.r,24,api);if(!s.explore)api.fire(k.x,k.y,k.z);}
    else{
     thump(s,q,k,api);api.event('container',k.x,k.y);
-    const box={x:k.x-k.w/2,y:k.y-k.h/2,w:k.w,h:k.h,kind:'crate',feature:'container',baseZ:k.z,hp:46,landed:s.time,
-     drop:['juggernaut','rail','overdrive'][wait.boxes=((wait.boxes||0)+1)%3],broken:false};
-    s.props.push(box);api.clear(box);
-    // A long Onslaught run keeps the newest dozen.
-    const all=s.props.filter(p=>p.feature==='container');
-    if(all.length>12)s.props.splice(s.props.indexOf(all[0]),1);
+    if(!s.humans){
+     const box={x:k.x-k.w/2,y:k.y-k.h/2,w:k.w,h:k.h,kind:'crate',feature:'container',baseZ:k.z,hp:46,landed:s.time,
+      drop:['juggernaut','rail','overdrive'][wait.boxes=((wait.boxes||0)+1)%3],broken:false};
+     s.props.push(box);api.clear(box);
+     // A long Onslaught run keeps the newest dozen.
+     const all=s.props.filter(p=>p.feature==='container');
+     if(all.length>12){
+      const rm=s.props.indexOf(all[0]);
+      s.props.splice(rm,1);
+      if(s.dirtyProps)s.dirtyProps=s.dirtyProps.filter(i=>i!==rm).map(i=>i>rm?i-1:i);
+     }
+    }
    }
   }
   if(q.left<=0&&q.marks.every(k=>k.down))q.until=Math.min(q.until,s.time+.6);
@@ -254,7 +271,7 @@ function step(s,dt,api){
   if(q.z<26)for(const p of s.props)if(!p.broken&&p.kind!=='wall'&&p.kind!=='fountain'&&q.x>p.x-PLANE.r&&q.x<p.x+p.w+PLANE.r&&q.y>p.y-PLANE.r&&q.y<p.y+p.h+PLANE.r)api.smash(p,ux,uy);
  }
  if(q.kind==='twister'){
-  const near=living(s),p=s.cars[0].hp>0?s.cars[0]:near[0];
+  const near=living(s),p=s.humans?near.reduce((best,c)=>!best||Math.hypot(c.x-q.x,c.y-q.y)<Math.hypot(best.x-q.x,best.y-q.y)?c:best,null):(s.cars[0].hp>0?s.cars[0]:near[0]);
   if(p){
    const a=Math.atan2(p.y-q.y,p.x-q.x)+.75*Math.sin(s.time*.9+q.turn),v=live?230:60,gone=s.time>q.until-3?-1:1;
    q.x=clamp(q.x+Math.cos(a)*v*gone*dt,s.bounds.left+80,s.bounds.right-80);q.y=clamp(q.y+Math.sin(a)*v*gone*dt,s.bounds.top+80,s.bounds.bottom-80);
@@ -272,7 +289,7 @@ function step(s,dt,api){
   if(live)for(const o of s.props)if(!o.broken&&o.kind!=='wall'&&o.kind!=='fountain'&&o.feature!=='setpiece'&&Math.hypot(o.x+o.w/2-q.x,o.y+o.h/2-q.y)<TWIST.core)api.smash(o,1,0);
  }
  if(s.time<q.until)return;
- const p=s.cars[0],clean=p.hp>0&&!q.hurt.includes(0);
+ const p=s.cars[0],clean=!s.humans&&p.hp>0&&!q.hurt.includes(0);
  s.show=null;wait.count++;wait.next=s.time+(s.mutators?.mayhem?Math.min(wait.rest,26):wait.rest);
  if(clean&&!s.explore)p.boost=100;
  api.event('showEnd',q.x,q.y);s.events[s.events.length-1].clean=clean;
@@ -300,9 +317,9 @@ function flee(s,c,care=1){
  return {x:c.x-uy*k*240+ux*40,y:c.y+ux*k*240+uy*40};
 }
 // The warning line for the player, or an empty string when they are clear.
-function cue(s){
- const q=s.show,p=s.cars[0];
- if(!q||s.explore||!p.hp||q.d<0)return '';
+function cue(s,viewCar=0){
+ const q=s.show,p=s.cars[viewCar];
+ if(!q||s.explore||!p?.hp||q.d<0)return '';
  if(q.marks){
   const near=q.marks.find(k=>{const t=k.at-s.time;if(k.down||!level(s,p,k))return false;const o=ahead(p,Math.max(0,t));return Math.min(Math.hypot(p.x-k.x,p.y-k.y),Math.hypot(o.x-k.x,o.y-k.y))<k.r+14;});
   return near?q.kind==='eruption'?'FALLING ROCK. MOVE':'CONTAINER ABOVE. MOVE':'';

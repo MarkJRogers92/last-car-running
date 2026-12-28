@@ -6,7 +6,7 @@ const HOOD=[9,20];
 const NEAR=7,TAU=2*Math.PI,limit=(n,a,b)=>Math.max(a,Math.min(b,n));
 const UNIT={};for(const n of [6,8,10,12,36])UNIT[n]=Array.from({length:n},(_,i)=>[Math.cos(i*TAU/n),Math.sin(i*TAU/n)]);
 const ease=(a,b,k)=>a+(b-a)*k,ang=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
-let cam,prev,ctx,w,h,f,cx,cy,F,R,sp,cp,faces=[],labels=[],colors=new Map();
+let viewId=0,cam,prev,ctx,w,h,f,cx,cy,F,R,sp,cp,faces=[],labels=[],colors=new Map();
 const grime=['#48484a','#49413b','#595049','#3d4246','#504843','#4b453f','#574e4a','#3b4040'];
 const concrete=['#4a504e','#4c514f','#50544f','#535450'];
 const brokenLamps=c=>root.LCRDynamics?.brokenLamps?.(c)??c.metal?.lamps??0;
@@ -1227,7 +1227,7 @@ function gatherLights(s,flashes,time,quiet,calm){
   if(cut>0){
    const t=a.sign;
    push(t.x,t.y,t.z+83,265,'#ff431b',cut*1.2,5);
-   const p=s.cars[0],u=Math.cos(p.a),v=Math.sin(p.a);
+   const p=s.cars[viewId]??s.cars.at(0),u=Math.cos(p.a),v=Math.sin(p.a);
    push(p.x-u*29,p.y-v*29,(p.z||0)+13,85,'#ff5129',cut*.68,5);
   }
  }
@@ -1763,7 +1763,7 @@ function streetcar(h,time){
 }
 // What the arena events in show-fx.js are allowed to draw with.
 function showKit(s,quiet,calm){
- return {s,cam,F,R,face,box,scrap,blaze,chance,toss,visible,additiveFace,time:s.time,quiet,calm,
+ return {s,me:s.cars[viewId],cam,F,R,face,box,scrap,blaze,chance,toss,visible,additiveFace,time:s.time,quiet,calm,
   lay,puff:soft?gpu.puff:null,smooth:gpu?.smooth,halo:(at,r,col,k)=>gpu?.halo(at,r,col,k,true),
   item:gpu?.item,shade:gpu?.shade,sign,veil:gpu?.veil,sheer:q=>cam.replay?1:sheerness(q,frameTime,screened(q)),
   floor:(x,y)=>s.hills?.length?root.LCRArenas?.terrainAt?.(s,x,y).z||0:0};
@@ -1778,7 +1778,7 @@ function drawHazards(s,time,quiet){
   // Light that grows toward the middle, with an edge you can still steer by.
   const pool=(r,color,k)=>lay(rx,ry,hz,()=>{for(const [m,z,a] of [[1,.45,.5],[.82,.49,.26],[.58,.53,.24]])additiveFace(ring(r*m,z),color,k*a);}),bed=(r,z,color,k,lit)=>lay(rx,ry,hz,()=>face(ring(r,z),color,1,true,k,0,lit));
   if(h.kind==='spray'||h.kind==='beam'){
-   const spray=h.kind==='spray',ready=!(s.cars[0].routeReady>s.time);
+   const spray=h.kind==='spray',ready=!((s.cars[viewId]??s.cars.at(0)).routeReady>s.time);
    bed(rad,.39,h.color,ready?.26:.08,true);
    if(spray)waterfall(h,quiet?0:time,(u,v)=>s.hills?.length?root.LCRArenas.terrainAt(s,u,v).z:0);
    else liftBeam(h,quiet?0:time,hz);
@@ -2561,12 +2561,13 @@ function deployedDevice(m,kind,s,still,lot){
   lay(x,y,z,()=>{for(const [u,v] of UNIT[8])ground(x+20*u-2,y+20*v-2,4,4,z+.3,'#ff5c44',1,true,.55+.3*pulse);});
  }else{
   lay(x,y,z,()=>additiveFace(UNIT[36].map(([u,v])=>[x+u*32,y+v*32,z+.45]),'#ff4d79',.22+.12*pulse));
-  if(m.owner===0){
+  if(m.owner===viewId){
    sign('C4 ARMED',x,y,z+22,'#ff7aa0',.64,s.props,480,undefined,36,true);
-   if(s.cars?.[0]&&triggerGun(s.cars[0])==='remote'&&!cam.replay){
+   const vc=s.cars?.[viewId]??s.cars?.at(0);
+   if(vc&&triggerGun(vc)==='remote'&&!cam.replay){
     const {blastR:r,selfR}=root.Wreck.supplies.remote;
     const dot=(i,d)=>[x+Math.cos(i*TAU/24)*d,y+Math.sin(i*TAU/24)*d,z+.8];
-    const danger=root.Wreck.remoteDanger(s,s.cars[0]);
+    const danger=root.Wreck.remoteDanger(s,vc);
     lay(x,y,z,()=>{
      for(let i=0;i<24;i++)additiveFace([dot(i,r-3),dot(i+.52,r-3),dot(i+.52,r),dot(i,r)],color,.5);
      for(let i=0;i<24;i+=2)additiveFace([dot(i,selfR-3),dot(i+2,selfR-3),dot(i+2,selfR),dot(i,selfR)],danger?'#ff9147':color,danger?.92:.42);
@@ -2643,7 +2644,7 @@ function weaponPods(c,time,quiet,near,W,tr,b){
  const recoil=3.8*shot*shot,armed=gun==='remote'&&c.armedRemote;
  const supply=root.Wreck?.supplies[gun];
  const rounds=gun==='breaker'?1:limit((c[supply.field]||0)/supply.cap,0,1);
- const close=!c.id||Math.hypot(c.x-cam.x,c.y-cam.y)<380;
+ const close=c.id===viewId||Math.hypot(c.x-cam.x,c.y-cam.y)<380;
  const z=[19,22,28,21,23,26,20,19,19,20,29][c.type]||19,x=-9-recoil;
  for(const side of [-1,1]){
   const y=side*(W+2.85);
@@ -2868,7 +2869,7 @@ function bossGlow(c,time,quiet,tr){
  lamps.forEach(([x,y,z,col],i)=>gpu?.halo(tr(x,y,z),c.bossAct?36:26,col,c.bossKind==='warden'&&i&&!c.bossAct?1.15-beat*.9:.3+.65*hot,true));
  for(const d of [-1,1])gpu?.halo(tr(front[0],d*front[1],front[2]),20,'#fff0c4',.7,true);
  if(c.bossKind==='surveyor'&&c.bossAct&&scene){
-  const p=scene.cars[0],z=14+(p.z||0),[x,y,h]=lamps[0];
+  const p=scene.cars[viewId]??scene.cars.at(0),z=14+(p.z||0),[x,y,h]=lamps[0];
   additiveFace([tr(x,-.7,h),tr(x,.7,h),[p.x+R[0]*2,p.y+R[1]*2,z],[p.x-R[0]*2,p.y-R[1]*2,z]],'#ffb22f',.7);
  }
  if(c.bossKind==='kiln'&&!quiet&&(c.enraged||c.bossAct))for(let i=0;i<8;i++){
@@ -3041,7 +3042,7 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
   if(c.hp<=0&&c.lostWheel===((x>0?2:0)+(y<0?1:0)))return;
   const wheelIndex=(x>0?2:0)+(y<0?1:0),wheelLift=m.wheelZ?.[wheelIndex]||0;
   const side=Math.sign(y),outer=y+side*2.25,exposed=side*lateral>W+1;
-  const n=!c.id?20:near?16:10;
+  const n=c.id===viewId?20:near?16:10;
   const point=(a,r,off)=>axle(x+Math.cos(a)*r,outer+side*off,8+Math.sin(a)*r+wheelLift);
   const rim=(r,off,count=n)=>wheelRings[count].map(p=>axle(x+p[0]*r,outer+side*off,8+p[1]*r+wheelLift));
   const a=rim(8,-6.5),d=rim(8,-.45);
@@ -3630,7 +3631,7 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
  }
  if(soft&&stage&&stage<3&&!quiet&&Math.hypot(c.x-cam.x,c.y-cam.y)<(stage>1?1300:700)){
   const from=tr(DENTS[c.type][0]>0?L*.5:-L*.45,DENTS[c.type][2]*4,19),weak=hp<.2;
-  trail(c,from,stage>1?(calm?5:9):4,stage>1?1.7:1.1,stage>1?{rise:34,spread:9,from:8,to:weak?44:34,tint:weak?[.19,.175,.185]:[.34,.325,.345],alpha:c.id?.9:.42}:{rise:26,spread:6,from:5,to:19,tint:[.62,.62,.66],alpha:c.id?.34:.2});
+  trail(c,from,stage>1?(calm?5:9):4,stage>1?1.7:1.1,stage>1?{rise:34,spread:9,from:8,to:weak?44:34,tint:weak?[.19,.175,.185]:[.34,.325,.345],alpha:c.id===viewId?.42:.9}:{rise:26,spread:6,from:5,to:19,tint:[.62,.62,.66],alpha:c.id===viewId?.2:.34});
   if(weak&&!(c.burning>0))blaze(from,2,8,1.05*(calm?.6:1),{wide:4,pull:4,seed:c.id,floor:-99});
  }
  if(!soft&&near&&stage===1){
@@ -3863,7 +3864,7 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
  }
  if((whole||c.bossKind==='tide')&&c.hp>0)bossGlow(c,time,quiet||calm,tr);
  const crowned=c.hp>0&&scene?.crown?.id===c.id&&!(c.cloak>0);
- if(crowned)crownModel(tr,top,quiet||calm?0:time,L,W,!c.id);
+ if(crowned)crownModel(tr,top,quiet||calm?0:time,L,W,c.id===viewId);
  // A strapped roof canister. Each square goes dark as its part of the fuse burns.
  const fuse=scene?.fuse,carrying=fuse&&!fuse.done&&fuse.holder===c.id;
  if(c.hp&&carrying){
@@ -3929,12 +3930,12 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
  }
  if(c.hp>0&&c.burning>0){
   const spread=limit((c.fireAge||0)/2.2,0,1),engineFire=(c.metal?.hood||0)>.38||spread<.55;
-  const burnX=L*(.58-.48*spread),burnZ=16+6*spread,heat=c.id?1:.66;
+  const burnX=L*(.58-.48*spread),burnZ=16+6*spread,heat=c.id===viewId?.66:1;
   gpu?.halo(tr(burnX,0,burnZ),engineFire?54:46,'#ff5d28',engineFire?.58:.52,true);
   if(soft){
    blaze(tr(burnX,0,engineFire?24:(root.LCRCars?.[c.type]?.hi[2]??26)*.62),calm?3:engineFire?9:7,(engineFire?25:19)*heat,1.1*heat*(calm?.62:1),{wide:engineFire?23:18,pull:engineFire?20:17,quiet,seed:c.id+3,floor:-99});
    if(spread>.28)blaze(tr(L*.58,0,19),calm?2:4,(14+spread*6)*heat,.9*heat,{wide:10,quiet,seed:c.id+13,floor:-99});
-   if(!quiet)trail(c,tr(burnX-6,0,engineFire?24:26),calm?4:6+Math.floor(spread*5),1.3+spread*.6,{rise:43+20*spread,spread:10+7*spread,from:10,to:37+22*spread,tint:[.18,.16,.165],alpha:(c.id?.61:.28)*(1+spread*.6)});
+   if(!quiet)trail(c,tr(burnX-6,0,engineFire?24:26),calm?4:6+Math.floor(spread*5),1.3+spread*.6,{rise:43+20*spread,spread:10+7*spread,from:10,to:37+22*spread,tint:[.18,.16,.165],alpha:(c.id===viewId?.28:.61)*(1+spread*.6)});
   }else
   for(let i=0;i<7;i++){
    const ph=((quiet?.3:time)*2.4+i/7+c.id*.21)%1;
@@ -3958,7 +3959,7 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
   const phase=quiet||calm?0:time,pulse=.64+.15*Math.sin(phase*5);
   const strength=(calm?.58:1)*(.38+.62*limit(c.shield/.42,0,1));
   gpu?.halo(tr(0,0,18),58,'#6af6ff',.32*pulse*strength,true);
-  if(fxLevel<2&&(!c.id||Math.hypot(c.x-cam.x,c.y-cam.y)<520))shieldCells(tr,L,W,phase,strength);
+  if(fxLevel<2&&(c.id===viewId||Math.hypot(c.x-cam.x,c.y-cam.y)<520))shieldCells(tr,L,W,phase,strength);
   for(const zh of [4,27]){
    const b=zh===4?.94:.89;
    powerBand(tr,(L+10)*b,(W+10)*b,zh,1.18,'#76f7ff',.54*pulse*strength,phase*(zh===4?-1.6:1.6),3);
@@ -4023,24 +4024,24 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
   additiveFace([tr(dir*(L+2),-2.6,14.5),tr(dir*(L+21),0,15),tr(dir*(L+2),2.6,14.5)],col,calm?.45:.92);
  }
  // Onslaught uses the same visible car names as a regular fight.
- if(c.id&&scene?.onslaught&&c.cloak>0)return;
- if(c.hp>0&&c.id&&!cam.replay&&(fuse||scene?.matchRules)&&!c.tow&&!c.windup&&!c.chargeUp){
+ if(c.id!=null&&c.id!==viewId&&scene?.onslaught&&c.cloak>0)return;
+ if(c.hp>0&&c.id!=null&&c.id!==viewId&&!cam.replay&&(fuse||scene?.matchRules)&&!c.tow&&!c.windup&&!c.chargeUp){
   const returning=c.safeUntil>time;
-  const payback=!cam.guest&&scene.matchRules?.drivers[0].foe===c.id,rematch=!cam.guest&&scene.rematch===c.id;
+  const payback=!cam.guest&&scene.matchRules?.drivers[viewId]?.foe===c.id,rematch=!cam.guest&&scene.rematch===c.id;
   if(c.cloak>0&&scene.matchRules)return;
   const series=!cam.guest&&root.LCRSignal?.focus(scene)===c;
   const flag=payback?'PAYBACK  ':rematch?'REMATCH  ':series?(scene.air.tied?'1–1  ':'VS  '):c.vendetta&&!cam.guest?'× ':'';
-  const teammate=root.Wreck?.allies?.(scene,0,c.id);
+  const teammate=root.Wreck?.allies?.(scene,viewId,c.id);
   const name=teammate?'ALLY  '+c.spec.name.toUpperCase():carrying?'FUSE':returning?'PROTECTED':flag+(c.rivalName||c.spec.name).toUpperCase();
-  const final=scene?.duel?.id===c.id;
+  const final=!!scene?.duel&&(scene.humans?scene.cars?.find(q=>q&&q.id!==viewId&&(q.hp>0||q.backAt))?.id===c.id:scene.duel.id===c.id);
   const focus=carrying||final||crowned||payback||rematch||series;
   const color=teammate?'#6af5df':carrying?'#ff8451':returning?'#7affd2':crowned?'#ffdf4a':payback?'#ff9364':rematch?'#6efff4':series?'#f4abff':final||c.vendetta?'#ffcb4f':'#ffd5cb';
   sign(name+(c.returns?'  +'+c.returns:''),c.x,c.y,lift+top+(carrying||crowned?34:15),color,focus?.86:.59,props,focus?1100:670,fuse?undefined:hp,36,false,c.id);
-  }else if(c.hp>0&&c.id&&!cam.replay&&scene?.eventId){
-  const ally=root.Wreck?.allies?.(scene,0,c.id),rank=scene.race?.standings.indexOf(c.id)+1;
+  }else if(c.hp>0&&c.id!=null&&c.id!==viewId&&!cam.replay&&scene?.eventId){
+  const ally=root.Wreck?.allies?.(scene,viewId,c.id),rank=scene.race?.standings.indexOf(c.id)+1;
   const tag=ally?'ALLY  ':rank?rank+'. ':'';
   if(!(c.cloak>0))sign(tag+(c.rivalName||c.spec.name).toUpperCase(),c.x,c.y,lift+top+17,ally?'#7dfbd6':'#ffd2b8',.68,props,730,hp,36,false,c.id);
- }else if(c.hp>0&&c.id&&!cam.replay)sign(c.tow?'TOW LOCK':c.chargeUp?'RAM CHARGE!':c.windup?(c.windup.side<0?'↶ HAIRPIN':'HAIRPIN ↷'):c.vendetta?'× '+(c.rivalName||c.spec.name).toUpperCase():c.rivalName?.toUpperCase()||(scene?.onslaught?c.spec.name.toUpperCase():'RIVAL '+c.id),c.x,c.y,lift+(c.bossKind?78:c.rivalName&&c.type===2?76:c.rivalName?61:top+12),c.windup||c.chargeUp?'#ffbc50':c.vendetta?'#ff9c45':'#ffd5cb',c.windup||c.chargeUp?.94:.56,props,670,hp);
+ }else if(c.hp>0&&c.id!=null&&c.id!==viewId&&!cam.replay)sign(c.tow?'TOW LOCK':c.chargeUp?'RAM CHARGE!':c.windup?(c.windup.side<0?'↶ HAIRPIN':'HAIRPIN ↷'):c.vendetta?'× '+(c.rivalName||c.spec.name).toUpperCase():c.rivalName?.toUpperCase()||(scene?.onslaught?c.spec.name.toUpperCase():'RIVAL '+c.id),c.x,c.y,lift+(c.bossKind?78:c.rivalName&&c.type===2?76:c.rivalName?61:top+12),c.windup||c.chargeUp?'#ffbc50':c.vendetta?'#ff9c45':'#ffd5cb',c.windup||c.chargeUp?.94:.56,props,670,hp);
 }
 // Report the actual launch lane. A red cross means cover, never a lock.
 const triggerGun=p=>root.Wreck?.triggerWeapon?.(p)??(p.breaker?'breaker':p.ammo?'weapon':'standard');
@@ -4136,7 +4137,7 @@ function sight(s,p,x,y,gun,target,blocked){
  ctx.restore();
 }
 function linedUp(s,info){
- const p=s.cars[0];
+ const id=s.cars?.[viewId]?viewId:0,p=s.cars[id];
  const gun=triggerGun(p);
  if(gun==='remote'||s.mutators?.bumper||s.race&&!root.LCRRace?.weaponsOpen(s))return null;
  if(gun==='seeker')return root.Wreck.lockOn(s,p);
@@ -4150,7 +4151,7 @@ function linedUp(s,info){
  return onRay(s,gun,info?.heading??root.Wreck?.shotHeading?.(s,p,gun)??p.a,info);
 }
 function onRay(s,gun,angle,info){
- const p=s.cars[0],ux=Math.cos(angle),uy=Math.sin(angle);
+ const id=s.cars?.[viewId]?viewId:0,p=s.cars[id],ux=Math.cos(angle),uy=Math.sin(angle);
  const launch=gun==='scatter'?p.a:angle;
  const x=p.x+Math.cos(launch)*31,y=p.y+Math.sin(launch)*31;
  const spec=root.Wreck?.WEAPONS?.[gun],speed=spec?.speed||(gun==='weapon'?620:680);
@@ -4162,7 +4163,7 @@ function onRay(s,gun,angle,info){
  const height=d=>grounded?root.LCRArenas.terrainAt(s,x+ux*d,y+uy*d).z:span?root.LCRArenas.elevation(span,span.vertical?y+uy*d-span.y:x+ux*d-span.x):Math.max(0,(p.z||0)-Math.max(0,d)*180/speed);
  let reach=speed*(spec?.life||(gun==='weapon'?1.45:.85)),target=null;
  for(const car of s.cars){
-  if(!car.id||!car.hp||root.Wreck?.allies?.(s,0,car.id)||car.safeUntil>s.time)continue;
+  if(car.id===id||!car.hp||root.Wreck?.allies?.(s,id,car.id)||car.safeUntil>s.time)continue;
   if(car.cloak>0&&Math.hypot(car.x-p.x,car.y-p.y)>95)continue;
   const dx=car.x-x,dy=car.y-y,along=dx*ux+dy*uy,across=dx*uy-dy*ux;
   if(along<0||Math.abs(across)>=21)continue;
@@ -4187,14 +4188,14 @@ function onRay(s,gun,angle,info){
  return target;
 }
 function leadCue(s,gun,target){
- const p=s.cars[0],api=root.LCRAirwaves;
+ const id=s.cars?.[viewId]?viewId:0,p=s.cars[id],api=root.LCRAirwaves;
  if(!api||!root.Wreck||!['standard','weapon','breaker','rail','napalm'].includes(gun))return;
  const speed=root.Wreck.WEAPONS?.[gun]?.speed||(gun==='weapon'?620:680);
  const life=root.Wreck.WEAPONS?.[gun]?.life||(gun==='weapon'?1.45:.85);
  if(!target){
   let best=.23;
   for(const c of s.cars){
-   if(!c.id||!c.hp||c.cloak>0||c.safeUntil>s.time||root.Wreck.allies?.(s,0,c.id)||(root.LCRArenas?.apart?.(s,c,p)??Math.abs((c.z||0)-(p.z||0)))>18)continue;
+   if(c.id===id||!c.hp||c.cloak>0||c.safeUntil>s.time||root.Wreck.allies?.(s,id,c.id)||(root.LCRArenas?.apart?.(s,c,p)??Math.abs((c.z||0)-(p.z||0)))>18)continue;
    const a=Math.abs(ang(Math.atan2(c.y-p.y,c.x-p.x),p.a));
    if(a<best&&Math.hypot(c.x-p.x,c.y-p.y)<speed*life+31&&!root.Wreck.coverBetween?.(s,p,c)){target=c;best=a;}
   }
@@ -4339,7 +4340,7 @@ function sprintGate(s,g){
 const GHOST_SCALE=[[1,1,1],[1.14,1.1,1.12],[1.06,1.12,1.25],[.95,1.02,1.1],[1.12,1.05,1.12],[1.18,1.18,1.25],[1.12,1.08,1.15],[1.04,1.02,.96]];
 function sprintGhost(s,q,calm){
  if(!visible(q.x,q.y,120))return;
- const p=s.cars[0],fade=limit((Math.hypot(p.x-q.x,p.y-q.y)-36)/65,0,1);
+ const p=s.cars[viewId]??s.cars.at(0),fade=limit((Math.hypot(p.x-q.x,p.y-q.y)-36)/65,0,1);
  if(!fade)return;
  const [sl,sw,sh]=GHOST_SCALE[s.sprint?.ghostCar??s.sprint?.best?.car]||GHOST_SCALE[0];
  const dx=Math.cos(q.a),dy=Math.sin(q.a),pink='#ff459f',light='#ffc5ee';
@@ -4371,7 +4372,7 @@ function sprintGhost(s,q,calm){
 // Place guidance on the actual street or bridge. Never join the two portal ends.
 function routeArrows(s){
  if(!root.LCRAtlas||!s.sprint&&!s.race&&!s.convoy&&!root.LCRAtlas.view(s).target)return;
- const v=root.LCRAtlas.navigate(s),p=s.cars[0];
+ const v=root.LCRAtlas.navigate(s,viewId),p=s.cars[viewId]??s.cars.at(0);
  if(!v.target||v.target.spec&&Math.hypot(v.target.x-p.x,v.target.y-p.y)<175)return;
  let a=p,travel=0;
  for(const b of v.path){
@@ -4734,10 +4735,14 @@ function prepare(s){
 }
 let vigCache={ctx:null,w:0,h:0,soft:false,grad:null};
 function draw(g,s,o){
+ // viewCar is this player's seat in a room, or the friend they are watching.
+ const reqView=o&&Number.isInteger(o.viewCar)?o.viewCar:0;
+ viewId=s.cars?.[reqView]?reqView:0;
+ try{
  fullMap=!!s.full;dash=o.dash||1;frameTime=o.dt||1/60;ctx=g;w=o.w;h=o.h;cx=w/2;cy=h*.45;f=Math.min(w*.95,h*1.0);faces=[];labels=[];
  const fossil=s.arena==='fossil',admission=s.chapter==='last-admission'||s.full&&fossil,lot=s.arena==='drivein',iron=s.arena==='ironworks',suburbs=s.arena==='suburbs',field=s.arena==='airport',pier=s.arena==='pier';
  // A guest is the rival you ride along with after your own car is out.
- const guest=o.guest||0,p=s.cars[guest],isGarage=o.mode==='garage', carAngle=p.a,aspect=w/Math.max(h,1);
+ const guest=o.guest||0,p=s.cars[guest||viewId],isGarage=o.mode==='garage', carAngle=p.a,aspect=w/Math.max(h,1);
  const a=isGarage?carAngle-.76+(o.orbit||0):carAngle;
  // At speed ease the chase a little toward the actual travel vector.
  // The car stays centred through a slide. Reversing and tight pivots
@@ -4750,7 +4755,7 @@ function draw(g,s,o){
  // Look into a committed turn, easing back toward the nose after a hit.
  // Sample the simulated heading so duplicate renders cannot add rotation.
  const elapsed=prev===s&&cam?s.time-cam.at:0;
- const sameRide=prev===s&&cam&&elapsed>=0&&elapsed<.15&&Math.hypot(p.x-cam.driverX,p.y-cam.driverY)<100;
+ const sameRide=prev===s&&cam&&cam.viewId===viewId&&elapsed>=0&&elapsed<.15&&Math.hypot(p.x-cam.driverX,p.y-cam.driverY)<100;
  const continuous=follow&&sameRide;
  const rate=continuous&&elapsed>0?ang(a,cam.heading)/elapsed:0;
  const hit=follow&&p.hit>0;
@@ -4791,13 +4796,13 @@ function draw(g,s,o){
  }
  // Orbit around the actual axle. Clamping the camera to the track used to
  // push the player underneath the lens when reversing into a perimeter wall.
- if(!cam||prev!==s||isGarage||o.photo||cam.seat!==seat||cam.guest!==guest){cam={a:viewAngle+turn,nose:viewAngle,z,back,seat,guest};}
+ if(!cam||prev!==s||isGarage||o.photo||cam.seat!==seat||cam.guest!==guest||cam.viewId!==viewId){cam={a:viewAngle+turn,nose:viewAngle,z,back,seat,guest,viewId};}
  else {
   const k=1-Math.exp(-o.dt*(hit?16:10+speedLead*3));
   cam.nose=viewAngle-limit(ang(viewAngle,cam.nose)*(o.reduce?0:1-k),-.26,.26);cam.a=cam.nose+turn;
   cam.back=ease(cam.back,back,k);cam.z=ease(cam.z-(cam.lift||0),z,k);
  }
- cam.at=s.time;cam.heading=a;cam.look=look;
+ cam.at=s.time;cam.heading=a;cam.look=look;cam.viewId=viewId;
  const air=(p.z||0)-(p.roadZ||0);
  cam.lift=(p.roadZ||0)+air*(hood?1:o.reduce?.68:.85);
  cam.z+=cam.lift;
@@ -4891,7 +4896,7 @@ function draw(g,s,o){
  cam.burstLoad=Math.max(0,close-1)*.13;
  const lights=o.mode==='garage'?[]:gatherLights(s,o.flashes,s.time,o.reduce,calm);
  const dim=s.mutators?.blackout?.75:Math.max((s.air?.dim||0)*(calm?.38:.86),faceLights(s,calm)*.39);
- gpu=root.LCRRoad?.begin({ctx,w,h,cx,cy,f,F,sp,cp,cam,s,boosting:o.boosting,lights,storm,calm:calm||o.reduce,dt:o.dt,time:o.reduce?0:s.time||0,dim,mode:o.mode,pressure:fxLevel,photo:o.photo},bake);
+ gpu=root.LCRRoad?.begin({ctx,w,h,cx,cy,f,F,sp,cp,cam,s,boosting:o.boosting,lights,storm,calm:calm||o.reduce,dt:o.dt,time:o.reduce?0:s.time||0,dim,mode:o.mode,pressure:fxLevel,photo:o.photo,me:s.cars[viewId]},bake);
  soft=!!gpu?.films?.()&&!isGarage;scene=s;if(!isGarage)watchBolts(s);
  // WebGL blends completely into the horizon at 2,820 units. Keep the
  // bounds check outside that band, even on the broadest streets.
@@ -5036,8 +5041,8 @@ function draw(g,s,o){
  for(const c of s.cars){
   if(c.sunk){if(!isGarage&&visible(c.x,c.y,160))sunkSplash(c,s.time,o.reduce||calm);continue;}
   if(c.hp<=0&&hulks.some(q=>q&&q.id===c.id&&q.born<=s.time))continue;
-  gpu?.veil?.(c.id&&!o.photo&&!cam.replay?sheerness(c,o.dt):1);
-  if(!c.id?!hood:!isGarage&&(!s.full||visible(c.x,c.y,105)))model(c,s.time,s.props,admission,s.chapter||s.full,!c.id&&o.boosting,o.reduce,calm);
+  gpu?.veil?.(c.id!==viewId&&!o.photo&&!cam.replay?sheerness(c,o.dt):1);
+  if(c.id===viewId?!hood:!isGarage&&(!s.full||visible(c.x,c.y,105)))model(c,s.time,s.props,admission,s.chapter||s.full,c.id===viewId&&o.boosting,o.reduce,calm);
  }
  gpu?.veil?.(1);
  for(const hulk of hulks){
@@ -5056,7 +5061,7 @@ function draw(g,s,o){
  }
  if(s.air?.active&&!isGarage)signalStreet(s,calm,obstructs);
  for(const p of s.props)if(!p.style&&p.feature!=='signal'&&p.feature!=='shutter'&&p.feature!=='breakable'&&p.feature!=='pump'&&!obstructs(p)&&(!s.full||visible(p.x+p.w/2,p.y+p.h/2,Math.max(p.w,p.h)+58)))drawProp(p,s.props,admission,s.time,o.reduce);
- const env={s,cam,face,deckFace,box,ground,sign,visible,halo,obstructs,fallenMesh,hideScreen:hideScreen||!!(lot&&fall),time:o.reduce?0:s.time,quiet:o.reduce};
+ const env={s,me:s.cars[viewId],cam,face,deckFace,box,ground,sign,visible,halo,obstructs,fallenMesh,hideScreen:hideScreen||!!(lot&&fall),time:o.reduce?0:s.time,quiet:o.reduce};
  if(s.full){
   const steam=soft&&iron&&!o.reduce?(x,y,z)=>stackSteam(x,y,z,s.time,calm):null;
   const streets={...env,lay,item:gpu?.item,shade:gpu?.shade,calm,steam,skin:kind=>gpu?.body(kind>0,kind),panel:(pts,name)=>gpu.panel(pts,name,NEAR),hardware:!!gpu};
@@ -5156,7 +5161,7 @@ function draw(g,s,o){
     sight(s,p,x,y,gun,locked,!locked&&lane.blocked);
    }
    for(const r of s.cars){
-    if(!r.id||!r.hp||r.cloak>0||root.Wreck?.allies?.(s,0,r.id))continue;
+    if(r.id===viewId||!r.hp||r.cloak>0||root.Wreck?.allies?.(s,viewId,r.id))continue;
     const d=Math.hypot(r.x-p.x,r.y-p.y);
     if(d>850)continue;
     const vp=view([r.x,r.y,18+(r.z||0)]);
@@ -5179,6 +5184,7 @@ function draw(g,s,o){
    return {x,y,heading:cam.a,nose:cam.nose};
  }
  return {heading:cam.a,nose:cam.nose};
+ }finally{viewId=0;}
 }
 root.LCR3D={draw};
 root.LCR3D.prepare=prepare;
