@@ -8,6 +8,9 @@
 'use strict';
 const arena=s=>s.arena||'mall';
 const slots=3,letters='ABC',count=6;
+// Arenas whose ground changed since routes were first saved, and the build that
+// did it. A route there keeps its gates; a time from before does not count.
+const ground={fossil:97,drivein:97,suburbs:97,ironworks:97};
 function point([x,y,deck]){return {x,y,deck};}
 function deckAt(s,x,y){
  return s.bridges.findIndex(b=>{
@@ -53,7 +56,7 @@ function library(storage,cars){
    const raw=storage?.getItem(k);if(!raw||raw.length>100000)return null;
    const data=JSON.parse(raw),points=decode(s,start,data?.code);
    if(!points)return null;
-   const best=S.records({[arena(s)]:data.best},cars)[arena(s)];
+   const best=data.ground===ground[arena(s)]?S.records({[arena(s)]:data.best},cars)[arena(s)]:null;
    const route={slot,code:data.code,points,best:best?.splits?{car:best.car,splits:best.splits}:null};
    if(route.best)route.line=S.readLine(route.best,data.ghost);
    memory.set(k,route);return route;
@@ -62,13 +65,14 @@ function library(storage,cars){
  function write(s,route){
   const k=key(arena(s),route.slot);
   memory.set(k,route);
+  const land=ground[arena(s)],stamp=land?{ground:land}:{};
   const {code,best,line}=route,ghost=best&&line?{car:best.car,end:best.splits.at(-1),line}:null;
   try{
    if(!storage)return false;
-   storage.setItem(k,JSON.stringify({code,best,ghost}));return true;
+   storage.setItem(k,JSON.stringify({code,best,ghost,...stamp}));return true;
   }catch(_){
    // A full quota can still leave room for a compact record.
-   try{storage.setItem(k,JSON.stringify({code,best}));}catch(_){}
+   try{storage.setItem(k,JSON.stringify({code,best,...stamp}));}catch(_){}
    return false;
   }
  }

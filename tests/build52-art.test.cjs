@@ -3,7 +3,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const W=require('../dist/world.js');
 const source=name=>fs.readFileSync(require.resolve('../dist/'+name+'.js'),'utf8');
 function art(...files){
- const root={LCRArenas:require('../dist/arenas.js'),LCRShows:require('../dist/shows.js')};
+ const root={LCRArenas:require('../dist/arenas.js'),LCRHills:require('../dist/hills.js'),LCRShows:require('../dist/shows.js')};
  root.window=root;const ctx=vm.createContext(root);
  for(const file of files)vm.runInContext(source(file),ctx,{filename:file+'.js'});
  return root;

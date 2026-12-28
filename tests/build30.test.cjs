@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const W=require('../dist/world.js'),A=require('../dist/arenas.js');
+const W=require('../dist/world.js'),A=require('../dist/arenas.js'),slabs=require('./slabs.cjs');
 
 const root=path.resolve(__dirname,'..');
 const step=(s,n=1,cmd={})=>{for(let i=0;i<n;i++)W.step(s,cmd,1/60);};
@@ -32,7 +32,7 @@ test('Remote Bomb plants, arms, detonates on second Fire even with 0 reserve, an
 });
 
 test('Air-Slam crush damages and knocks back a rival on hard cliff landing',()=>{
- const s=W.create(0,'suburbs','hillcrest','full');
+ const s=slabs(W.create(0,'suburbs','hillcrest','full'));
  const [p,r]=s.cars;
  s.cars.length=2;
  Object.assign(p,{x:2200,y:-790,a:Math.PI/2,vx:0,vy:300,z:185,roadZ:185,airVz:0,deck:-1,breaker:false});
@@ -48,7 +48,7 @@ test('Air-Slam crush damages and knocks back a rival on hard cliff landing',()=>
  assert.ok(r.hp<hp0,'Expected Air-Slam damage to rival');
 });
 
-test('All 6 full arenas have reachable Remote pickups and 1 set-piece strut (15 shutters total)',()=>{
+test('All 7 full arenas have reachable Remote pickups and 1 set-piece strut (19 shutters total)',()=>{
  let shutters=0;
  for(const id of Object.keys(A.layouts)){
   const s=W.create(0,id,'classic','full'),p=s.cars[0];
@@ -62,7 +62,7 @@ test('All 6 full arenas have reachable Remote pickups and 1 set-piece strut (15 
   const sp=s.props.filter(q=>q.feature==='setpiece');
   assert.equal(sp.length,1,'Expected 1 setpiece on '+id);
  }
- assert.equal(shutters,15,'Two additional shutters on the pier');
+ assert.equal(shutters,19,'Two on the pier, then the airport\'s four baggage doors');
 });
 
 test('Hillcrest FERRIS STRUT spawns rolling flaming wheel hazard and drops overdrive + repair',()=>{

@@ -1,10 +1,16 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const A=require('../dist/arenas.js'),W=require('../dist/world.js');
+const A=require('../dist/arenas.js'),W=require('../dist/world.js'),slabs=require('./slabs.cjs');
 const step=(s,n,cmd)=>{for(let i=0;i<n;i++)W.step(s,cmd,1/60);};
 const hill=(car=0,mode='explore')=>W.create(car,'suburbs',mode,'full');
+// Moving a car from its spawn to a shutter must put its wheels on that
+// street. A car left at the spawn height can sail over the whole door.
+function approach(s,x,y,a,speed){
+ const q=A.terrainAt(s,x,y),u=Math.cos(a),v=Math.sin(a);
+ Object.assign(s.cars[0],{x,y,a,vx:u*speed,vy:v*speed,z:q.z,roadZ:q.z,grade:q.gx*u+q.gy*v});
+}
 
-test('all 15 shutters have a continuous lane and a reachable reward in both directions',()=>{
+test('all 19 shutters have a continuous lane and a reachable reward in both directions',()=>{
  let count=0;
  for(const arena of Object.keys(A.layouts)){
   const gates=W.create(0,arena,'explore','full').props.filter(p=>p.feature==='shutter');
@@ -16,7 +22,8 @@ test('all 15 shutters have a continuous lane and a reachable reward in both dire
    const at=d=>({x:x+dx*d,y:y+dy*d}),run=arena==='suburbs'?440:345;
    const label=g.name+' '+dir;
    assert.ok(A.passable(s,at(-run),at(run),24),label);
-   Object.assign(car,at(-run),{a:Math.atan2(dy,dx),vx:dx*300,vy:dy*300});
+   const start=at(-run);
+   approach(s,start.x,start.y,Math.atan2(dy,dx),300);
    const progress=()=>dx*(car.x-x)+dy*(car.y-y);
    for(let i=0;i<240&&progress()<run-5;i++)W.step(s,{gas:1},1/60);
    assert.ok(g.broken&&progress()>=run-5,label);
@@ -28,13 +35,13 @@ test('all 15 shutters have a continuous lane and a reachable reward in both dire
    if(g.drop)assert.equal(s.pickups.filter(p=>p.x===x&&p.y===y&&p.kind===reward&&p.ready===Infinity).length,1,label);
   }
  }
- assert.equal(count,15);
+ assert.equal(count,19);
 });
 
-test('all eight cars can break the Bus Barn shutter at 50 mph and drive out past the motel',()=>{
+test('every car can break the Bus Barn shutter at 50 mph and drive out past the motel',()=>{
  for(let i=0;i<W.GARAGE.length;i++){
   const s=hill(i),c=s.cars[0];
-  Object.assign(c,{x:1520,y:1850,a:Math.PI,vx:-179,vy:0});
+  approach(s,1520,1850,Math.PI,179);
   step(s,1,{gas:1});
   assert.ok(s.props.find(p=>p.name==='CULVERT BAY').broken,c.spec.name);
   step(s,220,{gas:1});
@@ -44,7 +51,7 @@ test('all eight cars can break the Bus Barn shutter at 50 mph and drive out past
 
 test('a slow bump gives one actionable hint and the basic gun opens the lane',()=>{
  const s=hill(),c=s.cars[0],gate=s.props.find(p=>p.name==='CULVERT BAY');
- Object.assign(c,{x:1520,y:1850,a:Math.PI,vx:-80,vy:0});
+ approach(s,1520,1850,Math.PI,80);
  step(s,30,{gas:1});
  assert.equal(gate.broken,false);
  assert.equal(s.events.filter(e=>e.type==='shutterHint').length,1);
@@ -55,7 +62,7 @@ test('a slow bump gives one actionable hint and the basic gun opens the lane',()
 });
 
 function ridge(){
- const s=hill(2,'classic');s.cars.length=1;
+ const s=slabs(hill(2,'classic'));s.cars.length=1;
  Object.assign(s.cars[0],{x:1330,y:-1150,z:185,roadZ:185,a:0,vx:0,vy:0});
  return s;
 }
@@ -75,14 +82,14 @@ test('mines, decoys and cargo stay on the upper road',()=>{
  for(const cmd of [{mine:true},{special:true}]){
   const s=ridge();step(s,1,cmd);assert.equal(s.mines[0].z,185);
  }
- const s=W.create(2,'suburbs','classic','full',1);
+ const s=slabs(W.create(2,'suburbs','classic','full',1));
  Object.assign(s.cars[0],ridge().cars[0]);
  s.time=12;step(s,1,{});
  assert.equal(s.drop.z,185);
  assert.equal(s.drop.z,A.terrainAt(s,s.drop.x,s.drop.y).z);
 });
 test('lightning hits cars at the three actual plateau heights',()=>{
- for(const h of hill().hazards.filter(h=>h.kind==='lightning')){
+ for(const h of slabs(hill()).hazards.filter(h=>h.kind==='lightning')){
   const s=ridge(),c=s.cars[0],hp=c.hp;
   Object.assign(c,{x:h.x,y:h.y,z:h.baseZ,roadZ:h.baseZ});
   s.time=h.period-.46-h.phase;

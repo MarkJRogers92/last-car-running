@@ -31,7 +31,7 @@ test('three route slots on each map round-trip independently with exact bridge d
   assert.deepEqual(read.points,editor.points);
   assert.match(Routes.add(s,100,300,-1),/six/);
  }
- assert.equal(storage.data.size,18);
+ assert.equal(storage.data.size,21);
  assert.ok([...storage.data.keys()].every(k=>k.startsWith('lcr-route-v1-')));
 });
 test('rejects mismatched maps, wrong decks, bad numbers, overlapping gates and off-road coordinates',()=>{

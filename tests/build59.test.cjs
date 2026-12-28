@@ -2,7 +2,7 @@
 // Build 59: Bare Ground — the second file of models, groups on open ground, ground cover, and what looks in over the fence.
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
 const {source,W}=require('./game-harness.cjs');
-globalThis.LCRArenas??=require('../dist/arenas.js');
+globalThis.LCRArenas??=require('../dist/arenas.js');globalThis.LCRHills??=require('../dist/hills.js');
 const P=require('../dist/props.js'),A=globalThis.LCRArenas;
 const maps=['mall','fossil','drivein','ironworks','suburbs','pier'],world=id=>W.create(0,id,'explore','full');
 const load=f=>{const w={};vm.runInNewContext(source(f),{window:w});return w;};

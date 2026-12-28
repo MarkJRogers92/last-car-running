@@ -11,7 +11,7 @@ const PROD_RELAY_URL = 'wss://last-car-running-relay.workers.dev';
 const isLocalHost = !!(root && root.location && (root.location.hostname === 'localhost' || root.location.hostname === '127.0.0.1'));
 const RELAY_URL = isLocalHost ? 'ws://127.0.0.1:4190' : PROD_RELAY_URL;
 
-const DEFAULT_BUILD = 90;
+const DEFAULT_BUILD = 100;
 const ROUND_KEYS = new Set(['x', 'y', 'z', 'vx', 'vy', 'vz', 'a', 'av', 'boost', 'energy', 'hp']);
 const DISCRETE_KEYS = ['fire', 'special', 'freeze', 'shield', 'mine', 'hop', 'rear', 'cycle', 'weaponCycle'];
 const STEADY_INTERVAL_MS = 49.5; // ~20 Hz steady (tolerates 3 * 16.666 ms float rounding)
@@ -26,6 +26,12 @@ const BLEND_DURATION_MS = 80;
 const MAX_UNACKED = 120;
 const MAX_SNAP_BUFFER = 3;
 const MAX_NAME_LEN = 12;
+// Whole lists that often stay the same from one update to the next. Messages
+// arrive in order, so an unchanged one is only named and the guest keeps its copy.
+const STEADY_KEYS = ['props', 'mines', 'remotes', 'fires', 'arcs', 'hazards', 'stopLines', 'pickups', 'shows', 'show', 'drop',
+  'zones', 'strikes', 'metalDebris', 'hulks', 'panels', 'night', 'rules', 'crown', 'duel'];
+// Three decimals are finer than anything on screen.
+const trimNumber = (_key, v) => (typeof v === 'number' && !Number.isInteger(v) && Number.isFinite(v) ? Math.round(v * 1000) / 1000 : v);
 
 function round2(v) {
   if (typeof v !== 'number' || !Number.isFinite(v)) return v;
@@ -165,6 +171,8 @@ function encodeSnap(s, meta) {
     night: s.night ? cloneValue(s.night) : null,
     ev: filterSinceEid(m.ev !== undefined ? m.ev : s.events, lastSentEid),
     imp: filterSinceEid(m.imp, lastSentEid),
+    crown: s.crown ? cloneValue(s.crown) : null,
+    duel: s.duel ? cloneValue(s.duel) : null,
   };
   if (s.show !== undefined) snap.show = s.show ? cloneValue(s.show) : null;
   if (s.drop !== undefined) snap.drop = s.drop ? cloneValue(s.drop) : null;
@@ -177,6 +185,13 @@ function encodeSnap(s, meta) {
   return snap;
 }
 
+// Refresh an object in place. The renderer remembers suspension, damage and
+// moving landmarks by the object itself.
+function refresh(old, next) {
+  for (const k of Object.keys(old)) if (!(k in next)) delete old[k];
+  return Object.assign(old, next);
+}
+
 /**
  * Apply an encoded snapshot onto local world state `s` without replacing
  * static `s.props` array reference or `s.matchRules.spots` / `s.matchRules.fresh`.
@@ -186,15 +201,28 @@ function applySnap(s, snap, garage) {
   const g = garage || (W && W.GARAGE) || [];
   if (snap.time !== undefined) s.time = snap.time;
   if (snap.seed !== undefined) s.seed = snap.seed >>> 0;
-  if (Array.isArray(snap.cars)) s.cars = snap.cars.map((dyn) => decodeCar(dyn, g));
+  if (Array.isArray(snap.cars)) {
+    const old = Array.isArray(s.cars) ? s.cars : [];
+    s.cars = snap.cars.map((dyn, i) => {
+      const car = decodeCar(dyn, g);
+      return old[i] && old[i].id === car.id ? refresh(old[i], car) : car;
+    });
+  }
   if (snap.shots !== undefined) s.shots = cloneValue(snap.shots);
   if (snap.mines !== undefined) s.mines = cloneValue(snap.mines);
   if (snap.remotes !== undefined) s.remotes = cloneValue(snap.remotes);
   if (snap.fires !== undefined) s.fires = cloneValue(snap.fires);
   if (snap.arcs !== undefined) s.arcs = cloneValue(snap.arcs);
-  if (snap.hazards !== undefined) s.hazards = cloneValue(snap.hazards);
+  if (snap.hazards !== undefined) {
+    const old = Array.isArray(s.hazards) ? s.hazards : [];
+    s.hazards = snap.hazards.map((h, i) => (old[i] && old[i].kind === h.kind ? refresh(old[i], cloneValue(h)) : cloneValue(h)));
+  }
   if (snap.stopLines !== undefined) s.stopLines = cloneValue(snap.stopLines);
-  if (snap.pickups !== undefined) s.pickups = cloneValue(snap.pickups);
+  if (snap.pickups !== undefined) {
+    s.pickups = cloneValue(snap.pickups);
+    // JSON has no Infinity, which marks a supply that is gone for good.
+    for (const p of s.pickups) if (p && p.ready === null) p.ready = Infinity;
+  }
   if (Array.isArray(snap.props) && Array.isArray(s.props)) {
     for (let i = 0; i < snap.props.length; i++) {
       const delta = snap.props[i];
@@ -248,6 +276,12 @@ function applySnap(s, snap, garage) {
   else if (Array.isArray(s.metalDebris)) s.metalDebris = [];
   if (snap.mpWinner !== undefined) s.mpWinner = snap.mpWinner;
   if (snap.nextEventId !== undefined) s.nextEventId = snap.nextEventId;
+  for (const k of ['crown', 'duel']) {
+    if (snap[k]) s[k] = cloneValue(snap[k]);
+    else if (snap[k] === null) delete s[k];
+  }
+  // The weather only follows the clock, so it never has to be sent.
+  if (s.weather && W && W.Weather) s.weather = W.Weather.weather(s);
   return s;
 }
 
@@ -349,6 +383,7 @@ function createSession(opts) {
   let lobbySettings = o.settings ? cloneValue(o.settings) : {};
   let lastSentEid = 0;
   let snapTick = 0;
+  let sentLists = {}; // the last text sent for each steady list
   const seats = new Map(); // seatId -> seat record
   const peerToSeat = new Map(); // peerId -> seatId
 
@@ -361,6 +396,7 @@ function createSession(opts) {
   let hasSnapped = false;
   let localPropUndo = new Map();
   let snapBuffer = [];
+  let keptLists = {}; // the guest's copy of the steady lists
   let blend = { x: 0, y: 0, remainMs: 0, durationMs: BLEND_DURATION_MS, lastAt: now() };
 
   // Input throttle state
@@ -413,10 +449,12 @@ function createSession(opts) {
     return guestPlayers.map((p) => ({ ...p, looks: p.looks ? cloneValue(p.looks) : null }));
   }
 
-  function rawSend(obj) {
+  const rawSend = (obj) => sendText(JSON.stringify(obj));
+
+  function sendText(text) {
     if (!ws || closed) return false;
     try {
-      ws.send(JSON.stringify(obj));
+      ws.send(text);
       return true;
     } catch {
       return false;
@@ -503,6 +541,7 @@ function createSession(opts) {
       matchSeat.lastInput = {};
       peerToSeat.set(peerId, matchSeat.seatId);
       sendTo(peerId, { t: 'welcome_peer', peerId, seatId: matchSeat.seatId, reconnected: true, token: matchSeat.token });
+      sentLists = {}; // whoever is back has none of them yet
       if (lastMatchInit) {
         sendTo(peerId, { t: 'match:init', ...cloneValue(lastMatchInit), localId: matchSeat.seatId, reconnected: true });
       }
@@ -591,6 +630,7 @@ function createSession(opts) {
     hasSnapped = false;
     localPropUndo.clear();
     snapBuffer = [];
+    keptLists = {};
     blend = { x: 0, y: 0, remainMs: 0, durationMs: BLEND_DURATION_MS, lastAt: now() };
     lastSentAt = -Infinity;
     lastSentInput = null;
@@ -647,6 +687,11 @@ function createSession(opts) {
       return;
     }
     if (msg.t === 'snap') {
+      for (const k of STEADY_KEYS) {
+        if (msg[k] !== undefined) keptLists[k] = msg[k];
+        else if (msg.same && msg.same.includes(k)) msg[k] = keptLists[k];
+      }
+      delete msg.same;
       if (attachedState) {
         reconcile(attachedState, msg);
       } else {
@@ -812,6 +857,7 @@ function createSession(opts) {
     inMatch = true;
     lastSentEid = 0;
     snapTick = 0;
+    sentLists = {};
     lastMatchInit = initPayload ? cloneValue(initPayload) : {};
     for (const seat of seats.values()) {
       seat.aiTakeover = !seat.connected;
@@ -854,9 +900,23 @@ function createSession(opts) {
     for (let i = 0; i < baseSnap.ev.length; i++) maxEid = Math.max(maxEid, baseSnap.ev[i].eid);
     for (let i = 0; i < baseSnap.imp.length; i++) maxEid = Math.max(maxEid, baseSnap.imp[i].eid);
     if (m.lastSentEid === undefined) lastSentEid = maxEid;
+    const parts = [];
+    const same = [];
+    for (const k of Object.keys(baseSnap)) {
+      if (k === 'ack') continue;
+      const text = JSON.stringify(baseSnap[k], trimNumber);
+      if (text === undefined) continue;
+      if (STEADY_KEYS.includes(k)) {
+        if (sentLists[k] === text) { same.push(k); continue; }
+        sentLists[k] = text;
+      }
+      parts.push(`"${k}":${text}`);
+    }
+    for (const k of Object.keys(sentLists)) if (baseSnap[k] === undefined) delete sentLists[k];
+    const body = `${parts.join(',')},"same":${JSON.stringify(same)}`;
     for (const seat of seats.values()) {
       if (seat.seatId === 0 || !seat.connected) continue;
-      sendTo(seat.peerId, { t: 'snap', ...baseSnap, ack: seat.lastAck });
+      sendText(`{"to":${JSON.stringify(seat.peerId)},"m":{"t":"snap","ack":${JSON.stringify(seat.lastAck)},${body}}}`);
     }
     return { snap: baseSnap, lastSentEid: maxEid };
   }
@@ -961,9 +1021,8 @@ function createSession(opts) {
       const car = { ...cb };
       car.x = ca.x + (cb.x - ca.x) * t;
       car.y = ca.y + (cb.y - ca.y) * t;
-      if (cb.z !== undefined && ca.z !== undefined) car.z = ca.z + (cb.z - ca.z) * t;
-      if (cb.vx !== undefined && ca.vx !== undefined) car.vx = ca.vx + (cb.vx - ca.vx) * t;
-      if (cb.vy !== undefined && ca.vy !== undefined) car.vy = ca.vy + (cb.vy - ca.vy) * t;
+      // On a hill the road height and the pitch change as smoothly as the place.
+      for (const k of ['z', 'roadZ', 'airPitch', 'vx', 'vy']) if (cb[k] !== undefined && ca[k] !== undefined) car[k] = ca[k] + (cb[k] - ca[k]) * t;
       if (cb.a !== undefined && ca.a !== undefined) car.a = ca.a + angleGap(cb.a, ca.a) * t;
       out.push(car);
     }

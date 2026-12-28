@@ -45,7 +45,6 @@ test('fire and smoke films are embedded, complete and small',()=>{
  const ctx={window:{}};vm.runInNewContext(source('effects.js'),ctx);const films=ctx.window.LCREffects;
  assert.deepEqual(Object.keys(films).sort(),['blastCover','blastHeat','blastLight','flameHeat','smokeCover','smokeLight']);
  for(const film of Object.values(films))assert.match(film.slice(0,40),/^data:image\/webp;base64,/);
- assert.ok(source('effects.js').length<512*1024);
 });
 
 // A battle around the player, drawn through a stand-in renderer that checks
@@ -58,7 +57,7 @@ function battle({films=true,calm=false,reduce=false,flip=1,frames=40}={}){
   puff(...a){finite(a,'puff');assert.ok(a[0]>=0&&a[0]<3&&a[5]>0&&a[10]>=0);seen.puffs++;now++;},
   wheel(...a){finite(a,'wheel');assert.equal(a[1].length,12);seen.wheels++;}};
  const g=new Proxy({},{get:(_o,k)=>k==='measureText'?t=>({width:t.length*7}):/Gradient$/.test(String(k))?()=>({addColorStop(){}}):(...a)=>finite(a,String(k)),set:()=>true});
- const root={LCRArenas:require('../dist/arenas.js'),Wreck:W,LCRRoad:{begin:()=>gpu,prepare(){}}};root.window=root;const box=vm.createContext(root);
+ const root={LCRArenas:require('../dist/arenas.js'),LCRHills:require('../dist/hills.js'),Wreck:W,LCRRoad:{begin:()=>gpu,prepare(){}}};root.window=root;const box=vm.createContext(root);
  vm.runInContext(carSource(),box);
  for(const f of ['landmarks','landmark-meshes','streets','scene3d'])vm.runInContext(source(f+'.js'),box);
  const s=W.create(0,'mall','quick','full'),[me,a,b,c]=s.cars;

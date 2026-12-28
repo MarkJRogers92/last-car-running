@@ -1,9 +1,10 @@
 // Full-sized arenas share the original central set pieces. Coordinates can
 // extend west and north of that block. One unit always means the same thing.
 (function(root,factory){
- const api=factory();
+ const node=typeof module==='object';
+ const api=factory(node?require('./airfield.js'):root.LCRAirfield,node?require('./land.js'):root.LCRLand);
  if(typeof module==='object')module.exports=api;else root.LCRArenas=api;
-})(typeof globalThis==='object'?globalThis:this,function(){
+})(typeof globalThis==='object'?globalThis:this,function(Airfield,Land){
 'use strict';
 const layouts={
  fossil:{title:'Fossil Falls',bounds:[-3400,-2800,5000,3800],build:park},
@@ -11,10 +12,33 @@ const layouts={
  mall:{title:'Mall After Midnight',bounds:[-2700,-2500,4300,3500],build:mall},
  ironworks:{title:'Ironworks Scrapyard',bounds:[-3400,-2500,5400,3500],build:ironworks},
  suburbs:{title:'Hillcrest Suburbs',bounds:[-3400,-2600,5000,3400],build:suburbs},
- pier:{title:'Blackwater Pier',bounds:[-3000,-2400,4600,3400],build:pier}
+ pier:{title:'Blackwater Pier',bounds:[-3000,-2400,4600,3400],build:pier},
+ airport:{title:'Redeye Airport',bounds:[-3600,-2500,4800,3350],build:airport}
 };
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const boxDistance=(x,y,p)=>Math.hypot(x-clamp(x,p.x,p.x+p.w),y-clamp(y,p.y,p.y+p.h));
+// Ease a diagonal into the streets at either end with a circular arc tangent
+// to both. Leave junctions and square street corners in place.
+function bends({pts,width},roads){
+ const path=pts.slice(0,2);
+ for(let i=2;i<pts.length-2;i+=2){
+  const x=pts[i],y=pts[i+1],a=x-pts[i-2],b=y-pts[i-1],c=pts[i+2]-x,d=pts[i+3]-y;
+  const turn=Math.atan2(a*d-b*c,a*c+b*d),angle=Math.abs(turn),incoming=Math.hypot(a,b),short=Math.min(incoming,Math.hypot(c,d));
+  const fork=roads.some(q=>q.pts!==pts&&(q.pts[0]===x&&q.pts[1]===y||q.pts.at(-2)===x&&q.pts.at(-1)===y));
+  if(fork||angle<.08||angle>1.48){path.push(x,y);continue;}
+  const tan=Math.tan(angle/2),cut=Math.min(.42*short,540*tan),r=cut/tan;
+  // Keep the inside radius large enough for the kerb and gutter.
+  if(r<width/2+15){path.push(x,y);continue;}
+  const u=a/incoming,v=b/incoming,side=Math.sign(turn);
+  const cx=x-u*cut-v*r*side,cy=y-v*cut+u*r*side;
+  const steps=Math.ceil(angle/.10);
+  for(let j=0;j<=steps;j++){
+   const t=turn*j/steps,cos=Math.cos(t),sin=Math.sin(t);
+   path.push(cx+r*side*(v*cos+u*sin),cy-r*side*(u*cos-v*sin));
+  }
+ }
+ return path.concat(pts.slice(-2));
+}
 function setup(s,arena,round=0){
  const cfg=layouts[arena], [left,top,right,bottom]=cfg.bounds;
  s.bounds={left,top,right,bottom,width:right-left,height:bottom-top};
@@ -79,7 +103,17 @@ function setup(s,arena,round=0){
  const start=(...spots)=>s.starts.push(spots);
  const hazard=(h)=>s.hazards.push(h);
  const setpiece=(x,y,trigger,name,drop)=>s.props.push({x:x-22,y:y-22,w:44,h:44,kind:'crate',feature:'setpiece',trigger,name,drop,hp:42,broken:false});
- cfg.build({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,plateau,slope,setpiece});
+ // A parked airliner: the model, and only the parts of it that touch the road
+ // are solid. Its wings reach over the driver.
+ const airliner=(x,y,a,name='')=>{
+  landmark('airliner',x,y,0,Airfield.SIZE.length,a,name);
+  for(const [X,Y,w,h,high] of Airfield.parked(x,y,a))wall(X,Y,w,h,'jet','',high);
+ };
+ // Concrete that is not a road. Tyres hold on it as they do on asphalt.
+ const apron=(x,y,w,h)=>(s.aprons??=[]).push({x,y,w,h});
+ const land=ground(arena);if(land)s.hills.push({kind:'land',x:land.x,y:land.y,w:land.w,h:land.h,land});
+ cfg.build({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,plateau,slope,setpiece,airliner,apron});
+ if(land)for(const r of s.roads)if(r.pts.length>4)r.pts=bends(r,s.roads);
  // Low roadside structures are separate from the permanent buildings. Each
  // footprint is also used for shots, rams, navigation and the pause map.
  for(const [visual,x,y,w,h] of breakables[arena]){
@@ -88,7 +122,11 @@ function setup(s,arena,round=0){
    visual,hp:pump?12:visual==='fence'?24:visual==='sign'?20:38,broken:false});
  }
  if(s.hills.length){
-  for(const p of s.props)if(p.bridge===undefined)p.baseZ=terrainAt(s,p.x+p.w/2,p.y+p.h/2).z;
+  for(const p of s.props)if(p.bridge===undefined){
+   const q=terrainAt(s,p.x+p.w/2,p.y+p.h/2);
+   // On a slope a small thing sits into the bank, so no edge hangs in the air.
+   p.baseZ=q.z-(rolling(s)&&p.w<60&&p.h<60?Math.hypot(q.gx,q.gy)*Math.max(p.w,p.h)*.4:0);
+  }
   // Open water stops cars on the shore and on every deck raised above it.
   for(const p of s.props)if(p.style==='water'){p.baseZ=45;p.height=2000;}
   for(const q of s.pickups)if(q.deck===undefined)q.z=terrainAt(s,q.x,q.y).z;
@@ -99,10 +137,10 @@ function setup(s,arena,round=0){
  // Known routes also appear as destinations on the paused map.
  const feature=s.hazards.find(h=>h.route);
  if(feature){
-  const moving=feature.kind==='tram';
+  const moving=feature.kind==='tram',jet=feature.kind==='jet';
   // Aim for the middle of the safe draft, including after a turnaround.
-  s.attraction={moving,get x(){return moving?feature.cx-197*feature.dir:feature.x;},
-   y:feature.y,title:feature.route,tip:feature.tip,color:feature.color};
+  s.attraction={moving:moving||jet,get x(){return moving?feature.cx-197*feature.dir:feature.x;},
+   get y(){return feature.y;},title:feature.route,tip:feature.tip,color:feature.color};
  }
  const line=s.starts[round%s.starts.length];
  for(let i=0;i<s.cars.length;i++){
@@ -115,6 +153,10 @@ function setup(s,arena,round=0){
 // Authored clear of the roads' main lanes, pickups and starting grids.
 // Thin panels give the driver room to go around or smash through them.
 const breakables={
+ airport:[['sign',-1330,486,120,30],['fence',-520,486,200,30],['barrier',-60,480,65,30],['barrier',480,480,65,30],
+  ['store',960,486,160,30],['fence',1560,486,200,30],['pump',3620,-1400,30,30],['pump',3790,-1400,30,30],
+  ['sign',-2080,-1070,110,30],['fence',1240,-1060,200,30],['fence',2560,1190,200,30],['sign',3330,-60,110,30],
+  ['barrier',-2480,1240,65,30],['fence',-1500,1770,200,30],['fence',960,1770,200,30],['sign',2430,2150,110,30]],
  pier:[['sign',-2460,623,120,30],['fence',-1200,635,190,30],['sign',1240,636,100,30],
   ['fence',2780,635,180,30],['barrier',-1500,1160,65,30],['barrier',-1390,1160,65,30],
   ['sign',680,-850,120,30],['fence',2750,-1560,190,30],['barrier',1620,2780,65,30]],
@@ -457,6 +499,73 @@ function pier({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,p
  start([4020,465,Math.PI],[1600,465,0],[-1300,-1450,0],[3450,2210,1.57]);
  start([-1300,2400,-1.57],[-1300,1210,1.57],[3340,2640,Math.PI],[1700,-1450,0]);
 }
+// Redeye Airport. Everything north of the terminal is for passengers, and all
+// that lies south of it belongs to the planes.
+function airport({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,plateau,slope,setpiece,airliner,apron}){
+ marker(-2450,-1950,'CARGO ROW');marker(300,-1950,'LONG STAY');marker(3300,-1950,'HOTEL STRIP');
+ marker(-2450,-250,'AIR MAIL');marker(-700,300,'DEPARTURES');marker(1300,300,'TERMINAL C');marker(3350,-250,'CONTROL TOWER');
+ marker(-2450,1150,'HANGAR 9');marker(-600,1300,'GATES B1 TO B9');marker(1300,1300,'GATES C1 TO C9');marker(3350,1150,'FUEL FARM');
+ marker(-700,2250,'TAXIWAY ALPHA');marker(1300,2800,'RUNWAY 31');marker(-2560,2800,'HOLDING POINT');marker(3560,2800,'RUNWAY 13');
+ road(280,-3100,300,4300,300);
+ road(220,-3100,-900,4300,-900);road(220,-3100,-1950,4300,-1950);
+ road(260,-3100,1980,4300,1980);road(380,-3100,2800,4300,2800);
+ for(const x of [-3100,4300])road(220,x,-1950,x,2800);
+ for(const x of [-1800,300,2300])road(200,x,-1950,x,2800);
+ for(const x of [-2560,3560])road(230,x,1980,x,2800);
+ apron(-1700,950,3900,900);apron(-3000,440,1100,1410);apron(2400,440,1800,1410);apron(-3000,-1840,1100,830);
+ bridge(300,-900,false,'Cargo Flyover');bridge(2300,300,true,'Arrivals Flyover');
+ // The top deck of the long-stay car park is one long jump from the street.
+ slope(480,-1660,380,460,'x',0,70);plateau(860,-1660,760,460,70,'terrace','LONG STAY');slope(1620,-1660,380,460,'x',70,0);
+ // Bags leave the terminal by two tunnels. So can you. Hangar 9 and the
+ // freight shed open the same way.
+ shortcut(-1560,570,1710,380,'station','TERMINAL B',true,'overdrive');
+ shortcut(450,570,1640,380,'station','TERMINAL C',true,'rail');
+ shortcut(-2960,640,1010,400,'depot','HANGAR 9',true,'mortar');
+ shortcut(-2950,-1600,1010,360,'depot','FREIGHT 4',true,'cloak');
+ wall(-1560,-1770,640,330,'depot','SKY FREIGHT');wall(-1560,-1320,640,230,'service','CUSTOMS');
+ wall(-790,-1770,850,320,'garage','CAR HIRE');wall(-790,-1330,380,240,'service','CAB OFFICE');wall(-310,-1330,370,200,'shop','LOST LUGGAGE');
+ wall(2550,-1770,730,330,'motel','REDEYE INN');wall(2550,-1320,730,230,'diner','JET LAG DINER');
+ wall(3430,-1770,630,300,'gas','AIRSIDE GAS');wall(3430,-1310,630,220,'shop','TRAVEL SHOP');
+ wall(-2560,-2420,640,290,'depot','AIR MAIL DEPOT');wall(-1460,-2420,820,290,'depot','BONDED STORE');wall(-160,-2420,760,290,'garage','VALET');
+ wall(1040,-2420,820,290,'motel','LAYOVER LODGE');wall(2600,-2420,760,290,'food','CATERING');
+ wall(-2900,-690,860,290,'depot','AIR MAIL');wall(-2900,-290,860,260,'garage','CREW ROOM');
+ wall(-1560,-690,620,300,'station','ARRIVALS');wall(-1560,-280,620,250,'shop','DUTY FREE');
+ wall(-800,-690,340,660,'arcade','TRANSIT LOUNGE');wall(-330,-690,500,660,'food','FOOD HALL');
+ wall(440,-690,640,300,'cinema','IN FLIGHT MOVIES');wall(440,-280,640,250,'record','SKY CLUB');
+ wall(1220,-690,840,300,'station','RAIL LINK');wall(1220,-280,840,250,'shop','GATE GIFTS');
+ wall(2560,-690,440,660,'service','FIRE STATION');wall(3640,-690,460,290,'radio','TOWER RADIO');wall(3640,-280,460,250,'depot','STAFF ONLY');
+ wall(3190,-500,260,260,'plinth','CONTROL TOWER',18);landmark('tower',3320,-370,18,760,0,'Control Tower');
+ // Four jets wait at their gates, one stands outside its hangar, and an old
+ // one never left. The wings pass over a car, the engines do not.
+ airliner(-1240,1320,-Math.PI/2,'GATE B2');airliner(-190,1320,-Math.PI/2,'GATE B7');
+ airliner(760,1320,-Math.PI/2,'GATE C3');airliner(1810,1320,-Math.PI/2,'GATE C8');
+ airliner(-2240,1450,-Math.PI/2,'HANGAR 9');airliner(-560,2360,0,'OLD 31');
+ wall(-2980,1330,400,380,'depot','ENGINE SHOP');
+ for(const [x,y] of [[3000,760],[3270,760],[3000,1030],[3270,1030]]){wall(x-96,y-96,192,192,'plinth','FUEL FARM',10);landmark('fueltank',x,y,10,200,0,'Fuel Farm');}
+ wall(2540,600,260,520,'service','FUEL OFFICE');wall(2540,1330,620,330,'depot','GROUND CREW');
+ wall(1330,2290,150,150,'plinth','RADAR',14);landmark('radar',1405,2365,14,330,0,'Radar');
+ wall(-1500,3090,600,190,'service','FIRE TRAINING');wall(900,3090,660,190,'depot','SNOW PLOWS');wall(2900,3090,520,190,'depot','RUNWAY STORES');
+ supply('HSFBRH',-2700,300,-1330,300,-420,300,1020,300,3000,300,4000,300);
+ supply('RBSHOB',-2900,2800,-1200,2800,0,2800,1250,2800,2700,2800,4060,2800);
+ // The radar mast stands beside the east road until somebody shoots its winch.
+ wall(3930,1455,90,90,'plinth','',12);landmark('mast',3975,1500,12,480,0,'Radar Mast');
+ supply('HFSNHM',-2900,1980,-1180,1980,-100,1980,1300,1980,2800,1980,4080,1980);
+ supply('BSFRB',-2600,-900,-1330,-900,1560,-900,2800,-900,3850,-900);
+ supply('SHNBFR',-2650,-1950,-980,-1950,860,-1950,1560,-1950,3000,-1950,4060,-1950);
+ supply('FBHS',-3100,-1420,-3100,-330,-3100,1180,-3100,2420);supply('NBRF',4300,-1420,4300,-330,4300,1180,4300,2420);
+ supply('RHBN',-1800,-1420,-1800,-430,-1800,1230,-1800,2400);supply('BSHL',300,-1430,300,-330,300,1400,300,2400);supply('FRBS',2300,-1420,2300,-640,2300,1400,2300,2400);
+ supply('RB',1240,-1430,-700,1560);supply('CJ',-2560,2400,3560,2400);supply('DD',-1000,1080,1280,1080);
+ caches(-2480,-1760,-860,-1210,2180,-1160,3360,-1180,-1980,-200,3080,-160,-2060,620,120,1090,2480,1220,3420,1600,-1300,2360,2500,2360);
+ barrels(-2470,-1110,2500,-1390,-1650,545,2170,1500,3450,880,3450,960,2860,1180,-2480,1780,420,2320);
+ pad(-1250,-900,1);pad(1500,-900,1);pad(3500,-1950,-1);pad(-500,-1950,1);pad(3600,300,-1);pad(-2500,300,1);pad(1700,300,-1);pad(700,2690,1);
+ link(-3360,-2260,4570,1500);
+ setpiece(1080,1690,'arcBurst','GROUND POWER UNIT','cloak');
+ hazard({kind:'jet',phase:0,x:0,y:0,route:'Under the Wing',tip:'Drive under a moving wing for boost and a Breaker. Stay out of the jet blast.',color:'#8fd8ff'});
+ hazard({kind:'jet',phase:.5,x:0,y:0});
+ start([-2100,300,0],[-420,300,Math.PI],[3780,-1950,Math.PI],[300,1650,-1.57]);
+ start([3900,300,Math.PI],[1330,300,0],[-1800,-1500,1.57],[2300,1600,-1.57]);
+ start([-1800,2350,-1.57],[-1800,900,1.57],[2900,-900,Math.PI],[300,-1500,1.57]);
+}
 function ironworks({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,setpiece}){
  marker(-2320,-1600,'SLAG BASIN');marker(800,-1600,'BLAST FURNACE');marker(3450,-1600,'SMOKESTACK ROW');
  marker(-1000,0,'CRUSHER YARD');marker(770,465,'THE FOUNDRY');marker(3450,-340,'GANTRY BAY');
@@ -540,23 +649,15 @@ function ironworks({wall,marker,road,landmark,shortcut,bridge,supply,caches,barr
  start([4200,465,Math.PI],[2500,465,0],[200,-2100,0],[-1650,1950,0]);
  start([-1650,2600,-1.57],[-1650,1050,1.57],[4200,3000,Math.PI],[450,-1100,0]);
 }
-function suburbs({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,plateau,slope,setpiece}){
+function suburbs({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,setpiece}){
  // Asymmetrical multi-tier neighborhood valley carved out of wooded ridges and ravines.
  marker(-1650,-1350,'ELMWOOD TERRACE');marker(2550,-1500,'HILLCREST OVERLOOK');marker(1620,-1850,'CHAPEL RIDGE');
  marker(-1950,465,'MAPLE STRIP');marker(650,465,'GAS ROW');marker(3150,465,'EAST VALLEY');
  marker(-2050,2250,'CARNIVAL BLUFF');marker(900,1480,'SUNKEN BELTWAY');marker(2950,1480,'STORM RAVINE');
  marker(1850,2480,'CULVERT RUN');
- // Multi-tier elevation plateaus + wide graded hill roads (grade <= 0.19 so every ramp drives smoothly).
- plateau(-2750,-2050,2350,1450,95,'terrace','ELMWOOD TERRACE');
- slope(-2150,-620,400,600,'y',95,0,'hillroad');
- slope(-420,-1550,620,400,'x',95,0,'hillroad');
- plateau(1100,-2200,3000,1450,185,'terrace','HILLCREST OVERLOOK');
- slope(140,-1550,980,400,'x',0,185,'hillroad');
- slope(3450,-770,400,1000,'y',185,0,'hillroad');
- plateau(-2850,1650,1700,1200,110,'terrace','CARNIVAL BLUFF');
- slope(-2550,950,400,720,'y',0,110,'hillroad');
- slope(-1170,2150,670,400,'x',110,0,'hillroad');
- // Valley road network (z=0), clear of compact pads (310,148) & (1230,782) and both bridge spans.
+ // The hills are in land.js: Elmwood, the Overlook and Carnival Bluff stand
+ // over the valley, with a crest or two on every street between them.
+ // Valley roads, clear of compact pads (310,148) & (1230,782) and both bridge spans.
  road(260,-2550,465,240,465);road(260,1290,465,4200,465);
  road(118,240,465,585,465,630,320,910,320,955,465,1290,465);
  road(118,585,465,630,610,910,610,955,465);
@@ -564,18 +665,20 @@ function suburbs({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrel
  road(118,620,782,1400,782);
  road(250,-2550,1480,4150,1480);
  road(240,-500,2550,3250,2550);
- road(240,-2350,465,-2350,1650);
+ road(240,-2350,465,-2350,1850);
  road(240,-200,465,-200,2550);
  road(240,1700,465,1700,2550);
  road(240,3200,465,3200,2550);
  road(240,4150,-750,4150,1480);
  road(240,200,-1350,200,465);
- road(240,3650,-750,3650,465);
- // Upper-tier neighborhood loops (drawn on top of plateaus at their respective heights).
+ road(240,3650,-980,3650,465);
+ // The hill roads up to the three neighborhoods.
+ road(240,-1950,-900,-1950,465);road(240,-700,-1350,1350,-1350);road(240,-1380,2350,-200,2350);
+ // The neighborhood loops on top.
  road(220,-2450,-1850,-700,-1850,-700,-900,-2450,-900,-2450,-1850);
  road(220,1350,-1950,3750,-1950,3750,-980,1350,-980,1350,-1950);
  road(210,-2600,1850,-1380,1850,-1380,2620,-2600,2620,-2600,1850);
- // Two z=0 viaduct bridges with clear ramps both ways and open cross-roads underneath.
+ // Two viaduct bridges with clear ramps both ways and open cross-roads underneath.
  bridge(-200,1480,true,'Beltway Overpass');
  bridge(3200,1480,false,'Ravine Span');
  // Asymmetrical outer ridge/ravine cliffs carving the square bounds into an organic valley.
@@ -584,17 +687,17 @@ function suburbs({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrel
  wall(3450,1750,1530,1630,'cliff','STORM RAVINE');wall(2400,2760,2580,620,'pine');
  wall(-3380,1750,480,1630,'forest');wall(-3380,2950,2750,430,'cliff');
  wall(-1100,2750,1400,630,'forest');
- // Elmwood Terrace suburban houses & yards (z=95)
- wall(-1690,-1670,480,440,'plinth','ELMWOOD HOUSE',16);landmark('subhouse',-1450,-1450,111,480,0,'Elmwood House');
+ // Elmwood Terrace suburban houses & yards
+ wall(-1690,-1670,480,440,'plinth','ELMWOOD HOUSE',16);landmark('subhouse',-1450,-1450,16,480,0,'Elmwood House');
  wall(-2320,-1620,420,420,'suburb','PORCH LOT');
  wall(-1140,-1620,310,360,'lawn','OAK YARD');
- // Hillcrest Overlook summit landmarks (z=185)
- wall(2310,-1790,480,480,'plinth','WATER TOWER',16);landmark('watertower',2550,-1550,201,460,0,'Water Tower');
- wall(1520,-1800,380,340,'plinth','CHAPEL RIDGE',16);landmark('steeple',1710,-1630,201,420,0,'Chapel Ridge');
+ // Hillcrest Overlook summit landmarks
+ wall(2310,-1790,480,480,'plinth','WATER TOWER',16);landmark('watertower',2550,-1550,16,460,0,'Water Tower');
+ wall(1520,-1800,380,340,'plinth','CHAPEL RIDGE',16);landmark('steeple',1710,-1630,16,420,0,'Chapel Ridge');
  wall(2950,-1720,450,430,'suburb','CUL-DE-SAC');
- // Carnival Bluff abandoned Ferris wheel (z=110)
- wall(-2290,2020,480,460,'plinth','CARNIVAL BLUFF',16);landmark('ferris',-2050,2250,126,470,.2,'Carnival Bluff');
- // Valley strip buildings (z=0), carefully kept clear of roads, pads & bridge approaches.
+ // Carnival Bluff abandoned Ferris wheel
+ wall(-2290,2020,480,460,'plinth','CARNIVAL BLUFF',16);landmark('ferris',-2050,2250,16,470,.2,'Carnival Bluff');
+ // Valley strip buildings, carefully kept clear of roads, pads & bridge approaches.
  wall(340,940,420,360,'suburb','STAR MART');
  wall(1900,820,420,440,'suburb','MAPLE SHOPS');
  wall(3460,690,480,520,'suburb','EAST GARAGE');
@@ -609,7 +712,7 @@ function suburbs({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrel
  shortcut(-1050,100,282,230,'suburb','SUBURB GARAGE',false,'rail');
  shortcut(1020,1680,480,550,'depot','CULVERT BAY',false,'mortar',{offset:74,label:'BUS BARN'});
  shortcut(1950,-420,1070,460,'suburb','MIDWAY SHED',true,'overdrive',{offset:450,label:'RIDGE STORE',farStyle:'lawn'});
- // Deliberate supply rows across all elevation tiers (z=0, 95, 110, 185).
+ // Deliberate supply rows, uphill and down.
  supply('SFBNHR',-2200,465,-1450,465,-700,465,650,465,1650,465,2850,465);
  supply('LOMHBS',3600,465,4050,465,4150,100,4150,950,4150,1380,3200,900);
  supply('RFBSHN',-2350,1480,-1650,1480,-950,1480,550,1480,1250,1480,2100,1480);
@@ -623,7 +726,7 @@ function suburbs({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrel
  supply('CJ',-200,90,3200,2200);
  supply('DD',-600,1920,1700,1200);
  setpiece(-2050,1960,'wheel','FERRIS STRUT','overdrive');
- landmark('celltower',3175,-1505,297,420,0,'Hillcrest Relay');
+ landmark('celltower',3175,-1505,112,420,0,'Hillcrest Relay');
  landmark('billboard',550,1120,112,340,0,'Star Mart Sign');
  landmark('monolith',1260,1985,110,360,0,'Summit Arch');
  landmark('bunker',-1740,930,112,330,0,'West Vault');
@@ -631,7 +734,7 @@ function suburbs({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrel
  barrels(-1020,380,-1020,550,620,380,680,380,740,380,2080,550,1620,1640,3120,2460);
  // 6 full-map jump pads (+ 2 from lanes['hillcrest'] = 8 total).
  pad(-1580,465,1);pad(1950,465,1);pad(850,1480,1);pad(2450,2550,-1);pad(-1450,-900,1);pad(2600,-1950,-1);
- // Paired storm-drain portal linking SW Ravine (z=0) <-> NE Hillcrest Overlook (z=185).
+ // Paired storm drains from the southwest ravine up to the Overlook.
  link(-920,1480,3940,-1480);
  // Route hazard + ridge lightning.
  hazard({kind:'spotlight',x:650,y:1480,r:82,orbit:220,speed:.52,phase:.4,route:'Beltway Sweep',tip:'Slip past the sweeping spotlight across the Sunken Beltway.',color:'#ffe080'});
@@ -652,13 +755,85 @@ function bridgeUV(p,b){
 function elevation(b,u){
  return clamp((b.reach-Math.abs(u))/(b.reach-b.half),0,1)*b.rise;
 }
+// Every roof a car can drive under: x and y from, x and y to, and its height.
+// Rain and snow stop there. The ramps of a bridge are solid, so only its middle
+// span counts, and the old mall is open where its skylight is broken.
+const covers=new WeakMap();
+function roofs(s){
+ const fell=s.night?.sites?.[0]?.fellAt;
+ let out=covers.get(s.props);
+ if(out)return fell==null?out:out.filter(r=>!r[5]);
+ out=[];
+ for(const p of s.props)if(p.feature==='shutter')out.push([p.x,p.y,p.x+p.w,p.y+p.h,(p.baseZ||0)+87]);
+ for(const b of s.bridges||[])out.push(b.vertical?[b.x-b.r,b.y-b.half,b.x+b.r,b.y+b.half,b.rise-13]:[b.x-b.half,b.y-b.r,b.x+b.half,b.y+b.r,b.rise-13]);
+ if((s.arena||'mall')==='mall')out.push([0,0,1540,270,149],[0,438,1540,930,149],[0,270,454,438,149],[1110,270,1540,438,149]);
+ // The glass roof of the Orbit Gallery, until somebody drops it.
+ if(s.full&&(s.arena||'mall')==='mall')out.push([-1184,292,-796,638,200,true]);
+ covers.set(s.props,out);return roofs(s);
+}
+const sheltered=(s,x,y,z)=>roofs(s).some(r=>x>r[0]&&y>r[1]&&x<r[2]&&y<r[3]&&z<r[4]);
+// Ground that rolls: heights on a grid, made by tools/build95-land.cjs. Each
+// cell is two flat triangles, cut from its first corner to its last, and the
+// drawn surface uses the same two, so nothing floats or sinks. The slope runs
+// smoothly from corner to corner, so a car does not rock over the grid.
+const grounds=new Map();
+// Subdivide each row and column using a cubic B-spline. Keep the ends
+// of level stretches fixed so pads and bridge abutments stay flat.
+function refine(z,nx,ny){
+ const w=nx*2-1,h=ny*2-1,out=new Float32Array(w*h);
+ function fill(start,step,n){
+  let prev=0;
+  for(let j=0,k=start;j<n;j++,k+=2*step){
+   const a=out[k],next=j+1<n?out[k+2*step]-a:0;
+   if(prev&&next)out[k]+=(next-prev)/8;
+   if(j+1<n){
+    // Ease the midpoint towards the level end of a transition.
+    const startFlat=prev===0,endFlat=j+2===n||out[k+4*step]===out[k+2*step];
+    out[k+step]=a+next*(startFlat===endFlat?.5:startFlat?.375:.625);
+   }
+   prev=next;
+  }
+ }
+ for(let j=0;j<ny;j++){
+  for(let i=0;i<nx;i++)out[2*j*w+i*2]=z[j*nx+i];
+  fill(2*j*w,1,nx);
+ }
+ for(let i=0;i<w;i++)fill(i,w,ny);
+ return out;
+}
+function ground(arena){
+ if(grounds.has(arena))return grounds.get(arena);
+ const q=Land?.[arena];let land=null;
+ if(q){
+  const raw=atob(q.data),z0=new Float32Array(q.nx*q.ny);
+  for(let i=0;i<z0.length;i++)z0[i]=(raw.charCodeAt(2*i)+256*raw.charCodeAt(2*i+1))*q.unit;
+  const nx=q.nx*2-1,ny=q.ny*2-1,cell=q.cell/2,z=refine(z0,q.nx,q.ny);
+  // Keep the original five metres on either side for measuring slopes.
+  const gx=new Float32Array(nx*ny),gy=new Float32Array(nx*ny);
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+   const k=j*nx+i,l=k-Math.min(i,2),r=k+Math.min(nx-1-i,2),t=k-nx*Math.min(j,2),b=k+nx*Math.min(ny-1-j,2);
+   gx[k]=(z[r]-z[l])/(cell*(r-l));gy[k]=(z[b]-z[t])/(cell*(b-t)/nx);
+  }
+  land={x:q.x,y:q.y,w:(nx-1)*cell,h:(ny-1)*cell,cell,nx,ny,z,gx,gy};
+ }
+ grounds.set(arena,land);return land;
+}
+function landHeight(q,x,y){
+ const u=(x-q.x)/q.cell,v=(y-q.y)/q.cell,i=Math.min(q.nx-2,Math.floor(u)),j=Math.min(q.ny-2,Math.floor(v)),a=u-i,b=v-j,k=j*q.nx+i,z=q.z;
+ return a>b?z[k]+a*(z[k+1]-z[k])+b*(z[k+q.nx+1]-z[k+1]):z[k]+b*(z[k+q.nx]-z[k])+a*(z[k+q.nx+1]-z[k+q.nx]);
+}
+function landSlope(q,f,x,y){
+ const u=(x-q.x)/q.cell,v=(y-q.y)/q.cell,i=Math.min(q.nx-2,Math.floor(u)),j=Math.min(q.ny-2,Math.floor(v)),a=u-i,b=v-j,k=j*q.nx+i;
+ return (f[k]*(1-a)+f[k+1]*a)*(1-b)+(f[k+q.nx]*(1-a)+f[k+q.nx+1]*a)*b;
+}
 function terrainAt(s,x,y){
  if(!s.hills?.length)return {z:0,gx:0,gy:0,hill:null};
  let bestZ=0,bestGx=0,bestGy=0,bestHill=null;
  for(const h of s.hills){
   if(x<h.x||x>h.x+h.w||y<h.y||y>h.y+h.h)continue;
   let z=0,gx=0,gy=0;
-  if(h.kind==='plateau'){z=h.z;}
+  if(h.kind==='land'){z=landHeight(h.land,x,y);gx=landSlope(h.land,h.land.gx,x,y);gy=landSlope(h.land,h.land.gy,x,y);}
+  else if(h.kind==='plateau'){z=h.z;}
   else if(h.kind==='slope'){
    const t=clamp(h.axis==='x'?(x-h.x)/h.w:(y-h.y)/h.h,0,1);
    z=h.z0+(h.z1-h.z0)*t;
@@ -693,13 +868,14 @@ function roadHeight(s,c,ox,oy,dt=1/60){
    if(b.vertical){c.x=b.x+side;c.vx*=-.18;}
    else{c.y=b.y+side;c.vy*=-.18;}
   }
-  c.z=c.roadZ=elevation(b,u);
+  c.z=c.roadZ=elevation(b,u);c.airVz=0;
   c.grade=c.z>0&&c.z<b.rise?-Math.sign(u)*b.rise/(b.reach-b.half)*(b.vertical?Math.sin(c.a):Math.cos(c.a)):0;
   return;
  }
  if(!s.hills?.length)return;
  const prev=terrainAt(s,ox,oy);
  let curr=terrainAt(s,c.x,c.y);
+ if(rolling(s)){rideLand(s,c,prev,curr,dt);return;}
  if(curr.z>(c.z||0)+22){
   const tx=terrainAt(s,c.x,oy).z<=(c.z||0)+22;
   const ty=terrainAt(s,ox,c.y).z<=(c.z||0)+22;
@@ -727,6 +903,54 @@ function roadHeight(s,c,ox,oy,dt=1/60){
   if(c.hp>0){c.vx-=curr.gx*165*dt;c.vy-=curr.gy*165*dt;}
  }
 }
+// Real hills. The wheels stay on the ground until it falls away faster than
+// the car can, which takes speed and a crest. Rolling down pays back what the
+// climb cost, along the way the wheels point.
+const FALL=300,PULL=300;
+const rolling=s=>s.hills?.[0]?.kind==='land';
+function rideLand(s,c,prev,curr,dt){
+ const z=c.z||0,rise=prev.gx*c.vx+prev.gy*c.vy;
+ if((c.airVz||0)!==0||z>curr.z+14){
+  if(!c.airVz)c.airVz=Math.min(0,rise)||-1e-3;
+  c.air=(c.air||0)+dt;
+  c.airVz-=(c.leap?FALL:520)*dt;c.z=z+c.airVz*dt;c.roadZ=curr.z;c.grade=0;
+  if(c.z<=curr.z&&c.leap&&c.air<.12)c.z=curr.z;
+  else if(c.z<=curr.z){
+   // How hard it lands depends on the slope that meets it.
+   const fall=c.airVz,hit=fall-(curr.gx*c.vx+curr.gy*c.vy),long=c.air;
+   if(c.leap?long>.75&&hit<-120:fall<-245)c.bigAir=true;
+   c.z=curr.z;c.airVz=0;c.air=0;delete c.leap;
+   if(hit<-70||long>.3)s.events.push({type:'land',car:c.id,x:c.x,y:c.y,force:Math.max(0,Math.min(1,(-hit-60)/220))});
+  }
+  return;
+ }
+ const speed=Math.hypot(c.vx,c.vy);
+ if(speed>210&&c.hp>0){
+  // Where would the car be a moment from now if it left the road here?
+  const over=t=>prev.z+rise*t-FALL*.5*t*t-terrainAt(s,c.x+c.vx*t,c.y+c.vy*t).z;
+  if(over(.14)>1.1&&over(.3)>5){
+   c.airVz=rise||1e-3;c.air=0;c.leap=true;c.z=Math.max(curr.z,z+rise*dt);c.roadZ=curr.z;
+   if(over(.45)>11)s.events.push({type:'launch',car:c.id,x:c.x,y:c.y});
+   return;
+  }
+ }
+ c.z=c.roadZ=curr.z;c.air=0;
+ const ux=Math.cos(c.a),uy=Math.sin(c.a);
+ c.grade=curr.gx*ux+curr.gy*uy;
+ // Tyres hold a parked car, and most of a slope that runs across it.
+ if(c.hp>0&&speed>14){const along=c.grade*PULL*dt;c.vx-=ux*along;c.vy-=uy*along;}
+}
+// Does the ground come up between two points? Heights are at the bumper.
+function crest(s,x,y,z,u,v,w,lift=20){
+ if(!rolling(s))return false;
+ const n=Math.ceil(Math.hypot(u-x,v-y)/40);
+ for(let i=1;i<n;i++){const t=i/n;if(terrainAt(s,x+(u-x)*t,y+(v-y)*t).z>z+(w-z)*t+lift)return true;}
+ return false;
+}
+// How far something sits above the ground right under it, so that two cars on
+// one slope count as level with each other.
+const above=(s,q)=>(q.z||0)-(q.deck>=0?0:terrainAt(s,q.x,q.y).z);
+const apart=(s,a,b)=>rolling(s)?Math.abs(above(s,a)-above(s,b)):Math.abs((a.z||0)-(b.z||0));
 // Rounds fired along a grade follow the deck. A round fired sideways
 // can leave the railing and descend, without hitting a car underneath it.
 function trackShot(s,q,ox,oy){
@@ -744,6 +968,7 @@ function trackShot(s,q,ox,oy){
  }
  if(!s.hills?.length)return;
  const tz=terrainAt(s,q.x,q.y).z,oz=terrainAt(s,ox,oy).z,qz=q.z||0;
+ if(rolling(s)){if(q.lob)q.z=tz;else if(tz>qz+18){q.z=tz;q.life=0;q.dug=true;}return;}
  if(tz>qz+24){q.life=0;return;}
  if(Math.abs(tz-oz)<=22&&Math.abs(qz-oz)<=18)q.z=tz;
 }
@@ -774,7 +999,7 @@ function district(s,x,y){
 // A short-range visibility query for the driving graph. Gates and crates
 // are intentional shortcuts. Test a clearance box against the whole line.
 function passable(s,a,b,r=31){
- const dx=b.x-a.x,dy=b.y-a.y,hasHills=!!s.hills?.length;
+ const dx=b.x-a.x,dy=b.y-a.y,hasHills=!!s.hills?.length&&!rolling(s);
  if(hasHills){
   const len=Math.hypot(dx,dy),steps=Math.max(1,Math.ceil(len/45));
   let prevZ=terrainAt(s,a.x,a.y).z;
@@ -808,7 +1033,8 @@ function grid(s){
  const cols=Math.floor(width/step),rows=Math.floor(height/step),n=cols*rows;
  const ox=left+(width-(cols-1)*step)/2,oy=top+(height-(rows-1)*step)/2;
  const pos=i=>({x:ox+i%cols*step,y:oy+Math.floor(i/cols)*step});
- const hasHills=!!s.hills?.length;
+ // Rolling ground can be driven anywhere, so only walls close it.
+ const hasHills=!!s.hills?.length&&!rolling(s);
  const zGrid=hasHills?new Float32Array(n):null;
  if(hasHills)for(let i=0;i<n;i++){const pt=pos(i);zGrid[i]=terrainAt(s,pt.x,pt.y).z;}
  const obstacles=s.props.filter(p=>p.kind==='wall'||p.kind==='fountain');
@@ -979,5 +1205,5 @@ function route(s,c,target){
  c.way={x:p.x,y:p.y,approach:p.approach};c.wayId=target.id;c.routeUntil=s.time+.42;
  return c.way;
 }
-return {setup,layouts,terrainAt,roadHeight,trackShot,linkRide,district,path,route,passable,boxDistance,bridgeUV,elevation};
+return {setup,layouts,roofs,sheltered,terrainAt,heightOf:landHeight,rolling,crest,above,apart,roadHeight,trackShot,linkRide,district,path,route,passable,boxDistance,bridgeUV,elevation};
 });

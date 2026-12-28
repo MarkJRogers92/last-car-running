@@ -15,7 +15,7 @@ test('compact maps leave out Sprint and Explore, and say why',()=>{
 test('all six compact arenas draw without an error',()=>{
  const gpu={body(){},add(){},finish(){},panel(){},scenery(){return false;},car(){return null;},films:()=>false,halo(){},face(){},puff(){},wheel(){}};
  const g=new Proxy({},{get:(_o,k)=>k==='measureText'?t=>({width:t.length*7}):/Gradient$/.test(String(k))?()=>({addColorStop(){}}):()=>{},set:()=>true});
- const root={LCRArenas:require('../dist/arenas.js'),Wreck:W,LCRRoad:{begin:()=>gpu,prepare(){}}};root.window=root;const box=vm.createContext(root);
+ const root={LCRArenas:require('../dist/arenas.js'),LCRHills:require('../dist/hills.js'),Wreck:W,LCRRoad:{begin:()=>gpu,prepare(){}}};root.window=root;const box=vm.createContext(root);
  vm.runInContext(carSource(),box);
  for(const f of ['landmarks','landmark-meshes','streets','scene3d'])vm.runInContext(source(f+'.js'),box);
  for(const {id} of W.ARENAS){

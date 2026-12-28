@@ -9,12 +9,13 @@ const {source}=require('./game-harness.cjs');
 const RECORD={
  'signal-models.js?v=76':'6d97d22dd30a4cff',
  'materials.js?v=59':'12dc8fb00ba5b8df',
- 'effects.js?v=59':'bc42c2d2ef01a8c3',
+ 'effects.js?v=93':'22b3ec695d244c47',
  'combat-models.js?v=71.1':'7394da4d9f086732',
- 'prop-models.js?v=61':'1413cddcc0e3b126',
- 'yard-models.js?v=61':'d898643c74a5de69',
- 'landmark-models.js?v=87':'4e715091699e7d1c',
- 'landmark-meshes.js?v=59':'ff8839ffa7f4b35b',
+ 'prop-models.js?v=92':'958d8ef1976a12f4',
+ 'yard-models.js?v=93':'ed3098eeaddff58f',
+ 'landmark-models.js?v=96':'c6b68a9ade897963',
+ 'landmark-meshes.js?v=96':'a36db99e40613953',
+ 'airport-models.js?v=96':'b36c6a661cd78f4c',
  'car-0.js?v=60':'8de2b0aaf14bc890',
  'car-1.js?v=60':'c8ea10d759dc24f6',
  'car-2.js?v=80':'3609476c210a3240',
@@ -40,7 +41,9 @@ test('the page, the renderer and the offline helper ask for the same big files',
  const html=source('index.html'),road=source('roadgl.js');
  const page=[...html.matchAll(/src="([^"]+)"/g)].map(m=>m[1]).filter(u=>RECORD[u]);
  const numbers=JSON.parse(road.match(/const carFiles=(\[[\d,]+\])/)[1]);
- assert.deepEqual([...page,...numbers.map((v,i)=>'car-'+i+'.js?v='+v)].sort(),Object.keys(RECORD).sort());
+ // Only the airport needs its own pack, so the renderer asks for it there.
+ const pack=road.match(/src='(airport-models\.js\?v=\d+)'/)[1];
+ assert.deepEqual([...page,pack,...numbers.map((v,i)=>'car-'+i+'.js?v='+v)].sort(),Object.keys(RECORD).sort());
  assert.deepEqual(sw().sort(),Object.keys(RECORD).sort());
 });
 

@@ -15,7 +15,8 @@ const routes={
  ironworks:[[-1440,465],[-430,465],[-430,-1180],[1995,-1180],[1995,1950],[-3075,1950],[-3075,465]],
  // Use the north lane past East Valley so following the truck clears the jump.
  suburbs:[[-1380,465],[-410,465],[-410,2550],[1700,2550],[1700,400],[4150,400],[4150,1290],[2400,1290],[2060,1480],[-500,1480],[-980,1330],[-2050,1330],[-2050,465]],
- pier:[[-1400,465],[3450,465],[3450,1260],[4180,1260],[4180,-1450],[-2700,-1450],[-2700,465]]
+ pier:[[-1400,465],[3450,465],[3450,1260],[4180,1260],[4180,-1450],[-2700,-1450],[-2700,465]],
+ airport:[[-1400,300],[4300,300],[4300,-1950],[-3100,-1950],[-3100,300]]
 };
 const labels={
  mall:{kind:'streetTram',title:'Mall Street Tram · 87.3 FM'},
@@ -23,7 +24,8 @@ const labels={
  drivein:{kind:'projectionTruck',title:'Drive-In Projection Truck · 87.3 FM'},
  ironworks:{kind:'armoredFreight',title:'Ironworks Armored Freight · 87.3 FM'},
  suburbs:{kind:'runawayBus',title:'Hillcrest Runaway Bus · 87.3 FM'},
- pier:{kind:'harborLaunch',title:'Blackwater Harbor Launch · 87.3 FM'}
+ pier:{kind:'harborLaunch',title:'Blackwater Harbor Launch · 87.3 FM'},
+ airport:{kind:'fuelBowser',title:'Redeye Fuel Bowser · 87.3 FM'}
 };
 function mix(a,b,t){return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};}
 function smoothLoop(id){
@@ -105,7 +107,7 @@ function beginConvoy(s,id=s.arena||'mall',opts={}){
 function allied(s,a,b){const q=s.convoy;return !!q&&a!==b&&q.team[a]!==undefined&&q.team[a]===q.team[b];}
 function event(s,type,data){s.events.push({type,...data});}
 function present(s,c,q){
- return c.hp>0&&!(c.safeUntil>s.time)&&!c.flight&&Math.abs((c.z||0)-q.zone.z)<32&&dist(c,q.zone)<q.zone.r;
+ return c.hp>0&&!(c.safeUntil>s.time)&&!c.flight&&A.apart(s,c,q.zone)<32&&dist(c,q.zone)<q.zone.r;
 }
 function towards(s,c,p,aim){
  const via=A.route(s,c,p),t=via&&dist(c,via)>50?via:p;

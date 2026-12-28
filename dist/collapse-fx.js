@@ -17,6 +17,13 @@ function geometry(raw){
  }
  m={vertices,panels};decoded.set(raw,m);return m;
 }
+// The same drawing tools for a scene laid out from height 0, on ground z high.
+function raise(k,z){
+ return {...k,cam:{...k.cam,z:k.cam.z-z},face:(pts,...look)=>k.face(pts.map(p=>[p[0],p[1],p[2]+z]),...look),
+  box:(x,y,w,h,low,...rest)=>k.box(x,y,w,h,low+z,...rest),halo:(p,...look)=>k.halo([p[0],p[1],p[2]+z],...look),
+  sign:(text,x,y,low,...look)=>k.sign(text,x,y,low+z,...look),shade:k.shade&&((x,y,low,...rest)=>k.shade(x,y,low+z,...rest))};
+}
+const under=(s,x,y)=>root.LCRArenas?.rolling?.(s)?root.LCRArenas.terrainAt(s,x,y).z:0;
 // Vertices and face loops are reused. The two renderers consume the
 // transformed points immediately, before the next instance is placed.
 function prop(k,key,x,y,z,a=0,tip=0,scale=1,squash=1,shade=1,paint){
@@ -86,7 +93,10 @@ function movingLandmark(q,k,t){
  const item=k.s.structures?.find(it=>it.mesh===q.mesh);
  if(!item||!root.LCRStreets?.placed||!t)return;
  const {x,y,z}=item,park=q.arena==='fossil',home=q.arena==='suburbs';
- if(t>=1&&!home)return;
+ // On real hills a landmark's own height is measured from the ground under it.
+ const low=under(k.s,x,y);
+ if(low)k=raise(k,low);
+ if(t>=1&&!home&&q.mesh!=='mast')return;
  // Each bank of ribs has its own hinge. The taller centre bones break
  // slightly later, carrying the backbone to the pavement.
  if(park){
@@ -96,6 +106,8 @@ function movingLandmark(q,k,t){
    rig.push([Math.sin(a),Math.cos(a),u]);
   }
   for(const f of root.LCRStreets.placed(item)){
+   // The backbone and the skull come down on their own, in fossil().
+   if(f.pts.every(p=>Math.abs(p[1]-y)<71))continue;
    const [sn,cs,u]=rig[Math.max(0,Math.min(4,Math.round((f.pts[0][0]-x)/109)+2))];
    if(u>=1)continue;
    const points=f.pts.map(([X,Y,Z])=>{
@@ -103,6 +115,13 @@ function movingLandmark(q,k,t){
     return [X+u*12,y+side*(379-d*cs-Z*sn),Math.max(1,Z*cs-d*sn)];
    });
    k.face(points,f.color,f.brightness,false,1,f.bias,f.lit);
+  }
+ }else if(q.mesh==='mast'){
+  // It goes over in one piece, faster as it goes, and folds flat on the road.
+  const a=1.5708*t*t,c=Math.cos(a),n=Math.sin(a),flat=t>.94?1-.72*sat((t-.94)/.06):1;
+  for(const f of root.LCRStreets.placed(item)){
+   const pts=f.pts.map(([X,Y,Z])=>{const h=Z-z,w=X-x;return [x+w*c+h*n,Y+a*a*h*.012*Math.sin(h*.03),Math.max(k.s.hills?.length?0:.7,z*(1-t)+(h*c-w*n+14*n)*(h>40?flat:1)+.7)];});
+   k.face(pts,f.color,f.brightness,false,1,f.bias,f.lit&&(t<.9||k.quiet||Math.sin(k.time*23)>.4));
   }
  }else if(home){
   // Fold the original gables into the porch. Foundation and chimney
@@ -175,15 +194,18 @@ function fossil(q,k,t,age){
   return;
  }
  const a=t*t,r=1-a;
- const z=257-202*a;
- // A vertebral column with paired spines runs along the five arches.
- for(let i=-3;i<6;i++){
-  const X=x+i*38,h=z+10*Math.cos(i*.55);
-  beam(k,[X-14,y,h],[X+15,y,h],14,bone);
-  for(const d of [-1,1])beam(k,[X+5,y,h+3],[X+18,y+32*d*r,h+26],5,'#b78c62');
+ const z=286-231*a;
+ // The backbone starts exactly where it stood, over the five arches, and its
+ // fins lean over to alternate sides as it drops.
+ for(let i=-6;i<7;i++){
+  const X=x+31+36.33*i,h=z-13*(i/6)**2*r;
+  beam(k,[X-17,y,h],[X+17,y,h],14,bone);
+  beam(k,[X+1,y,h+10],[X-11,y+(i&1?-34:34)*a,h+61-24*a],6,'#cbb082');
  }
- prop(k,'skull',x-247+30*a,y+34*a,z-53*r,Math.PI-.73+t*.38,t*.72,1.29);
- for(let j=0;j<6;j++)beam(k,[x+190+j*35,y+j*j*.7,z-j*14],[x+229+j*35,y+(j+1)*(j+1)*.7,z-j*14-14],12-j*1.65,bone);
+ beam(k,[x-187,y,z-13*r],[x-256+103*a,y+30*a,z-44*r],11,bone);
+ prop(k,'skull',x-320+103*a,y+34*a,z-54*r,Math.PI-.35*t,t*.72,1.45-.16*t);
+ const tail=j=>[x+249+j*35,y+j*j*.9*t,Math.max(5,z-13*r-4.2*j**1.6)];
+ for(let j=0;j<5;j++)beam(k,tail(j),tail(j+1),12-j*1.65,bone);
 }
 function gantry(q,k,t,age){
  const {x,y}=q;
@@ -291,7 +313,25 @@ function rubble(q,k,age){
   k.puff(1,10+wave*46,px,py,z+36+dt*54,65+55*wave,a,.45,.39,.36,.8*sat(1-wave),0,z);
  }
 }
-const acts={mall:gallery,fossil,ironworks:gantry,suburbs:terrace,pier:dock};
+// Three wires hold the mast up. The winch lets one go and the rest follow.
+function mast(q,k,t,age){
+ const {tx,ty,pin:{z}}=q,X=3975,Y=1500,a=1.5708*t*t,top=h=>[X+h*Math.sin(a),Y,12+h*Math.cos(a)];
+ if(t<.62)for(const [x,y,h,slack] of [[tx,ty,430,1],[3872,1392,430,0],[3872,1610,300,0],[3872,1392,220,0]]){
+  const end=top(h);
+  if(slack&&q.warnedAt!==null&&t<=0){
+   // Loose now, and lashing about.
+   let last=[tx,ty,z+30];
+   for(let i=1;i<=5;i++){const u=i/5,p=[tx+(end[0]-tx)*u+(k.quiet?0:Math.sin(k.time*13+i)*26*u*(1-u)*4),ty+(end[1]-ty)*u,z+30+(end[2]-z-30)*u*u];beam(k,last,p,.75,'#aab2c6');last=p;}
+  }else if(!slack||t<=0)beam(k,[x,y,slack?z+30:2],end,.75,'#aab2c6');
+ }
+ const tip=top(478),blink=k.calm?.7:.5+.5*Math.sin(k.time*(t?17:4));
+ if(t<1)k.halo(tip,64,red,.35+.5*blink);
+ if(age>=0&&age<1.4&&!k.calm)for(let j=0;j<16;j++){
+  const u=j*2.39,r=(age+.1)*120,h=70+j*24;
+  k.halo([X+h*1.02+Math.sin(u)*r*.6,Y+Math.cos(u)*r,6+Math.max(0,age*(150+j*5)-170*age*age)],13,j%2?'#ffd27a':'#8fd8ff',.8*sat(1.5-age));
+ }
+}
+const acts={airport:mast,mall:gallery,fossil,ironworks:gantry,suburbs:terrace,pier:dock};
 function draw(q,t,k){
  const {time,cam,s}=k,hit=q.warnedAt!==null&&time>=q.warnedAt;
  const age=hit?time-q.fellAt:-Infinity;
@@ -302,7 +342,8 @@ function draw(q,t,k){
  if(t&&q.mesh&&d<1680)movingLandmark(q,k,t);
  if(d>1540)return;
  const compact=k.quiet&&t?3:age;
- acts[q.arena]?.(q,k,t,compact,obstructed);
+ const low=q.arena==='fossil'||q.arena==='ironworks'?under(s,q.x,q.y):0;
+ acts[q.arena]?.(q,low?raise(k,low):k,t,compact,obstructed);
  if(!hit&&!obstructed&&!['suburbs','mall','drivein'].includes(q.arena))switchgear(q,k);
  if(age>=0){
   if(q.arena==='drivein')for(let i=0;i<9;i++){

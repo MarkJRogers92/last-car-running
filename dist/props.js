@@ -19,7 +19,7 @@ const FIRS=[[1,1,1],[.86,1.05,.98],[1.16,1.12,.92],[.78,.92,1.02],[1.05,1.18,1.0
 const MAPLES=[[2.05,.92,.50],[2.35,1.20,.46],[1.75,.66,.50],[1.05,1.02,.92],[2.2,1.45,.5]];
 const GREENS=[[1,1,1],[.92,1.08,1],[1.12,1.10,.86]];
 const AWNINGS=['#e0584e','#3f8fae','#e0a33c','#5a9a6a','#9a63b8'].map(rgb);
-const ROCK={fossil:[.80,.90,.98],drivein:[1.30,.70,.52],suburbs:[.78,.83,.98],ironworks:[.72,.62,.58],pier:[.74,.84,.92],mall:[.8,.8,.9]};
+const ROCK={fossil:[.80,.90,.98],drivein:[1.30,.70,.52],suburbs:[.78,.83,.98],ironworks:[.72,.62,.58],pier:[.74,.84,.92],mall:[.8,.8,.9],airport:[.8,.82,.9]};
 const venue=s=>s.arena||'mall';
 const swapped={forest:'fir',pine:'fir',stone:'rocks',cliff:'rocks',yard:'sedan',scrap:'scrap'};
 // Footprints whose plain building gives way to models, by name.
@@ -40,7 +40,12 @@ function kindOf(s,p){
 const FIRST={homes:'house',cabins:'cabin',caravans:'caravan',diner:'diner',lawn:'maple'};
 // The model that takes over from a plain block once it has loaded.
 // Landmark meshes that also have a placed model, and the size it was built at.
-const FINE={rex:468};
+const FINE={ribcage:1000,rex:468,palm:190,airliner:600,tower:760,radar:330,fueltank:200};
+const AIRPORT={airliner:'air-liner',tower:'air-tower',radar:'air-radar',fueltank:'air-fueltank'};
+const fine=mesh=>mesh==='ribcage'?'landmark-ribs':AIRPORT[mesh]||(FINE[mesh]?'landmark-'+mesh:null);
+// One model wears the colours of every airline: stripes and tail are stored pale.
+const LIVERIES=['#c8402a','#1f7f86','#d98a1c','#2f4f9e','#7a3a86','#3c7d4a'].map(rgb);
+const livery=(s,q)=>LIVERIES[Math.max(0,s.structures.filter(o=>o.mesh==='airliner').indexOf(q))%LIVERIES.length];
 function standin(s,p){const kind=kindOf(s,p);return kind&&(FIRST[kind]||swapped[kind]);}
 
 function groundAt(s,x,y){return s.hills?.length&&root.LCRArenas?.terrainAt?root.LCRArenas.terrainAt(s,x,y).z:0;}
@@ -60,7 +65,8 @@ function runs(s){
   list=[];
   for(const {width,pts} of s.roads)for(let j=0;j<pts.length-2;j+=2){
    const [x,y,a,b]=pts.slice(j,j+4),len=Math.hypot(a-x,b-y);
-   if(len)list.push({x,y,len,r:width/2,u:(a-x)/len,v:(b-y)/len});
+   if(len)list.push({x,y,len,r:width/2,u:(a-x)/len,v:(b-y)/len,
+    left:Math.min(x,a),right:Math.max(x,a),top:Math.min(y,b),bottom:Math.max(y,b)});
   }
   runsOf.set(s.roads,list);
  }
@@ -70,6 +76,9 @@ function runs(s){
 function roadGap(s,x,y){
  let best=Infinity;
  for(const t of runs(s)){
+  // Skip the short chords of a distant bend once a closer road is known.
+  const reach=best+t.r;
+  if(x<t.left-reach||x>t.right+reach||y<t.top-reach||y>t.bottom+reach)continue;
   const dx=x-t.x,dy=y-t.y,k=clamp(dx*t.u+dy*t.v,0,t.len);
   best=Math.min(best,Math.hypot(dx-k*t.u,dy-k*t.v)-t.r);
  }
@@ -77,23 +86,33 @@ function roadGap(s,x,y){
 }
 
 // Pavement: how far it reaches from the kerb, and round each building.
-const PAVED={mall:46,pier:40,suburbs:30,ironworks:26,drivein:24,fossil:0};
+const PAVED={airport:34,mall:46,pier:40,suburbs:30,ironworks:26,drivein:24,fossil:0};
 const urban=['garage','shop','bowling','station','cinema','record','arcade','rink','food','radio','motel','service','depot','diner','gas','midway','ferry','suburb','foundry','smelter','plinth','quarry','boardwalk'];
 function apron(s,p){
  const kind=kindOf(s,p),where=venue(s);
- return urban.includes(p.style)&&!kind?where==='mall'?58:where==='pier'?46:34:kind==='diner'?30:0;
+ return urban.includes(p.style)&&!kind?where==='mall'?58:where==='pier'||where==='airport'?46:34:kind==='diner'?30:0;
 }
 // Open ground: room for something `r` wide, clear of the road by `gap`, of
 // walls, pickups, pads, portals, starting places, landmarks and slopes.
+function wingway(s,x,y,r){
+ if(venue(s)!=='airport')return false;
+ for(const q of s.structures)if(q.mesh==='airliner'){
+  const dx=x-q.x,dy=y-q.y,u=dx*Math.cos(q.angle)+dy*Math.sin(q.angle),v=dy*Math.cos(q.angle)-dx*Math.sin(q.angle);
+  if(u>-330-r&&u<330+r&&Math.abs(v)<(u>-80-r&&u<130+r?125:46)+r)return true;
+ }
+ return false;
+}
 function open(s,x,y,r,gap=r*.55,deck=false){
  const b=s.bounds;
  if(x<b.left+30+r||x>b.right-30-r||y<b.top+30+r||y>b.bottom-30-r)return false;
  if(roadGap(s,x,y)<gap)return false;
+ // Nothing stands where a wing passes or a plane turns in to its gate.
+ if(wingway(s,x,y,r))return false;
  for(const p of s.props)if(p.style!=='foot'&&x>p.x-r-3&&x<p.x+p.w+r+3&&y>p.y-r-3&&y<p.y+p.h+r+3)return false;
  for(const [near,items] of [[46,s.pickups],[92,s.pads],[118,s.portals],[96,s.starts.flat().map(([x,y])=>({x,y}))]])
   for(const q of items)if(Math.hypot(q.x-x,q.y-y)<near+r)return false;
- for(const q of s.structures)if((q.z||0)<30&&Math.hypot(q.x-x,q.y-y)<Math.min(300,q.size*.36)+r)return false;
- for(const q of s.hazards||[])if(q.kind==='tram'?Math.abs(y-q.y)<70+r:Math.hypot((q.x??q.cx??1e9)-x,(q.y??q.cy??1e9)-y)<120)return false;
+ for(const q of s.structures)if((q.z||0)<30&&q.mesh!=='airliner'&&Math.hypot(q.x-x,q.y-y)<Math.min(300,q.size*.36)+r)return false;
+ for(const q of s.hazards||[])if(q.kind==='jet'?false:q.kind==='tram'?Math.abs(y-q.y)<70+r:Math.hypot((q.x??q.cx??1e9)-x,(q.y??q.cy??1e9)-y)<120)return false;
  for(const q of s.bridges||[]){const [u,v]=root.LCRArenas.bridgeUV({x,y},q);if(Math.abs(u)<q.reach+70&&Math.abs(v)<q.r+20+r)return false;}
  if(venue(s)==='pier'&&y>1445&&!deck)return false;
  const z=groundAt(s,x,y);
@@ -101,10 +120,50 @@ function open(s,x,y,r,gap=r*.55,deck=false){
  return true;
 }
 
+// On real hills everything is placed as if the map were flat, then stood on
+// the land. A wide piece settles a little, so no edge of it hangs in the air.
+function stood(s,make){
+ const v=root.LCRHills?.level(s);
+ if(!v||v.s===s)return make(s);
+ const list=make(v.s);
+ for(const o of list){
+  const z=groundAt(s,o.x,o.y),r=Math.min(40,(o.r||0)*.7);
+  const low=r?Math.min(...[[r,0],[-r,0],[0,r],[0,-r]].map(([u,w])=>groundAt(s,o.x+u,o.y+w))):z;
+  o.z=(o.z||0)+z-(z-low)*.6;if(o.own)o.own=v.own(o.own);
+ }
+ return list;
+}
+// The Bone Run: five pairs of ribs and their footings, the backbone they hang
+// from, and the skull at the head of it. Set out as in tools/build96-bones.py.
+function joint(i){
+ const neck=Math.max(0,-6-i),tail=Math.max(0,i-6);
+ return {x:31+109/3*i,z:286-13*(i/6)**2-11*neck**1.6-4.2*tail**1.6,k:1-.10*tail-.05*neck};
+}
+function bones(out,q){
+ const k=q.size/1000,z=q.z||0,put=(m,x,h,o)=>out.push({m:'landmark-'+m,x:q.x+x*k,y:q.y,z:z+h*k,a:0,mesh:q.mesh,slim:30*k,...o});
+ for(let i=-2;i<3;i++){
+  const big=k*(1-.0125*Math.abs(i)**1.25),a=[-.014,.02,0,-.018,.012][i+2];
+  put('ribs',109*i,0,{k:big,a});put('ribfoot',109*i,0,{k:big,a});
+ }
+ for(let i=-8;i<12;i++){
+  const b=joint(i),pitch=-Math.atan2(joint(i+.5).z-joint(i-.5).z,109/3)/2;
+  put('vertebra',b.x,b.z,{k:k*b.k*(1+.04*Math.sin(i*2.7)),q:[0,Math.sin(pitch),0,Math.cos(pitch)]});
+ }
+ // Turned to face the traffic coming in from the west, nose down.
+ put('skull',-320,232,{k,slim:70*k,q:[-Math.sin(.12),0,Math.cos(.12),0]});
+}
+// What hangs over a road is kept apart from what stands on the ground.
+let hung=null;
+function overhead(s){
+ if(hung?.key!==s.mapName)hung={key:s.mapName,list:stood(s,v=>{
+  const out=[];for(const q of v.structures||[])if(q.mesh==='ribcage')bones(out,q);return out;
+ })};
+ return hung.list;
+}
 let kept=null;
 function fixed(s){
  if(kept?.key===s.mapName)return kept.list;
- const list=place(s);
+ const list=stood(s,place);
  kept={key:s.mapName,list};return list;
 }
 function place(s){
@@ -112,7 +171,10 @@ function place(s){
  // Drives and paths under the models, painted by the street baker.
  const pads=out.pads=[];
  // A landmark with a finer model stands exactly where its plain mesh does.
- for(const q of s.structures||[])if(FINE[q.mesh])out.push({m:'landmark-'+q.mesh,x:q.x,y:q.y,z:q.z,a:q.angle,k:q.size/FINE[q.mesh]});
+ for(const q of s.structures||[])if(FINE[q.mesh]&&q.mesh!=='ribcage')out.push({m:fine(q.mesh),x:q.x,y:q.y,z:q.z,a:q.angle,k:q.size/FINE[q.mesh],...(q.mesh==='airliner'?{dye:livery(s,q),own:q,thin:.24}:{})});
+ // Old-world plants for the eight pots that stand round the Rex.
+ for(const q of s.structures||[])if(q.mesh==='hatchery')
+  for(const [i,x] of [-269,-197,91,161].entries())for(const d of [-1,1])out.push({m:'cycad',x:q.x+x*q.size/1000,y:q.y+d*145*q.size/1000,z:(q.z||0)+17,a:i*1.9+d,k:.82+.10*((i*3+d+1)%4)});
  const put=(m,x,y,z,a=0,k=1,dye,own)=>out.push({m,x,y,z,a,k,dye,own});
  // A border of hedge or fence. It stands on the edge that stops a car.
  function border(p,z,kinds,seed,gates=[]){
@@ -295,7 +357,7 @@ function place(s){
   }
  }
  // Floodlight masts and poster boards look in over the wall.
- const over={mall:[1150,46,1],ironworks:[900,52,.55],pier:[950,46,.8],drivein:[1300,60,1]}[where];
+ const over={mall:[1150,46,1],ironworks:[900,52,.55],pier:[950,46,.8],drivein:[1300,60,1],airport:[1050,60,.6]}[where];
  if(over){
   const [gap,back,posters]=over;
   for(const [x,y,u,v,len] of [[b.left,b.top,1,0,b.width],[b.right,b.top,0,1,b.height],[b.right,b.bottom,-1,0,b.width],[b.left,b.bottom,0,-1,b.height]]){
@@ -323,28 +385,37 @@ function place(s){
 // ------------------------------------------------------------ street furniture
 // r: how close a car must come, tall: height, heavy: how hard it is to move.
 const BITS={bench:[15,14,1.6],bin:[6,16,.8],hydrant:[5,14,1.3],mailbox:[7,18,1.2],bollard:[4,12,1],cafe:[17,36,.7],newsbox:[7,18,.9],meter:[4,22,.8],
- tub:[9,18,1.5],booth:[10,38,1.7],cart:[20,46,1.7],dumpster:[12,26,2],cone:[5,11,.4],pallets:[15,16,1.5],drums:[15,19,1.3],sacks:[15,15,1.6],
+ blooms:[10,17,1.5],booth:[10,38,1.7],cart:[20,46,1.7],dumpster:[12,26,2],cone:[5,11,.4],pallets:[15,16,1.5],drums:[15,19,1.3],sacks:[15,15,1.6],
  shelter:[24,39,2.4],signal:[6,109,1.8],picnic:[16,13,1.4],lounger:[9,14,.5],pots:[13,18,.8],speaker:[6,25,.9],chair:[6,16,.4],grill:[6,16,.6],cactus:[22,60,1.4],caravan:[34,50,2.6],
  tires:[19,17,1.3],crates:[18,26,1.4],spool:[15,15,1.4],pipes:[27,25,2.1],campfire:[13,15,1],tent:[24,22,.9],lantern:[7,26,1],trailsign:[11,34,1.1],flamingo:[10,18,.4],
  swing:[28,37,1.5],hoop:[17,54,1.4],trampoline:[19,11,1.1],pool:[20,8,.8],arcade:[10,31,1.3],vending:[11,31,1.7],sandwich:[8,21,.5],palmpot:[15,38,1.3],buoy:[12,30,1.2],
  lifering:[8,27,.8],nest:[14,14,1],tumbleweed:[8,14,.3],wheel:[12,24,.9],worklight:[12,39,.9],ingots:[19,15,2.2],trolley:[10,18,.6],
- shrub:[21,25,1.2],log:[30,18,1.9],rowboat:[34,18,1.9],forklift:[25,36,2.4],trike:[42,42,2.6]};
+ shrub:[21,25,1.2],log:[30,18,1.9],rowboat:[34,18,1.9],forklift:[25,36,2.4],trike:[42,42,2.6],
+ 'air-cart':[20,26,1.6],'air-cases':[14,16,.7],'air-uld':[17,27,1.9],'air-tug':[19,35,2.3],'air-stairs':[28,55,2.2],'air-board':[14,16,1.1],'air-sock':[6,65,1]};
 const SETS={
- shop:['bench','bin','newsbox','tub','booth','mailbox','bench','tub'],food:['cafe','cafe','bin','tub','cart','bench'],
- arcade:['bench','newsbox','tub','bin','booth','cart'],cinema:['tub','bench','newsbox','bin'],record:['newsbox','bench','bin','tub'],
+ shop:['bench','bin','newsbox','blooms','booth','mailbox','bench','blooms'],food:['cafe','cafe','bin','blooms','cart','bench'],
+ arcade:['bench','newsbox','blooms','bin','booth','cart'],cinema:['blooms','bench','newsbox','bin'],record:['newsbox','bench','bin','blooms'],
  station:['bench','bin','newsbox','booth'],garage:['cone','drums','pallets','bin','cone'],depot:['pallets','sacks','drums','cone','pallets'],
- containers:['pallets','drums','sacks','cone'],lodge:['picnic','bin','bench','tub'],camp:['picnic','grill','chair','bin','bench'],midway:['cafe','cart','bin','bench','tub','cone'],
- quarry:['pallets','drums','cone','sacks'],motel:['lounger','lounger','bin','newsbox','tub','booth'],diner:['cafe','bin','newsbox','mailbox','cafe'],
+ containers:['pallets','drums','sacks','cone'],lodge:['picnic','bin','bench','blooms'],camp:['picnic','grill','chair','bin','bench'],midway:['cafe','cart','bin','bench','blooms','cone'],
+ quarry:['pallets','drums','cone','sacks'],motel:['lounger','lounger','bin','newsbox','blooms','booth'],diner:['cafe','bin','newsbox','mailbox','cafe'],
  gas:['drums','bin','newsbox','cone'],radio:['bin','bench','cone'],foundry:['drums','pallets','sacks','cone','drums'],
- scrap:['drums','pallets','cone'],suburb:['bin','mailbox','hydrant','bench','tub'],lawn:['bin','bench','hydrant'],ferry:['pots','pallets','bench','bin','pots','sacks'],
- plinth:['bench','tub','bin','bench'],forest:['bench','bin','picnic'],yard:['cone','drums','bin']
+ scrap:['drums','pallets','cone'],suburb:['bin','mailbox','hydrant','bench','blooms'],lawn:['bin','bench','hydrant'],ferry:['pots','pallets','bench','bin','pots','sacks'],
+ plinth:['bench','blooms','bin','bench'],forest:['bench','bin','picnic'],yard:['cone','drums','bin']
 };
 SETS.record.push('mailbox');
+// Outside the terminals people wait with their bags. Behind them it is all work.
+const TERMINAL={station:['air-cases','bench','trolley','bin','booth','air-cases','bench','newsbox'],shop:['trolley','bench','air-cases','bin','newsbox','blooms'],food:['cafe','cafe','bin','air-cases','bench','cart'],
+ arcade:['bench','vending','air-cases','bin','vending','trolley'],record:['cafe','bench','sandwich','bin','air-cases'],cinema:['bench','vending','air-cases','bin'],
+ depot:['air-uld','pallets','air-cart','cone','air-uld','sacks'],garage:['cone','drums','tires','bin','air-cart'],service:['cone','air-cart','drums','bin','air-uld'],
+ motel:['lounger','bin','air-cases','newsbox','blooms','trolley'],diner:['cafe','bin','newsbox','air-cases'],radio:['bin','bench','cone'],gas:['drums','bin','vending','cone']};
 for(const [a,b] of [['bowling','cinema'],['rink','cinema'],['service','garage'],['smelter','foundry'],['pine','forest'],['stone','forest'],['porch','suburb']])SETS[a]=SETS[b];
 // A picture map of the authored layout, shared by every match on that map.
 let sheet=null;
 function layout(s){
  if(sheet?.key===s.mapName)return sheet.list;
+ const list=stood(s,arrange);sheet={key:s.mapName,list};return list;
+}
+function arrange(s){
  const where=venue(s),list=[];
  const solid=s.props.filter(p=>p.style!=='foot');
  // Allow a car to run wide without collecting an entire row of furniture.
@@ -356,7 +427,7 @@ function layout(s){
   list.push({m,x,y,z:groundAt(s,x,y),a,k,dye,r:r*k,tall:tall*k,heavy});return true;
  }
  put.count=()=>list.length;
- const dye=(m,n)=>m==='mailbox'?rgb(where==='suburbs'?'#4c78c8':'#b8433c'):['cafe','lounger','grill','pots'].includes(m)?pickOf(AWNINGS,n):m==='newsbox'?pickOf(AWNINGS,n*3%1):m==='speaker'?pickOf(AWNINGS,n):undefined;
+ const dye=(m,n)=>m==='mailbox'?rgb(where==='suburbs'?'#4c78c8':'#b8433c'):['cafe','lounger','grill','pots'].includes(m)?pickOf(AWNINGS,n):m==='newsbox'?pickOf(AWNINGS,n*3%1):m==='speaker'?pickOf(AWNINGS,n):m==='blooms'?pickOf(PETALS,n*7%1):undefined;
  // Lightweight bollard markers on the corners of the bigger crossings.
  if(where==='mall'||where==='suburbs'||where==='pier'){
   const all=runs(s);
@@ -371,7 +442,7 @@ function layout(s){
  }
  // Along the walls of every building, on the pavement.
  for(const p of solid){
-  const set=SETS[p.style];
+  const set=where==='airport'&&TERMINAL[p.style]||SETS[p.style];
   if(!set||p.w+p.h<150||p.style==='water')continue;
   const sparse=['forest','stone','lawn','scrap','containers','yard'].includes(p.style)||swapped[p.style]==='fir'?445:where==='mall'||where==='pier'?195:245;
   let turn=Math.floor(roll(p.x,p.y)*set.length);
@@ -385,20 +456,35 @@ function layout(s){
   }
  }
  // Between the kerb and the buildings, facing the road.
- const kerb={mall:[['tub','bench','meter','bin','hydrant','meter','newsbox','bollard','meter'],150],suburbs:[['hydrant','mailbox','bin','bench','cone'],300],pier:[['bench','tub','bin','bollard','lounger','bench','bollard'],190],
-  drivein:[['cactus','speaker','cone','cactus','mailbox','cactus'],290],ironworks:[['cone','drums','cone','pallets','hydrant'],260],fossil:[['bench','cone','bin','picnic'],520]}[where];
+ const kerb={mall:[['blooms','bench','meter','bin','hydrant','meter','newsbox','bollard','meter'],150],suburbs:[['hydrant','mailbox','bin','bench','cone'],300],pier:[['bench','blooms','bin','bollard','lounger','bench','bollard'],190],
+  drivein:[['cactus','speaker','cone','cactus','mailbox','cactus'],290],ironworks:[['cone','drums','cone','pallets','hydrant'],260],fossil:[['bench','cone','bin','picnic'],520],airport:[['trolley','meter','bin','bollard','blooms','bench','meter','air-cases'],240]}[where];
  for(const t of runs(s)){
   // Stagger opposite sides, including short faces between intersections.
-  const [set,spacing]=kerb,n=Math.round(t.len/(spacing*1.8));
+  // Beside the taxiways and the runway only signs and work gear.
+  const planes=root.LCRAirfield?.roadKind(s,t.r*2);
+  const [set,spacing]=planes?[['air-board','cone','air-board','worklight','air-board','cone'],planes==='runway'?330:260]:kerb,n=Math.round(t.len/(spacing*1.8));
   for(let i=0;i<n;i++)for(const d of [-1,1]){
    const q=roll(t.x,t.y,i,d),m=set[Math.floor(q*set.length*7.3)%set.length],r=BITS[m][0],k=(i+.5+d*.21+(q-.5)*.24)*t.len/n,e=d*(t.r+r+32);
    put(m,t.x+t.u*k-t.v*e,t.y+t.v*k+t.u*e,Math.atan2(-t.u*d,t.v*d)+(m==='cactus'?q*TAU:0),m==='cactus'?.6+.5*q:1,dye(m,q));
   }
  }
+ if(where==='airport')ramp(s,put);
  // Rows of speaker posts in front of the drive-in screen.
  if(where==='drivein')for(const [x,y,a] of [[2010,430,0],[4260,610,0],[-3280,620,0],[-2700,300,0]])for(const d of [-1,1])for(let i=0;i<4;i++)put('speaker',x+i*96,y+d*84,a,1,pickOf(AWNINGS,i/4));
  dress(s,free,put);
- sheet={key:s.mapName,list};return list;
+ return list;
+}
+// The turnaround beside each parked plane: steps at the door, bags at the hold.
+function ramp(s,put){
+ let n=0;
+ for(const q of s.structures)if(q.mesh==='airliner'){
+  const c=Math.cos(q.angle),e=Math.sin(q.angle),turn=n++%2?1:-1;
+  for(const [m,u,v,a,k=1,d] of [
+   ['air-stairs',196,86,-Math.PI/2],['air-cart',-150,-92,.2,1,'#c9552e'],['air-cart',-196,-104,.1,1,'#2f7f86'],['air-tug',-104,-96,.24],
+   ['air-uld',150,-126,.3,1,'#c9cdd6'],['air-uld',190,-132,1.5,1,'#d9b24e'],['air-cases',-124,-140,1],['cone',322,60,0],['cone',322,-60,0],['cone',-90,268,0],['cone',60,268,0],['cone',-90,-268,0],['cone',60,-268,0],
+   ['worklight',250,-120,2.4],['crates',236,130,.4],['drums',-250,130,1]
+  ])put(m,q.x+c*u-e*v*turn,q.y+e*u+c*v*turn,q.angle+a*turn,k,d&&rgb(d),2);
+ }
 }
 // ---------------------------------------------------- what fills the open ground
 // Small groups that make sense together. Each piece is [model, towards the road,
@@ -406,7 +492,7 @@ function layout(s){
 const SCENES={
  camp:[['campfire',0,0,0],['tent',-46,-40,.6],['tent',-46,40,-.6],['log',58,0,0,.8],['lantern',4,-58,0],['chair',14,40,2.4],['crates',-6,-92,.3],['trailsign',74,58,0]],
  yard:[['swing',-40,-34,0],['trampoline',-26,44,0],['pool',34,20,0],['flamingo',44,-36,.5],['flamingo',66,-14,-.4],['chair',62,50,2.6],['chair',36,64,2.9],['shrub',-66,84,0,.9]],
- court:[['hoop',-58,0,0],['bench',-10,-72,Math.PI/2],['bench',-10,72,-Math.PI/2],['bin',-52,-62,0],['cone',44,-40,0],['cone',44,40,0],['tub',-56,58,0]],
+ court:[['hoop',-58,0,0],['bench',-10,-72,Math.PI/2],['bench',-10,72,-Math.PI/2],['bin',-52,-62,0],['cone',44,-40,0],['cone',44,40,0],['blooms',-56,58,0]],
  grove:[['picnic',0,0,.3],['shrub',-54,-30,0,1.1],['shrub',-40,46,1,.9],['log',52,-24,1.2],['shrub',18,74,2,1.2],['lantern',34,44,0],['bin',12,-46,0]],
  dino:[['trike',0,0,.5],['nest',58,-46,0],['nest',62,20,1,.8],['trailsign',74,-14,0],['shrub',-62,-34,0,1.2],['shrub',-56,46,2],['lantern',34,66,0],['shrub',10,-82,1,.9]],
  dig:[['tent',-50,-20,.2],['crates',-44,38,.4],['worklight',-6,56,-1.2],['worklight',-2,-58,1.2],['cone',30,-36,0],['cone',44,4,0],['cone',26,40,0],['pallets',-6,0,.5],['trailsign',72,40,0]],
@@ -417,24 +503,35 @@ const SCENES={
  wagon:[['campfire',0,0,0],['wheel',-40,-34,.5],['log',-36,30,1.1,.85],['crates',18,-56,.2],['tumbleweed',54,-22,0],['tumbleweed',66,34,1,1.3],['lantern',12,52,0],['cactus',-78,-10,0,.7]],
  stop:[['vending',-40,-28,0],['vending',-40,2,0],['palmpot',-34,48,0],['palmpot',-34,-72,1],['sandwich',30,-30,0],['lounger',14,26,.3],['lounger',14,62,-.2],['bin',-8,-46,0]],
  boats:[['rowboat',-30,-40,.2],['rowboat',-24,44,-.3],['buoy',40,-46,0],['buoy',50,-6,1,.8],['lifering',28,30,0],['crates',-74,4,.3],['pots',54,56,0]],
+ baggage:[['air-tug',52,-6,0],['air-cart',10,-6,0],['air-cart',-34,-4,.06],['air-cart',-78,2,.12],['air-cases',-20,40,.8],['air-cases',22,44,2.1],['cone',70,34,0],['cone',-90,40,0]],
+ cargo:[['air-uld',-46,-46,0],['air-uld',-46,-8,0],['air-uld',-46,30,.1],['air-uld',-6,-52,1.6],['forklift',30,-8,Math.PI],['pallets',18,48,.3],['worklight',-24,70,-.7],['cone',62,34,0]],
+ steps:[['air-stairs',-10,-40,.3],['air-stairs',-16,20,.1],['air-tug',46,-10,Math.PI],['cone',58,34,0],['drums',18,60,1],['tires',-56,64,2]],
+ sock:[['air-sock',0,0,.5],['cone',38,-34,0],['cone',38,34,0],['cone',-34,38,0],['cone',-34,-38,0],['worklight',-52,0,0]],
  games:[['arcade',-34,-44,0],['arcade',-34,-14,0],['arcade',-34,16,0],['vending',-34,46,0],['palmpot',-26,-84,0],['palmpot',-26,86,1],['sandwich',32,-20,.2],['trolley',34,34,1]]
 };
 const DRESS={
+ airport:{scenes:['baggage','cargo','sock','steps','baggage','cargo'],apart:620,verge:[['shrub','air-uld','cone','pallets','air-cart','shrub','tires'],200],fill:['air-cart','cone','air-uld','air-cases','drums'],step:260,most:1400},
  mall:{scenes:['games','stop'],apart:1500,verge:[['palmpot','trolley','sandwich','vending','arcade','crates','shrub'],210],fill:['trolley','sandwich','palmpot'],step:300,most:1480},
  fossil:{scenes:['camp','grove','dig','grove','dino','camp','grove'],apart:720,verge:[['shrub','shrub','log','shrub','lantern','shrub','shrub'],175],fill:['shrub','shrub','shrub','log','shrub','shrub','shrub','nest'],step:200,most:1400},
  drivein:{scenes:['wagon','tyres','stop','wagon','store'],apart:760,verge:[['tumbleweed','tires','cactus','wheel','tumbleweed','crates','cactus'],190],fill:['tumbleweed','cactus','tumbleweed','tires','cactus','wheel'],step:230,most:1400},
  ironworks:{scenes:['stock','pipeyard','tyres','store'],apart:760,verge:[['pipes','spool','ingots','drums','crates','worklight','tires'],180],fill:['spool','tires','drums','crates','pallets','cone'],step:240,most:1450},
- suburbs:{scenes:['yard','grove','court','camp','grove'],apart:560,verge:[['shrub','shrub','flamingo','shrub','tub','shrub','log'],165],fill:['shrub','shrub','shrub','log','shrub','shrub'],step:190,most:1400},
+ suburbs:{scenes:['yard','grove','court','camp','grove'],apart:560,verge:[['shrub','shrub','flamingo','shrub','blooms','shrub','log'],165],fill:['shrub','shrub','shrub','log','shrub','shrub'],step:190,most:1400},
  pier:{scenes:['boats','games','store','stop'],apart:560,verge:[['crates','buoy','palmpot','lifering','shrub','pots','rowboat'],180],fill:['crates','palmpot','buoy','pots','shrub'],step:220,most:1400}
 };
-const LEAFY={fossil:[.86,1.02,.92],suburbs:[1,1,1],pier:[.9,1,.95],mall:[.82,.96,.95],drivein:[1.25,.98,.62],ironworks:[1.1,.82,.56]};
+const LEAFY={fossil:[.86,1.02,.92],suburbs:[1,1,1],pier:[.9,1,.95],mall:[.82,.96,.95],drivein:[1.25,.98,.62],ironworks:[1.1,.82,.56],airport:[.96,.98,.80]};
 const TENTS=['#e08a5c','#5f9a86','#d8b35a','#6f86b8','#b8626a'].map(rgb),CABS=['#8a5ac8','#3f8fae','#c8445c','#4a9a6a'].map(rgb);
+const HOLDS=['#c9cdd6','#d9b24e','#b8c4cc','#c2604a','#6f8fb0'].map(rgb);
+const PETALS=['#ff8fc0','#ffd45e','#f4ecff','#ff7a5c','#c79bff'].map(rgb);
 function tintOf(where,m,n){
  if(m==='shrub')return LEAFY[where].map((c,i)=>c*(.82+.34*n)*(i?1:.9+.4*(n*7%1)));
  if(m==='tent')return pickOf(TENTS,n);
  if(m==='arcade')return pickOf(CABS,n);
  if(m==='sandwich'||m==='lounger'||m==='pots'||m==='pool')return pickOf(AWNINGS,n);
  if(m==='rowboat')return pickOf(HOMES,n);
+ if(m==='blooms')return pickOf(PETALS,n*7%1);
+ if(m==='air-cart')return pickOf(AWNINGS,n*3%1);
+ if(m==='air-uld')return pickOf(HOLDS,n*5%1);
+ if(m==='air-stairs')return pickOf(LIVERIES,n);
 }
 // Which way the nearest road lies from open ground.
 function facing(s,x,y){
@@ -465,7 +562,7 @@ function dress(s,free,put){
  }
  camps={key:s.mapName,list:found};
  // On the timber decks, along the rail and out of the traffic.
- const rail=['bench','lifering','tub','lantern','bench','crates','palmpot','sandwich','bench','bin','lifering','pots'];
+ const rail=['bench','lifering','blooms','lantern','bench','crates','palmpot','sandwich','bench','bin','lifering','pots'];
  for(const h of s.hills||[])if(h.style==='pier'&&h.z){
   const wide=h.w>h.h,len=wide?h.w:h.h,n=Math.floor((len-60)/205);
   for(const d of [-1,1])for(let i=0;i<n;i++){
@@ -494,6 +591,7 @@ function dress(s,free,put){
 }
 // Grass, stones, leaves and litter: low, drawn close by, and driven straight over.
 const COVER={
+ airport:{step:118,bare:.34,soil:['turf','weeds','turf','pebbles','turf','litter','weeds'],paved:['litter'],keep:.22},
  mall:{step:150,bare:.66,soil:['leaves','litter','leaves','weeds'],paved:['leaves','litter'],keep:.5},
  fossil:{step:104,bare:.24,soil:['turf','fern','turf','pebbles','meadow','fern','leaves'],paved:['leaves','pebbles'],keep:.4},
  drivein:{step:112,bare:.30,soil:['scrub','pebbles','scrub','weeds','scrub','pebbles'],paved:['litter','pebbles'],keep:.25},
@@ -501,12 +599,18 @@ const COVER={
  suburbs:{step:100,bare:.22,soil:['turf','turf','meadow','leaves','turf','fern','meadow'],paved:['leaves'],keep:.35},
  pier:{step:120,bare:.36,soil:['weeds','shells','litter','pebbles','shells','turf'],paved:['litter','shells','leaves'],keep:.3}
 };
-const SOIL={mall:[.8,.8,.95],fossil:[.80,.92,.90],drivein:[1.22,.86,.62],ironworks:[.86,.72,.64],suburbs:[.9,1.02,.86],pier:[.86,.94,.96]};
+const SOIL={airport:[.98,1,.80],mall:[.8,.8,.95],fossil:[.80,.92,.90],drivein:[1.22,.86,.62],ironworks:[.86,.72,.64],suburbs:[.9,1.02,.86],pier:[.86,.94,.96]};
+// What is green keeps the colour of the ground it grows out of. Untinted it
+// shone like a toy on dark soil. Each clump leans a little to blue or to straw.
+const SPROUT={turf:[.84,.80,.84],fern:[.84,.82,.86],meadow:[.92,.90,.96],weeds:[.84,.80,.80],scrub:[.92,.90,.88],reeds:[.84,.84,.84]};
 let grown=null;
 function cover(s){
  if(grown?.key===s.mapName)return grown.list;
+ const list=stood(s,sow);grown={key:s.mapName,list};return list;
+}
+function sow(s){
  const where=venue(s),b=s.bounds,{step,bare,soil,paved,keep}=COVER[where],list=[],walk=PAVED[where];
- const yards=s.props.map(p=>[p,apron(s,p)]).filter(q=>q[1]),lots=root.LCRStreets?.bays?.(s)||[];
+ const yards=s.props.map(p=>[p,apron(s,p)]).filter(q=>q[1]),lots=[...root.LCRStreets?.bays?.(s)||[],...s.aprons||[]];
  const lakes=s.props.filter(p=>p.style==='lake');
  const inside=(x,y,p,d)=>x>p.x-d&&x<p.x+p.w+d&&y>p.y-d&&y<p.y+p.h+d;
  for(let i=0;i*step<b.width;i++)for(let j=0;j*step<b.height;j++){
@@ -527,10 +631,10 @@ function cover(s){
   const m=wet?'reeds':set[Math.floor((roll(Math.floor(x/420),Math.floor(y/420),7)*.62+q*.38)*set.length)%set.length];
   const k=(.75+.5*roll(i,j,6))*(wet?.52:1);
   if(!open(s,x,y,17*k,20*k))continue;
-  const c=.84+.3*roll(j,i,8);
-  list.push({m,x,y,z:groundAt(s,x,y)+.2,a:n*40%TAU,k,dye:SOIL[where].map(v=>v*c),reach:1050});
+  const c=.84+.3*roll(j,i,8),leaf=SPROUT[m],lean=leaf?roll(j,i,9)-.5:0,shift=[1+.34*lean,1+.06*lean,1-.42*lean];
+  list.push({m,x,y,z:groundAt(s,x,y)+.2,a:n*40%TAU,k,dye:SOIL[where].map((v,q)=>v*c*(leaf?leaf[q]*shift[q]:1)),reach:1050});
  }
- grown={key:s.mapName,list};return list;
+ return list;
 }
 // Knocked pieces belong to one match. A replay shares the match's props array,
 // so it finds the same pieces where they came to rest.
@@ -642,6 +746,6 @@ function nearby(s,x,y){
  }
  return grid.get(Math.floor(x/256)*4096+Math.floor(y/256))||[];
 }
-root.LCRProps={FINE,fixed,layout,cover,spots,update,standin,kindOf,roadGap,towardRoad,runs,apron,PAVED};
+root.LCRProps={FINE,fine,livery,LIVERIES,fixed,overhead,layout,cover,spots,update,standin,kindOf,roadGap,towardRoad,runs,apron,PAVED};
 if(typeof module!=='undefined'&&module.exports)module.exports=root.LCRProps;
 })(typeof window!=='undefined'?window:globalThis);

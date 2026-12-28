@@ -408,3 +408,72 @@ test('solo mode remains unchanged when !mp.active',()=>{
  assert.equal(q.id('mpBackRoom').hidden,true);
  assert.equal(q.draws.at(-1).viewCar,0);
 });
+
+// A guest already in a match, with Hostie in seat 0 and Guesty (this player) in seat 1.
+async function guestMatch({settings={},looks={},net=makeFakeNet()}={}){
+ const q=mpSetup({net});
+ q.id('friends').click();
+ q.id('roomCodeInput').value='KRMZ';
+ await q.id('roomJoin').onclick();
+ net.lastOpts.onMatchInit({localId:1,seed:12345,showSeed:67890,
+  settings:{arena:'mall',size:'full',grid:4,lives:1,skill:'normal',...settings},
+  players:[{seatId:0,name:'Hostie',car:0,looks:looks.host||null},{seatId:1,name:'Guesty',car:3,looks:looks.guest||null}]});
+ return {q,net};
+}
+
+test('a room can pick the sky and its weather rule, on the full map only',async()=>{
+ const net=makeFakeNet(),q=mpSetup({net});
+ const plain=q.run('clampMpSettings({arena:"pier",size:"full"})');
+ assert.equal(plain.sky,0);assert.equal(plain.weather,false);
+ const on=q.run('clampMpSettings({arena:"pier",size:"full",sky:"1",weather:"on"})');
+ assert.equal(on.sky,1);assert.equal(on.weather,true);
+ const small=q.run('clampMpSettings({arena:"pier",size:"compact",sky:1,weather:true})');
+ assert.equal(small.sky,0);assert.equal(small.weather,false);
+ for(const arena of W.ARENAS)for(const sky of [0,1]){
+  const s=q.run('buildMpBoard({arena:"'+arena.id+'",size:"full",grid:4,sky:'+sky+',weather:true},[{seatId:0,name:"A",car:0},{seatId:1,name:"B",car:1}],7,8).s');
+  assert.equal(s.hour||0,sky);
+  assert.equal(s.element,W.Weather.element(arena.id,sky)||undefined,arena.id);
+ }
+ const calm=q.run('buildMpBoard({arena:"pier",size:"full",grid:4},[{seatId:0,name:"A",car:0}],7,8).s');
+ assert.ok(!calm.hour&&!calm.element);
+});
+
+test('a friend\'s parts show on their car, and a car without parts stays bare',async()=>{
+ const {q}=await guestMatch();
+ const kinds=JSON.parse(q.run('JSON.stringify(partKinds.map(k=>[k,LOOKS[k].find(l=>l.id!=="none").id]))'));
+ assert.ok(kinds.length);
+ const worn=q.run('{const c={type:3,id:2};applyCosmeticLook(c,'+JSON.stringify(Object.fromEntries(kinds))+');c}');
+ for(const [k,id] of kinds)assert.equal(worn.fit[k],id);
+ const bad=q.run('{const c={type:3,id:2};applyCosmeticLook(c,{'+kinds[0][0]+':"<b>"});c}');
+ assert.deepEqual(Object.keys(bad.fit),[]);
+ assert.equal(Object.keys(q.run('state.cars[0].fit')).length,0);
+});
+
+test('a guest\'s picture keeps the same match and cars from frame to frame, and leaves the match alone',async()=>{
+ const {q,net}=await guestMatch();
+ net.session.getInterpolatedCars=()=>q.run('state.cars').map(c=>({id:c.id,x:c.x+30,y:c.y,a:c.a,roadZ:12}));
+ const first=q.run('mpRenderView(state)'),cars=first.cars.slice(),x=q.run('state.cars[0].x');
+ const again=q.run('mpRenderView(state)');
+ assert.equal(again,first);
+ again.cars.forEach((c,i)=>assert.equal(c,cars[i]));
+ assert.equal(first.cars[0].x,x+30,'friends are eased');assert.equal(first.cars[0].roadZ,12);
+ assert.equal(first.cars[1].x,q.run('state.cars[1].x'),'this player is not');
+ assert.equal(q.run('state.cars[0].x'),x,'the match itself is untouched');
+ net.session.getInterpolatedCars=()=>null;
+ q.run('mpRenderView(state)');
+ assert.equal(first.cars[0].x,x,'nothing eased is left behind');
+ assert.equal(first.props,q.run('state.props'));
+});
+
+test('while watching, a guest\'s clock fills in between updates and never runs back',async()=>{
+ const {q}=await guestMatch();
+ q.run('mp.spectating=true;mp.viewCar=0;state.time=10;last=1000');
+ const at=ms=>q.run('last='+ms+';mpRenderView(state).time');
+ assert.equal(at(1000),10);
+ assert.ok(Math.abs(at(1040)-10.04)<1e-9);
+ assert.ok(at(1500)<=10.1+1e-9,'a stalled update holds the picture');
+ q.run('state.time=10.05');
+ assert.ok(at(1510)>=10.1,'never backwards');
+ q.run('state.time=10.3');
+ assert.ok(Math.abs(at(1520)-10.3)<1e-9);
+});

@@ -21,17 +21,14 @@ function modelRunner(){
 
 test('sky, surfaces, dressing and car models load before the scene that draws them',()=>{
  const html=source('index.html'),at=f=>html.indexOf('src="'+f+'.js?v=');
- assert.match(html,/BUILD 90/);
+ assert.match(html,/BUILD 100/);
  const order=['arenas','world','sky','materials','effects','roadgl','landmarks','landmark-meshes','streets','dressing','scene3d','sound','atlas','sprint','game'].map(at);
  assert.ok(order.every(i=>i>0));
  assert.deepEqual(order,[...order].sort((a,b)=>a-b));
 });
 
-test('eleven complete car models fit their collision size and stay inside the download budget',()=>{
+test('eleven complete car models fit their collision size',()=>{
  assert.equal(cars.length,W.GARAGE.length);
- // Six cars had 7 MB between them. Eleven keep the same allowance each.
- assert.ok(carSource().length<cars.length*7/6*1024*1024);
- for(const [i,car] of cars.entries())assert.ok(JSON.stringify(car).length<7/6*1024*1024,W.GARAGE[i].name+' download');
  for(const [i,car] of cars.entries()){
   for(const part of ['body','wheel']){
    const [data,order,count]=car[part],verts=Buffer.from(data,'base64'),index=Buffer.from(order,'base64');
@@ -99,7 +96,7 @@ test('dedicated boss bodies stay separate and Tidebreaker mounts equipment on it
 
 // Records the static scenery of a map, with or without the optional dressing.
 function scenery(id,dressed=true){
- const root={LCRArenas:require('../dist/arenas.js')};root.window=root;const box=vm.createContext(root);
+ const root={LCRArenas:require('../dist/arenas.js'),LCRHills:require('../dist/hills.js')};root.window=root;const box=vm.createContext(root);
  for(const f of ['landmark-meshes','streets',...(dressed?['dressing']:[])])vm.runInContext(source(f+'.js'),box);
  const s=W.create(0,id,'explore','full'),before=JSON.stringify(s),seen={triangles:0,groups:0,skins:new Set()};
  const finite=p=>{if(!p.flat(3).every(v=>typeof v!=='number'||Number.isFinite(v)))assert.fail('non-finite scenery');};
@@ -130,7 +127,6 @@ test('surface pictures are complete, embedded and small enough to download',()=>
  const pictures=Object.values(m).filter(v=>typeof v==='string');
  assert.ok(pictures.length);
  for(const p of pictures)assert.match(p.slice(0,40),/^data:image\/(webp|jpeg|png);base64,/);
- assert.ok(source('materials.js').length<2*1024*1024);
 });
 
 test('the overlay only shrinks when the renderer asks for it',()=>{

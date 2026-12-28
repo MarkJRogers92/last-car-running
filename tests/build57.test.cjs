@@ -132,16 +132,17 @@ test('all venues earn one cosmetic and a compact match cannot start a sprint',()
 
 test('next course prioritizes unplayed arenas, keeps the car and returns to the right garage',()=>{
  const best={car:3,splits:[60,120,180,240,300,360]};
- const g=setup({render:true,saved:{'lcr-career-v29':JSON.stringify({sprints:{fossil:best}})}});g.go();
+ const g=setup({render:true,saved:{'lcr-career-v29':JSON.stringify({sprints:{fossil:best},ground:97})}});g.go();
  g.run('pick(4)');g.id('sprint').click();complete(g);
  assert.equal(g.id('nextSprint').hidden,false);assert.equal(g.id('nextName').textContent,S.courses.drivein.name);
- for(const id of ['drivein','ironworks','suburbs','pier']){
+ for(const id of ['drivein','ironworks','suburbs','pier','airport']){
   g.id('nextSprint').click();g.go(2);
   assert.equal(g.run('state.sprint.id'),id);assert.equal(g.run('state.sprint.ticks'),0);
   assert.equal(g.run('state.cars[0].type'),4);assert.equal(g.id('nextSprint').hidden,true);
   complete(g);
+  // Six finished courses earn the glow, whichever six they are.
+  if(id==='pier')assert.match(g.id('endNote').textContent,/Afterimage underglow/);
  }
- assert.match(g.id('endNote').textContent,/Afterimage underglow/);
  g.id('nextSprint').click();g.go(2);assert.equal(g.run('state.sprint.id'),'mall');
  g.id('nextSprint').click();assert.equal(g.run('state.sprint.id'),'mall');
  g.key('Escape');g.id('back').click();

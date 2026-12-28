@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const W=require('../dist/world.js'),A=require('../dist/arenas.js');
+const W=require('../dist/world.js'),A=require('../dist/arenas.js'),slabs=require('./slabs.cjs');
 
 const root=path.resolve(__dirname,'..');
 const drive=(s,n,cmd)=>{for(let i=0;i<n;i++)W.step(s,cmd,1/60);};
@@ -10,7 +10,7 @@ const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const remaining=s=>s.props.filter(q=>!q.broken&&q.kind!=='crate'&&q.kind!=='kiosk'&&q.kind!=='gate'&&q.kind!=='scenery');
 
 function suburbs(choice=0,round=0){
- return W.create(choice,'suburbs','hillcrest','full',round);
+ return slabs(W.create(choice,'suburbs','hillcrest','full',round));
 }
 
 test('terrainAt handles flat ground, plateaus and sloped ramps cleanly',()=>{

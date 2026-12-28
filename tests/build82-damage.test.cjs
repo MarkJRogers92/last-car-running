@@ -28,7 +28,7 @@ test('all eleven actual shipped vehicle meshes and damage anchors fit their decl
  assert.ok(rows.every(row=>row.bytes>1000&&row.triangles>80));
 });
 test('localized wear, lamp damage and sparks draw through the Canvas renderer without mutating replay state',()=>{
- const root=vm.createContext({LCRArenas:require('../dist/arenas.js'),Wreck:W});root.window=root;
+ const root=vm.createContext({LCRArenas:require('../dist/arenas.js'),LCRHills:require('../dist/hills.js'),Wreck:W});root.window=root;
  const dir=path.resolve(__dirname,'../dist');
  for(let i=0;i<11;i++)vm.runInContext(fs.readFileSync(path.join(dir,`car-${i}.js`),'utf8'),root);
  for(const f of ['streets.js','scene3d.js'])vm.runInContext(fs.readFileSync(path.join(dir,f),'utf8'),root);

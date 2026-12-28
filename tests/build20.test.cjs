@@ -5,8 +5,8 @@ const dt=1/60;
 function duel(car=4){
  const s=W.create(car,'ironworks','meltdown','full');
  s.props=[];s.pickups=[];s.cars.length=2;
- Object.assign(s.cars[0],{x:500,y:465,a:0});
- Object.assign(s.cars[1],{x:960,y:465,a:0,cool:5,alt:5});
+ Object.assign(s.cars[0],{x:500,y:465,a:0,z:0,roadZ:0});
+ Object.assign(s.cars[1],{x:960,y:465,a:0,z:0,roadZ:0,cool:5,alt:5});
  return s;
 }
 

@@ -605,3 +605,124 @@ test('input throttle sends ~20 Hz steady, flushes discrete button edge immediate
   guest.close();
   host.close();
 });
+
+// A host and a guest on the same board, joined by the in-process relay.
+async function pair(arena = 'pier', opts = {}) {
+  const relay = createMemoryRelay();
+  const wire = [];
+  const listen = { ...relay, connect(o) {
+    const ws = relay.connect(o);
+    if (o.role === 'create') { const send = ws.send; ws.send = (raw) => { wire.push(raw); send(raw); }; }
+    return ws;
+  } };
+  const make = () => {
+    const s = W.create(0, arena, 'classic', 'full');
+    s.humans = [0, 1];
+    s.seed = 99;
+    if (opts.weather) s.element = W.Weather.element(arena, s.hour);
+    W.stockArena(s);
+    W.setupMatch(s, 6, 0, true);
+    s.panels = true;
+    return s;
+  };
+  const events = [];
+  const host = Net.createSession({ relay: listen, name: 'Host', car: 0 });
+  const { code } = await host.createRoom();
+  await flushMicrotasks();
+  const guest = Net.createSession({ relay, name: 'Pal', car: 1, token: 'pal', onEvents: (list) => events.push(...list) });
+  await guest.joinRoom(code);
+  await flushMicrotasks();
+  const h = make(), g = make();
+  host.startMatch({});
+  guest.attachState(g);
+  const snaps = () => wire.map((raw) => JSON.parse(raw)).filter((q) => q.m?.t === 'snap').map((q) => q.m);
+  return { relay, code, host, guest, h, g, events, wire, snaps, send: () => { host.broadcastSnap(h, { ev: h.events, imp: [] }); h.events = []; } };
+}
+
+test('a guest learns the crown, the final two, spent supplies and the weather', async () => {
+  const q = await pair('pier', { weather: true });
+  const { h, g } = q;
+  h.crown = { id: 3, span: 15, end: 40 };
+  h.duel = { id: 2, at: 30 };
+  h.pickups[0].ready = Infinity;
+  h.time = 47;
+  h.weather = W.Weather.weather(h);
+  q.send();
+  assert.deepEqual(g.crown, { id: 3, span: 15, end: 40 });
+  assert.deepEqual(g.duel, { id: 2, at: 30 });
+  assert.equal(g.pickups[0].ready, Infinity, 'a supply that is gone stays gone');
+  assert.deepEqual(g.weather, h.weather);
+  delete h.crown;
+  delete h.duel;
+  q.send();
+  assert.equal(g.crown, undefined);
+  assert.equal(g.duel, undefined);
+  q.host.close();
+});
+
+test('cars and moving landmarks stay the same objects from one update to the next', async () => {
+  const q = await pair('mall');
+  const cars = q.g.cars.slice(), hazards = q.g.hazards.slice();
+  assert.ok(hazards.length, 'the mall has a tram');
+  q.h.cars[2].x += 40;
+  q.h.cars[2].burning = 2;
+  q.h.hazards[0].cx += 25;
+  q.send();
+  q.g.cars.forEach((c, i) => assert.equal(c, cars[i]));
+  q.g.hazards.forEach((c, i) => assert.equal(c, hazards[i]));
+  assert.equal(q.g.cars[2].burning, 2);
+  assert.ok(Math.abs(q.g.attraction.x - q.h.attraction.x) < 0.01, 'the map marker follows the tram');
+  delete q.h.cars[2].burning;
+  q.send();
+  assert.equal(q.g.cars[2].burning, undefined, 'a state that ended is cleared');
+  q.host.close();
+});
+
+test('unchanged lists are sent once, and a returning friend gets them all again', async () => {
+  const q = await pair('pier');
+  q.h.metalDebris = [{ x: 1.23456789, y: 2, z: 0 }];
+  q.send();
+  q.h.time += 0.05;
+  q.send();
+  const [first, second] = q.snaps();
+  assert.equal(first.metalDebris[0].x, 1.235, 'no needless decimals');
+  assert.equal(second.metalDebris, undefined);
+  assert.ok(second.same.includes('metalDebris') && second.same.includes('pickups'));
+  assert.ok(JSON.stringify(second).length < JSON.stringify(first).length);
+
+  // A guess the guest got wrong is still put right by an unchanged list.
+  q.g.metalDebris = [];
+  q.g.pickups[0].ready = 999;
+  q.send();
+  assert.equal(q.g.metalDebris.length, 1);
+  assert.equal(q.g.pickups[0].ready, q.h.pickups[0].ready);
+
+  q.guest.close();
+  await flushMicrotasks();
+  const back = Net.createSession({ relay: q.relay, name: 'Pal', car: 1, token: 'pal' });
+  await back.joinRoom(q.code);
+  await flushMicrotasks();
+  q.send();
+  assert.equal(q.snaps().at(-1).metalDebris.length, 1, 'whoever is back has none of them yet');
+  back.close();
+  q.host.close();
+});
+
+test('updates stay small enough for a home connection, and every numbered event arrives', async () => {
+  const q = await pair('pier', { weather: true });
+  let heard = 0;
+  for (let i = 0; i < 60 * 12; i++) {
+    const held = q.h.events;
+    q.h.events = [];
+    W.step(q.h, { 0: { gas: 1, fire: true }, 1: { gas: 1, left: true } }, 1 / 60, () => {});
+    for (const e of q.h.events) assert.ok(Number.isInteger(e.eid), `${e.type} has a number`);
+    heard += q.h.events.length;
+    q.h.events = held.concat(q.h.events);
+    if (i % 3 === 2) q.send();
+  }
+  assert.equal(q.events.length, heard);
+  const sizes = q.wire.filter((raw) => raw.includes('"t":"snap"')).map((raw) => raw.length);
+  const mean = sizes.reduce((a, b) => a + b, 0) / sizes.length;
+  assert.ok(mean < 16000, `an update averages ${Math.round(mean)} bytes`);
+  q.host.close();
+});

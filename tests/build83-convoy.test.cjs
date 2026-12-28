@@ -103,7 +103,7 @@ test('the full driving step scores a closing hit at the bumper, never a speed ma
  }
 });
 test('the door stripe, status and brake lamps follow the simulation without changing it',()=>{
- const root={LCRArenas:require('../dist/arenas.js')};
+ const root={LCRArenas:require('../dist/arenas.js'),LCRHills:require('../dist/hills.js')};
  require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../dist/traffic-fx.js'),'utf8'),root);
  const s=board('mall',false),q=s.convoy;
  for(const shield of [true,false]){

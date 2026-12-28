@@ -10,6 +10,8 @@ const remaining=s=>s.props.filter(q=>!q.broken&&q.kind!=='crate'&&q.kind!=='kios
 function solo(s){
  const p=s.cars[0];s.cars=[p];return p;
 }
+// Stand a car that was moved by hand on the ground, which may be a hill.
+const ground=(s,p)=>{p.z=p.roadZ=A.terrainAt(s,p.x,p.y).z;return p;};
 const drive=(s,n,cmd)=>{for(let i=0;i<n;i++)W.step(s,cmd,1/60);};
 for(const id of Object.keys(stages)){
  test(id+' · all three starts, arrivals and permanent resources have reachable pavement',()=>{
@@ -49,7 +51,7 @@ for(const id of Object.keys(stages)){
    const s=race(id),p=solo(s),vertical=through?b.vertical:!b.vertical;
    const span=through?b.reach+148:280;
    const a=(vertical?Math.PI/2:0)+(dir>0?0:Math.PI);
-   Object.assign(p,{x:b.x-(vertical?0:span*dir),y:b.y-(vertical?span*dir:0),a,vx:Math.cos(a)*310,vy:Math.sin(a)*310});
+   Object.assign(p,{x:b.x-(vertical?0:span*dir),y:b.y-(vertical?span*dir:0),a,vx:Math.cos(a)*310,vy:Math.sin(a)*310});ground(s,p);
    let high=0,travel=0;
    const z=[];
    for(let j=0;j<399&&travel<span*2;j++){
@@ -73,6 +75,8 @@ for(const id of Object.keys(stages)){
   s.cars.length=2;
   Object.assign(p,{x:b.x-55*Math.cos(a),y:b.y-55*Math.sin(a),a,deck:0,z:b.rise,roadZ:b.rise});
   Object.assign(t,{x:b.x,y:b.y,vx:0,vy:0,alt:6,cool:5});
+  ground(s,t);
+  assert.equal(t.z,0,'the rival is on the street beneath the bridge');
   assert.equal(W.lockOn(s,p),null);
   drive(s,5,{fire:true});
   assert.equal(t.hp,t.maxHp);assert.equal(p.hp,p.maxHp);
@@ -85,7 +89,7 @@ for(const id of Object.keys(stages)){
   for(const pad of race(id).pads)for(const boost of [false,true]){
    const s=race(id),p=solo(s);
    const {dir,x,y}=pad;
-   Object.assign(p,{x:x-dir*112,y,a:dir===1?0:Math.PI,vx:dir*260,vy:0});
+   Object.assign(p,{x:x-dir*112,y,a:dir===1?0:Math.PI,vx:dir*260,vy:0});ground(s,p);
    drive(s,80,{gas:1,boost});
    const label=[id,pad.x,pad.y,dir,boost].join(' ');
    assert.ok(s.events.some(e=>e.type==='launch'),label);
@@ -99,12 +103,12 @@ for(const id of Object.keys(stages)){
   for(const [i,q] of race(id).portals.entries()){
    const s=race(id),p=solo(s);
    const out=s.portals[q.other];
-   Object.assign(p,{x:q.x,y:q.y,a:0,vx:301,vy:0});
+   Object.assign(p,{x:q.x,y:q.y,a:0,vx:301,vy:0});ground(s,p);
    A.linkRide(s,p);
    assert.ok(Math.abs(d(p,out)-58)<.001);
    assert.ok(Math.abs(Math.hypot(p.vx,p.vy)-301)<.001);
    assert.equal(s.events.at(-1).type,'transfer');
-   Object.assign(p,{x:out.x,y:out.y});
+   Object.assign(p,{x:out.x,y:out.y});ground(s,p);
    A.linkRide(s,p);assert.equal(d(p,out),0);
    drive(s,49,{gas:1});assert.ok(d(p,out)>240);
    assert.equal(p.hp,p.maxHp,'Blocked exit '+i);
@@ -115,10 +119,10 @@ for(const id of Object.keys(stages)){
   assert.ok(q);
   assert.ok(!q.broken);W.hitProp(s,q,32,0,0);assert.ok(q.broken);
   const a=s.pickups.find(q=>q.x<-200&&q.kind==='repair');
-  p.hp-=40;Object.assign(p,{x:a.x,y:a.y});
+  p.hp-=40;Object.assign(p,{x:a.x,y:a.y});ground(s,p);
   drive(s,1,{});assert.equal(p.hp,p.maxHp-4);
-  const seeker=s.pickups.find(q=>q.x<-200&&q.kind==='seeker'&&!q.z);
-  Object.assign(p,{x:seeker.x,y:seeker.y});
+  const seeker=s.pickups.find(q=>q.x<-200&&q.kind==='seeker'&&Math.abs((q.z||0)-A.terrainAt(s,q.x,q.y).z)<.01);
+  Object.assign(p,{x:seeker.x,y:seeker.y});ground(s,p);
   drive(s,1,{});assert.equal(W.equipped(p),'seeker');
   drive(s,1,{fire:true});assert.equal(p.seeker,W.supplies.seeker.pack-1);
   assert.ok(s.shots.some(q=>q.kind==='seeker'&&q.x<0));

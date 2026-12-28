@@ -2,7 +2,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
 const {setup,source,W}=require('./game-harness.cjs');
 
-test('the first full match defers optional distractions across all six arenas, with no change to progress or lives',()=>{
+test('the first full match defers optional distractions across all seven arenas, with no change to progress or lives',()=>{
  for(const [i,{id}] of W.ARENAS.entries()){
   const q=setup();
   q.run('setArena('+i+');start();skipIntro()');
@@ -17,7 +17,7 @@ test('the first full match defers optional distractions across all six arenas, w
   q.run('atlas.clear(state);state.time=16');assert.ok(q.run('atlas.signalVisible(state,state.air.bus)&&!atlas.signalVisible(state,state.air.trigger)'));
   q.run('state.time=24');assert.ok(q.run('atlas.signalVisible(state,state.air.trigger)'));
   q.run('returnToGarage();start()');assert.ok(q.run('state.air.first'),'quitting does not count');
-  q.run("result('loss');returnToGarage();setArena("+(i+1)%6+");start()");
+  q.run("result('loss');returnToGarage();setArena("+(i+1)%W.ARENAS.length+");start()");
   const next=q.run('state.air');assert.ok(!next.first);
   assert.equal(next.calls[1].at,8.7);assert.equal(next.calls[2].at,13.1);assert.ok(next.darkAt<=26);
   const reload=setup({saved:Object.fromEntries(q.storage)});reload.run('start()');

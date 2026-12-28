@@ -1,6 +1,8 @@
 (function(root){
 'use strict';
-let gpu,horizon=1180,fullMap=false;
+let gpu,horizon=1180,fullMap=false,dash=1,frameTime=1/60;
+// Where the hood camera sits: ahead of the car's middle, and above the road.
+const HOOD=[9,20];
 const NEAR=7,TAU=2*Math.PI,limit=(n,a,b)=>Math.max(a,Math.min(b,n));
 const UNIT={};for(const n of [6,8,10,12,36])UNIT[n]=Array.from({length:n},(_,i)=>[Math.cos(i*TAU/n),Math.sin(i*TAU/n)]);
 const ease=(a,b,k)=>a+(b-a)*k,ang=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
@@ -27,7 +29,45 @@ function view(v){const x=v[0]-cam.x,y=v[1]-cam.y,z=v[2]-cam.z,a=x*F[0]+y*F[1];re
 function clip(vs){const out=[];for(let i=0;i<vs.length;i++){const a=vs[i],b=vs[(i+1)%vs.length],ok=a[2]>=NEAR,next=b[2]>=NEAR;if(ok)out.push(a);if(ok!==next){const t=(NEAR-a[2])/(b[2]-a[2]);out.push([ease(a[0],b[0],t),ease(a[1],b[1],t),NEAR]);}}return out;}
 function screen(p){return [cx+p[0]*f/p[2],cy-p[1]*f/p[2]];}
 function trace(points){ctx.beginPath();for(let i=0;i<points.length;i++){const p=points[i];if(i)ctx.lineTo(p[0],p[1]);else ctx.moveTo(p[0],p[1]);}ctx.closePath();}
+// Marks on the road are drawn as if it were level around (x,y), at height z. On
+// rolling ground each one is cut along the height map and laid on the slope.
+let hug=null;
+function rolls(x,y,z){
+ const H=root.LCRHills,land=scene&&H?.landOf(scene);
+ return land&&Math.abs(H.height(land,x,y)-z)<9?land:null;
+}
+function pressed(pts,x,y,z){
+ const land=rolls(x,y,z),out=[];
+ if(!land)return [pts];
+ root.LCRHills.drape(land,pts.map(p=>[p[0],p[1],p[2]-z]),q=>out.push(Object.freeze(q)));
+ return out;
+}
+function lay(x,y,z,draw){
+ const land=rolls(x,y,z);
+ if(!land)return draw();
+ hug={land,z};
+ try{draw();}finally{hug=null;}
+}
+// The same for painted lines that cover a wide area.
+function onLand(draw){
+ const land=root.LCRHills?.landOf(scene);
+ if(!land)return draw();
+ hug={land,z:0};
+ try{draw();}finally{hug=null;}
+}
+// A round glow is a flat picture that faces the camera, and a slope would cut
+// it off in a straight line. Closer and smaller looks the same and clears it.
+function glowOn(land,p,r,...look){
+ if(!land)return gpu?.halo(p,r,...look);
+ const x=cam.x-p[0],y=cam.y-p[1],z=cam.z-p[2],k=Math.min(.5,2*r/Math.max(1,Math.hypot(x,y,z)));
+ return gpu?.halo([p[0]+x*k,p[1]+y*k,p[2]+z*k],r*(1-k),...look);
+}
+function bend(pts,draw){
+ const q=hug;hug=null;
+ try{root.LCRHills.drape(q.land,pts.map(p=>[p[0],p[1],p[2]-q.z]),draw);}finally{hug=q;}
+}
 function face(pts,c,light=1,instant=false,opacity=1,bias=0,emissive=false){
+ if(hug)return bend(pts,p=>face(p,c,light,instant,opacity,bias,emissive));
  if(gpu)return gpu.face(pts,c,light,opacity,bias,emissive,NEAR);
  let vs=pts.map(view);if(vs.every(x=>x[2]<NEAR)||vs.every(x=>x[2]>horizon+20))return;if(vs.some(x=>x[2]<NEAR))vs=clip(vs);if(vs.length<3)return;const d=vs.reduce((sum,v)=>sum+v[2],0)/vs.length;const a=vs.map(screen);if(a.every(p=>p[0]<-6)||a.every(p=>p[0]>w+6)||a.every(p=>p[1]<-6)||a.every(p=>p[1]>h+6))return;
  if(fullMap){
@@ -52,6 +92,7 @@ function box(x,y,a,b,z,d,c){polyBox([[x,y,z],[x+a,y,z],[x+a,y+b,z],[x,y+b,z],[x,
 // Keep a small margin for fascia, door trim and the width of the near plane.
 function obstructs(p){
  if(!cam.chase||p.broken)return false;
+ if(p.mesh==='airliner')return screened({x:p.x,y:p.y,z:p.z,a:p.angle});
  if(p.style==='ramp'){
   if(p.bridge===cam.deck)return false;
   const b=cam.bridges[p.bridge];
@@ -86,8 +127,10 @@ function hides(c){
  }
  return lo<=hi&&top>cam.z+hi*((cam.driverZ||0)+6-cam.z);
 }
-function sheerness(c,dt=1){
- const last=sheer.get(c),aim=hides(c)?.24:1;
+// A plane does the same. Its wings pass over the car, and so over the view.
+const screened=q=>!!cam.chase&&!!root.LCRAirfield?.screens(q,[cam.x,cam.y,cam.z],[cam.driverX,cam.driverY,(cam.driverZ||0)+6]);
+function sheerness(c,dt=1,hidden=hides(c)){
+ const last=sheer.get(c),aim=hidden?.24:1;
  const k=last===undefined?aim:aim<last?Math.max(aim,last-dt/.18):Math.min(aim,last+dt/.35);
  sheer.set(c,k);return k;
 }
@@ -118,7 +161,8 @@ function blocked(x,y,z,props){
 function sign(text,x,y,z,color,scale=1,props,range=670,armor,cap=36,pickup=false,car=0){
  const p=view([x,y,z]);if(p[2]<NEAR*2||p[2]>range)return;const a=screen(p);if(a[0]<-220||a[0]>w+220||a[1]<-30||a[1]>h+30)return;
  if(props&&(a[0]<0||a[0]>w||blocked(x,y,z,props)))return;
- const size=limit(f/p[2]*10*scale,armor===undefined?8:11,w<500?Math.min(cap,armor===undefined?22:16):armor===undefined?cap:25);
+ // Names grow with the dash, so a far one can still be read on a big screen.
+ const size=limit(f/p[2]*10*scale,(armor===undefined?8:11)*dash,w<500?Math.min(cap,armor===undefined?22:16):(armor===undefined?cap:25)*dash);
  const inset=Math.ceil(size*text.length*.36+4);
  const opacity=fullMap?limit((range-p[2])/Math.min(116,range*.26),0,1):1;
  labels.push({text,armor,opacity,pickup,car,marker:!!props,x:props?limit(a[0],inset,w-inset):a[0],y:a[1],s:size,d:p[2],color});
@@ -129,6 +173,17 @@ function storefront(x,y,width,name,copy,col,side){
  box(a-1,y-width/2,2,width,95,3,col);
  box(a-1,y-width/2,2,width,69,2,col);
  if((cam.x-x)*side<=0)return;
+ // It hangs right over the road, so it has to hold up from under the bumper:
+ // steel panels, a tube along the top and a row of bulbs.
+ const X=x+side*3.4,near=side*.35,to=y-width/2,part=(u,v,z,h,c,d=0,lit=false,l=1)=>face([[X+d*near,to+u,z],[X+d*near,to+v,z],[X+d*near,to+v,h],[X+d*near,to+u,h]],c,l,false,1,-3-d,lit);
+ const bays=Math.round(width/21),bay=width/bays;
+ for(let i=0;i<bays;i++){
+  const u=i*bay;
+  part(u+1,u+bay-1,78,93.5,i%2?'#3b3348':'#42394f',1);part(u+1,u+bay-1,78,79.2,'#1b1722',2);part(u+1,u+bay-1,92.4,93.5,'#665a78',2);
+  for(const v of [u+3,u+bay-4])for(const z of [80.5,90.5])part(v,v+1,z,z+1,'#8d82a0',3);
+  for(const v of [u+bay*.25,u+bay*.75])part(v-.8,v+.8,69.6,71.4,'#ffe1a6',3,true);
+ }
+ part(0,width,94.6,95.8,col,3,true);
  sign(name,a+side*.8,y,84,col,1.26);
  sign(copy,a+side*.9,y,73,'#e8ccb1',.60);
 }
@@ -285,7 +340,7 @@ const fossilAsphalt=['#444949','#4b4b48','#474343','#414548','#50514b'];
 // The Canvas path has no panorama texture. Draw a horizon in angular
 // coordinates, so the skyline and the driver's view turn together.
 function distantLights(s,edge){
- const park=s.arena==='fossil',pier=s.arena==='pier',mill=s.arena==='ironworks',desert=s.arena==='drivein',town=s.arena==='suburbs';
+ const park=s.arena==='fossil',pier=s.arena==='pier',mill=s.arena==='ironworks',desert=s.arena==='drivein',town=s.arena==='suburbs'||s.arena==='airport';
  const peak=desert||park,ink=desert?'#702937':park?'#102b39':pier?'#162537':mill?'#361c21':town?'#171932':'#271433';
  if(edge<0||!Number.isFinite(edge))return;
  if(park){
@@ -704,6 +759,7 @@ function drumPanels(X,Y,bz){
  for(const [r,a] of [[2.1,.7],[1.2,3.8]])face(UNIT[10].map(([u,v])=>[X+7.5*Math.cos(a)+r*u,Y+7.5*Math.sin(a)+r*v,bz+30]),'#b9a48c',1,false,1,-1);
 }
 function additiveFace(pts,col,alpha){
+ if(hug)return bend(pts,p=>additiveFace(p,col,alpha));
  if(gpu?.add)gpu.add(pts,col,alpha);
  else face(pts,col,1.25,false,Math.min(.85,alpha*.7),-2,true);
 }
@@ -891,13 +947,13 @@ function kickedShard(s,p,time,x,y){
 function restPart(key){
  const piece=landed.get(key);
  if(!piece)return false;
- if(piece.wheel)looseTire(piece.type,piece.wheel,piece.spin);
+ if(piece.wheel)looseTire(piece.type,piece.wheel,piece.spin,piece.id,piece.paint);
  else if(visible(piece.x,piece.y,10))drawShard(piece);
  return true;
 }
-function looseTire(type,at,spin){
+function looseTire(type,at,spin,id,paint){
  const car=root.LCRCars?.[type];
- if(gpu&&car){gpu.wheel?.(type,at,spin);return;}
+ if(gpu&&car){gpu.wheel?.(type,at,spin,id,id&&tone(paint||paintwork[type]));return;}
  const r=car?.radius||8,side=(car?.width||6.5)*.5;
  const ring=(outer,scale)=>wheelRings[10].map(([x,z])=>[
   at[0]+at[3]*x*scale+at[6]*outer+at[9]*(r+z*scale),
@@ -947,6 +1003,8 @@ function wreckFlight(s,w){
  }
  return p;
 }
+// The floor under a point: the hills where there are any, else what was given.
+function groundAt(s,x,y,z=0){return s.hills?.length&&root.LCRArenas?.terrainAt?root.LCRArenas.terrainAt(s,x,y).z:z;}
 function fragmentFloor(s,p,x,y){
  const bridge=s.bridges?.[p.deck],A=root.LCRArenas;
  if(bridge&&A?.elevation)return A.elevation(bridge,bridge.vertical?y-bridge.y:x-bridge.x);
@@ -992,14 +1050,67 @@ function wreckParts(c,q,time,quiet,s,distant=false){
    const X=[Math.cos(h),Math.sin(h),0],Y=[-X[1]*Math.cos(tip),X[0]*Math.cos(tip),Math.sin(tip)],Z=[X[1]*Math.sin(tip),-X[0]*Math.sin(tip),Math.cos(tip)];
    const up=car.radius*Math.cos(tip)+car.width*.5*Math.sin(tip),r=car.radius;
    const wheel=[x-Z[0]*r,y-Z[1]*r,z+up-Z[2]*r,...X,...Y,...Z],spin=-d/r;
-   if(rest)landed.set(o,{wheel,type:c.type,spin});
-   if(s)looseTire(c.type,wheel,spin);else gpu?.wheel?.(c.type,wheel,spin);
+   const id=fitOf(c)?.wheels;
+   if(rest)landed.set(o,{wheel,type:c.type,spin,id,paint:c.paint});
+   if(s)looseTire(c.type,wheel,spin,id,c.paint);else gpu?.wheel?.(c.type,wheel,spin);
    return;
   }
   const spin=(1-Math.exp(-1.7*age))*(6+i*1.7),z=floor+toss(age,70+chance(i+c.id)*95,14+(s?Math.max(0,q.z-q.floor):0));
   scrap(x,y,z,2.4+chance(i*3+c.id)*3.6,o.a+spin,z>floor+1?spin*1.6:.12,i%3===0?c.paint||paintwork[c.type]:i%3===1?'#3a3337':'#5e5350',1,i,rest?o:null);
  });
  gpu?.body?.(false);
+}
+// Bolt-on parts are only for looks, so the match keeps no record of them. Watch
+// the damage it does keep, and let each part go once, at the hit that did it.
+const boltLog=new WeakMap();
+// Each rival drives a set of their own. Only the drawing knows about it.
+const fitOf=c=>c.fit||(c.id&&!c.bossKind?root.LCRFittings?.RIVALS[c.type]:null);
+function watchBolts(s){
+ const F=root.LCRFittings;if(!F)return;
+ let log=boltLog.get(s);
+ for(const c of s.cars){
+  const fit=fitOf(c);if(!fit)continue;
+  if(!log){log={cars:new Map(),pieces:[]};boltLog.set(s,log);}
+  let q=log.cars.get(c.id);
+  if(!q||s.time<q.time||!q.alive&&c.hp>0){
+   if(q&&s.time<q.time)log.pieces=log.pieces.filter(p=>p.t<=s.time);
+   q={gone:{},fresh:true};log.cars.set(c.id,q);
+  }
+  const lost=F.lost(c),ca=Math.cos(c.a),sa=Math.sin(c.a);
+  for(const kind of F.kinds){
+   if(!lost[kind]||q.gone[kind]||!fit[kind])continue;
+   q.gone[kind]=true;
+   // Jumping into the middle of a match or a replay, the part is long gone.
+   if(q.fresh)continue;
+   const size=F.extent(c.type,kind,fit[kind]),[x,y,z]=size.middle,side=(c.id+log.pieces.length)%2?1:-1;
+   const push={ram:[90,side*36],wing:[-78,side*30],lamps:[-34,side*62],pipes:[-20,side*84]}[kind];
+   log.pieces.push({t:s.time,type:c.type,kind,id:fit[kind],x:c.x+ca*x-sa*y,y:c.y+sa*x+ca*y,z:(c.z||0)+z,floor:c.roadZ||0,deck:c.deck??-1,a:c.a,
+    vx:c.vx*.5+ca*push[0]-sa*push[1],vy:c.vy*.5+sa*push[0]+ca*push[1],up:kind==='lamps'||kind==='wing'?118:74,turn:side*(kind==='ram'?Math.PI*2.5:Math.PI*3),
+    rest:kind==='ram'?size.half[0]:size.half[2],paint:c.paint||paintwork[c.type]});
+   if(log.pieces.length>16)log.pieces.shift();
+  }
+  q.time=s.time;q.alive=c.hp>0;q.fresh=false;
+ }
+}
+const tone=color=>{const v=parseInt(color.slice(1),16);return [(v>>16)/255,((v>>8)&255)/255,(v&255)/255];};
+function tornBolts(s,time,quiet){
+ for(const p of boltLog.get(s)?.pieces||[]){
+  if(p.t>time||!visible(p.x,p.y,220))continue;
+  const age=quiet?4:time-p.t,run=(1-Math.exp(-1.9*age))/1.9,spin=p.turn*(1-Math.exp(-1.6*age))/(1-Math.exp(-1.6*3));
+  const x=p.x+p.vx*run,y=p.y+p.vy*run,over=age>3?p.turn:spin,a=p.a+spin*.23;
+  const z=fragmentFloor(s,p,x,y)+.3+p.rest+(age>3?0:toss(age,p.up,Math.max(0,p.z-p.floor-p.rest)));
+  const c=Math.cos(a),n=Math.sin(a),k=Math.cos(over),h=Math.sin(over);
+  gpu?.part?.(p.type,p.kind,p.id,[x,y,z,c*k,n*k,-h,-n,c,0,c*h,n*h,k],tone(p.paint));
+ }
+}
+// What a car still wears. A wreck keeps its wheels.
+function bolted(c){
+ const F=root.LCRFittings;
+ const fit=fitOf(c);
+ if(!F||!fit||BOSS_KITS[c.bossKind])return null;
+ const gone=c.hp>0?boltLog.get(scene)?.cars.get(c.id)?.gone||{}:F.lost(c),on={};
+ for(const kind of F.kinds)if(fit[kind]&&!gone[kind]&&F.has(kind,fit[kind]))on[kind]=fit[kind];
+ return on;
 }
 // Limit glare over the driver's line of sight. Shock rings, incoming
 // indicators, fire boundaries and other gameplay warnings stay intact.
@@ -1034,10 +1145,10 @@ function fireball(d,time,calm){
    return [[d.x+u*r,d.y+v*r,floor+.8],[d.x+u*(r-4),d.y+v*(r-4),floor+1.4+lift*6]];
   });
   const alpha=heat*(1-phase)*Math.min(1,age*20);
-  for(let i=0;i<edge.length;i++){
+  lay(d.x,d.y,floor,()=>{for(let i=0;i<edge.length;i++){
    const a=edge[i],b=edge[(i+1)%edge.length];
    additiveFace([a[0],b[0],b[1],a[1]],'#ffb45d',alpha*(.19+.33*chance(i*53+seed)));
-  }
+  }});
  }
  // The pressure wave drives dust outward along the ground.
  const ring=calm?4:10-fxLevel*3;
@@ -1065,6 +1176,7 @@ function fireball(d,time,calm){
 }
 function drawScorch(s,flashes,time){
  const store=scorchMap.get(s),list=store?.list||recordScorch(s,flashes);
+ tornBolts(s,time,flashes===null);
  if(s.night)nightScrap(s,time,flashes===null);
  else for(const c of s.cars)if(c.hp<=0&&!c.sunk&&store?.down[c.id]&&visible(c.x,c.y,140))wreckParts(c,store.down[c.id],time,flashes===null);
  for(const d of list){
@@ -1075,15 +1187,15 @@ function drawScorch(s,flashes,time){
   if(d.covered)continue;
   if(!d.contours){
    const seed=Math.round(d.x+d.y*3)%991;
-   d.contours=Array.from({length:8},(_,k)=>Object.freeze(Array.from({length:22},(_,i)=>{
+   d.contours=Array.from({length:8},(_,k)=>pressed(Object.freeze(Array.from({length:22},(_,i)=>{
     const th=i*TAU/22,q=d.r*(1.22-k*.135)*(1+.13*Math.sin(th*3+seed)+.09*Math.sin(th*5+seed*2+k*.4)+.05*Math.sin(th*8+seed+k));
     return [d.x+q*Math.cos(th),d.y+q*Math.sin(th),d.z+.18+k*.012];
-   })));
+   })),d.x,d.y,d.z));
   }
   const step=fxLevel?2:1;
   for(let k=0;k<8;k+=step){
    const opacity=(k<5?.13:.17)*fade;
-   face(d.contours[k],k<5?'#120c10':'#070507',1,true,step===1?opacity:opacity*(2-opacity));
+   for(const part of d.contours[k])face(part,k<5?'#120c10':'#070507',1,true,step===1?opacity:opacity*(2-opacity));
   }
  }
 }
@@ -1159,14 +1271,14 @@ function gatherLights(s,flashes,time,quiet,calm){
   push((a.x1+a.x2)*.5,(a.y1+a.y2)*.5,(a.z1+a.z2)*.5,240,a.color||'#66e3ff',1.8*fx,8.5);
  }
  if(s.hazards)for(const h of s.hazards){
-  if(h.kind==='spray')push(h.x,h.y-106,54,283,'#50f3f9',1.44,4);
-  else if(h.kind==='beam')push(h.x,h.y,78,294,'#55ffe3',1.75,5);
+  if(h.kind==='spray')push(h.x,h.y-106,(h.baseZ||0)+54,283,'#50f3f9',1.44,4);
+  else if(h.kind==='beam')push(h.x,h.y,(h.baseZ||0)+78,294,'#55ffe3',1.75,5);
   else if(h.kind==='tram')push(h.cx+h.dir*63,h.y,24,156,'#ffce67',1.45,4);
-  else if(h.kind==='slagVent'&&h.state==='active')push(h.x,h.y,22,260,'#ff5d1f',1.8*fx,7.2);
+  else if(h.kind==='slagVent'&&h.state==='active')push(h.x,h.y,(h.baseZ||0)+22,260,'#ff5d1f',1.8*fx,7.2);
   else if(h.kind==='lightning'&&h.state==='active')push(h.x,h.y,(h.baseZ||0)+24,300,'#7ceeff',2.2*fx,8);
   else if(h.kind==='spotlight'&&h.cx!==undefined)push(h.cx,h.cy,(h.baseZ||0)+30,200,'#ffe89a',1.0,5);
  }
- root.LCRShowFX?.lights(s,push,time,fx);
+ root.LCRShowFX?.lights(s,push,time,fx);root.LCRAirfieldFX?.lights(s,push,time,fx);
  for(const k of s.strikes||[])push(k.x,k.y,18+(k.z||0),k.r*2.4,k.kind==='survey'?'#ffb22f':'#ff5a1f',.45,7.4);
  for(const c of s.cars)if(c.hp>0&&c.bossAct)push(c.x,c.y,30+(c.z||0),c.bossAct.r*1.7,c.bossKind==='kiln'?'#ff6a1f':c.bossKind==='tide'?'#36f5e6':c.bossKind==='warden'?'#5c7dff':'#ffb22f',c.bossKind==='surveyor'?.7:1.25,8.2);
  if(s.sprint?.gate||s.race?.gate){
@@ -1196,12 +1308,89 @@ function gatherLights(s,flashes,time,quiet,calm){
 // A fixed field of particles in world space. The nearest copy of each
 // particle wraps only beyond the visible volume, where it has faded out.
 const weatherField=Array.from({length:490},(_,i)=>[chance(i+.05)*500,chance(i+.35)*500,chance(i+.67)*246,chance(i+.96)]);
+// The roofs close enough to keep rain off what the lens can see.
+const nearRoofs=s=>(root.LCRArenas?.roofs?.(s)||[]).filter(r=>cam.x>r[0]-250&&cam.y>r[1]-250&&cam.x<r[2]+250&&cam.y<r[3]+250);
+const under=(r,p)=>p[0]>r[0]&&p[1]>r[1]&&p[0]<r[2]&&p[1]<r[3]&&p[2]<r[4];
+// How much of the space before the lens is open sky, from 0 to 1. The streaks
+// painted over the picture stand for the rain there, so they fade at a roof.
+function openAir(s){
+ const near=nearRoofs(s);if(!near.length)return 1;
+ let open=0;
+ for(let i=0;i<8;i++){const d=6+i*17;if(!near.some(r=>under(r,[cam.x+F[0]*d,cam.y+F[1]*d,cam.z])))open+=1/8;}
+ return open*open;
+}
+// The same field of points, packed closer round the lens so it snows thickly.
+function snowfall(s,p,calm,still){
+ const cover=nearRoofs(s);
+ const time=s.time||0,count=Math.floor(490*(calm?.45:1)*(1-fxLevel*.2));
+ const wide=w/(2*f),tall=h/(2*f),dx=still?0:p.vx||0,dy=still?0:p.vy||0;
+ for(let i=0;i<count;i++){
+  const [u,v,q,k]=weatherField[i],sway=time*(.55+k)+i*1.7;
+  // One flake in three drifts in a wide box, the rest in a small one.
+  const box=i%3?230:430,high=i%3?120:210,far=box*.48;
+  const x=wrapAir(u-cam.x+time*(13+9*k)+Math.sin(sway)*7,box),y=wrapAir(v-cam.y-time*(8+6*k)+Math.cos(sway*.83)*7,box);
+  const ahead=x*F[0]+y*F[1];
+  if(ahead<9||ahead>far)continue;
+  const z=wrapAir(q-cam.z-time*(20+17*k),high);
+  const depth=ahead*cp-z*sp,right=x*R[0]+y*R[1],rise=ahead*sp+z*cp;
+  if(depth<14||Math.abs(right)>depth*wide+12||Math.abs(rise)>depth*tall+12||cam.z+z<1)continue;
+  const fade=Math.min(1,(depth-14)/16,(far-Math.hypot(x,y))/32,(high*.5-Math.abs(z))/16,(cam.z+z)/9);
+  if(fade<.03)continue;
+  // Six corners read as a round flake. It smears past a moving driver.
+  const tip=[cam.x+x,cam.y+y,cam.z+z];
+  if(cover.some(r=>under(r,tip)))continue;
+  const size=(.20+.30*k)*(i%3?.8:1.5),alpha=fade*(.40+.42*k),reach=.007,a=R[0]*size,b=R[1]*size;
+  const sx=dx*reach,sy=dy*reach;
+  additiveFace([[tip[0]+sx,tip[1]+sy,tip[2]+size],[tip[0]+a*.87+sx*.5,tip[1]+b*.87+sy*.5,tip[2]+size*.5],[tip[0]+a*.87,tip[1]+b*.87,tip[2]-size*.5],
+   [tip[0],tip[1],tip[2]-size],[tip[0]-a*.87,tip[1]-b*.87,tip[2]-size*.5],[tip[0]-a*.87+sx*.5,tip[1]-b*.87+sy*.5,tip[2]+size*.5]],'#e2eaff',alpha);
+ }
+}
+// Low banks of fog that lie across the road and part as you drive into them.
+function mistBanks(s,calm){
+ if(!soft)return;
+ const time=s.time||0,span=1500,count=calm||fxLevel>.5?9:17;
+ for(let i=0;i<count;i++){
+  const u=chance(i+.21)*span,v=chance(i+.57)*span,k=chance(i+.83);
+  const x=wrapAir(u-cam.x+time*(7+6*k),span),y=wrapAir(v-cam.y-time*(4+5*k),span),d=Math.hypot(x,y);
+  if(d>720||x*F[0]+y*F[1]<-60)continue;
+  const wx=cam.x+x,wy=cam.y+y,ground=root.LCRArenas?.terrainAt&&s.hills?.length?root.LCRArenas.terrainAt(s,wx,wy).z:0;
+  const fade=Math.min(1,(720-d)/210,Math.max(0,d-70)/120);
+  if(fade<=.02)continue;
+  gpu.puff(SMOKE,14+((time*.7+k*20)%24),wx,wy,ground+34+26*k,150+95*k,k*6.283+time*.012,.80,.88,.86,.30*fade,0,ground-20);
+ }
+}
 function wrapAir(d,period){return d-period*Math.floor(.5+d/period);}
+// The weather to draw and what drifts past the lens. An arena's second mood
+// changes both. The match keeps its own weather for grip.
+const skyNumber={fossil:1,drivein:2,ironworks:3,suburbs:4,pier:5,airport:6};
+function skyOf(s){
+ const n=skyNumber[s.arena]||0,Sky=root.LCRSky,second=Sky?.hour(s)?Sky.mood(n,1):null;
+ return {wx:second?Sky.weather(s,n):s.weather,second};
+}
+// Wind you can see: streaks and grit that cross the road the way it blows.
+function gusts(s,calm){
+ const g=s.element&&root.LCRImpact?.gust(s);if(!g)return;
+ const time=s.time||0,ca=Math.cos(g.a),sa=Math.sin(g.a),force=g.warn?.30:.45+.55*g.force,speed=g.warn?330:760;
+ const count=Math.floor((g.warn?44:120)*(calm?.5:1)*(1-fxLevel*.23)),long=(g.warn?20:58);
+ for(let i=0;i<count;i++){
+  const [u,v,q,k]=weatherField[i*3%weatherField.length],go=time*speed*(.8+.4*k);
+  const x=wrapAir(u*1.4-cam.x+ca*go,700),y=wrapAir(v*1.4-cam.y+sa*go,700),d=Math.hypot(x,y);
+  if(d<46||d>340||x*F[0]+y*F[1]<20)continue;
+  const wx=cam.x+x,wy=cam.y+y,ground=s.hills?.length&&root.LCRArenas?.terrainAt?root.LCRArenas.terrainAt(s,wx,wy).z:0;
+  const z=ground+3+k*k*58,wave=Math.sin(time*5+i)*2.2,fade=Math.min(1,(340-d)/90,(d-46)/40)*force*(.22+.34*k),r=.16+d*.0011;
+  additiveFace([[wx-ca*long,wy-sa*long,z-wave*.5],[wx,wy,z+r],[wx+ca*7,wy+sa*7,z+wave*.12],[wx,wy,z-r]],'#dfe9f2',fade);
+  if(soft&&i%7===0&&!calm)gpu.puff(SMOKE,20+(i%12),wx,wy,ground+7,17+22*k,k*6,.62,.58,.52,.16*force,0,ground);
+ }
+}
 function weather(s,p,storm,calm,still){
- const mill=s.arena==='ironworks',sand=s.arena==='drivein',bugs=s.arena==='suburbs',pier=s.arena==='pier',park=s.arena==='fossil';
+ gusts(s,calm);
+ const {wx,second}=skyOf(s),falls=second?.falls;
+ if(falls==='snow'||falls==='mist')return falls==='snow'?snowfall(s,p,calm,still):mistBanks(s,calm);
+ const mill=!second&&s.arena==='ironworks',sand=second?falls==='dust':s.arena==='drivein'||s.arena==='airport',bugs=second?falls==='bugs':s.arena==='suburbs',pier=s.arena==='pier',park=s.arena==='fossil';
  const wet=!(bugs||mill||sand),time=s.time||0;
- const ink=pier?'#b3eaff':park?'#9adff3':mill?'#ff8944':sand?'#ffd39a':bugs?'#eeff85':'#ebbde2';
- const density=s.weather?(wet?s.weather.rain:1-.7*s.weather.storm):1;
+ const ink=second&&s.arena==='airport'?'#ffcf95':second?(wet?'#a9c6dc':bugs?'#eeff85':pier?'#ffe2b0':'#a9bddb'):pier?'#b3eaff':park?'#9adff3':mill?'#ff8944':s.arena==='airport'?'#cfe0ff':sand?'#ffd39a':bugs?'#eeff85':'#ebbde2';
+ const density=s.arena==='airport'?second?1.4:.34:second&&sand?.30:wx?(wet?wx.rain:1-.7*wx.storm):1;
+ const land=root.LCRHills?.landOf(s),cover=wet?nearRoofs(s):[];
  const count=Math.floor((bugs?168:sand?194:mill?260:park?365:490)*density*(calm?.43:1)*(1-fxLevel*.23));
  const dx=still?0:p.vx||0,dy=still?0:p.vy||0;
  const windX=pier?-59:bugs?0:sand?48:19,windY=bugs?0:pier?-49:sand?-24:-13;
@@ -1220,6 +1409,8 @@ function weather(s,p,storm,calm,still){
   if(fade<.03)continue;
   const alpha=fade*(wet?.22+.15*storm:bugs?.65:mill?.64:.34)*(.60+.40*k);
   const tip=[cam.x+x,cam.y+y,cam.z+z];
+  if(land&&tip[2]<root.LCRHills.height(land,tip[0],tip[1])+1)continue;
+  if(cover.some(r=>under(r,tip)))continue;
   if(bugs){
    const pulse=.5+.5*Math.sin(time*(1.3+k)+i*2.3);
    if(gpu?.halo)gpu.halo(tip,1.8+k*1.2,ink,alpha*pulse,true);
@@ -1247,9 +1438,10 @@ function stackSteam(x,y,top,time,calm){
  }
 }
 function stormFlash(s,mode,reduce){
- if(s.weather)return mode==='playing'&&!reduce?limit(s.weather.lightning||0,0,1):0;
+ const {wx}=skyOf(s);
+ if(wx)return mode==='playing'&&!reduce?limit(wx.lightning||0,0,1):0;
  if(mode!=='playing'||reduce||s.arena==='drivein')return 0;
- const period=s.arena==='pier'?13.4:s.arena==='fossil'?15.1:s.arena==='suburbs'?19.3:s.arena==='ironworks'?21.5:16.7;
+ const period=s.arena==='pier'?13.4:s.arena==='fossil'?15.1:s.arena==='suburbs'?19.3:s.arena==='ironworks'?21.5:s.arena==='airport'?24.7:16.7;
  const gain=s.arena==='pier'?1.12:s.arena==='ironworks'?.65:1;
  const t=s.time%period;
  if(t>.12&&t<=.22)return (t-.12)/.10*.78*gain;
@@ -1258,8 +1450,8 @@ function stormFlash(s,mode,reduce){
  return 0;
 }
 function weatherOverlay(s,calm){
- const weather=s.weather;if(!weather)return;
- const fog=limit(weather.fog||0,0,1),rain=calm?0:limit(weather.rain||0,0,1);
+ const {wx:weather,second}=skyOf(s);if(!weather)return;
+ const fog=limit(weather.fog||0,0,1),rain=calm?0:limit(weather.rain||0,0,1)*openAir(s);
  if(fog>.01){
   ctx.fillStyle='rgba(137,157,170,'+(fog*.09)+')';ctx.fillRect(0,0,w,h);
   for(let i=0;i<3;i++){
@@ -1273,7 +1465,7 @@ function weatherOverlay(s,calm){
   }
  }
  if(rain>.015){
-  const count=Math.round(16+rain*74),speed=300+rain*360;
+  const count=Math.round(16+rain*(second?120:74)),speed=300+rain*360;
   ctx.strokeStyle='rgba(194,218,232,'+(.12+rain*.30)+')';ctx.lineWidth=1;
   ctx.beginPath();
   for(let i=0;i<count;i++){
@@ -1305,15 +1497,17 @@ function drawSkids(s,time){
   if(line.life<=0||line.deck>=0&&!s.full)continue;
   const dx=line.x2-line.x1,dy=line.y2-line.y1,length=Math.hypot(dx,dy);
   if(length<1||length>260||!visible((line.x1+line.x2)/2,(line.y1+line.y2)/2,length*.5+38))continue;
-  const nx=-dy/length,ny=dx/length,z=Math.max(0,line.z||0)+.24,fade=limit(line.life/3,0,1);
+  const nx=-dy/length,ny=dx/length,mx=(line.x1+line.x2)/2,my=(line.y1+line.y2)/2,z0=line.deck>=0?Math.max(0,line.z||0):groundAt(s,mx,my,Math.max(0,line.z||0)),z=z0+.24,fade=limit(line.life/3,0,1);
   const band=[ [line.x1+nx*12,line.y1+ny*12],[line.x2+nx*12,line.y2+ny*12],
    [line.x2-nx*12,line.y2-ny*12],[line.x1-nx*12,line.y1-ny*12] ];
+  lay(mx,my,z0,()=>{
   face(band.map(([x,y])=>[x,y,z]),'#151719',.92,true,.72*fade);
   const count=Math.max(2,Math.floor(length/24));
   for(let i=0;i<count;i++){
    const a=i/count,b=(i+.56)/count,x=line.x1+dx*a,y=line.y1+dy*a,X=line.x1+dx*b,Y=line.y1+dy*b;
    face([[x+nx*9,y+ny*9,z+.08],[X+nx*9,Y+ny*9,z+.08],[X-nx*9,Y-ny*9,z+.08],[x-nx*9,y-ny*9,z+.08]],i%2?'#ffc83e':'#e42b26',1,true,.94*fade);
   }
+  });
   if(soft&&gpu){gpu.halo([(line.x1+line.x2)*.5,(line.y1+line.y2)*.5,z+3],34,'#ff8f28',.32*fade,true);}
  }
  if(!store?.length)return;
@@ -1340,7 +1534,8 @@ function spillContours(f,z){
   const r=f.r*scale;
   return Object.freeze(spill.map(([u,v])=>[f.x+r*u,f.y+r*v,z+h]));
  };
- const shape={x:f.x,y:f.y,z,r:f.r,soot:sootLayers.map(ring),fire:flameLayers.map(ring)};
+ const shape={x:f.x,y:f.y,z,r:f.r,soot:sootLayers.map(ring),fire:flameLayers.map(ring)},laid=rows=>rows.map(pts=>pressed(pts,f.x,f.y,z));
+ shape.char=laid(shape.soot);shape.glow=laid(shape.fire);
  fireContours.set(f,shape);
  return shape;
 }
@@ -1350,9 +1545,9 @@ function firePools(s,time,quiet,calm){
  for(const f of s.fires){
   if(!visible(f.x,f.y,f.r+45))continue;
   const fade=limit(f.life/1.1,0,1),z=f.z||0;
-  const {soot,fire}=spillContours(f,z);
-  for(let i=0;i<soot.length;i++)face(soot[i],'#1b0e0d',1,true,sootLayers[i][2]*fade);
-  for(let i=0;i<fire.length;i++)additiveFace(fire[i],flameLayers[i][2],flameLayers[i][3]*fade*mul);
+  const {char,glow}=spillContours(f,z);
+  for(let i=0;i<char.length;i++)for(const part of char[i])face(part,'#1b0e0d',1,true,sootLayers[i][2]*fade);
+  for(let i=0;i<glow.length;i++)for(const part of glow[i])additiveFace(part,flameLayers[i][2],flameLayers[i][3]*fade*mul);
   gpu?.halo([f.x,f.y,z+14],f.r*.95,'#ff6628',.28*fade*mul,true);
   if(soft){
    blaze([f.x,f.y,z],calm?4:7,f.r*.62,1.05*fade*mul,{wide:f.r*.72,quiet,seed:Math.round(f.x)%97,floor:z-3});
@@ -1503,29 +1698,29 @@ function drawArcs(s,time,quiet){
   gpu?.halo([mx,my,(a.z1+a.z2)*.5],42,col,.48*alpha,true);
  }
 }
-function waterfall(h,time){
- const {x,y}=h;
+function waterfall(h,time,low){
+ const {x,y}=h,top=low(x,y-226);
  // The static water and stepped rock face are baked. These highlights move
  // from the lip to the spray in front of the basalt, including on Canvas.
  for(let i=0;i<36;i++){
   const t=(i*.618+time*(.62+i%4*.048))%1;
   const u=x+(i<18?-1:1)*(35+i%18*7.75);
-  const v=y-226+53*t*t,z=225*(1-t*t);
+  const v=y-226+53*t*t,z=top+225*(1-t*t);
   additiveFace([[u-2,v,z],[u+3,v,z],[u+4,v+6,z-24],[u-2,v+6,z-24]],'#c2fbff',.6*(1-t*.41));
-  gpu?.halo([u,y-175+36*t,17+t*23],32+t*31,'#abffff',.16*(1-t),true);
+  gpu?.halo([u,y-175+36*t,low(u,y-175+36*t)+17+t*23],32+t*31,'#abffff',.16*(1-t),true);
  }
  for(let j=0;j<12;j++){
   const t=(time*.52+j/12)%1,v=y-166+t*257,w=145-66*t;
-  const row=(i,z)=>[x+i*w/4,v+9*Math.sin(i*2+j)+12*Math.cos(i),z];
+  const row=(i,z)=>{const X=x+i*w/4,Y=v+9*Math.sin(i*2+j)+12*Math.cos(i);return [X,Y,low(X,Y)+z];};
   for(let i=-4;i<4;i++){
    const a=row(i,1),b=row(i+1,1);
-   face([a,b,[b[0],b[1]+5,1],[a[0],a[1]+5,1]],'#87f4ff',1,true,.76*(1-t),0,true);
+   face([a,b,[b[0],b[1]+5,b[2]],[a[0],a[1]+5,a[2]]],'#87f4ff',1,true,.76*(1-t),0,true);
   }
  }
 }
-function liftBeam(h,time){
+function liftBeam(h,time,base=0){
  const {x,y,r}=h;
- const point=(a,z,d)=>[x+d*Math.cos(a),y+d*Math.sin(a),z];
+ const point=(a,z,d)=>[x+d*Math.cos(a),y+d*Math.sin(a),base+z];
  for(let i=0;i<16;i++){
   const a=i*TAU/16,b=a+TAU/16;
   additiveFace([point(a,188,38),point(a,1,r),point(b,1,r),point(b,188,38)],'#57f7dc',.065+.04*(i%2));
@@ -1534,7 +1729,7 @@ function liftBeam(h,time){
   const u=a+time*.7;
   gpu?.halo(point(u,207,121),25,i%2?'#ffbe54':'#6affef',.53,true);
  }
- gpu?.halo([x,y,184],89,'#58ffff',.7,true);
+ gpu?.halo([x,y,base+184],89,'#58ffff',.7,true);
 }
 function streetcar(h,time){
  const x=h.cx,y=h.y,d=h.dir;
@@ -1568,48 +1763,50 @@ function streetcar(h,time){
 }
 // What the arena events in show-fx.js are allowed to draw with.
 function showKit(s,quiet,calm){
- return {s,cam,F,R,face,box,scrap,blaze,chance,toss,visible,additiveFace,time:s.time,quiet,calm,
-  puff:soft?gpu.puff:null,smooth:gpu?.smooth,halo:(at,r,col,k)=>gpu?.halo(at,r,col,k,true),
+ return {s,me:s.cars[viewId],cam,F,R,face,box,scrap,blaze,chance,toss,visible,additiveFace,time:s.time,quiet,calm,
+  lay,puff:soft?gpu.puff:null,smooth:gpu?.smooth,halo:(at,r,col,k)=>gpu?.halo(at,r,col,k,true),
+  item:gpu?.item,shade:gpu?.shade,sign,veil:gpu?.veil,sheer:q=>cam.replay?1:sheerness(q,frameTime,screened(q)),
   floor:(x,y)=>s.hills?.length?root.LCRArenas?.terrainAt?.(s,x,y).z||0:0};
 }
 function drawHazards(s,time,quiet){
  if(!s.hazards?.length)return;
  for(const h of s.hazards){
+  if(h.kind==='jet'){root.LCRAirfieldFX?.taxi(showKit(s,quiet,fxLevel>1),h);continue;}
   const rx=h.cx??h.x,ry=h.cy??h.y,rad=h.r||70,hz=s.hills?.length&&root.LCRArenas?.terrainAt?root.LCRArenas.terrainAt(s,rx,ry).z:0;
   if(!visible(rx,ry,h.route?390:rad+140))continue;
   const ring=(r,z)=>UNIT[36].map(([u,v])=>[rx+r*u,ry+r*v,hz+z]);
   // Light that grows toward the middle, with an edge you can still steer by.
-  const pool=(r,color,k)=>{for(const [m,z,a] of [[1,.45,.5],[.82,.49,.26],[.58,.53,.24]])additiveFace(ring(r*m,z),color,k*a);};
+  const pool=(r,color,k)=>lay(rx,ry,hz,()=>{for(const [m,z,a] of [[1,.45,.5],[.82,.49,.26],[.58,.53,.24]])additiveFace(ring(r*m,z),color,k*a);}),bed=(r,z,color,k,lit)=>lay(rx,ry,hz,()=>face(ring(r,z),color,1,true,k,0,lit));
   if(h.kind==='spray'||h.kind==='beam'){
    const spray=h.kind==='spray',ready=!((s.cars[viewId]??s.cars.at(0)).routeReady>s.time);
-   face(ring(rad,.39),h.color,1,true,ready?.26:.08,0,true);
-   if(spray)waterfall(h,quiet?0:time);
-   else liftBeam(h,quiet?0:time);
+   bed(rad,.39,h.color,ready?.26:.08,true);
+   if(spray)waterfall(h,quiet?0:time,(u,v)=>s.hills?.length?root.LCRArenas.terrainAt(s,u,v).z:0);
+   else liftBeam(h,quiet?0:time,hz);
    const color=ready?h.color:'#acabb7';
-   for(let i=0;i<16;i++){
+   lay(rx,ry,hz,()=>{for(let i=0;i<16;i++){
     const a=i*TAU/16,b=a+.28;
-    const pt=(u,r)=>[rx+r*Math.cos(u),ry+r*Math.sin(u),.67];
+    const pt=(u,r)=>[rx+r*Math.cos(u),ry+r*Math.sin(u),hz+.67];
     face([pt(a,rad),pt(b,rad),pt(b,rad-5),pt(a,rad-5)],color,1,true,.91,0,true);
-   }
-   if(ready)sign(spray?'WASH + BOOST':'LIFT  /  HIT AT SPEED',rx,ry,49,color,.88,s.props,675);
+   }});
+   if(ready)sign(spray?'WASH + BOOST':'LIFT  /  HIT AT SPEED',rx,ry,hz+49,color,.88,s.props,675);
   }else if(h.kind==='slagVent'){
    const warn=h.state==='warn',act=h.state==='active';
-   face(ring(rad,.3),'#291612',1,true,.7);
+   bed(rad,.3,'#291612',.7);
    if(warn||act){
     const pulse=quiet?.75:.55+.45*Math.sin(time*14);
     pool(rad*.92,act?'#ff521c':'#ffaa33',(act?.86:.5)*pulse);
-    gpu?.halo([rx,ry,act?26:12],rad*(act?1.4:.9),act?'#ff6222':'#ffbb44',act?.65:.32,true);
+    gpu?.halo([rx,ry,hz+(act?26:12)],rad*(act?1.4:.9),act?'#ff6222':'#ffbb44',act?.65:.32,true);
    }
    if(act){
     for(let i=0;i<6;i++){
      const ph=quiet?.45:(time*3.2+i/6)%1,r0=rad*(.2+(i%3)*.22),ang0=i*TAU/6+time;
      const u=rx+Math.cos(ang0)*r0,v=ry+Math.sin(ang0)*r0,ht=38+ph*62;
-     additiveFace([[u-R[0]*9,v-R[1]*9,1],[u+R[0]*9,v+R[1]*9,1],[u,v,ht]],i%2?'#ff7524':'#ffe066',.75*(1-ph*.5));
+     additiveFace([[u-R[0]*9,v-R[1]*9,hz+1],[u+R[0]*9,v+R[1]*9,hz+1],[u,v,hz+ht]],i%2?'#ff7524':'#ffe066',.75*(1-ph*.5));
     }
-   }else if(warn)sign('SLAG!',rx,ry,32,'#ffbb4d',.8,s.props,480);
+   }else if(warn)sign('SLAG!',rx,ry,hz+32,'#ffbb4d',.8,s.props,480);
   }else if(h.kind==='lightning'){
    const warn=h.state==='warn',act=h.state==='active';
-   face(ring(rad,.3),'#1a2b3b',1,true,.52);
+   bed(rad,.3,'#1a2b3b',.52);
    if(warn||act){
     pool(rad*.92,act?'#a6f7ff':'#5cd8ff',act?.95:.46+.3*Math.sin(quiet?0:time*18));
     gpu?.halo([rx,ry,hz+(act?28:12)],rad*1.1,'#6beeff',act?.7:.3,true);
@@ -1618,7 +1815,7 @@ function drawHazards(s,time,quiet){
   }else if(h.kind==='spotlight'){
    // A round pool that brightens toward the middle. Its outer edge stays
    // visible, because that is where the light catches a car.
-   for(const [r,z,c,k] of [[1,.35,'#fff3a8',.13],[.9,.39,'#fff3a8',.07],[.77,.43,'#fff3a8',.07],[.62,.47,'#fff7c4',.08],[.46,.51,'#fffbe0',.09],[.29,.55,'#fffbe0',.1]])additiveFace(ring(rad*r,z),c,k);
+   for(const [r,z,c,k] of [[1,.35,'#fff3a8',.13],[.9,.39,'#fff3a8',.07],[.77,.43,'#fff3a8',.07],[.62,.47,'#fff7c4',.08],[.46,.51,'#fffbe0',.09],[.29,.55,'#fffbe0',.1]])lay(rx,ry,hz,()=>additiveFace(ring(rad*r,z),c,k));
    gpu?.halo([rx,ry,hz+16],rad*.9,'#ffe899',.25,true);
   }else if(h.kind==='tram'){
    streetcar(h,quiet?0:time);
@@ -1719,11 +1916,28 @@ function drawProp(p,props,admission,time,quiet){
  if(p.feature==='setpiece'){
   const {x,y,w:a,h:b}=p,X=x+a/2,Y=y+b/2,bz=p.baseZ||0;
   if(p.broken){ground(x-6,y-6,a+12,b+12,bz+.35,'#1e1614',1,false,.75);return;}
-  box(x,y,a,b,bz,54,'#3e4356');
-  box(x+4,y+4,a-8,b-8,bz+54,10,'#ffaa38');
-  box(x+10,y+10,a-20,b-20,bz+10,36,'#ff5d38');
-  gpu?.halo([X,Y,bz+42],48,'#ffaa38',.48,true);
-  sign('DESTROY · '+p.name,X,Y,bz+76,'#ffdf70',.72,props,540);
+  // A generator on skids: louvred doors, a hazard band, a coil that glows and
+  // a stack on top. It hums, so the glow breathes.
+  const beat=quiet?.7:.55+.45*Math.sin(time*5.2+x);
+  box(x-3,y+4,a+6,7,bz,5,'#23252f');box(x-3,y+b-11,a+6,7,bz,5,'#23252f');
+  box(x,y,a,b,bz+5,38,'#4b5268');box(x-1.5,y-1.5,a+3,b+3,bz+43,4,'#2b2f3e');
+  for(const [X1,Y1,u,v] of [[X,y,0,-1],[X,y+b,0,1],[x,Y,-1,0],[x+a,Y,1,0]]){
+   if((cam.x-X1)*u+(cam.y-Y1)*v<0)continue;
+   const at=(t,z,d)=>[X1-v*t+u*d,Y1+u*t+v*d,bz+z],half=a/2;
+   const pane=(t0,t1,z0,z1,d,c,k=1,lit=false)=>face([at(t0,z0,d),at(t1,z0,d),at(t1,z1,d),at(t0,z1,d)],c,k,false,1,-d*.3,lit);
+   pane(-half,half,7,14,.5,'#ffb438');
+   for(let i=0;i<6;i++){const t=-half+i*a/6;face([at(t,7,.9),at(t+4,7,.9),at(t+8,14,.9),at(t+4,14,.9)],'#1b1c24',1,false,1,-.4);}
+   if(u){pane(-15,15,17,40,.5,'#252a38');for(let z=19;z<39;z+=4)pane(-13,13,z,z+1.6,1,'#8790a6',.86);}
+   else{pane(-17,-2,17,40,.5,'#5c647d');pane(1,17,17,40,.5,'#5c647d');pane(-5,-3.4,26,31,1.1,'#d9dce6');pane(3,15,27,37,1,'#141826');pane(4,4+10*(quiet?.7:.5+.4*Math.sin(time*3)),30,33,1.4,'#7dff9c',1,true);pane(5,8,20,23,1.2,'#ff4a35',.6+.4*beat,true);}
+  }
+  for(let i=0;i<4;i++){
+   const z=bz+48+i*5,r=12.5-i*.6,ring=(n,q,e)=>[X-5+Math.cos(n*TAU/8)*q,Y+Math.sin(n*TAU/8)*q,z+e];
+   for(let n=0;n<8;n++)face([ring(n,r,0),ring(n+1,r,0),ring(n+1,r,3),ring(n,r,3)],i%2?'#ff8b3a':'#ffc55c',i%2?.55+.45*beat:.95,false,1,0,!!(i%2));
+   face(Array.from({length:8},(_,n)=>ring(n,r,3)),'#a86832',.9);
+  }
+  box(X+10,Y-4,7,7,bz+47,24,'#23252f');box(X+8.6,Y-5.4,9.8,9.8,bz+71,2.6,'#737b92');
+  gpu?.halo([X-5,Y,bz+58],54,'#ffaa38',.30+.26*beat,true);
+  sign('DESTROY · '+p.name,X,Y,bz+86,'#ffdf70',.72,props,540);
   return;
  }
  if(p.feature==='backdrop')return photoSet(p,props);
@@ -1946,7 +2160,7 @@ function tireSurface(s,c,m,x,y){
   m.sx=x;m.sy=y;m.deck=c.deck;
   const wet=!s.arena||s.arena==='mall'||s.arena==='pier'||s.arena==='fossil';
   const loose=c.deck<0&&s.roads?.length&&P&&P.roadGap(s,x,y)>(P.PAVED[s.arena||'mall']??0)+5
-   &&!root.LCRStreets?.bays?.(s).some(b=>x>=b.x&&y>=b.y&&x<b.x+b.w&&y<b.y+b.h);
+   &&![...root.LCRStreets?.bays?.(s)||[],...s.aprons||[]].some(b=>x>=b.x&&y>=b.y&&x<b.x+b.w&&y<b.y+b.h);
   m.surface=loose?'dirt':wet?'wet':'dry';
  }
  return m.surface;
@@ -2016,6 +2230,8 @@ function tireWake(c,m,time){
   }
  }
 }
+// How far a wheel can rise before it would come out through the bodywork.
+const WHEEL_RISE=3.4;
 function roadMotion(s,reduce,calm){
  let marks=skidMap.get(s);
  if(!marks||marks.length&&s.time<marks.at(-1).t){marks=[];skidMap.set(s,marks);}
@@ -2037,7 +2253,16 @@ function roadMotion(s,reduce,calm){
   const xs=carInfo?.axles?[carInfo.axles[0],carInfo.axles[0],carInfo.axles[1],carInfo.axles[1]]:[-carLength*.62,-carLength*.62,carLength*.59,carLength*.59];
   const track=carInfo?.axles?.[2]||carWidth,ys=[track,-track,track,-track],wheelStep=Math.min(dt,.05),wheelSteps=Math.max(1,Math.ceil(wheelStep/(1/120))),wheelDt=wheelStep/wheelSteps;
   m.wheelZ??=[0,0,0,0];m.wheelV??=[0,0,0,0];
-  const bridge=c.deck>=0?s.bridges?.[c.deck]:null;
+  const bridge=c.deck>=0?s.bridges?.[c.deck]:null,side=crossSlope(s,c,ca,sa);
+  // On the ground a wheel is measured from the slope, in the air from the body.
+  // Carry it over when that changes, so that it stays where it was.
+  const standing=!(c.flight>0)&&z<1,turned=m.stance&&m.standing!==standing,was=m.stance||[0,0,0];
+  const slope=[10*Math.hypot(1,c.grade||0)*Math.hypot(1,side)-10,Math.atan(side),Math.atan(c.grade||0)];
+  if(turned){
+   const from=[was[0]+m.bob+m.heave,was[1]+m.lean,was[2]+m.pitch],to=standing?slope:m.slope;
+   for(let wi=0;wi<4;wi++)m.wheelZ[wi]=limit(m.wheelZ[wi]+(standing?1:-1)*(from[0]-to[0]+ys[wi]*(from[1]-to[1])+xs[wi]*(from[2]-to[2])),-7,WHEEL_RISE);
+  }
+  m.slope=slope;
   for(let wi=0;wi<4;wi++){
    const wx=c.x+xs[wi]*ca-ys[wi]*sa,wy=c.y+xs[wi]*sa+ys[wi]*ca;
    let target=z>1?-2.8:0;
@@ -2047,14 +2272,24 @@ function roadMotion(s,reduce,calm){
     // Use the painted road edge, leaving bridges and elevated decks alone.
     const edge=!bridge&&!floor&&s.roads?.length&&root.LCRDynamics&&
      root.LCRDynamics.surface(s,wx,wy)==='grass'?2.4:0;
-    target=limit(floor-(c.roadZ||0)+edge,-7,7);
+    // The axles already lie along the slope. A spring only takes up what
+    // the ground does beyond that.
+    target=limit(floor-(c.roadZ||0)-xs[wi]*(c.grade||0)-ys[wi]*side+edge,-7,WHEEL_RISE);
     if(m.z>1)m.wheelV[wi]+=Math.min(62,26+m.z*3)*(1+(xs[wi]>0?-1:1)*(c.airPitch||0));
    }
    for(let k=0;k<wheelSteps;k++){
     m.wheelV[wi]+=((target-m.wheelZ[wi])*210-m.wheelV[wi]*24)*wheelDt;
-    m.wheelZ[wi]=limit(m.wheelZ[wi]+m.wheelV[wi]*wheelDt,-7,7);
+    m.wheelZ[wi]=limit(m.wheelZ[wi]+m.wheelV[wi]*wheelDt,-7,WHEEL_RISE);
    }
   }
+  // The body rests on all four: height, roll and pitch of the plane through
+  // them. A single wheel then only moves by the twist that is left over.
+  const [ra,rb,fa,fb]=m.wheelZ,nose=(fa+fb-ra-rb)/(2*Math.max(12,xs[2]-xs[0]));
+  const goal=standing?[slope[0]+(ra+rb+fa+fb)/4-(xs[0]+xs[2])/2*nose,slope[1]+(ra+fa-rb-fb)/(4*track),slope[2]+nose]:[0,0,limit(c.airPitch||0,-.42,.42)];
+  // Leaving the ground it levels out, and landing it settles, but never at once.
+  const fade=Math.exp(-dt*(standing?15:7));
+  m.slip=turned?goal.map((v,i)=>was[i]-v):(m.slip||[0,0,0]).map(v=>v*fade);
+  m.stance=goal.map((v,i)=>v+m.slip[i]);m.standing=standing;
   const stage=damageStage(c.hp/c.maxHp);
   if(stage<2||calm)m.panel=null;
   else if(m.stage<2&&!BOSS_KITS[c.bossKind]){
@@ -2145,10 +2380,10 @@ function cargoBeacon(q,s,reduce){
  const {x,y}=q,bz=q.z||0,left=Math.max(0,q.ready-s.time),gold='#ffbc42';
  const tick=reduce?0:s.time*2;
  const pt=(i,r,z)=>[x+Math.cos(i*TAU/12)*r,y+Math.sin(i*TAU/12)*r,bz+z];
- for(let i=0;i<12;i++){
+ lay(x,y,bz,()=>{for(let i=0;i<12;i++){
   const j=i+tick*.33;
   face([pt(j,34,.55),pt(j+.8,34,.55),pt(j+.8,39,.55),pt(j,39,.55)],i%3?'#ffad27':'#fff2b9',1,true,.93,0,true);
- }
+ }});
  gpu?.halo([x,y,bz+3],68,gold,.68);
  if(left){
   const z=reduce?47:6+left*40;
@@ -2197,12 +2432,14 @@ function supplyStand(q,s,reduce){
   }
   supplyPads.set(q,pad);
  }
+ lay(x,y,rise,()=>{
  face(pad.plate,'#091627',1,!rise,.74);
  const count=active?12:Math.max(0,Math.floor(12*(1-(q.ready-time)/(root.Wreck?.refillTime(s,kind)||19))));
  for(let i=0;i<12;i++){
   const lit=i<count;
   face(pad.rim[i],lit?color:'#53626b',1,!rise,lit?1:.56,0,true);
  }
+ });
  if(!active){
   if(q.ready-time<=5)sign(Math.ceil(q.ready-time)+'s',x,y,8+rise,'#b7d5de',.64,props,255);
   return;
@@ -2321,18 +2558,20 @@ function deployedDevice(m,kind,s,still,lot){
   face(UNIT[10].map(([u,v])=>[x+u*r,y+v*r,top]),pulse>.68?'#ffeadc':color,1.16,false,.88,-1,true);
  }
  if(mine){
-  for(const [u,v] of UNIT[8])ground(x+20*u-2,y+20*v-2,4,4,z+.3,'#ff5c44',1,true,.55+.3*pulse);
+  lay(x,y,z,()=>{for(const [u,v] of UNIT[8])ground(x+20*u-2,y+20*v-2,4,4,z+.3,'#ff5c44',1,true,.55+.3*pulse);});
  }else{
-  additiveFace(UNIT[36].map(([u,v])=>[x+u*32,y+v*32,z+.45]),'#ff4d79',.22+.12*pulse);
+  lay(x,y,z,()=>additiveFace(UNIT[36].map(([u,v])=>[x+u*32,y+v*32,z+.45]),'#ff4d79',.22+.12*pulse));
   if(m.owner===viewId){
    sign('C4 ARMED',x,y,z+22,'#ff7aa0',.64,s.props,480,undefined,36,true);
    const vc=s.cars?.[viewId]??s.cars?.at(0);
    if(vc&&triggerGun(vc)==='remote'&&!cam.replay){
     const {blastR:r,selfR}=root.Wreck.supplies.remote;
     const dot=(i,d)=>[x+Math.cos(i*TAU/24)*d,y+Math.sin(i*TAU/24)*d,z+.8];
-    for(let i=0;i<24;i++)additiveFace([dot(i,r-3),dot(i+.52,r-3),dot(i+.52,r),dot(i,r)],color,.5);
     const danger=root.Wreck.remoteDanger(s,vc);
-    for(let i=0;i<24;i+=2)additiveFace([dot(i,selfR-3),dot(i+2,selfR-3),dot(i+2,selfR),dot(i,selfR)],danger?'#ff9147':color,danger?.92:.42);
+    lay(x,y,z,()=>{
+     for(let i=0;i<24;i++)additiveFace([dot(i,r-3),dot(i+.52,r-3),dot(i+.52,r),dot(i,r)],color,.5);
+     for(let i=0;i<24;i+=2)additiveFace([dot(i,selfR-3),dot(i+2,selfR-3),dot(i+2,selfR),dot(i,selfR)],danger?'#ff9147':color,danger?.92:.42);
+    });
    }
   }
  }
@@ -2585,9 +2824,11 @@ function bossWarnings(s,time,quiet){
   if(!visible(x,y,r+30))return;
   const t=limit((time-from)/Math.max(.01,until-from),0,1),u=UNIT[36],n=u.length;
   const at=(i,d,h)=>[x+u[i%n][0]*d,y+u[i%n][1]*d,z+h];
-  additiveFace(u.map((_,i)=>at(i,r*t,.5)),col,.16+.2*t);
   const blink=quiet||t<.6||Math.sin(time*38)>-.2?1:.45;
-  for(let i=0;i<n;i++)additiveFace([at(i,r-5,.62),at(i+1,r-5,.62),at(i+1,r,.62),at(i,r,.62)],hot,.85*blink);
+  lay(x,y,z,()=>{
+   additiveFace(u.map((_,i)=>at(i,r*t,.5)),col,.16+.2*t);
+   for(let i=0;i<n;i++)additiveFace([at(i,r-5,.62),at(i+1,r-5,.62),at(i+1,r,.62),at(i,r,.62)],hot,.85*blink);
+  });
   gpu?.halo([x,y,z+8],r*.7,col,.12+.2*t,true);
  };
  for(const k of s.strikes||[]){
@@ -2598,7 +2839,7 @@ function bossWarnings(s,time,quiet){
   const z=(k.z||0)+.8,arm=k.r*.62;
   if(survey)for(const a of [TAU/8,-TAU/8]){
    const c=Math.cos(a),q=Math.sin(a),p=(d,e)=>[k.x+c*d-q*e,k.y+q*d+c*e,z];
-   face([p(-arm,-4),p(arm,-4),p(arm,4),p(-arm,4)],'#fff6dc',1.25,true,.95,-1,true);
+   lay(k.x,k.y,k.z||0,()=>face([p(-arm,-4),p(arm,-4),p(arm,4),p(-arm,4)],'#fff6dc',1.25,true,.95,-1,true));
   }
   // A beam from above picks out marks that sit behind a kerb or a car.
   const fall=limit(1-(k.at-time)/.42,0,1),w=1.5+7*fall;
@@ -2706,6 +2947,16 @@ function scrape(c,tip,time,hot){
    [x+c.vx*.029,y+c.vy*.029,z+1]],i%2?'#ff772d':hot,1-t);
  }
 }
+function plainBolts(c,worn,tr){
+ const F=root.LCRFittings,paint=c.paint||paintwork[c.type];
+ for(const kind in worn){
+  if(kind==='wheels')continue;
+  for(const q of F.plain(c.type,kind,worn[kind])){
+   const n=q.n[0],l=.62+.38*n[2]+.16*Math.abs(n[0]);
+   face(q.p.map(p=>tr(...p)),q.f===F.FINISH.coat?paint:q.hex,l,false,1,-3,q.f===F.FINISH.lamp);
+  }
+ }
+}
 function model(c,time,props,admission,chapter,boosting,quiet,calm){
  const hatch=c.type===3,hearse=c.type===4,rig=c.type===5,fare=c.type===8,tilt=c.type===9,bus=c.type===10;
  const info=root.LCRCars?.[c.type],L=info?Math.max(Math.abs(info.lo[0]),Math.abs(info.hi[0])):[29,37,33,25,35,38,37.7,37.6,34,36,39][c.type]||29,W=info?Math.max(Math.abs(info.lo[1]),Math.abs(info.hi[1])):[15,18,17,15.8,16.5,19.5,18.1,18,19,18.5,21][c.type]||15,ca=Math.cos(c.a),sa=Math.sin(c.a),hp=c.hp/c.maxHp,paint=hp<=0?'#41343c':hp<.32?(rig?'#6b3522':hearse?'#3a2558':c.type===1?'#8f623e':c.type===2?'#514357':hatch?'#454937':fare?'#524d39':tilt?'#59384e':bus?'#542d32':'#5f2e35'):c.paint||paintwork[c.type];
@@ -2713,18 +2964,33 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
  const road=(x,y,z)=>[c.x+x*ca-y*sa,c.y+x*sa+y*ca,z];
  const roll=rollPose(c,scene?.time??time,W,info?.hi[2]||29,quiet||calm),pivot=roll?.mid??10;
  const grounded=!roll&&!(c.flight>0)&&lift-(c.roadZ||0)<1;
- const bank=grounded?m.bank||0:0,lean=roll?.angle??(m.lean+Math.atan(bank));
- const cosine=Math.cos(lean),sine=Math.sin(lean),grade=(roll?0:m.pitch)+Math.atan(c.grade||0)+limit(c.airPitch||0,-.42,.42),nose=Math.cos(grade),rise=Math.sin(grade);
+ const bank=grounded?m.bank||0:0,climb=Math.atan(c.grade||0),tip=Math.atan(bank),cg=Math.cos(climb),sg=Math.sin(climb),cb=Math.cos(tip),sb=Math.sin(tip);
+ // Both the body and the wheels stand square to the slope, which is a little
+ // higher over the middle of the car the steeper it is.
+ const sit=grounded?10/(cg*cb)-10:0,stance=!roll&&m.stance||[sit,tip,climb+limit(c.airPitch||0,-.42,.42)],lean=roll?.angle??(m.lean+stance[1]);
+ const cosine=Math.cos(lean),sine=Math.sin(lean),grade=(roll?0:m.pitch)+stance[2],nose=Math.cos(grade),rise=Math.sin(grade);
  function tr(x,y,z){
   const dz=z-pivot,up=dz*cosine+y*sine;
-  return road(x*nose-up*rise+(roll?0:m.kickX||0),y*cosine-dz*sine+(roll?0:m.kickY||0),(roll?.up??(10+m.bob+(m.heave||0)))+up*nose+x*rise+lift);
+  return road(x*nose-up*rise+(roll?0:m.kickX||0),y*cosine-dz*sine+(roll?0:m.kickY||0),(roll?.up??(10+m.bob+(m.heave||0)))+stance[0]+up*nose+x*rise+lift);
  }
- const axle=(x,y,z)=>grounded?road(x,y,z+lift+x*(c.grade||0)+y*bank):tr(x,y,z);
+ // The wheels tilt with the slope like the body does, or their tops would lean
+ // out of the arches.
+ const axle=(x,y,z)=>{
+  if(!grounded)return tr(x,y,z);
+  const up=(z-10)*cb+y*sb;
+  return road(x*cg-up*sg,y*cb-(z-10)*sb,10+sit+up*cg+x*sg+lift);
+ };
  // The detailed model, once its pictures are ready. Everything below that
  // builds a body from flat panels is the fallback for Canvas and older cards.
  const hanging=hangingSide(c,stage);
  const hinged=hanging?hinge(c,tr,W,time,calm||quiet,roll):null;
- const ride=BOSS_KITS[c.bossKind]?null:gpu?.car?.(c.type,pose(c,m,stage,tr,axle,hinged));
+ const worn=bolted(c),posed=pose(c,m,stage,tr,axle,hinged);posed.fit=worn;
+ const ride=BOSS_KITS[c.bossKind]?null:gpu?.car?.(c.type,posed);
+ if(worn&&c.hp>0){
+  if(worn.lamps)for(const [x,y,z,size,color] of root.LCRFittings.glows(c.type,worn.lamps))gpu?.halo(tr(x,y,z),size,color,.42,true);
+  // Canvas and older cards get the same shapes from fewer faces.
+  if(!ride)plainBolts(c,worn,tr);
+ }
  // Local camera coordinates let us skip the hidden sides of solid fittings.
  const along=(cam.x-c.x)*ca+(cam.y-c.y)*sa;
  const eyeX=along*nose+(cam.z-lift-10-m.bob)*rise;
@@ -3761,10 +4027,10 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
  if(c.id!=null&&c.id!==viewId&&scene?.onslaught&&c.cloak>0)return;
  if(c.hp>0&&c.id!=null&&c.id!==viewId&&!cam.replay&&(fuse||scene?.matchRules)&&!c.tow&&!c.windup&&!c.chargeUp){
   const returning=c.safeUntil>time;
-  const payback=scene.matchRules?.drivers[viewId]?.foe===c.id,rematch=scene.rematch===c.id;
+  const payback=!cam.guest&&scene.matchRules?.drivers[viewId]?.foe===c.id,rematch=!cam.guest&&scene.rematch===c.id;
   if(c.cloak>0&&scene.matchRules)return;
-  const series=root.LCRSignal?.focus(scene)===c;
-  const flag=payback?'PAYBACK  ':rematch?'REMATCH  ':series?(scene.air.tied?'1–1  ':'VS  '):c.vendetta?'× ':'';
+  const series=!cam.guest&&root.LCRSignal?.focus(scene)===c;
+  const flag=payback?'PAYBACK  ':rematch?'REMATCH  ':series?(scene.air.tied?'1–1  ':'VS  '):c.vendetta&&!cam.guest?'× ':'';
   const teammate=root.Wreck?.allies?.(scene,viewId,c.id);
   const name=teammate?'ALLY  '+c.spec.name.toUpperCase():carrying?'FUSE':returning?'PROTECTED':flag+(c.rivalName||c.spec.name).toUpperCase();
   const final=!!scene?.duel&&(scene.humans?scene.cars?.find(q=>q&&q.id!==viewId&&(q.hp>0||q.backAt))?.id===c.id:scene.duel.id===c.id);
@@ -3890,6 +4156,9 @@ function onRay(s,gun,angle,info){
  const x=p.x+Math.cos(launch)*31,y=p.y+Math.sin(launch)*31;
  const spec=root.Wreck?.WEAPONS?.[gun],speed=spec?.speed||(gun==='weapon'?620:680);
  const span=s.bridges?.[p.deck];
+ // On rolling ground the guns tilt to what they face (`pitch` in world.js), so
+ // a rival counts wherever no crest stands between.
+ const roll=!span&&root.LCRArenas?.rolling?.(s);
  const grounded=s.hills?.length&&!span&&!p.flight&&Math.abs((p.z||0)-(p.roadZ||0))<10;
  const height=d=>grounded?root.LCRArenas.terrainAt(s,x+ux*d,y+uy*d).z:span?root.LCRArenas.elevation(span,span.vertical?y+uy*d-span.y:x+ux*d-span.x):Math.max(0,(p.z||0)-Math.max(0,d)*180/speed);
  let reach=speed*(spec?.life||(gun==='weapon'?1.45:.85)),target=null;
@@ -3899,7 +4168,7 @@ function onRay(s,gun,angle,info){
   const dx=car.x-x,dy=car.y-y,along=dx*ux+dy*uy,across=dx*uy-dy*ux;
   if(along<0||Math.abs(across)>=21)continue;
   const edge=along-Math.sqrt(441-across*across);
-  if(edge<reach&&Math.abs((car.z||0)-height(edge))<=18){reach=edge;target=car;}
+  if(edge<reach&&(roll?!root.LCRArenas.crest(s,p.x,p.y,p.z||0,car.x,car.y,car.z||0,16):Math.abs((car.z||0)-height(edge))<=18)){reach=edge;target=car;}
  }
  if(!target)return null;
  for(const q of s.props){
@@ -3913,7 +4182,7 @@ function onRay(s,gun,angle,info){
    }
   }
   if((p.breaker||gun==='rail')&&q.kind!=='wall'&&q.kind!=='fountain'&&q.hp<=40)continue;
-  if((q.kind==='crate'||q.kind==='kiosk')&&height(hi)-(q.baseZ||0)>20)continue;
+  if((q.kind==='crate'||q.kind==='kiosk')&&(roll?ease(p.z||0,target.z||0,limit(hi/reach,0,1)):height(hi))-(q.baseZ||0)>20)continue;
   if(lo<=hi){if(info)info.blocked=true;return null;}
  }
  return target;
@@ -3926,7 +4195,7 @@ function leadCue(s,gun,target){
  if(!target){
   let best=.23;
   for(const c of s.cars){
-   if(c.id===id||!c.hp||c.cloak>0||c.safeUntil>s.time||root.Wreck.allies?.(s,id,c.id)||Math.abs((c.z||0)-(p.z||0))>18)continue;
+   if(c.id===id||!c.hp||c.cloak>0||c.safeUntil>s.time||root.Wreck.allies?.(s,id,c.id)||(root.LCRArenas?.apart?.(s,c,p)??Math.abs((c.z||0)-(p.z||0)))>18)continue;
    const a=Math.abs(ang(Math.atan2(c.y-p.y,c.x-p.x),p.a));
    if(a<best&&Math.hypot(c.x-p.x,c.y-p.y)<speed*life+31&&!root.Wreck.coverBetween?.(s,p,c)){target=c;best=a;}
   }
@@ -3956,7 +4225,7 @@ function arrangeLabels(aim,target){
    if(!other)break;
    t.y=other.top-11;
   }
-  used.push({x:t.x,half,top:t.y-t.s,bottom:t.y+(t.armor===undefined?2:10),car:t.armor===undefined?0:t.y+f*39/t.d});
+  used.push({x:t.x,half,top:t.y-t.s,bottom:t.y+(t.armor===undefined?2:10*dash),car:t.armor===undefined?0:t.y+f*39/t.d});
  }
 }
 // In a crowd only the car in the sights and the nearest rival speak at full
@@ -3971,13 +4240,22 @@ function quietLabels(aim,target){
 // budget also bounds memory for longer names and high-density displays.
 const letterTiles=new Map();
 let letterPixels=0;
+// Names over cars and roadside words use the lettering of the signs and the dash.
+const LETTERS='"Barlow Small","Arial Narrow",Arial,sans-serif';
+let lettered=false;
+// Until that typeface arrives, draw each name afresh. A kept tile would stay in
+// the stand-in for the rest of the visit.
+function lettersReady(){
+ if(!lettered)lettered=!!(root.document?.fonts?.check?.('800 12px "Barlow Small"')??true);
+ return lettered;
+}
 function drawLetters(g,t,x,y){
- g.font='900 '+t.s+'px Arial,sans-serif';g.textAlign='center';g.lineJoin='round';
+ g.font='800 '+t.s+'px '+LETTERS;g.textAlign='center';g.lineJoin='round';
  g.strokeStyle='#11101f';g.lineWidth=Math.max(2.5,t.s*.2);
  g.strokeText(t.text,x,y);g.fillStyle=t.color;g.fillText(t.text,x,y);
 }
 function labelTile(t){
- if(!gpu||typeof root.OffscreenCanvas!=='function')return;
+ if(!gpu||typeof root.OffscreenCanvas!=='function'||!lettersReady())return;
  const size=t.s<=10?Math.ceil(t.s):Math.ceil(t.s/3)*3;
  const key=size+'|'+t.color+'|'+t.text;
  let tile=letterTiles.get(key);
@@ -4005,9 +4283,9 @@ function drawLabel(t){
  }
  else drawLetters(ctx,t,t.x,t.y);
  if(t.armor!==undefined){
-  const width=limit(t.s*4,36,76),x=t.x-width/2,y=t.y+4;
-  ctx.fillStyle='#0c0c18';ctx.fillRect(x-1,y-1,width+2,5);
-  ctx.fillStyle=t.armor<.35?'#ff5e68':'#ffbc75';ctx.fillRect(x,y,width*t.armor,3);
+  const width=limit(t.s*4,36*dash,76*dash),x=t.x-width/2,y=t.y+4*dash,tall=3*dash;
+  ctx.fillStyle='#0c0c18';ctx.fillRect(x-1,y-1,width+2,tall+2);
+  ctx.fillStyle=t.armor<.35?'#ff5e68':'#ffbc75';ctx.fillRect(x,y,width*t.armor,tall);
  }
  ctx.globalAlpha=1;
 }
@@ -4103,10 +4381,10 @@ function routeArrows(s){
   if(len<1){a=b;continue;}
   const dx=(b.x-a.x)/len,dy=(b.y-a.y)/len;
   const bridge=s.bridges[b.crossing??(a.deck>=0?a.deck:b.deck)];
-  const at=(d,r)=>{
+  const at=(d,r,up=0)=>{
    const x=a.x+dx*d-dy*r,y=a.y+dy*d+dx*r;
    const z=bridge?root.LCRArenas.elevation(bridge,bridge.vertical?y-bridge.y:x-bridge.x):s.hills?.length?root.LCRArenas.terrainAt(s,x,y).z:0;
-   return [x,y,z+1.1];
+   return [x,y,z+1.1+up];
   };
   // Start at the far end so the marks stay fixed as the car approaches.
   for(let d=(len-26)%77;d<len&&travel+d<530;d+=77){
@@ -4117,8 +4395,10 @@ function routeArrows(s){
    // ahead of the surface, otherwise each new board covers the arrows.
    const bias=!gpu&&at(d,0)[2]>1.1?-38:0;
    for(const side of [-1,1]){
-    face([at(d+13,0),at(d-2,side*20),at(d-14,side*20),at(d+1,0)],'#4a2a13',1,!bias,alpha,bias);
-    face([at(d+11,0),at(d-2,side*17),at(d-10,side*17),at(d+3,0)],'#ffdb55',1,!bias,alpha,bias-1,true);
+    // Long in the direction of travel: from a low camera a mark that is as
+    // wide as it is long folds flat and reads as a scrap of paper.
+    face([at(d+25,0,-.5),at(d-6,side*20,-.5),at(d-24,side*20,-.5),at(d+3,0,-.5)],'#4a2a13',1,!bias,alpha*.8,bias);
+    face([at(d+21,0),at(d-7,side*17),at(d-20,side*17),at(d+7,0)],'#ffdb55',1,!bias,alpha,bias-1,true);
    }
   }
   travel+=len;a=b;
@@ -4151,23 +4431,45 @@ function fragment(c,z,colors,still){
  const clear=nearFade(c.x,c.y);
  if(clear<=0)return;
  const paper=c.material==='confetti',panel=c.material==='panel',glass=c.material==='store'||c.material==='doors'||panel&&c.piece%3===2;
- const a=still?c.piece:c.spin??c.life*11+c.piece;
+ const a=still?c.piece:c.spin??c.life*11+c.piece,close=lensSize(c.x,c.y);
  const u=Math.cos(a),v=Math.sin(a),pitch=a*1.73;
- const long=c.k*(paper?.69:panel?.52:c.material==='fence'?1.42:1),wide=long*(paper?.37:.46);
- const tip=Math.sin(pitch),tilt=Math.cos(pitch);
- const pt=(i,j,d=0)=>[c.x+i*u*long-j*v*wide*tilt,c.y+i*v*long+j*u*wide*tilt,
-  Math.max((c.baseZ||0)+.45,z+j*wide*tip+d)];
+ const long=c.k*close*(paper?.69:panel?.62:c.material==='fence'?1.42:1),wide=long*(paper?.37:panel?.62:.46);
+ const tip=Math.sin(pitch),tilt=Math.cos(pitch),floor=(c.baseZ||0)+.45;
  const col=colors[c.piece%colors.length],opacity=Math.min(1,c.life*5)*(glass?.7:1)*clear;
- const left=pt(-1,-1),right=pt(1,-.72),peak=pt(paper?.88:.4,1);
- face([left,right,peak,pt(-.94,.84)],col,.86+.3*Math.abs(tilt),false,opacity,0,paper);
- if(!paper){
-  face([left,pt(0,-.28,1.4),right],glass?'#daffff':'#513f42',1,false,opacity);
-  if(!still&&c.piece%4===0&&z>(c.baseZ||0)+5){
-   const tail=[c.x-c.vx*.042,c.y-c.vy*.042,Math.max((c.baseZ||0)+1,z-(c.vz||0)*.042)];
-   additiveFace([pt(-.21,0),pt(.21,0),tail],glass?'#b9efff':'#ffb255',opacity*.75);
-  }
+ if(paper){
+  const pt=(i,j)=>[c.x+i*u*long-j*v*wide*tilt,c.y+i*v*long+j*u*wide*tilt,Math.max(floor,z+j*wide*tip)];
+  face([pt(-1,-1),pt(1,-.72),pt(.88,1),pt(-.94,.84)],col,.86+.3*Math.abs(tilt),false,opacity,0,true);
+  return;
+ }
+ chip([c.x,c.y,z],[u*long,v*long,0],[-v*wide*tilt,u*wide*tilt,wide*tip],col,opacity,floor,glass);
+ if(!still&&c.piece%4===0&&z>(c.baseZ||0)+5){
+  // A hot piece trails a hair of light, not a spike.
+  const len=.03*close,tail=[c.x-c.vx*len,c.y-c.vy*len,Math.max(floor,z-(c.vz||0)*len)],w=.13*long;
+  additiveFace([[c.x-v*w,c.y+u*w,Math.max(floor,z)],[c.x+v*w,c.y-u*w,Math.max(floor,z)],tail],glass?'#b9efff':'#ffb255',opacity*.6*close);
  }
 }
+// One flying piece: a plate creased down the middle, with a cut edge. Its two
+// halves catch the light differently, so it reads as bent metal while it turns.
+function chip(at,u,v,col,alpha,floor,glass){
+ const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],size=Math.hypot(...u)||1,flat=Math.hypot(...n)||1,k=size/flat;
+ const pt=(i,j,d)=>{const q=at.map((o,m)=>o+u[m]*i+v[m]*j+n[m]*k*d);q[2]=Math.max(floor,q[2]);return q;};
+ const a=pt(-1,-.72,-.16),b=pt(-.10,-1,.20),c=pt(.92,-.56,-.12),d=pt(.68,.70,-.20),e=pt(.05,1,.20),f=pt(-.82,.80,-.14);
+ const lit=(p,q,r)=>{
+  const x=q.map((o,m)=>o-p[m]),y=r.map((o,m)=>o-p[m]),w=[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]];
+  return Math.abs(w[0]*-.37+w[1]*.69+w[2]*.62)/(Math.hypot(...w)||1);
+ };
+ const one=lit(a,b,e),two=lit(b,c,d);
+ face([a,b,e,f],col,.34+.86*one,false,alpha,-2);
+ face([b,c,d,e],col,.34+.86*two,false,alpha,-2);
+ // The torn edge underneath.
+ const t=glass?-.10:-.17;
+ face([a,b,pt(-.10,-1,.20+t),pt(-1,-.72,-.16+t)],glass?'#daffff':'#8f8a8e',glass?1:.55,false,alpha,-2);
+ face([b,c,pt(.92,-.56,-.12+t),pt(-.10,-1,.20+t)],glass?'#daffff':'#8f8a8e',glass?1:.42,false,alpha,-2);
+ const flash=Math.max(one,two);
+ if(flash>.90)additiveFace(one>two?[a,b,e,f]:[b,c,d,e],glass?'#d8f4ff':'#fff0d2',alpha*Math.min(.42,(flash-.90)*4.2));
+}
+// Close to the lens a piece would look as large as a car. Hold its size there.
+function lensSize(x,y){return limit((Math.hypot(x-cam.x,y-cam.y)-20)/170,.28,1);}
 // A piece that flies at the lens thins out before it can fill the picture.
 function nearFade(x,y){return limit((Math.hypot(x-cam.x,y-cam.y)-42)/38,0,1);}
 function panelColors(s,c){
@@ -4184,18 +4486,17 @@ function shards(e,age,floor){
  const drag=(1-Math.exp(-1.9*age))/1.9;
  for(let i=0;i<count;i++){
   const a=i*2.399+seed,u=Math.cos(a),v=Math.sin(a);
-  const range=10+drag*(100+chance(seed+i)*190),size=gate?3.4+i%3*.7:1.7+i%3*.6;
-  const x=e.x+u*range,y=e.y+v*range,z=floor+2+toss(age,56+chance(seed+i*9)*112,e.z-floor);
+  const range=10+drag*(100+chance(seed+i)*190);
+  const x=e.x+u*range,y=e.y+v*range,size=(gate?3.4+i%3*.7:1.9+i%3*.7)*lensSize(x,y),z=floor+2+toss(age,56+chance(seed+i*9)*112,e.z-floor);
   const spin=a+drag*(9+i*3),c=Math.cos(spin)*size,d=Math.sin(spin)*size;
   const h=size*Math.sin(a+age*16),k=size*.58*Math.cos(a+age*16),alpha=limit((life-age)*5,0,1)*nearFade(x,y);
   if(alpha<=0)continue;
   const col=gate?i%2?'#c2401f':'#c9a56c':paint[i%3];
-  const head=[x+c,y+d,z+h],edge=[x-c,y-d,z-h],tip=[x-v*k,y+u*k,z+size*.57];
-  face([head,tip,edge,[x+v*k,y-u*k,z-size*.57]],col,.9,false,alpha*.86,-2);
-  if(Math.cos(spin*1.8)>.44)additiveFace([head,tip,edge],'#fff4d4',alpha*.78);
+  chip([x,y,z],[c,d,h],[-v*k,u*k,size*.57],col,alpha*.94,floor+.45,!gate&&i%3===2);
  }
 }
 function combatEffects(flashes,time,quiet,calm){
+ const land=root.LCRHills?.landOf(scene);
  if(soft&&!quiet)for(const d of scorchMap.get(scene)?.list||[])fireball(d,time,calm);
  for(const e of flashes){
   const {x,y,z,color,type}=e;
@@ -4206,35 +4507,39 @@ function combatEffects(flashes,time,quiet,calm){
   if(type==='shock'){
    // A wall of light rolls out to the edge of the blast.
    const r=(e.r||170)*Math.min(1,.25+t*1.5),tall=(quiet?14:34)*end;
-   const v=(i,d,h)=>[x+d*Math.cos(i*TAU/28),y+d*Math.sin(i*TAU/28),Math.max(.6,z-14)+h];
+   const low=Math.max(.6,z-14),land=rolls(x,y,low);
+   const v=(i,d,h)=>{const u=x+d*Math.cos(i*TAU/28),w=y+d*Math.sin(i*TAU/28);return [u,w,(land?root.LCRHills.height(land,u,w)+.6:low)+h];};
    for(let i=0;i<28;i++){
     additiveFace([v(i,r,0),v(i+1,r,0),v(i+1,r,tall),v(i,r,tall)],color,.42*end*mul);
     additiveFace([v(i,r*.72,.4),v(i+1,r*.72,.4),v(i+1,r,.4),v(i,r,.4)],color,.16*end*mul);
    }
-   gpu?.halo([x,y,z+6],(e.r||170)*.55,color,end*.3*mul,true);
+   glowOn(land,[x,y,z+6],(e.r||170)*.55,color,end*.3*mul,true);
    continue;
   }
   if(!calm&&!quiet&&(type==='wreck'||type==='break'))shards(e,time-e.time,Math.max(0,z-(type==='wreck'?18:12)));
   if(soft&&!quiet&&(type==='wreck'||type==='blast'))continue;
-  const wreck=type==='wreck',blast=type==='blast',loot=type==='collect',dust=type==='dust';
-  const floor=Math.max(0,z-(wreck?18:blast?16:type==='break'?21:dust?2:14));
+  // Wheels coming down hard throw up dust alone, with no ring or glow.
+  const plume=type==='plume',wreck=type==='wreck',blast=type==='blast',loot=type==='collect',dust=type==='dust'||plume;
+  let floor=Math.max(0,z-(wreck?18:blast?16:type==='break'?21:dust?2:14));
+  // On real hills a ring near the ground lies on it, whatever its height was.
+  if(land&&Math.abs(root.LCRHills.height(land,x,y)-floor)<26)floor=root.LCRHills.height(land,x,y);
   const radius=quiet?23:loot?19+t*16:wreck?17+t*72:blast?14+t*62:dust?8+t*44:4+t*26;
-  if(type!=='spark'){
+  if(type!=='spark'&&!plume){
    const v=(i,r)=>[x+r*Math.cos(i*TAU/16),y+r*Math.sin(i*TAU/16),floor+.61+(loot?t*24:0)];
-   for(let i=0;i<16;i++){
+   lay(x,y,floor,()=>{for(let i=0;i<16;i++){
     additiveFace([v(i,radius),v(i+.85,radius),v(i+.85,radius+3),v(i,radius+3)],color,.85*end*mul);
-   }
+   }});
   }
-  gpu?.halo([x,y,z+2],wreck?82:blast?66:40,color,Math.min(.62,end*.95)*mul,true);
+  if(!plume)glowOn(dust?null:rolls(x,y,floor),[x,y,z+2],wreck?82:blast?66:40,color,Math.min(.62,end*.95)*mul,true);
   if(quiet)continue;
   if(wreck||blast){
    if(t<.68){
     // Two expanding fronts separate the hot core from the ground pressure wave.
     const r=radius*(1.05+t*.35),thick=2.5+4*end;
     const ring=(i,d)=>[x+d*Math.cos(i*TAU/12),y+d*Math.sin(i*TAU/12),floor+.8];
-    for(let i=0;i<12;i++){
+    lay(x,y,floor,()=>{for(let i=0;i<12;i++){
      additiveFace([ring(i,r),ring(i+.8,r),ring(i+.8,r+thick),ring(i,r+thick)],'#ffe8b1',end*.42*mul);
-    }
+    }});
    }
    const count=calm?(wreck?4:3):(wreck?7:5);
    for(let i=0;i<count;i++){
@@ -4376,14 +4681,16 @@ function signalStreet(s,calm,cutaway){
   if(!relay&&d<655){
    const f=Math.cos(p.a),n=Math.sin(p.a);
    const at=(u,v)=>[x+u*f-v*n,y+u*n+v*f,z+.45];
-   face([at(-24,-25),at(24,-25),at(24,-14),at(-24,-14)],'#1c1725',.88);
-   for(let j=-23;j<18;j+=12)face([at(j,-25),at(j+6,-25),at(j+10,-14),at(j+4,-14)],color,1.2,false,1,-1,true);
+   lay(x,y,z,()=>{
+    face([at(-24,-25),at(24,-25),at(24,-14),at(-24,-14)],'#1c1725',.88);
+    for(let j=-23;j<18;j+=12)face([at(j,-25),at(j+6,-25),at(j+10,-14),at(j+4,-14)],color,1.2,false,1,-1,true);
+   });
   }
   const rx=25,ry=25;
-  for(const j of [-1,1]){
+  lay(x,y,z,()=>{for(const j of [-1,1]){
    ground(x-rx,y+ry*j-2,2*rx,4,z+.29,color,1.15,true,.9);
    ground(x+rx*j-2,y-ry,4,2*ry,z+.29,color,1.15,true,.9);
-  }
+  }});
  }
  const b=a.bus;
  if(cam.replay||a.collected||!visible(b.x,b.y,90))return;
@@ -4401,7 +4708,7 @@ function signalStreet(s,calm,cutaway){
  for(let j=0;j<sides;j++){
   const a0=j/sides*TAU+t*.2,a1=a0+TAU/sides*.84;
   const at=(u,r)=>[x+Math.cos(u)*r,y+Math.sin(u)*r,z+.37];
-  face([at(a0,52),at(a1,52),at(a1,60),at(a0,60)],j%3===0?'#fff6c8':color,1.25,false,.94,-1,true);
+  lay(x,y,z,()=>face([at(a0,52),at(a1,52),at(a1,60),at(a0,60)],j%3===0?'#fff6c8':color,1.25,false,.94,-1,true));
  }
 }
 function visible(x,y,r){
@@ -4414,8 +4721,10 @@ function halo(point,r,color,opacity){if(gpu&&view(point)[2]>NEAR)gpu.halo(point,
 function bake(s,renderer,group){
  const previous=gpu;
  gpu=renderer;
+ // On real hills the streets are drawn as if flat and laid on the land after.
+ const flat=root.LCRHills?.level(s)||{s,own:p=>p};
  try{
-  root.LCRStreets.draw({s,group,face,deckFace,box,ground,cam:null,visible:()=>true,
+  root.LCRStreets.draw({s:flat.s,terrain:s,group:(x,y,r,emit,footprint,...rest)=>group(x,y,r,emit,footprint&&flat.own(footprint),...rest),face,deckFace,box,ground,cam:null,visible:()=>true,
    hardware:true,halo:renderer.halo,skin:kind=>renderer.body(kind>0,kind),panel:(pts,name)=>renderer.panel(pts,name,NEAR),time:0});
  }finally{gpu=previous;}
 }
@@ -4426,17 +4735,19 @@ function prepare(s){
 }
 let vigCache={ctx:null,w:0,h:0,soft:false,grad:null};
 function draw(g,s,o){
+ // viewCar is this player's seat in a room, or the friend they are watching.
  const reqView=o&&Number.isInteger(o.viewCar)?o.viewCar:0;
  viewId=s.cars?.[reqView]?reqView:0;
  try{
- fullMap=!!s.full;ctx=g;w=o.w;h=o.h;cx=w/2;cy=h*.45;f=Math.min(w*.95,h*1.0);faces=[];labels=[];
- const fossil=s.arena==='fossil',admission=s.chapter==='last-admission'||s.full&&fossil,lot=s.arena==='drivein',iron=s.arena==='ironworks',suburbs=s.arena==='suburbs',pier=s.arena==='pier';
- const p=s.cars[viewId],isGarage=o.mode==='garage', carAngle=p.a,aspect=w/Math.max(h,1);
+ fullMap=!!s.full;dash=o.dash||1;frameTime=o.dt||1/60;ctx=g;w=o.w;h=o.h;cx=w/2;cy=h*.45;f=Math.min(w*.95,h*1.0);faces=[];labels=[];
+ const fossil=s.arena==='fossil',admission=s.chapter==='last-admission'||s.full&&fossil,lot=s.arena==='drivein',iron=s.arena==='ironworks',suburbs=s.arena==='suburbs',field=s.arena==='airport',pier=s.arena==='pier';
+ // A guest is the rival you ride along with after your own car is out.
+ const guest=o.guest||0,p=s.cars[guest||viewId],isGarage=o.mode==='garage', carAngle=p.a,aspect=w/Math.max(h,1);
  const a=isGarage?carAngle-.76+(o.orbit||0):carAngle;
  // At speed ease the chase a little toward the actual travel vector.
  // The car stays centred through a slide. Reversing and tight pivots
  // return to the nose, with no secondary camera kick on boost or impact.
- const follow=o.mode==='playing'&&!o.photo&&!o.lens&&!o.reduce&&!o.calm;
+ const follow=(o.mode==='playing'||guest)&&!o.photo&&!o.lens&&!o.reduce&&!o.calm;
  const travel=follow?p.vx*Math.cos(a)+p.vy*Math.sin(a):0;
  const speedLead=limit((travel-185)/220,0,1);
  const slip=speedLead?Math.atan2(p.vy,p.vx)-a:0;
@@ -4444,12 +4755,20 @@ function draw(g,s,o){
  // Look into a committed turn, easing back toward the nose after a hit.
  // Sample the simulated heading so duplicate renders cannot add rotation.
  const elapsed=prev===s&&cam?s.time-cam.at:0;
- const continuous=follow&&prev===s&&cam&&cam.viewId===viewId&&elapsed>=0&&elapsed<.15&&Math.hypot(p.x-cam.driverX,p.y-cam.driverY)<100;
+ const sameRide=prev===s&&cam&&cam.viewId===viewId&&elapsed>=0&&elapsed<.15&&Math.hypot(p.x-cam.driverX,p.y-cam.driverY)<100;
+ const continuous=follow&&sameRide;
  const rate=continuous&&elapsed>0?ang(a,cam.heading)/elapsed:0;
  const hit=follow&&p.hit>0;
  const target=hit||Math.abs(rate)>5||p.flight>0?0:limit(rate*.049,-.12,.12)*limit((travel-96)/190,0,1);
  const look=continuous?ease(cam.look||0,target,1-Math.exp(-elapsed*(hit?20:12))):0;
- const viewAngle=o.photo?carAngle-.76+(o.orbit||0):a+lead*(hit?.25:1)+look;
+ // Two other seats on the same car. Looking behind turns the chase camera
+ // round to the front bumper. The hood rides the car, which is left undrawn.
+ const outside=isGarage||o.photo||!!o.lens,behind=!outside&&!!o.rear&&o.mode==='playing',hood=!outside&&!behind&&!!o.hood;
+ const seat=behind?1:hood?2:0;
+ // The mouse swings the chase camera round the car, or turns the driver's
+ // head. It is added to the eased heading, so letting go never lags behind.
+ const turn=outside||behind?0:o.lookX||0,tilt=outside||behind?0:o.lookY||0;
+ const viewAngle=o.photo?carAngle-.76+(o.orbit||0):behind?a+Math.PI:hood?a:a+lead*(hit?.25:1)+look;
  const wide=s.full&&!isGarage;
  const rush=!isGarage&&!o.reduce?limit((p.vx*Math.cos(carAngle)+p.vy*Math.sin(carAngle)-55)/285,0,1):0;
  const narrow=aspect<.85;
@@ -4457,8 +4776,8 @@ function draw(g,s,o){
  if(o.mode==='playing'&&!o.reduce&&o.boosting)f*=.928;
  const clearance=isGarage?0:[0,14,24,5,9,18,12,9,7,5,19][p.type]||0;
  const pullback=s.night?speedLead:0;
- const z=isGarage?38:o.photo?48+(o.photoTilt||0):(narrow?67:58)+clearance+rush*(narrow?4:6)+(wide?9:0)+pullback*(narrow?4:7);
- const back=isGarage||o.photo?(p.type===1||p.type===2||p.type===4||p.type===5||p.type===10?124:108):(narrow?120:116)+clearance*1.25+rush*(narrow?13:22)+(wide?15:0)+pullback*9;
+ const z=isGarage?38:hood?HOOD[1]+clearance*.3:o.photo?48+(o.photoTilt||0):(narrow?67:58)+clearance+rush*(narrow?4:6)+(wide?9:0)+pullback*(narrow?4:7);
+ const back=hood?-HOOD[0]:isGarage||o.photo?(p.type===1||p.type===2||p.type===4||p.type===5||p.type===10?124:108):(narrow?120:116)+clearance*1.25+rush*(narrow?13:22)+(wide?15:0)+pullback*9;
  if(isGarage){
   // Frame the car between the driver files and the nameplate. The portrait
   // sign scrolls, but the showroom stays put when a new car is selected.
@@ -4477,15 +4796,15 @@ function draw(g,s,o){
  }
  // Orbit around the actual axle. Clamping the camera to the track used to
  // push the player underneath the lens when reversing into a perimeter wall.
- if(!cam||prev!==s||cam.viewId!==viewId||isGarage||o.photo){cam={a:viewAngle,z,back,viewId};}
+ if(!cam||prev!==s||isGarage||o.photo||cam.seat!==seat||cam.guest!==guest||cam.viewId!==viewId){cam={a:viewAngle+turn,nose:viewAngle,z,back,seat,guest,viewId};}
  else {
   const k=1-Math.exp(-o.dt*(hit?16:10+speedLead*3));
-  cam.a=viewAngle-limit(ang(viewAngle,cam.a)*(o.reduce?0:1-k),-.26,.26);
+  cam.nose=viewAngle-limit(ang(viewAngle,cam.nose)*(o.reduce?0:1-k),-.26,.26);cam.a=cam.nose+turn;
   cam.back=ease(cam.back,back,k);cam.z=ease(cam.z-(cam.lift||0),z,k);
  }
  cam.at=s.time;cam.heading=a;cam.look=look;cam.viewId=viewId;
  const air=(p.z||0)-(p.roadZ||0);
- cam.lift=(p.roadZ||0)+air*(o.reduce?.68:.85);
+ cam.lift=(p.roadZ||0)+air*(hood?1:o.reduce?.68:.85);
  cam.z+=cam.lift;
  cam.x=p.x-Math.cos(cam.a)*cam.back;
  cam.y=p.y-Math.sin(cam.a)*cam.back;
@@ -4494,7 +4813,26 @@ function draw(g,s,o){
  // Look along the road on a climb. Follow its height under the camera,
  // keeping the car in frame on the transition back to level ground.
  let pitch=isGarage?.093:(admission?.135:lot?.125:wide?.168:.22)+air*(o.reduce?.68:.85)*.0017+clearance*.0031;
- if(p.deck>=0){
+ if(hood){
+  // The tyres report zero grade in the air. Follow the arc instead so the
+  // landing comes into view before contact. Ease only the car's pitch,
+  // leaving mouse look immediate and cutting on seat changes and warps.
+  let slope=Math.atan(p.grade||0);
+  if(p.leap){
+   const speed=Math.max(210,Math.hypot(p.vx,p.vy));
+   slope=limit(Math.atan2(p.airVz,speed),-.42,.42)*(p.vx*Math.cos(a)+p.vy*Math.sin(a))/speed;
+  }else if(sameRide&&cam.leaping&&!p.grade&&p.deck<0&&root.LCRArenas?.terrainAt){
+   // Contact comes one tick before the tyres report the new grade.
+   const q=root.LCRArenas.terrainAt(s,p.x,p.y);
+   slope=Math.atan(q.gx*Math.cos(a)+q.gy*Math.sin(a));
+  }
+  cam.leaping=!!p.leap;
+  const tip=slope+limit(p.airPitch||0,-.42,.42)*(o.reduce?0:.6);
+  if(!sameRide||cam.hoodTip===undefined||!root.LCRArenas?.rolling?.(s))cam.hoodTip=tip;
+  else cam.hoodTip+=limit((tip-cam.hoodTip)*(1-Math.exp(-elapsed*11)),-elapsed*1.6,elapsed*1.6);
+  pitch=.05-cam.hoodTip*Math.cos(turn);
+ }
+ else if(p.deck>=0){
   const b=s.bridges[p.deck],u=b.vertical?p.y-b.y:p.x-b.x,v=b.vertical?F[1]:F[0];
   const behind=root.LCRArenas.elevation(b,u-v*cam.back);
   const ahead=root.LCRArenas.elevation(b,u+v*124);
@@ -4502,15 +4840,22 @@ function draw(g,s,o){
   cam.lift+=diff;cam.z+=diff;
   pitch+=Math.atan2(behind-ahead,cam.back+124);
  }
- if(wide&&p.deck<0&&s.hills?.length&&root.LCRArenas?.terrainAt){
+ if(wide&&!hood&&p.deck<0&&s.hills?.length&&root.LCRArenas?.terrainAt){
   const behindZ=root.LCRArenas.terrainAt(s,p.x-F[0]*cam.back,p.y-F[1]*cam.back).z;
-  const aheadZ=root.LCRArenas.terrainAt(s,p.x+F[0]*150,p.y+F[1]*150).z;
+  const aheadZ=root.LCRArenas.terrainAt(s,p.x+F[0]*150,p.y+F[1]*150).z,fall=Math.atan2((p.roadZ||0)-aheadZ,190);
+  if(root.LCRArenas.rolling?.(s)){
+   // Swing the whole rig with the hill: lower and looking up on a climb,
+   // higher and looking down on the way back. The car keeps its place.
+   const tip=limit(fall*.6,-.26,.28);
+   cam.tip=cam.tip===undefined||!(o.dt>0)?tip:ease(cam.tip,tip,1-Math.exp(-o.dt*5));
+   const swing=Math.tan(cam.tip)*cam.back;
+   cam.z+=swing;cam.lift+=swing;pitch+=cam.tip;
+  }else pitch+=limit(fall*.42,-.16,.22);
   if(cam.z<behindZ+38){const lift=behindZ+38-cam.z;cam.z+=lift;cam.lift+=lift;}
-  pitch+=limit(Math.atan2((p.roadZ||0)-aheadZ,190)*.42,-.16,.22);
  }
  // The taller chase rigs can otherwise pass through the underside of a
  // bridge. Ease down before the lens enters and preserve the car's framing.
- if(wide&&p.deck<0)for(const b of s.bridges){
+ if(wide&&!hood&&p.deck<0)for(const b of s.bridges){
   const [u,v]=root.LCRArenas.bridgeUV(cam,b);
   const distance=Math.max(0,Math.abs(u)-b.half,Math.abs(v)-b.r);
   const drop=Math.max(0,cam.z-(b.rise-25))*limit(1-distance/100,0,1);
@@ -4519,6 +4864,7 @@ function draw(g,s,o){
    cam.z-=drop;cam.lift-=drop;
   }
  }
+ pitch+=tilt;
  // Aim the lens at the body, even at the extremes of a photo orbit.
  if(o.photo){
   f*=o.photoZoom||1;cy=h*.52;
@@ -4550,17 +4896,17 @@ function draw(g,s,o){
  cam.burstLoad=Math.max(0,close-1)*.13;
  const lights=o.mode==='garage'?[]:gatherLights(s,o.flashes,s.time,o.reduce,calm);
  const dim=s.mutators?.blackout?.75:Math.max((s.air?.dim||0)*(calm?.38:.86),faceLights(s,calm)*.39);
- gpu=root.LCRRoad?.begin({ctx,w,h,cx,cy,f,F,sp,cp,cam,s,boosting:o.boosting,lights,storm,calm:calm||o.reduce,dt:o.dt,time:o.reduce?0:s.time||0,dim,mode:o.mode,pressure:fxLevel,photo:o.photo},bake);
- soft=!!gpu?.films?.()&&!isGarage;scene=s;
+ gpu=root.LCRRoad?.begin({ctx,w,h,cx,cy,f,F,sp,cp,cam,s,boosting:o.boosting,lights,storm,calm:calm||o.reduce,dt:o.dt,time:o.reduce?0:s.time||0,dim,mode:o.mode,pressure:fxLevel,photo:o.photo,me:s.cars[viewId]},bake);
+ soft=!!gpu?.films?.()&&!isGarage;scene=s;if(!isGarage)watchBolts(s);
  // WebGL blends completely into the horizon at 2,820 units. Keep the
  // bounds check outside that band, even on the broadest streets.
  horizon=s.full?(gpu?2860:1580):1180;
  if(gpu){
-  if(!fossil&&!lot&&!iron&&!suburbs&&!pier)overhead();
+  if(!fossil&&!lot&&!iron&&!suburbs&&!pier&&!field)overhead();
  }else{
- const bg=ctx.createLinearGradient(0,0,0,h);bg.addColorStop(0,pier?'#10172d':suburbs?'#0a0f22':iron?'#1c0d0e':lot?'#221039':fossil?'#0d1930':s.full?'#120e2b':'#0c0d11');bg.addColorStop(.44,pier?'#42516d':suburbs?'#2b3048':iron?'#7a311a':lot?'#ef7055':admission?'#578399':fossil?'#394047':s.full?'#643966':'#262125');bg.addColorStop(1,'#131215');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+ const bg=ctx.createLinearGradient(0,0,0,h);bg.addColorStop(0,field?'#0a1230':pier?'#10172d':suburbs?'#0a0f22':iron?'#1c0d0e':lot?'#221039':fossil?'#0d1930':s.full?'#120e2b':'#0c0d11');bg.addColorStop(.44,field?'#39456f':pier?'#42516d':suburbs?'#2b3048':iron?'#7a311a':lot?'#ef7055':admission?'#578399':fossil?'#394047':s.full?'#643966':'#262125');bg.addColorStop(1,'#131215');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
  if(fossil||lot||pier||suburbs||s.full&&!iron){
-  const az=lot?-.69:pier?1.0:suburbs?.54:fossil?.31:-.42;
+  const az=lot?-.69:pier?1.0:suburbs?.54:fossil?.31:field?-.57:-.42;
   const angle=ang(az,cam.a),px=cx+f*Math.tan(limit(angle,-1.5,1.5)),py=h*.16,r=Math.min(w,h)*.24;
   ctx.fillStyle=lot?'#ffe2d378':'#e5efff99';
   for(let i=0;i<78;i++){
@@ -4580,17 +4926,18 @@ function draw(g,s,o){
   // The floor continues under distant buildings beyond the detailed tiles.
   const edge=cy-f*sp/cp,base=ctx.createLinearGradient(0,edge,0,edge+f*.105);
   distantLights(s,edge);
-  base.addColorStop(0,pier?'#22414c':suburbs?'#202638':iron?'#3b231e':lot?'#51323b':fossil?'#213241':'#262938');
-  base.addColorStop(1,pier?'#172d38':suburbs?'#151b2a':iron?'#241614':lot?'#302332':fossil?'#182732':'#26262e');
+  base.addColorStop(0,field?'#2c3340':pier?'#22414c':suburbs?'#202638':iron?'#3b231e':lot?'#51323b':fossil?'#213241':'#262938');
+  base.addColorStop(1,field?'#1c222c':pier?'#172d38':suburbs?'#151b2a':iron?'#241614':lot?'#302332':fossil?'#182732':'#26262e');
   ctx.fillStyle=base;ctx.fillRect(0,edge,w,Math.max(0,h-edge));
  }
- if(!fossil&&!lot&&!iron&&!suburbs&&!pier)overhead();
+ if(!fossil&&!lot&&!iron&&!suburbs&&!pier&&!field)overhead();
  const {left=0,right=1540,top=0,bottom=930}=s.bounds||{};
  // Anchor tiles to the same grid at the outer wall and in the interior.
+ const land=s.full?root.LCRHills?.landOf(s):null,risen=(x,y)=>!!land&&root.LCRHills.height(land,x,y)>.05;
  const T=55,xx=left+Math.floor((cam.x-left)/T)*T,yy=top+Math.floor((cam.y-top)/T)*T;
  for(let y=Math.max(top,yy-825);y<Math.min(bottom,yy+880);y+=T)for(let x=Math.max(left,xx-825);x<Math.min(right,xx+880);x+=T){
   const v=(Math.imul(x+11,15611)^Math.imul(y+67,701))>>>0,beam=floorLight(x+T/2,y+T/2,p);
-  const d=Math.hypot(x-cam.x,y-cam.y);if(d>(s.full?820:915))continue;
+  const d=Math.hypot(x-cam.x,y-cam.y);if(d>(s.full?820:915)||risen(x+T/2,y+T/2))continue;
   const cover=s.full?limit((820-d)/165,0,1):1;
   const isLane=(y>=110&&y<=170)||(y>=750&&y<=812);
   if(pier){
@@ -4605,6 +4952,12 @@ function draw(g,s,o){
    const color=y>=370&&y<560?'#59342b':['#362827','#3d2c2a','#342525','#42302d'][v%4];
    ground(x,y,Math.min(T,right-x),Math.min(T,bottom-y),0,color,beam,true,cover);
    if(d<420)ground(x+v%26,y+v%44,5+v%22,2,.04,'#9e6042',1,true,.35);
+   continue;
+  }
+  if(field){
+   const color=['#2b352f','#2e3831','#29332f','#303931'][v%4];
+   ground(x,y,Math.min(T,right-x),Math.min(T,bottom-y),0,color,beam,true,cover);
+   if(d<420)ground(x+v%26,y+v%44,3+v%14,1.4,.04,'#6f7a4e',1,true,.4);
    continue;
   }
   if(lot){
@@ -4633,7 +4986,7 @@ function draw(g,s,o){
   if(v%5===0){ground(x+8,y+7,3,33,.022,'#1d1c27',1,true,.38);ground(x+21,y+6,3,33,.023,'#1d1c27',1,true,.38);}
   }
  }
- if(!fossil&&!lot&&!iron&&!pier)for(const [x,y,c] of [[235,430,'#c07562'],[490,465,'#906359'],[1325,455,'#6b8e75'],[790,445,'#528095'],[745,808,'#ca8958']]){
+ if(!fossil&&!lot&&!iron&&!pier&&!field)for(const [x,y,c] of [[235,430,'#c07562'],[490,465,'#906359'],[1325,455,'#6b8e75'],[790,445,'#528095'],[745,808,'#ca8958']]){
   for(let j=4;j>=1;j--){
    const a=j*26,b=j*33,ring=Array.from({length:8},(_,i)=>{const t=i*TAU/8;return [x+a*Math.cos(t),y+b*Math.sin(t),.035];});
    face(ring,c,1,true,.049);
@@ -4641,9 +4994,14 @@ function draw(g,s,o){
  }
  }
  const core=!s.full||visible(770,465,1090);
- if(s.full&&!gpu)root.LCRStreets.pavement({s,face,visible});
+ if(s.full&&!gpu){
+  const land=root.LCRHills?.landOf(s);
+  // On real hills the land brings its own roads. The painted lines stay on level ground.
+  if(land)root.LCRHills.sketch(land,{s,face,visible,x:cam.x,y:cam.y});
+  root.LCRStreets.pavement({s,face:land?(pts,...look)=>{if(root.LCRHills.height(land,pts[0][0],pts[0][1])<.05)face(pts,...look);}:face,visible});
+ }
  if(core){
-  if(lot)lotGround(s.full);else if(fossil)fossilPaint();else if(!iron&&!suburbs&&!pier)dockPaint();
+  if(lot)onLand(()=>lotGround(s.full));else if(fossil)onLand(fossilPaint);else if(!iron&&!suburbs&&!pier&&!field)dockPaint();
   if(admission)wetRoad();
  }
  for(const pad of s.pads||[])if(!s.full||visible(pad.x,pad.y,180))jumpLane(pad,o.reduce?0:s.time,s.props);
@@ -4671,12 +5029,12 @@ function draw(g,s,o){
    face(arrow.map(([a,b])=>[x+d*a,mid+b,.075]),col,.86,true,gate.broken?.39:.75);
   }
  }
- if(!isGarage&&!o.photo&&s.full&&!lens){
+ if(!isGarage&&!o.photo&&s.full&&!lens&&!guest){
   routeArrows(s);
   if(s.sprint?.gate||s.race?.gate)sprintGate(s,(s.sprint||s.race).gate);
   if(s.sprint?.echo)sprintGhost(s,s.sprint.echo,calm);
  }
- if(!isGarage&&(s.broadcast||s.convoy))root.LCRTrafficFX?.draw(s,{face,halo,sign,visible,quiet:o.reduce||calm});
+ if(!isGarage&&(s.broadcast||s.convoy))root.LCRTrafficFX?.draw(s,{face,halo,sign,visible,item:gpu?.item,veil:gpu?.veil,quiet:o.reduce||calm});
  if(!isGarage&&!o.photo&&!cam.replay)for(const q of s.pickups)if(!s.full||visible(q.x,q.y,45))supplyStand(q,s,o.reduce||calm);
  gpu?.body(true);
  const hulks=s.hulks||[];
@@ -4684,7 +5042,7 @@ function draw(g,s,o){
   if(c.sunk){if(!isGarage&&visible(c.x,c.y,160))sunkSplash(c,s.time,o.reduce||calm);continue;}
   if(c.hp<=0&&hulks.some(q=>q&&q.id===c.id&&q.born<=s.time))continue;
   gpu?.veil?.(c.id!==viewId&&!o.photo&&!cam.replay?sheerness(c,o.dt):1);
-  if(c.id===viewId||!isGarage&&(!s.full||visible(c.x,c.y,105)))model(c,s.time,s.props,admission,s.chapter||s.full,c.id===viewId&&o.boosting,o.reduce,calm);
+  if(c.id===viewId?!hood:!isGarage&&(!s.full||visible(c.x,c.y,105)))model(c,s.time,s.props,admission,s.chapter||s.full,c.id===viewId&&o.boosting,o.reduce,calm);
  }
  gpu?.veil?.(1);
  for(const hulk of hulks){
@@ -4699,21 +5057,21 @@ function draw(g,s,o){
  const hideScreen=core&&lot&&s.props.some(q=>q.feature?.startsWith('screen-')&&obstructs(q));
  if(core&&!hideScreen){
   if(lot)movieScreen(s.props.find(q=>q.feature==='screen-door'),o.reduce?0:s.time,fall);
-  else if(fossil)fossilFixtures(admission,s.full);else if(!iron&&!pier)fixtures(s.full);
+  else if(fossil)fossilFixtures(admission,s.full);else if(!iron&&!pier&&!field)fixtures(s.full);
  }
  if(s.air?.active&&!isGarage)signalStreet(s,calm,obstructs);
  for(const p of s.props)if(!p.style&&p.feature!=='signal'&&p.feature!=='shutter'&&p.feature!=='breakable'&&p.feature!=='pump'&&!obstructs(p)&&(!s.full||visible(p.x+p.w/2,p.y+p.h/2,Math.max(p.w,p.h)+58)))drawProp(p,s.props,admission,s.time,o.reduce);
- const env={s,cam,face,deckFace,box,ground,sign,visible,halo,obstructs,fallenMesh,hideScreen:hideScreen||!!(lot&&fall),time:o.reduce?0:s.time,quiet:o.reduce};
+ const env={s,me:s.cars[viewId],cam,face,deckFace,box,ground,sign,visible,halo,obstructs,fallenMesh,hideScreen:hideScreen||!!(lot&&fall),time:o.reduce?0:s.time,quiet:o.reduce};
  if(s.full){
   const steam=soft&&iron&&!o.reduce?(x,y,z)=>stackSteam(x,y,z,s.time,calm):null;
-  const streets={...env,item:gpu?.item,shade:gpu?.shade,calm,steam,skin:kind=>gpu?.body(kind>0,kind),panel:(pts,name)=>gpu.panel(pts,name,NEAR),hardware:!!gpu};
+  const streets={...env,lay,item:gpu?.item,shade:gpu?.shade,calm,steam,skin:kind=>gpu?.body(kind>0,kind),panel:(pts,name)=>gpu.panel(pts,name,NEAR),hardware:!!gpu};
   if(gpu){
    const loose=root.LCRProps?.update(s,o.flashes);
    if(loose){
     gpu.loose?.(loose);
     for(const q of loose){
      const dx=q.x-cam.x,dy=q.y-cam.y,away=Math.hypot(dx,dy);
-     if(away<1500&&dx*F[0]+dy*F[1]>-30)gpu.shade?.(q.cx??q.x,q.cy??q.y,q.live?q.z-Math.max(0,q.z):q.home?q.z:0,q.a||0,q.r*1.25,q.r*1.1,.42*Math.min(1,(1500-away)/500));
+     if(away<1500&&dx*F[0]+dy*F[1]>-30)gpu.shade?.(q.cx??q.x,q.cy??q.y,q.home?q.z:s.hills?.length?root.LCRArenas.terrainAt(s,q.cx??q.x,q.cy??q.y).z:0,q.a||0,q.r*1.25,q.r*1.1,.42*Math.min(1,(1500-away)/500));
     }
    }
   }
@@ -4726,14 +5084,13 @@ function draw(g,s,o){
  for(const rm of s.remotes||[])deployedDevice(rm,'charge',s,calm,lot);
  for(const c of s.crumbs){
   if(!visible(c.x,c.y,28))continue;
-  const q=limit(c.k,2,7),z=(c.baseZ||0)+Math.max(1,c.z??c.life*17);
+  const q=limit(c.k,2,7),z=(c.baseZ||0)+(c.lies&&c.z!==undefined?c.z:Math.max(1,c.z??c.life*17));
   const colors=c.material==='panel'?panelColors(s,c):fractureColors[c.material];
   if(colors&&(q>3||c.material==='confetti')){
    fragment(c,z,colors,calm);
   }else if(q>4.8){
-   const clear=nearFade(c.x,c.y),r=q*.5,a=c.spin||0,u=Math.cos(a)*r,v=Math.sin(a)*r;
-   face([[c.x-u,c.y-v,z],[c.x+v*.5,c.y-u*.5,z+r],[c.x+u,c.y+v,z],[c.x-v*.55,c.y+u*.55,z-r*.55]],c.color,1.1,false,clear);
-   face([[c.x-u,c.y-v,z],[c.x+u,c.y+v,z],[c.x-v*.55,c.y+u*.55,z-r*.55]],'#59404a',.96,false,clear);
+   const r=q*.55*lensSize(c.x,c.y),a=c.spin||0,u=Math.cos(a)*r,v=Math.sin(a)*r,m=a*1.3+(c.x+c.y)*.01;
+   chip([c.x,c.y,z],[u,v,0],[-v*.7*Math.cos(m),u*.7*Math.cos(m),r*.7*Math.sin(m)],c.color,nearFade(c.x,c.y),(c.baseZ||0)+.3);
   }
   else {const dx=c.vx*.04,dy=c.vy*.04,r=q*.6;
    face([[c.x-dx,c.y-dy,z+2],[c.x-r,c.y,z],[c.x+r,c.y+r,z+r]],c.color,1.45,false,limit(c.life*3,0,1)*nearFade(c.x,c.y));}
@@ -4743,7 +5100,7 @@ function draw(g,s,o){
  drawArcs(s,s.time,o.reduce);
  combatEffects(o.flashes||[],s.time,o.reduce,calm);
  if((o.mode==='playing'||o.photo)&&!o.reduce&&(s.full||s.arena))weather(s,p,storm,calm,o.photo||cam.replay);
- if(!fossil&&!lot&&!iron&&!suburbs&&!pier)sign(s.full?'CLOCK COURT':'FOOD COURT',765,375,67,'#a8cde7',1.05,s.props);
+ if(!fossil&&!lot&&!iron&&!suburbs&&!pier&&!field)sign(s.full?'CLOCK COURT':'FOOD COURT',765,375,67,'#a8cde7',1.05,s.props);
  // Gather the instanced models only after the street obstacles and traps
  // have submitted this frame's poses. Compact maps collect them in finish().
  if(gpu&&s.full)gpu.scenery(visible,obstructs,o.dt,fallenMesh);
@@ -4812,8 +5169,8 @@ function draw(g,s,o){
     if(onScreen)continue;
     const bear=Math.atan2(r.y-p.y,r.x-p.x)-cam.a;
     const ex=Math.sin(bear),ey=-Math.cos(bear),m=Math.min((w*.46)/Math.max(.001,Math.abs(ex)),(h*.41)/Math.max(.001,Math.abs(ey)));
-    const ix=limit(w*.5+ex*m,22,w-22),iy=limit(h*.5+ey*m,72,h-(w<600?92:125));
-    ctx.save();ctx.translate(ix,iy);ctx.rotate(bear);
+    const ix=limit(w*.5+ex*m,22,w-22),iy=limit(h*.5+ey*m,72*dash,h-(w<600?92:125)*dash);
+    ctx.save();ctx.translate(ix,iy);ctx.rotate(bear);ctx.scale(dash,dash);
     ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(5,5);ctx.lineTo(-5,5);ctx.closePath();
     // Distinguish the last rival or wave boss by shape as well as color.
     const priority=s.duel?.id===r.id||s.onslaught&&r.boss;
@@ -4824,9 +5181,9 @@ function draw(g,s,o){
     }
     ctx.restore();
    }
-   return {x,y,heading:cam.a};
+   return {x,y,heading:cam.a,nose:cam.nose};
  }
- return {heading:cam.a};
+ return {heading:cam.a,nose:cam.nose};
  }finally{viewId=0;}
 }
 root.LCR3D={draw};

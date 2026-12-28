@@ -81,6 +81,7 @@
   }
   if(road||!s?.roads?.length)return wet>.06?'wet':'asphalt';
   if(s?.arena==='pier')return 'sand';
+  if(s?.aprons)return s.aprons.some(q=>x>q.x&&x<q.x+q.w&&y>q.y&&y<q.y+q.h)?wet>.06?'wet':'asphalt':'grass';
   if(s?.arena==='ironworks'||s?.arena==='fossil')return 'gravel';
   if(s?.arena==='drivein')return 'gravel';
   return 'grass';

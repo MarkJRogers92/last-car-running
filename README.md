@@ -1,8 +1,144 @@
 # Last Car Running
 
-Take on up to eleven opponents across six arenas. Be the last car running.
+Take on up to eleven opponents across seven arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
+
+## Build 100 · Friends
+
+Pick **Friends** on the sign, create a room and send the four-letter code or the invite link. Up to four of you drive in one match, and bots fill the other seats.
+
+- The host picks any of the seven arenas, the map size, the grid, one life or three, the bots' skill, the sky and the weather rules.
+- Everyone drives their own car with their own paint, plate and bolt-on parts. Damage, supplies, crowns and wrecks are the same on every screen.
+- Wrecked early? Watch a friend until the end. Then go back to the room for the next round.
+- Lost your connection? Join with the same code within 15 seconds to get your car back. A bot drives it until then.
+- The match runs in the host's browser. If the host leaves, it ends for everyone.
+
+**Drive-In:** a rival who runs over the relay no longer cuts the lights in the first seconds. The blackout keeps its time in every arena, and you can still shoot the relay to bring it on early.
+
+## Build 99 · Hold the line
+
+The straights past Press Hall, Bone Quarry and West Yard lean less. The shoulders blend into the hills, and the steep climb through East Valley has fewer painted crossings. In Hood view you can see the landing as the car comes over the crest.
+
+The big jumps stay. On the Drive-In’s north bypass, head west through the gold Overdrive pickup and boost over the two middle dunes. Your times and unlocks carry over.
+
+## Build 98 · Smoother bends
+
+Follow the curve past Sunset Motel or take the climb through Pine Ridge. The kerbs and lane markings now sweep around the bends. A finer surface smooths the crests and dips in the Drive-In, Fossil Falls, Ironworks and Hillcrest.
+
+The big jumps are still there. Boost over the middle dunes on the north bypass, or take them at normal speed to keep your wheels down. Build 97 times carry over.
+
+## Build 97 · Room to chase
+
+The big jumps stay. Broader, rounder crests between them give you more time on the ground to line up a shot.
+
+- **Dead Air Drive-In** keeps the big dunes at each end of the north bypass. Use boost to jump the smaller ones in the middle.
+- **Fossil Falls** has gentler bends around the rim. The west climb, quarry and first northeast crest still launch a fast car.
+- **Ironworks Scrapyard** has more level streets between the slag heaps. Both big jumps on the south road still flank the ramp.
+- **Hillcrest Suburbs** keeps its high neighborhoods and East Valley jump. The side streets ease into the climbs.
+
+The cars handle as before. Sprint, race and custom route times start over on these four maps. Saved routes, wins and unlocks stay.
+
+## Build 96 · A closer look
+
+A pass over how everything looks. Nothing about play changes.
+
+- **The Bone Run is a real skeleton.** Smooth ribs, a proper backbone and a carved skull hang over the road at Fossil Falls. When it falls, the same bones come down.
+- **Shop windows have shops behind them.** The glass fronts you can drive through show stocked shelves and arcade machines until you break them.
+- **The airliners have cabin windows.** Some are lit, some dark, some with the blind half down.
+- **The Ironworks press gate has gears** that mesh, and the bone gate is made of bones.
+- **Cars look cleaner.** Black slats no longer sparkle, number plates can be read, and broken pieces look like bent metal and glass instead of flat paper.
+
+## Build 95 · Real hills
+
+**Four arenas have hills now.** The ground itself rolls, and the roads, grass, sand and pavements bend with it. The highest roads are 25 to 30 m up by the game's own measure, well above the shop roofs.
+
+- **Fossil Falls** has high forest ridges.
+- **The Dead Air Drive-In** has desert dunes: every main road crosses several.
+- **Hillcrest Suburbs** finally earns its name, with steep streets between the houses.
+- **Ironworks Scrapyard** has slag heaps. The scrap yards lean on them and the wide roads climb over their shoulders.
+- The Mall After Midnight and Redeye Airport stay flat on purpose: the mall for its mirror-wet streets, the airport for its planes. Blackwater Pier keeps its ramps and raised piers.
+
+On the hills:
+
+- Take a crest fast and all four wheels leave the ground. Slow down and the car hugs the road. Land hard and you feel it: dust, sparks and a jolt.
+- Climbing costs some speed, and you hear the engine strain. Coming down gives the speed back.
+- Hills stop shots, sights and rivals' eyes. Hide behind one, or fight from the top.
+- Headlights, tail lights and shadows lie along the hill you are on. When it rains, water runs down the slopes in streams that catch the sky.
+- The steepest banks show bare rock, and both skies light the slopes. The radar and the big map shade the hills and draw a line at every step of height.
+- Buildings, bridges, jump pads, the volcano, the movie screen and the gantry crane still stand on level ground, and the hills are the same every match.
+- Your times in these four arenas start over, because the old ones were set on the flat. Everything they unlocked stays, and so do your saved routes.
+
+On all seven maps:
+
+- Bridges have proper walls, pillars, warning stripes and lamps, on the ramps and underneath.
+- Rain and snow stop at a roof. Drive under a bridge, through a passage or inside the old mall and it is dry.
+- Cars cast a shadow, tail glow and headlights on the Pier's timber decks and on every bridge, so they no longer seem to float.
+- The nose, body and wheels move smoothly through a jump. They used to snap flat on leaving the ground and again on landing.
+- The Drive-In's shipping containers have ribs, doors, markings and numbers. The skywalk at the Mall is a real steel bridge with neon.
+
+## Build 94 · Final boarding
+
+**A seventh arena: Redeye Airport.** A working airport at night, with a dust storm as its second sky.
+
+- Two airliners taxi round the field, open up along the runway and never brake for anybody. Drive between the engine and the wing tip for boost and a Breaker. Stay out from behind the engines, or the exhaust throws your car.
+- Baggage tunnels run straight through both terminals, Hangar 9 and the freight shed. Ram the doors to open them.
+- When the tower calls an emergency landing, an airliner comes down on the road nearest the fight. Shoot the winch by the radar mast to drop it across the east road.
+- It has its own song, *Final Boarding*, a Night Sprint course, races, a convoy route, a fuel tanker for the radio contest and a small map. The Bus 13 story still has six tapes, so a finished set stays finished.
+
+**Bolt-on car parts.** Customize has five new tabs: ram bars, spoilers, wheels, roof lights and exhausts, 16 parts in all. You earn them the way you earn paint, and what you have already done counts. They fit every car, change nothing about how it drives, and fly off in a hard crash until the next match. Rivals wear them too.
+
+**Weather that matters, if you want it.** A new **Weather** switch under **Start match** is off to begin with. Turn it on and each sky brings one rule for everybody:
+
+| Sky | Rule |
+| --- | --- |
+| Snow | Every road is slippery |
+| Cold air | Boost refills a third faster |
+| Fog | Rivals lose you at a distance until you shoot or boost |
+| Rain | Roads stay wet and fires go out twice as fast |
+| Storm | Wet roads, and gusts that shove every car |
+| Gusts | The wind shoves every car, after a warning |
+| Heat | Fires burn twice as long and dry roads grip better |
+| Clear sky | Supply drops come twice as often and cloaks fade sooner |
+| Dust storm | It hides cars like fog, with gusts |
+
+It works in Start match, Onslaught and Explore on full maps. Daily, Sprint, races, the campaign and the other modes never use it, so records stay fair.
+
+**Places that looked unfinished.** The Ironworks at dusk no longer melts into one orange. The stalls on the Pier have names, shelves and goods. Low plants in Hillcrest and Fossil Falls look like plants instead of bright flat clumps. Night Sprint grades sit in the corner of each arena's tab, so a full set no longer pushes the row off the sign.
+
+**Rivals drive round wrecks.** A rival could spend a whole match ramming a wreck wedged against a wall. After backing off twice, they now go round it.
+
+## Build 93 · Under new skies
+
+This one is about how the game looks on a computer. Handling, damage, rivals and scores are the same.
+
+- Every arena has a second sky: **Snow** at the Mall, **Fog** in Fossil Falls, **Stars** over the Drive-In, **Rain** on the Ironworks, a **Full moon** above Hillcrest and **Dawn** at the Pier. Use the third switch under **Start match**. Each arena remembers your choice, and it changes the picture only.
+- Windows are glass now. You can see the cabin, the wheel and the driver through them, with the street reflected on top. Car paint no longer sparkles.
+- Explosions are new. They burn from white to orange and leave rolling smoke, and a blast no longer turns the road white or washes the cars out.
+- Palms, potted palms, flower tubs, the old-world plants round the Rex and the roof planters have real leaves. The gold route arrows are longer and easier to read from behind the wheel.
+- In the garage your car stands on a turntable under showroom lights, so it is easy to judge a paint or a wrap.
+- Some roadside things were missing from the puddles. They show up now.
+
+## Build 92 · Your keys, your view
+
+- **Settings → Keys** lets you change every driving key. Each action takes two keys. If a key is already in use, the two actions swap. **Tab** is now a second Boost key, so tapping Shift no longer has to bring up Sticky Keys on Windows.
+- **Settings → Mouse look** turns your head with the mouse in the Chase and Hood cameras. The view eases back behind the car about a second after you stop. It stays centred while you hold Fire, and shots still go where the car points. It starts off. Press **Esc** to free the pointer, which also pauses.
+- Wrecked for good? Pick **Watch the finish** to follow the cars that are left. **←** and **→** change cars, and **Esc** goes back to your results. Your score and records are already settled.
+- Trees, hedges, bushes, ferns, grass and fallen leaves are redrawn with real leaves. The scenery download is a little smaller.
+- Supply crates now show their steel corners and navy panels, and pickups catch the light. That finish was in the files but never switched on.
+
+## Build 91 · At the wheel
+
+This one is for playing at a computer.
+
+- Play with the mouse if you like. The left button fires, the right button uses your special, and the wheel changes weapons. Steering stays on the keyboard. The pointer hides while you drive.
+- Weapon keys **1–8** now work while you hold Boost.
+- Hold **Z**, or press the wheel, to look behind. **C** adds a Hood camera after Tactical.
+- **Full screen** is at the top of the garage and in Settings. **Alt + Enter** works anywhere. Leaving it during a match pauses.
+- Settings has a volume slider each for music, effects and voices.
+- The dash grows with the window, and a round speedometer sits beside the map. Wide and 1440p monitors are filled from edge to edge, and the garage no longer prints the car over the sign there.
+- With one headlight broken, the light fades across the road instead of stopping on a straight line. Names over cars and roadside words use the lettering of the signs.
+- The crown goes to somebody you can reach. The Flatliner's rival driver no longer fires the EMP the instant anyone comes near. In a new player's first match the crown, the pacts and the radio contest wait 30 seconds.
 
 ## Build 90 · Storm performance
 
@@ -12,7 +148,7 @@ Take on up to eleven opponents across six arenas. Be the last car running.
 
 ### Performance checks
 
-Run `node tools/benchmark89.cjs` to measure 60 Hz simulation steps across all six arenas and four grid sizes. Add `--browser` to sample Chrome frame intervals at 1280 × 720 with WebGL 2. The browser pass needs Chrome and a resolvable `playwright-core` package. Use `--storm` for storm conditions, `--seconds=10` for a longer sample or `--grids=6,12` for a shorter comparison. The tool serves the local build on loopback and writes JSON to standard output.
+Run `node tools/benchmark89.cjs` to measure 60 Hz simulation steps across all seven arenas and four grid sizes. Add `--browser` to sample Chrome frame intervals at 1280 × 720 with WebGL 2. The browser pass needs Chrome and a resolvable `playwright-core` package. Use `--storm` for storm conditions, `--seconds=10` for a longer sample or `--grids=6,12` for a shorter comparison. The tool serves the local build on loopback and writes JSON to standard output.
 
 For a full-quality storm check, run `node tools/benchmark89.cjs --verify-60 --storm --grids=12 --seconds=10 --size=1920x1080`. This includes the Chrome pass. Add `--boost --high-beams` to hold boost and turn on high beams. The benchmark drives and fires through ten seconds of peak storm in each arena after a short warm-up. Opponents can be knocked out and respawn, so the report includes the lowest and average number of live cars.
 
@@ -572,13 +708,13 @@ For one fight, choose an arena and press **Start match**. At Fossil Falls, turn 
 
 Each full map has two elevated crossings, eight jumps, breakable shortcuts, explosive FUEL barrels and a pair of purple transfer rings at opposite ends. Rematches rotate through three starting grids. The **Full map ⇄** switch in the garage returns the circuit and single matches to their original compact layouts.
 
-- Drive with WASD or arrows. Hold Space to fire. Shift boosts, X drifts and E uses your car’s special.
+- Drive with WASD or arrows. Hold Space to fire. Shift boosts, X drifts and E uses your car’s special. The left and right mouse buttons also fire and use the special, and the wheel changes weapons.
 - Spend boost energy with **F** (Freeze bolt), **R** (Energy shield), or **G** (Rear mine). On a gamepad during play: LB freezes, D-pad ↑ shields, D-pad ↓ drops a mine.
 - Drive through glowing pickups to equip them. Press Q, use the right bumper, or tap the ammo display to cycle between the starter gun and loaded weapons. The second line previews the next choice.
 - Drive fast along the blue arrows or hold Drift through a fast turn to earn one Breaker. It fires automatically on your next shot and leaves your selected ammunition intact.
 - On touchscreens, tap Cruise for automatic throttle and Brake to cancel it. Check Controls for the complete keyboard, touch and gamepad guide.
 - M, the controller View button or a tap on the radar pauses a full-map run and opens the street map. Choose a pickup type or mark a road to trace a route. Zoom in and drag for a closer look.
-- C switches between Chase and Tactical. P or Escape pauses the fight.
+- C goes through Chase, Tactical and Hood. Hold Z to look behind. P or Escape pauses the fight.
 
 See the [driver’s guide](docs/after-hours-circuit.md) for routes and weapon details, and [AGENTS.md](AGENTS.md) for architecture, test invariants, and the GitHub Pages release workflow.
 

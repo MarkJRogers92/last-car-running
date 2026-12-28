@@ -108,11 +108,11 @@ test('calls can share a slot with a featured driver, a grudge or a rematch witho
  }
 });
 
-test('six arenas, three moving stops and three grids have a clear, reachable tape and collision-safe installations',()=>{
+test('seven arenas, three moving stops and three grids have a clear, reachable tape and collision-safe installations',()=>{
  for(const {id} of W.ARENAS){
   const stops=new Set();
   for(let v=0;v<3;v++)for(let n=0;n<3;n++){
-   const book=S.read();book.plays.fill(v);
+   const book=S.read();book.plays.fill(v);book.away=v;
    const s=board(id,book,n),a=s.air,b=a.bus;
    stops.add([b.x,b.y].join(','));
    assert.ok(s.props[a.shutter].name);

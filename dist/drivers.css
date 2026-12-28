@@ -53,6 +53,7 @@
 #driverFiles #fileOutfit:enabled:hover{background:var(--steel)}
 #shell:not([data-mode=playing]) :is(#rivalGrid,#driverCall),#stage:has(#radio:not([hidden])) #rivalGrid{display:none}
 #rivalGrid,#driverCall{position:absolute;left:50%;transform:translateX(-50%);display:flex;justify-content:center;pointer-events:none;font:800 clamp(14px,1.25vw,19px)/1.03 var(--sign);text-align:center;color:#fff6db}
+#rivalGrid,#driverCall{font-size:clamp(14px,calc(1.25vw/var(--dash,1)),19px)}
 #rivalGrid{top:19%;gap:.36em;width:min(96%,720px)}
 #rivalGrid div{width:18%;max-width:118px;background:var(--black);border-bottom:4px solid var(--steel);padding:4px 4px 7px;box-shadow:0 4px 8px #0008}
 #rivalGrid div[data-grudge=true]{border-color:#ff3921}

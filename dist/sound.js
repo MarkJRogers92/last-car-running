@@ -15,6 +15,7 @@ const station=[
  ['fm-drivein','Channel 87','Surf breaks','Dead Air Drive-In'],
  ['fm-suburbs','Porch Lights','Darksynth','Hillcrest'],
  ['fm-fossil','Extinction Event','Speed metal','Fossil Falls'],
+ ['fm-airport','Final Boarding','Big beat','Redeye Airport'],
  ['fm-sprint','Split Second','Synth rock','Night Sprint'],
  ['fm-boss','Dead Weight','Industrial metal','Boss Rush'],
  ['bgm-grudge','Meter Running','Electro rock','Bad Blood'],
@@ -25,7 +26,12 @@ const station=[
  ['night-overtime','Bent Halo','Industrial metal','Deciding duel'],
  ['night-press','Hard Copy','Electro rock','Wreck of the Night']
 ].map(([key,title,style,place])=>({key,title,style,place}));
-const showSounds={mall:'bowl',ironworks:'crane',pier:'wheel',drivein:'saucer',suburbs:'twister',fossil:'eruption'};
+const showSounds={mall:'bowl',ironworks:'crane',pier:'wheel',drivein:'saucer',suburbs:'twister',fossil:'eruption',airport:'landing'};
+// Recordings that only some matches need, each with the sound that stands in
+// for it until it has loaded: [recording, stand-in, level].
+const field={
+ jetblast:['fm-sfx-jetblast','furnace',.92],touchdown:['fm-sfx-touchdown','slam',.95],gust:['fm-sfx-gust','whoosh',.58]
+};
 const specials=['sidecut','tow','confetti','hairpin'];
 const levels={
  sidecut:.53,tow:.72,confetti:.67,hairpin:.63,emp:.65,afterburn:.73,riptide:.7,crossfire:.67,
@@ -133,13 +139,17 @@ const voices={
 for(const [name,[,fallback]] of Object.entries(cuts)){
  cues[name]=cues[fallback];voices[name]=voices[fallback];
 }
+for(const [name,[,fallback]] of Object.entries(field)){
+ cues[name]=cues[fallback];
+ if(voices[fallback])voices[name]=voices[fallback];else loud[name]=loud[fallback];
+}
 for(const name of specials){cues[name]=cues.special;voices[name]=voices.special;}
 for(const name of Object.values(showSounds)){cues[name]=cues.showStart;loud[name]=loud.showStart;}
 // If a night recording is unavailable, keep the warning and contact cues
 // audible through the same local sound bank used by the other arenas.
 const nightBackup={
  head:'ram',side:'slam',shear:'smash',air:'land',wall:'ram',roof:'landed',glass:'shatter',drag:'hit',roll:'slam',
- mall:'smash',fossil:'quake',drivein:'setpiece',ironworks:'slam',suburbs:'smash',pier:'tide',
+ mall:'smash',fossil:'quake',drivein:'setpiece',ironworks:'slam',suburbs:'smash',pier:'tide',airport:'setpiece',
  strain:'showWarn',camera:'change',arena:'showStart',chain:'blast'
 };
 for(const [name,backup] of Object.entries(nightBackup)){
@@ -149,7 +159,7 @@ for(const [name,backup] of Object.entries(nightBackup)){
 // Notes stay in tune; every other sound is a little different each time.
 const tuned=new Set(['grab','mend','chime','ping','power','veil','armor','fanfare','clear','fall','horn','buzz','acquire','trigger','plant']);
 // How far off each can still be heard; everything else fades out by 790.
-const reach={blast:2100,remoteDet:570,furnace:1700,wreck:2400,setpiece:2400,slam:1300,ram:900,quake:2600,showStart:4000,hum:1500,container:1900,bowled:1300,beamed:900,twisted:900,fire:560,bank:760,bankHit:900,rearFire:560,lightning:1500};
+const reach={jetblast:1000,touchdown:3000,blast:2100,remoteDet:570,furnace:1700,wreck:2400,setpiece:2400,slam:1300,ram:900,quake:2600,showStart:4000,hum:1500,container:1900,bowled:1300,beamed:900,twisted:900,fire:560,bank:760,bankHit:900,rearFire:560,lightning:1500};
 // Everything shorter is written down as layers: [length, drive, ...layers].
 // n noise   start, rise, fade, from Hz, to Hz, level, ring (0 = soft), glide, flutter Hz
 // t tone    start, rise, fade, from Hz, to Hz, level, grit, glide, flutter Hz
@@ -400,7 +410,7 @@ function paint(kind,seed){
 // Procedural seamless music loops for arenas that previously shared bgm.mp3.
 // Rendered lazily only when Music is enabled and the arena is active.
 const synthTracks=new Set(['fossil','drivein','ironworks','pier']);
-const MUSIC_LEVEL=.28*.52,MUSIC_DUCK=.10*.52;
+const FX_LEVEL=.52,MUSIC_LEVEL=.28*.52,MUSIC_DUCK=.10*.52;
 function paintTrack(kind){
  const bpm=kind==='pier'?114:kind==='ironworks'?126:kind==='drivein'?118:112;
  const beat=60/bpm,bars=4,len=beat*4*bars,n=Math.round(len*RATE),TAU=2*Math.PI;
@@ -476,12 +486,14 @@ function paintTrack(kind){
  return [L,R];
 }
 function create(Context){
- let bed,flame,flameSide,lastFlame=-1,busy=[],light=[],boosted=false,painted=Object.create(null),synthBufs=Object.create(null),synthNode=null;
- let ac,mix,bgmGain,gain,motor,tread,filter,noise,on=false,ticket=0,last=Object.create(null),lastEngine=-1;
+ let bed,flame,flameSide,lastFlame=-1,whine,whineSide,whineLoop,lastWhine=-1,busy=[],light=[],boosted=false,painted=Object.create(null),synthBufs=Object.create(null),synthNode=null;
+ let ac,mix,bgmGain,vox,gain,motor,tread,filter,noise,on=false,ticket=0,last=Object.create(null),lastEngine=-1;
+ // Where the sliders in Settings stand. Full is the mix the game was balanced at.
+ const mixer={music:1,effects:1,voices:1};
  let spaceIn,spaceDelay,spaceFb,spaceLp,spaceWet,arenaSpace='mall';
  const SPACE={
   mall:[.095,.28,2100,.22],ironworks:[.135,.34,3200,.24],fossil:[.21,.26,1800,.18],
-  suburbs:[.11,.16,1700,.11],drivein:[.16,.12,1500,.08],pier:[.18,.20,2400,.14]
+  suburbs:[.11,.16,1700,.11],drivein:[.16,.12,1500,.08],pier:[.18,.20,2400,.14],airport:[.23,.18,2300,.12]
  };
  function tuneSpace(){
   if(!spaceDelay||!ac)return;
@@ -534,7 +546,7 @@ function create(Context){
   try{
    if(!ac&&musicOn){openContext();resumeContext().then(()=>wireBgm(bgm)).catch(()=>{});}
    if(!ac?.createMediaStreamDestination)return;
-   const out=ac.createMediaStreamDestination(),sources=recordOut?[recordOut]:[mix,bgmGain];
+   const out=ac.createMediaStreamDestination(),sources=recordOut?[recordOut]:[mix,bgmGain,vox];
    for(const n of sources)n.connect(out);
    return {stream:out.stream,close(){
     for(const n of sources)try{n.disconnect(out);}catch(_){}
@@ -603,7 +615,7 @@ function create(Context){
    node.connect(bgmGain);
    wiredPlayer=el;
    el.volume=1;
-  }catch(_){el.volume=.28;}
+  }catch(_){el.volume=.28*mixer.music;}
  }
  function composeOrder(){
   const rank=k=>{const i=sheetPriority.indexOf(k);return i<0?sheetPriority.length:i;};
@@ -663,11 +675,11 @@ function create(Context){
  }
  function flush(){
   if(!gain)return;
-  for(const channel of [gain,tread,flame,exhaustLevel])if(channel){
+  for(const channel of [gain,tread,flame,whine,exhaustLevel])if(channel){
    channel.gain.cancelScheduledValues(ac.currentTime);
    channel.gain.setTargetAtTime(0,ac.currentTime,.029);
   }
-  lastEngine=lastFlame=-1;
+  lastEngine=lastFlame=lastWhine=-1;
   if(exhaust){
    try{exhaust.stop(ac.currentTime+.15);}catch(_){}
    exhaust=exhaustLevel=null;engineType=fetchMotor=-1;
@@ -701,15 +713,16 @@ function create(Context){
  function openContext(){
   if(ac)return;
   if(!Context)throw new Error('No audio');
-  ac=new Context();mix=ac.createGain();mix.gain.value=on ? .52 : 0;
-  bgmGain=ac.createGain();bgmGain.gain.value=MUSIC_LEVEL;
+  ac=new Context();mix=ac.createGain();mix.gain.value=on?FX_LEVEL*mixer.effects:0;
+  bgmGain=ac.createGain();bgmGain.gain.value=MUSIC_LEVEL*mixer.music;
+  vox=ac.createGain();vox.gain.value=on?FX_LEVEL*mixer.voices:0;
   let output=ac.destination;
   if(ac.createDynamicsCompressor){
    const limit=ac.createDynamicsCompressor(),out=ac.createGain();
    limit.threshold.value=-9;limit.knee.value=6;limit.ratio.value=12;limit.attack.value=.003;limit.release.value=.18;
    out.gain.value=TRIM;limit.connect(out);out.connect(ac.destination);output=limit;recordOut=out;
   }
-  mix.connect(output);bgmGain.connect(output);
+  mix.connect(output);bgmGain.connect(output);vox.connect(output);
   if(ac.createDelay&&ac.createBiquadFilter&&ac.createGain){
    try{
     spaceIn=ac.createGain();spaceIn.gain.value=1;
@@ -735,25 +748,41 @@ function create(Context){
    musicContextFailed=false;syncMusic();
   });
  }
+ // Effects and voices share the Sound switch, each at its own level.
+ function openSound(){
+  if(!ac)return;
+  mix.gain.setTargetAtTime(on?FX_LEVEL*mixer.effects:0,ac.currentTime,.015);
+  vox.gain.setTargetAtTime(on?FX_LEVEL*mixer.voices:0,ac.currentTime,.015);
+ }
+ function setVolume(kind,value){
+  if(!(kind in mixer)||!Number.isFinite(value))return;
+  mixer[kind]=Math.min(1,Math.max(0,value));
+  if(kind!=='music')return openSound();
+  if(bgmGain){
+   bgmGain.gain.cancelScheduledValues(ac.currentTime);
+   bgmGain.gain.setTargetAtTime(MUSIC_LEVEL*mixer.music,ac.currentTime,.015);
+  }
+  if(bgm&&bgm!==wiredPlayer)bgm.volume=.28*mixer.music;
+ }
  async function toggle(){
   const id=++ticket;on=!on;
   if(!on){
    cancelDialogue();flush();
-   mix?.gain.setTargetAtTime(0,ac.currentTime,.015);
+   openSound();
    return false;
   }
   try{
    openContext();
    if(!motor){buildEngine();prepareEffects();}
-   mix.gain.setTargetAtTime(.52,ac.currentTime,.015);
+   openSound();
    await resumeContext();
    loadSamples();
-  }catch(_){if(id===ticket){on=false;flush();mix?.gain.setTargetAtTime(0,ac.currentTime,.015);musicContextFailed=true;syncMusic();}}
+  }catch(_){if(id===ticket){on=false;flush();openSound();musicContextFailed=true;syncMusic();}}
   return on;
  }
  // One recorded loop at a time. The old engine remains audible while
  // the take decodes or if this device has no sample player.
- function engineBed(t,type,v,gear,boost,air){
+ function engineBed(t,type,v,gear,boost,air,strain=0){
   const key='night-engine'+type;
   if(exhaust&&type!==engineType){
    exhaustLevel.gain.setTargetAtTime(0,t,.025);exhaust.stop(t+.14);
@@ -772,13 +801,15 @@ function create(Context){
    exhaust.connect(exhaustLevel);exhaustLevel.connect(bed);exhaust.start(t,.12);engineType=type;
   }
   const pitch=[.60,.59,.72,.63,.67,.66,.61,.51,.59,.57,.65][type]||.6;
-  const rpm=pitch+v*1.24-gear*.185+(boost?.18:air?.12:0);
+  const rpm=pitch+v*1.24-gear*.185+(boost?.18:air?.12:0)-strain*.16;
   exhaust.playbackRate.setTargetAtTime(rpm,t,.075);
-  const power=(.166+v*.241+(boost?.106:0))*(air?.73:1);
+  const power=(.166+v*.241+(boost?.106:0))*(air?.73:1)*(1+strain*.42);
   exhaustLevel.gain.setTargetAtTime(power,t,.059);
   return true;
  }
- function engine(speed,running,type=0,boost=false,slide=0,air=false,night=false){
+ // `grade` is how steeply the road climbs under the car. The engine labors on
+ // the way up and runs easy on the way down.
+ function engine(speed,running,type=0,boost=false,slide=0,air=false,night=false,grade=0){
   if(!on||!ac)return;
   if(!running){boosted=false;flush();return;}
   if(ac.state!=='running'||ac.currentTime-lastEngine<.032)return;
@@ -787,9 +818,10 @@ function create(Context){
   boosted=boost;
   const gear=Number(v>.34)+Number(v>.67)+Number(v>.92);
   lastEngine=t;
-  motor.frequency.setTargetAtTime(([43,31,36,49,34,26,32,54,39,55,28][type]??40)+v*110-gear*13+(boost?21:air?14:0),t,.058);
-  const recorded=engineBed(t,night?type:-1,v,gear,boost,air);
-  gain.gain.setTargetAtTime((.05+v*.087+(boost?.033:0))*(recorded?.12:1),t,.049);
+  const strain=air?0:Math.max(-1,Math.min(1,grade*2.4));
+  motor.frequency.setTargetAtTime(([43,31,36,49,34,26,32,54,39,55,28][type]??40)+v*110-gear*13+(boost?21:air?14:0)-strain*11,t,.058);
+  const recorded=engineBed(t,night?type:-1,v,gear,boost,air,strain);
+  gain.gain.setTargetAtTime((.05+v*.087+(boost?.033:0))*(1+strain*.42)*(recorded?.12:1),t,.049);
   if(tread){
    const slip=air?0:Math.min(1,Math.max(0,(Math.abs(slide)-52)/108));
    filter.frequency.setTargetAtTime(370+slip*1720+v*280,t,.041);
@@ -822,8 +854,9 @@ function create(Context){
     blow(name,output,level*.84);
    return;
   }
-  const cue=cuts[name];
+  const cue=cuts[name]||field[name];
   if(cue&&playBuffer(cue[0],output,cue[2]*level))return;
+  if(field[name])ensureSample(cue[0]);
   if(blow(name,output,level))return;
   function envelope(source,start,length,volume){
    const g=ac.createGain();
@@ -887,14 +920,34 @@ function create(Context){
   flame.gain.setTargetAtTime(.5*Math.min(1,Math.max(0,level)),t,.12);
   flameSide?.pan.setTargetAtTime(Math.max(-1,Math.min(1,pan)),t,.12);
  }
+ // The engines of the nearest taxiing jet, as one loop. The recording carries
+ // a spare .15 s at each end, so the padding some decoders add can't click.
+ function turbine(level,pan=0,power=.5){
+  if(!on||ac?.state!=='running')return;
+  const t=ac.currentTime;
+  if(t-lastWhine<.05||!whine&&level<.01)return;
+  lastWhine=t;
+  if(!whine){
+   const buf=buffers['fm-sfx-turbine'];
+   if(!buf){ensureSample('fm-sfx-turbine');return;}
+   whineLoop=ac.createBufferSource();whineLoop.buffer=buf;whineLoop.loop=true;
+   if(buf.duration>1){whineLoop.loopStart=.15;whineLoop.loopEnd=buf.duration-.15;}
+   whine=ac.createGain();whine.gain.value=0;whineLoop.connect(whine);
+   if(ac.createStereoPanner){whineSide=ac.createStereoPanner();whine.connect(whineSide);whineSide.connect(mix);}else whine.connect(mix);
+   whineLoop.start();
+  }
+  whine.gain.setTargetAtTime(.5*Math.min(1,Math.max(0,level)),t,.12);
+  whineSide?.pan.setTargetAtTime(Math.max(-1,Math.min(1,pan)),t,.12);
+  whineLoop.playbackRate?.setTargetAtTime?.(.82+.36*Math.min(1,Math.max(0,power)),t,.4);
+ }
  function duckMusic(t,duration){
   if(bgmGain&&ac&&(synthNode||bgm&&bgm===wiredPlayer)){
    bgmGain.gain.cancelScheduledValues(t);
-   bgmGain.gain.setTargetAtTime(MUSIC_DUCK,t,.04);
-   bgmGain.gain.setTargetAtTime(MUSIC_LEVEL,t+Math.max(1.35,duration-.15),.18);
+   bgmGain.gain.setTargetAtTime(MUSIC_DUCK*mixer.music,t,.04);
+   bgmGain.gain.setTargetAtTime(MUSIC_LEVEL*mixer.music,t+Math.max(1.35,duration-.15),.18);
   }else if(bgm&&musicOn){
-   const el=bgm;el.volume=.10;
-   if(typeof setTimeout==='function')setTimeout(()=>{if(bgm===el&&musicOn&&el!==wiredPlayer)el.volume=.28;},Math.max(1400,duration*1000));
+   const el=bgm;el.volume=.10*mixer.music;
+   if(typeof setTimeout==='function')setTimeout(()=>{if(bgm===el&&musicOn&&el!==wiredPlayer)el.volume=.28*mixer.music;},Math.max(1400,duration*1000));
   }
  }
  // Dialogue is streamed on demand. Discard a late download if the scene changes.
@@ -915,7 +968,7 @@ function create(Context){
   if(!buffers['vo-'+name])return false;
   lastVoice=ac.currentTime+Math.max(0,(buffers['vo-'+name].duration||0)-1.1);
   if(musicOn)duckMusic(ac.currentTime,buffers['vo-'+name].duration||0);
-  return playBuffer('vo-'+name,mix,.92);
+  return playBuffer('vo-'+name,vox,.92);
  }
  function voice(name){
   if(!on||ac?.state!=='running')return false;
@@ -982,7 +1035,7 @@ function create(Context){
    dropMedia();
    try{
     if(wiredPlayer){bgm=wiredPlayer;bgm.src=trackUrl(key);}
-    else{bgm=new root.Audio(trackUrl(key));bgm.volume=.28;}
+    else{bgm=new root.Audio(trackUrl(key));bgm.volume=.28*mixer.music;}
     bgm.loop=true;mediaKey=key;
    }
    catch(_){musicOn=false;return;}
@@ -1077,6 +1130,7 @@ function create(Context){
   if(!on)return;
   ensureSample(fmSample(showSounds[arenaSpace]));
   if(arenaSpace==='suburbs'){ensureSample('vo-hillcrest');ensureSample('vo-airtime');}
+  if(arenaSpace==='airport')for(const k of ['vo-redeye','vo-mayday','vo-engines','fm-sfx-jetblast','fm-sfx-touchdown','fm-sfx-turbine'])ensureSample(k);
   if(bossOn){
    for(const k of ['sfx-mark','sfx-stoke','sfx-furnace','sfx-rare','vo-warden','vo-warden2','vo-surveyor','vo-surveyor2','vo-kiln','vo-kiln2'])ensureSample(k);
   }
@@ -1101,7 +1155,7 @@ function create(Context){
   else{stopSynthBgm();pauseMedia();}
   return musicOn;
  }
- return {toggle,toggleMusic,setStation,preview,signalFx,nightFx,warmNight,highlight,recordBus,get skipping(){return !!skip;},get trackKey(){return bgmTrack;},set onTrack(fn){onTrack=fn;},setArena,setDuel,setBoss,setHidden,voice,dialogue,cancelDialogue,engine,effect,fire,get enabled(){return on;},get musicEnabled(){return musicOn;}};
+ return {toggle,toggleMusic,setVolume,setStation,preview,signalFx,nightFx,warmNight,highlight,recordBus,get skipping(){return !!skip;},get trackKey(){return bgmTrack;},set onTrack(fn){onTrack=fn;},setArena,setDuel,setBoss,setHidden,voice,dialogue,cancelDialogue,engine,effect,fire,turbine,get enabled(){return on;},get musicEnabled(){return musicOn;}};
 }
 if(typeof DedicatedWorkerGlobalScope!=='undefined'&&root instanceof DedicatedWorkerGlobalScope){
  root.onmessage=({data})=>{

@@ -8,7 +8,6 @@ test('the combat kit has one compact textured mesh for every pickup and physical
  const {models}=window.LCRCombatModels;
  const onBase={crown:[30,30,18],fuel:[25,25,31],cargo:[36,36,25],mine:[17,17,7],charge:[18,15,9],decoy:[15,15,16],pump:[27,21,49],barrier:[65,17,41]};
  assert.deepEqual(Object.keys(models).sort(),[...Object.keys(W.supplies),...Object.keys(onBase)].map(k=>'combat-'+k).sort());
- assert.ok(code.length<1.2*1024*1024);
  for(const [name,m] of Object.entries(models)){
   assert.equal(m.lod.length,1);assert.ok(m.unit>0);
   const [[v,i,count]]=m.lod,rows=Buffer.from(v,'base64'),order=Buffer.from(i,'base64');

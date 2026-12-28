@@ -6,14 +6,47 @@
 'use strict';
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ramp=(x,a,b)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
+// Weather that matters. A match plays by one of these only when its host set
+// `s.element`, and every car lives under the same rule.
+const ELEMENTS={
+ snow:{name:'Snow',rule:'Snow. Every road is slippery.',call:'SNOW. EVERY ROAD IS SLIPPERY',grip:.66,brief:'Slippery roads.'},
+ cold:{name:'Cold air',rule:'Cold air. Boost refills a third faster.',call:'COLD AIR. BOOST REFILLS FASTER',boost:1.34,dry:true,brief:'Boost refills faster.'},
+ fog:{name:'Fog',rule:'Fog. Rivals lose you at a distance, until you shoot or boost.',call:'FOG. STAY QUIET TO STAY HIDDEN',sight:400,brief:'Fog hides quiet cars.'},
+ rain:{name:'Rain',rule:'Rain. The roads stay wet, and fires go out twice as fast.',call:'RAIN. WET ROADS, SHORT FIRES',burn:2,wet:.85,brief:'Wet roads, short fires.'},
+ storm:{name:'Storm',rule:'Storm. Wet roads, and gusts that shove every car sideways.',call:'STORM. HOLD ON WHEN IT GUSTS',burn:1.5,wet:.85,gust:1,brief:'Wet roads and gusts.'},
+ gusts:{name:'Gusts',rule:'Gusts. The wind shoves every car sideways. You get a warning.',call:'GUSTS. WATCH FOR THE WARNING',gust:1,brief:'Gusts shove every car.'},
+ heat:{name:'Heat',rule:'Heat. Fires burn twice as long, and dry roads grip better.',call:'HEAT. FIRES BURN TWICE AS LONG',burn:.5,grip:1.12,dry:true,brief:'Fires burn longer.'},
+ clear:{name:'Clear sky',rule:'Clear sky. Supply drops come twice as often, and cloaks fade twice as fast.',call:'CLEAR SKY. MORE SUPPLY DROPS',drop:.5,cloak:2,dry:true,brief:'More supply drops.'},
+ dust:{name:'Dust storm',rule:'Dust storm. Rivals lose you at a distance, and gusts shove every car.',call:'DUST STORM. IT HIDES YOU TOO',sight:480,gust:.85,brief:'Dust hides cars. Gusts.'}
+};
+// The first and the second sky of each arena.
+const SKIES={mall:['cold','snow'],fossil:['cold','fog'],drivein:['heat','clear'],ironworks:['heat','rain'],suburbs:['gusts','clear'],pier:['storm','fog'],airport:['clear','dust']};
+const CALM=Object.freeze({});
+const element=(arena,sky)=>SKIES[arena]?.[sky?1:0]||null;
+const rules=s=>ELEMENTS[s.element]||CALM;
+// The wind blows on match time: a warning, a shove, then a rest. Each gust
+// comes from its own side.
+const GUST={every:17,first:9,warn:1.7,blow:2.3};
+function gust(s){
+ const force=rules(s).gust;
+ if(!force||s.time<GUST.first)return null;
+ const t=s.time-GUST.first,n=Math.floor(t/GUST.every),at=t-n*GUST.every;
+ if(at>GUST.warn+GUST.blow)return null;
+ const on=at-GUST.warn;
+ return {n,a:(n*2.399+.6)%(Math.PI*2),force:on<0?0:force*ramp(on,0,.35)*(1-ramp(on,GUST.blow-.7,GUST.blow)),warn:on<0};
+}
 function weather(s){
- const time=s.time,coast=s.arena==='pier',arid=s.arena==='drivein',t=time%96;
+ const time=s.time,coast=s.arena==='pier',arid=s.arena==='drivein',clear=s.arena==='airport',t=time%96;
  const storm=ramp(t,14,33)*(1-ramp(t,49,68));
- const rain=(coast?.26:arid?.02:.1)+(coast?.74:arid?.54:.88)*ramp(t,3,25)*(1-ramp(t,52,77));
- const wet=(coast?.34:arid?.04:.16)+(coast?.65:arid?.55:.82)*ramp(t,5,44)*(1-ramp(t,62,96));
+ const rain=(coast?.26:arid||clear?.02:.1)+(coast?.74:arid?.54:clear?.30:.88)*ramp(t,3,25)*(1-ramp(t,52,77));
+ const wet=(coast?.34:arid?.04:clear?.10:.16)+(coast?.65:arid?.55:clear?.36:.82)*ramp(t,5,44)*(1-ramp(t,62,96));
  const phase=(time+(coast?2:0))%9.7;
  const lightning=storm*Math.max(0,1-phase*6,.62-Math.abs(phase-.27)*7);
- return {rain,wet,storm,lightning,fog:clamp((coast?.26:.12)+.38*storm+.19*Math.sin(t*Math.PI/48)**2)};
+ const now={rain,wet,storm,lightning,fog:clamp((coast?.26:.12)+.38*storm+.19*Math.sin(t*Math.PI/48)**2)};
+ const E=rules(s);
+ if(E.wet){now.rain=Math.max(rain,.72);now.wet=Math.max(wet,E.wet);}
+ if(E.dry){now.rain=Math.min(rain,.02);now.wet=Math.min(wet,.05);now.storm=now.lightning=0;}
+ return now;
 }
 // A knockout only goes to the car that provided a recent shove. A glancing
 // brush, a distant gunshot or a late visit to the same spot cannot claim it.
@@ -51,10 +84,11 @@ function leave(s,c){
  if(!s.hulks||c.sunk)return;
  const {id,type,spec,x,y,a,roadZ=0,deck=-1,maxHp,metal,paint,wrap,lostWheel,doorSide}=c;
  s.hulks.push({id,type,spec,x,y,a,roadZ,deck,z:c.z||0,maxHp,metal,paint,wrap,lostWheel,doorSide,
-  hp:0,born:s.time,vx:c.vx*.36,vy:c.vy*.36,fuel:17,spin:0,
+  ...(c.fit?{fit:c.fit}:{}),hp:0,born:s.time,vx:c.vx*.36,vy:c.vy*.36,fuel:17,spin:0,
   ...(c.burning>0?{cookAt:s.time+2.4,burnBy:c.burnBy??-1}:{})});
 }
-function pushHulks(s,dt,push,contact,blasts){
+const raw=(s,a,b)=>Math.abs((a.z||0)-(b.z||0));
+function pushHulks(s,dt,push,contact,blasts,apart=raw){
  if(!s.hulks?.length||!contact)return;
  for(const h of s.hulks){
   if(h.cookAt<=s.time&&h.blastAt==null)hulkHit(s,h,h.fuel,h.burnBy,blasts);
@@ -65,7 +99,7 @@ function pushHulks(s,dt,push,contact,blasts){
   }
   if(Math.abs(h.spin)>.001){h.a+=h.spin*dt;h.spin*=Math.exp(-dt*2.9);}
   for(const c of s.cars){
-   if(!c.hp||Math.abs(c.x-h.x)>96||Math.abs(c.y-h.y)>96||Math.abs((c.z||0)-h.z)>31)continue;
+   if(!c.hp||Math.abs(c.x-h.x)>96||Math.abs(c.y-h.y)>96||apart(s,c,h)>31)continue;
    const hit=contact(c,h);if(!hit)continue;
    const {nx,ny,depth}=hit;
    const fraction=c.spec.mass/(c.spec.mass+h.spec.mass*.8);
@@ -84,7 +118,7 @@ function pushHulks(s,dt,push,contact,blasts){
  // A pile-up can shove one shell into another. Resolve each pair once.
  for(let i=0;i<s.hulks.length;i++)for(let j=i+1;j<s.hulks.length;j++){
   const a=s.hulks[i],b=s.hulks[j];
-  if(Math.abs(a.x-b.x)>90||Math.abs(a.y-b.y)>90||Math.abs(a.z-b.z)>31)continue;
+  if(Math.abs(a.x-b.x)>90||Math.abs(a.y-b.y)>90||apart(s,a,b)>31)continue;
   const hit=contact(a,b);if(!hit)continue;
   const {nx,ny,depth}=hit,share=a.spec.mass/(a.spec.mass+b.spec.mass);
   const moved=push(s,a,a.x-nx*depth*(1-share),a.y-ny*depth*(1-share));
@@ -160,5 +194,5 @@ function intercept(s,dt,blasts,blocked,allies){
   s.events.push({type:'intercept',x,y,car:b.owner});
  }
 }
-return {weather,hazard,barrier,leave,pushHulks,through,hulkHit,cover,intercept};
+return {ELEMENTS,element,rules,gust,weather,hazard,barrier,leave,pushHulks,through,hulkHit,cover,intercept};
 });

@@ -30,7 +30,7 @@ test('all eleven motors, driver takes, impacts, hazards and both songs have sepa
  for(const name of Night.effects)check('fx-'+name);
  for(const {id} of W.ARENAS)assert.ok(Night.effects.includes(id));
  for(const name of ['overtime','press'])check(name,true);
- assert.equal(unique.size,128);
+ assert.equal(unique.size,129);
  for(const artwork of ['wheel','sleeve'])assert.ok(sandbox.shell.includes('night/'+artwork+'.webp?v=77'));
 });
 function radio(){
