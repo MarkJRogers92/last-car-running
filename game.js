@@ -92,7 +92,7 @@ function meetRecord(raw){
  }
  return {wins,times,radio:count(raw?.radio)};
 }
-const GROUND=95,goldRun=(id,r)=>!!Sprint&&[r,r?.rev].some(q=>q?.splits&&Sprint.medal(id,q.splits.at(-1))==='Gold');
+const GROUND=97,goldRun=(id,r)=>!!Sprint&&[r,r?.rev].some(q=>q?.splits&&Sprint.medal(id,q.splits.at(-1))==='Gold');
 function pastRuns(raw){
  const list=a=>Array.isArray(a)?[...new Set(a.filter(id=>W.ARENAS.some(q=>q.id===id)))]:[];
  return {sprint:list(raw?.sprint),gold:list(raw?.gold)};
@@ -101,15 +101,15 @@ function loadCareer(){
  try{const raw=window.localStorage?.getItem(CAREER_KEY);if(raw){const d=JSON.parse(raw);if(d&&typeof d==='object')return {signal:Signal?Signal.read(d.signal):d.signal,crowns:Number.isSafeInteger(d.crowns)&&d.crowns>0?d.crowns:0,fuseWins:Number.isSafeInteger(d.fuseWins)&&d.fuseWins>0?d.fuseWins:0,sprints:Sprint?Sprint.records(d.sprints,W.GARAGE.length):(d.sprints&&typeof d.sprints==='object'&&!Array.isArray(d.sprints)?d.sprints:{}),driverWins:carCounts(d.driverWins),driverOutfits:carCounts(d.driverOutfits),mastery:carCounts(d.mastery),signatures:carCounts(d.signatures),meets:meetRecord(d.meets),defeats:carCounts(d.defeats),rushBest:Number.isSafeInteger(d.rushBest)?limit(d.rushBest,0,3):0,mutWins:Number.isSafeInteger(d.mutWins)&&d.mutWins>0?d.mutWins:0,bestScore:d.bestScore||0,totalWrecks:d.totalWrecks||0,bestWave:d.bestWave||0,clearedCars:Array.isArray(d.clearedCars)?d.clearedCars:[],arenaRanks:d.arenaRanks||{},lesson:d.lesson===true,grudges:loadGrudges(d.grudges),rematches:loadGrudges(d.rematches),records:recordBook(d.records),rivals:loadRivals(d.rivals),daily:d.daily&&typeof d.daily==='object'?d.daily:null,ground:d.ground===GROUND?GROUND:0,past:pastRuns(d.past)};}}catch(_){}
  return {signal:Signal?.read(),crowns:0,fuseWins:0,sprints:{},driverWins:carCounts(),driverOutfits:carCounts(),mastery:carCounts(),signatures:carCounts(),meets:meetRecord(),defeats:carCounts(),rushBest:0,mutWins:0,bestScore:0,totalWrecks:0,bestWave:0,clearedCars:[],arenaRanks:{},lesson:false,grudges:{},rematches:{},records:recordBook(),rivals:loadRivals(),daily:null,ground:GROUND,past:pastRuns()};
 }
-// These arenas were flat until Build 95. Times set there can no longer be
-// compared, so they make way. What they unlocked still counts, in `past`.
+// The hills changed in Builds 95 and 97. Keep the unlocks from earlier
+// courses in `past` when starting a fresh set of times.
 function resetGround(c){
  if(c.ground===GROUND)return c;
  for(const id of ['fossil','drivein','suburbs','ironworks']){
   const old=c.sprints[id];
   if(old){
-   c.past.sprint.push(id);
-   if(goldRun(id,old))c.past.gold.push(id);
+   if(!c.past.sprint.includes(id))c.past.sprint.push(id);
+   if(goldRun(id,old)&&!c.past.gold.includes(id))c.past.gold.push(id);
    delete c.sprints[id];
   }
   for(const key of Object.keys(c.meets.times))if(key.startsWith(id+'-'))delete c.meets.times[key];
