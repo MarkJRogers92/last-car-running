@@ -1,0 +1,410 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const dist=path.resolve(__dirname,'../dist');
+const W=require(path.join(dist,'world.js'));
+const A=require(path.join(dist,'arenas.js'));
+const Shows=require(path.join(dist,'shows.js'));
+const source=f=>fs.readFileSync(path.join(dist,f),'utf8');
+
+function mpSetup({search='',saved={},sessionSaved={},net=null,render=true,audio=null,focus=true}={}){
+ const els=new Map(),storage=new Map(Object.entries(saved)),sessStorage=new Map(Object.entries(sessionSaved));
+ const listeners={},draws=[],reloads=[];
+ let next=null,now=0;
+ const ctx=new Proxy({},{
+  get:(o,k)=>k in o?o[k]:/Gradient$/.test(String(k))?()=>({addColorStop(){}}):k==='measureText'?t=>({width:String(t).length*7}):()=>{},
+  set:(o,k,v)=>(o[k]=v,true)
+ });
+ function el(tag='div'){
+  const obj={
+   tagName:String(tag).toUpperCase(),
+   hidden:false,disabled:false,textContent:'',value:'',scrollTop:0,dataset:{},children:[],options:[],
+   attrs:{},handlers:{},
+   style:{setProperty(k,v){this[k]=v;}},
+   classList:{
+    _s:new Set(),
+    add(k){this._s.add(k);},
+    remove(k){this._s.delete(k);},
+    contains(k){return this._s.has(k);}
+   },
+   setAttribute(k,v){this.attrs[k]=String(v);},
+   getAttribute(k){return this.attrs[k]??null;},
+   append(...q){this.children.push(...q);},
+   replaceChildren(...q){this.children=[...q];},
+   after(){},
+   focus(){this.focused=true;if(focus)win.document.activeElement=this;},
+   blur(){if(focus&&win.document.activeElement===this)win.document.activeElement=null;},
+   click(){if(!this.disabled)this.onclick?.();},
+   querySelectorAll:()=>[],
+   addEventListener(k,f){(this.handlers[k]??=[]).push(f);},
+   removeEventListener(k,f){if(this.handlers[k])this.handlers[k]=this.handlers[k].filter(x=>x!==f);},
+   dispatch(k,e={}){for(const f of this.handlers[k]||[])f({target:this,preventDefault(){},...e});},
+   getBoundingClientRect:()=>({left:0,top:0,width:900,height:600,right:900,bottom:600}),
+   getContext:()=>ctx
+  };
+  return obj;
+ }
+ const id=k=>{if(!els.has(k))els.set(k,el());return els.get(k);};
+ id('menu').firstElementChild=el();
+ id('sizeButton').setAttribute('aria-pressed','true');
+ id('roomPanel').hidden=true;
+ id('roomLobby').hidden=true;
+ id('roomRefresh').hidden=true;
+ id('spectatePlate').hidden=true;
+ id('mpBackRoom').hidden=true;
+ id('roomArena').value='mall';
+ id('roomSize').value='full';
+ id('roomGrid').value='6';
+ id('roomGrid').options=[{value:'4',disabled:false},{value:'6',disabled:false},{value:'8',disabled:false}];
+ id('roomLives').value='1';
+ id('roomSkill').value='normal';
+ const win={
+  document:{getElementById:id,createElement:el,addEventListener(){},activeElement:null},
+  navigator:{getGamepads:()=>[],clipboard:{async writeText(t){win._copied=t;}}},
+  console,URLSearchParams,
+  location:{search,origin:'https://example.test',pathname:'/last-car-running/',reload(){reloads.push(true);}},
+  requestAnimationFrame:f=>{next=f;return 1;},
+  addEventListener:(k,f)=>(listeners[k]??=[]).push(f),
+  dispatchEvent(){},
+  devicePixelRatio:1,
+  ResizeObserver:class{observe(){}},
+  localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)},
+  sessionStorage:{getItem:k=>sessStorage.get(k)??null,setItem:(k,v)=>sessStorage.set(k,String(v)),removeItem:k=>sessStorage.delete(k)},
+  matchMedia:()=>({matches:false}),
+  LCRArenas:A,Wreck:W,LCRShows:Shows,
+  LCRCollapse:require(path.join(dist,'collapse.js')),
+ };
+ if(render){
+  win.LCR3D={
+   prepare(){},
+   draw(_g,s,o){draws.push({viewCar:o.viewCar,mode:o.mode,time:s.time,cars:s.cars.length});return {heading:s.cars[o.viewCar??0]?.a||0};}
+  };
+ }
+ if(net)win.LCRNet=net;
+ if(audio)win.LCRAudio={create:()=>audio};
+ win.window=win;win.globalThis=win;
+ const ctxVm=vm.createContext(win);
+ vm.runInContext(source('atlas.js'),ctxVm);
+ vm.runInContext(source('sprint.js'),ctxVm);
+ for(const name of ['motion','airwaves','panel-damage','traffic','race','routes','signal','night','highlight','drivers','tapes','game']){
+  vm.runInContext(source(name+'.js'),ctxVm);
+ }
+ const run=code=>vm.runInContext(code,ctxVm);
+ const key=(k,type='keydown')=>{
+  let stop=false;
+  const e={key:k,repeat:false,target:win.document.activeElement,preventDefault(){},stopImmediatePropagation(){stop=true;}};
+  for(const f of listeners[type]||[]){if(stop)break;f(e);}
+ };
+ const go=(n=1)=>{for(let i=0;i<n;i++){const f=next;next=null;assert.ok(f,'game loop stopped');f(now+=1000/60);}};
+ return {id,run,storage,sessStorage,key,go,draws,reloads,win};
+}
+
+function makeFakeNet(){
+ let lastOpts=null,session=null;
+ const calls={create:0,join:0,start:[],snaps:[],end:[],profiles:[],settings:[],predict:[],sent:[],flushed:0,closed:0};
+ const api={
+  RELAY_URL:'ws://127.0.0.1:4190',
+  get lastOpts(){return lastOpts;},
+  get session(){return session;},
+  calls,
+  createSession(opts){
+   lastOpts=opts;
+   let role=opts.role||null,code=opts.code||null,localId=role==='host'?0:1,token=opts.token||'tok-guest-1';
+   let players=role==='host'?[{peerId:0,seatId:0,name:opts.name||'Host',car:opts.car||0,looks:opts.looks||null,ready:true,connected:true,aiTakeover:false}]:[];
+   let lastSeenEid=0,aiSet=new Set(),guestInputs={},attached=null;
+   session={
+    _setPlayers(list){players=list;},
+    _setAi(id,on){if(on)aiSet.add(id);else aiSet.delete(id);},
+    _setGuestInputs(map){guestInputs=map;},
+    _setLastSeenEid(n){lastSeenEid=n;},
+    _attached(){return attached;},
+    async createRoom(){calls.create++;role='host';code='ABCD';localId=0;return {code};},
+    async joinRoom(c,jo){calls.join++;role='guest';code=c;if(jo?.token)token=jo.token;return {code};},
+    close(){calls.closed++;},
+    tick(){},
+    attachState(s){attached=s;},
+    getRole(){return role;},
+    getCode(){return code;},
+    getToken(){return token;},
+    getLocalId(){return localId;},
+    setLocalId(id){localId=id;},
+    getPlayers(){return players.map(p=>({...p}));},
+    isAiTakeover(id){return aiSet.has(id);},
+    updateHostProfile(p){calls.profiles.push(p);},
+    updateSettings(s){calls.settings.push(s);},
+    sendProfile(p){calls.profiles.push(p);return true;},
+    startMatch(payload){calls.start.push(payload);return payload;},
+    endMatch(payload){calls.end.push(payload);},
+    broadcastSnap(s,meta){calls.snaps.push({time:s.time,tick:meta?.tick,ev:[...(meta?.ev||[])],imp:[...(meta?.imp||[])],dirtyProps:[...(s.dirtyProps||[])]});return {snap:{},lastSentEid:0};},
+    getGuestInputs(){const out={};for(const [k,v] of Object.entries(guestInputs))if(!aiSet.has(Number(k)))out[k]=v;return out;},
+    getGuestAcks(){return {};},
+    sendInput(inp){calls.sent.push(inp);return true;},
+    flushInput(){calls.flushed++;return true;},
+    predictStep(s,inp,dt,po){calls.predict.push({inp:{...inp},dt,send:po?.send});if(s?.cars?.[localId])W.step(s,{[localId]:inp},dt);return calls.predict.length;},
+    reconcile(){return {};},
+    pushRemoteSnap(){},
+    getInterpolatedCars(){return attached?attached.cars.map(c=>({...c})):null;},
+    getErrorOffset(){return {x:0,y:0,remainMs:0};},
+    advanceBlend(){return {x:0,y:0,remainMs:0};},
+    getLastSeenEid(){return lastSeenEid;},
+    getUnackedCount(){return 0;},
+   };
+   return session;
+  }
+ };
+ return api;
+}
+
+test('dist/game.js preserves Build 90 invariants, DOM discipline, modeIds order, and BUILD_NUM',()=>{
+ const game=source('game.js');
+ const html=source('index.html');
+ assert.ok(game.includes("if(mode==='playing'||dirty)"),'render gate preserved verbatim');
+ const idx=game.indexOf('function drawImpactOverlay(');
+ assert.ok(idx>0,'drawImpactOverlay exists');
+ const tail=game.slice(idx);
+ assert.ok(!/^function\s+[a-zA-Z_$]/m.test(tail.slice('function drawImpactOverlay('.length)),'drawImpactOverlay is the very last top-level function');
+ const drawFn=vm.runInNewContext(tail+'; drawImpactOverlay');
+ assert.equal(typeof drawFn,'function','drawImpactOverlay is self-contained');
+ assert.doesNotMatch(game,/innerHTML/);
+ assert.doesNotMatch(game,/querySelector\(/);
+ assert.doesNotMatch(game,/classList\.toggle/);
+ assert.equal((game.match(/querySelectorAll/g)||[]).length,3,'no new querySelectorAll calls added');
+ assert.match(game,/replaceChildren/,'roomRoster uses replaceChildren');
+ assert.match(game,/createElement\('li'\)/,'roomRoster builds li elements');
+ const buildTag=Number((html.match(/BUILD\s+(\d+)/)||[])[1]);
+ const q=mpSetup();
+ assert.equal(q.run('BUILD_NUM'),buildTag,'BUILD_NUM matches HTML build label');
+ const ids=Array.from(q.run('modeIds'));
+ assert.equal(ids.indexOf('friends'),ids.indexOf('campaign')+1,'friends right after campaign');
+ assert.equal(ids.indexOf('moreModes'),ids.indexOf('friends')+1,'moreModes right after friends');
+});
+
+test('?room=XXXX opens #roomPanel pre-filled and invalid codes do not',()=>{
+ const q1=mpSetup({search:'?room=ab9z',net:makeFakeNet()});
+ assert.equal(q1.id('roomPanel').hidden,false);
+ assert.equal(q1.id('roomCodeInput').value,'AB9Z');
+ const q2=mpSetup({search:'?room=bad',net:makeFakeNet()});
+ assert.equal(q2.id('roomPanel').hidden,true);
+});
+
+test('pickSpectateTarget and cycleSpectate prefer surviving humans, fall back to AI, and update #spectatePlate',()=>{
+ const q=mpSetup({net:makeFakeNet()});
+ const s={cars:[{id:0,hp:0,spec:{name:'Tape'}},{id:1,hp:50,rivalName:'Alex',spec:{name:'Tow'}},{id:2,hp:80,rivalName:'BotA',spec:{name:'Van'}},{id:3,hp:60,rivalName:'Sam',spec:{name:'Ice'}}],humans:[0,1,3]};
+ q.run('globalThis._testState='+JSON.stringify(s));
+ assert.equal(q.run('pickSpectateTarget(_testState, 0, [0,1,3], 0)'),1,'prefers surviving human friend');
+ s.cars[1].hp=0;
+ q.run('globalThis._testState='+JSON.stringify(s));
+ assert.equal(q.run('pickSpectateTarget(_testState, 1, [0,1,3], 0)'),3,'picks remaining human friend');
+ s.cars[3].hp=0;
+ q.run('globalThis._testState='+JSON.stringify(s));
+ assert.equal(q.run('pickSpectateTarget(_testState, 3, [0,1,3], 0)'),2,'falls back to surviving AI car');
+
+ q.run('state=_testState;mp.active=true;mp.spectating=true;mp.localId=0;mp.viewCar=2;mp.names={1:"Alex",2:"BotA",3:"Sam"};mode="playing"');
+ _testRevive(q);
+ function _testRevive(h){
+  h.run('state.cars[1].hp=40;state.cars[2].hp=40;state.cars[3].hp=40;');
+  h.run('mp.viewCar=1;updateSpectatePlate()');
+  assert.equal(h.id('spectatePlate').hidden,false);
+  assert.equal(h.id('spectatePlate').textContent,'Wrecked. Watching Alex.');
+  assert.doesNotMatch(h.id('spectatePlate').textContent,/[\/·]/);
+  h.run('cycleSpectate(1)');
+  assert.equal(h.run('mp.viewCar'),2);
+  assert.equal(h.id('spectatePlate').textContent,'Wrecked. Watching BotA.');
+  h.run('cycleSpectate(-1)');
+  assert.equal(h.run('mp.viewCar'),1);
+ }
+});
+
+test('lobby persists driver name (max 12) and token, clamps compact grid to 4, handles mismatch and host leave',async()=>{
+ const net=makeFakeNet();
+ const q=mpSetup({net});
+ q.id('friends').click();
+ assert.equal(q.id('roomPanel').hidden,false);
+ q.id('roomName').value='ABCDEFGHIJKLMNO';
+ q.id('roomName').dispatch('change');
+ assert.equal(q.storage.get('lcr_mp_name'),'ABCDEFGHIJKL');
+
+ q.id('roomSize').value='compact';
+ q.id('roomSize').dispatch('change');
+ assert.equal(q.id('roomGrid').value,'4');
+ assert.equal(q.id('roomGrid').options[1].disabled,true);
+ assert.equal(q.id('roomGrid').options[2].disabled,true);
+ q.id('roomSize').value='full';
+ q.id('roomSize').dispatch('change');
+ assert.equal(q.id('roomGrid').options[1].disabled,false);
+
+ q.id('roomCodeInput').value='xy23';
+ await q.id('roomJoin').onclick();
+ net.lastOpts.onLobby({code:'XY23',role:'guest',localId:1,players:[{seatId:0,name:'Host',car:0,ready:true,connected:true},{seatId:1,name:'ABCDEFGHIJKL',car:0,ready:false,connected:true}],settings:{arena:'mall',size:'full',grid:6,lives:1,skill:'normal'}});
+ assert.equal(q.sessStorage.get('lcr_mp_token_XY23'),'tok-guest-1');
+ assert.equal(q.id('roomRoster').children.length,2);
+
+ net.lastOpts.onMismatch({hostBuild:91,guestBuild:90});
+ assert.equal(q.id('roomStatus').textContent,'Update available. Refresh to join.');
+ assert.equal(q.id('roomRefresh').hidden,false);
+
+ net.lastOpts.onHostLeft({code:'XY23'});
+ assert.equal(q.id('roomStatus').textContent,'Host disconnected.');
+});
+
+test('host creates room, runs duplicate human cars, keeps stepping/broadcasting after death & pause, ends with ranked standings and no career save',async()=>{
+ const net=makeFakeNet();
+ const q=mpSetup({net});
+ q.id('friends').click();
+ q.id('roomName').value='Hostie';
+ await q.id('roomCreate').onclick();
+ assert.equal(q.id('roomCodeDisplay').textContent,'ABCD');
+ net.session._setPlayers([
+  {peerId:0,seatId:0,name:'Hostie',car:0,looks:{paint:'factory',glow:'none',plate:'factory',flame:'factory',horn:'factory'},ready:true,connected:true,aiTakeover:false},
+  {peerId:1,seatId:1,name:'Guesty',car:0,looks:{paint:'bone',glow:'none',plate:'factory',flame:'factory',horn:'factory'},ready:true,connected:true,aiTakeover:false},
+  {peerId:2,seatId:2,name:'BotFriend',car:2,looks:null,ready:true,connected:false,aiTakeover:true},
+ ]);
+ net.session._setAi(2,true);
+ q.id('roomGrid').value='4';
+ q.id('roomStart').click();
+
+ assert.equal(q.run('mp.active'),true);
+ assert.equal(q.run('mode'),'playing');
+ assert.deepEqual(Array.from(q.run('state.humans')),[0,1,2]);
+ assert.equal(q.run('state.cars[0].type'),0,'host car 0');
+ assert.equal(q.run('state.cars[1].type'),0,'duplicate human car 0 allowed');
+ assert.equal(q.run('state.night&&state.panels&&state.shows&&state.matchRules.bounties'),true);
+ assert.equal(q.run('!state.broadcast&&!state.air&&!state.mutators&&!state.perks&&!state.tricks&&!state.assist'),true);
+ assert.equal(net.calls.start.length,1);
+
+ // Eliminate host car while 2 contenders remain: host keeps stepping & broadcasting while spectating.
+ q.run('state.cars[0].hp=0;state.cars[0].returns=0;delete state.cars[0].backAt;');
+ const snapsBefore=net.calls.snaps.length;
+ const timeBefore=q.run('state.time');
+ q.go(6);
+ assert.equal(q.run('mp.spectating'),true);
+ assert.equal(q.run('mp.viewCar'),1,'spectates surviving human friend');
+ assert.equal(q.id('spectatePlate').hidden,false);
+ assert.ok(q.run('state.time')>timeBefore,'host sim keeps stepping while spectating');
+ assert.ok(net.calls.snaps.length>snapsBefore,'host keeps broadcasting 20 Hz snaps while spectating');
+ assert.equal(q.draws.at(-1).viewCar,1,'LCR3D.draw receives viewCar=1');
+
+ // Pause in MP toggles local pause overlay without halting simulation, hides HUD/touch, and nests Settings/Controls cleanly.
+ q.id('pause').click();
+ assert.equal(q.run('mp.paused'),true);
+ assert.equal(q.id('result').hidden,false);
+ assert.equal(q.id('heads').hidden,true);
+ assert.equal(q.id('touch').hidden,true);
+ assert.equal(q.id('spectatePlate').hidden,true);
+ q.id('pauseSettings').click();
+ assert.equal(q.run('mode'),'settings');
+ assert.equal(q.id('result').hidden,true);
+ assert.equal(q.id('pauseTools').hidden,true);
+ assert.equal(q.id('settings').hidden,false);
+ q.id('settingsClose').click();
+ assert.equal(q.run('mode'),'playing');
+ assert.equal(q.run('mp.paused'),true);
+ assert.equal(q.id('result').hidden,false);
+ assert.equal(q.id('pauseTools').hidden,false);
+ assert.equal(q.id('pauseSettings').focused,true);
+ q.id('pauseControls').click();
+ assert.equal(q.run('mode'),'help');
+ assert.equal(q.id('result').hidden,true);
+ q.id('helpClose').click();
+ assert.equal(q.run('mode'),'playing');
+ assert.equal(q.run('mp.paused'),true);
+ assert.equal(q.id('result').hidden,false);
+ assert.equal(q.id('pauseControls').focused,true);
+ const timePaused=q.run('state.time');
+ q.go(4);
+ assert.ok(q.run('state.time')>timePaused,'MP pause does not halt simulation');
+ q.id('pause').click();
+ assert.equal(q.run('mp.paused'),false);
+ assert.equal(q.id('heads').hidden,false);
+ assert.equal(q.id('spectatePlate').hidden,false);
+
+ // Host reconnect callback clears lastWeaponRev for that seat.
+ q.run('mp.lastWeaponRev[1]=5');
+ net.lastOpts.onPeerStatus({seatId:1,status:'reconnected',players:net.session.getPlayers(),player:{name:'Guesty'}});
+ assert.equal(q.run('mp.lastWeaponRev[1]'),undefined);
+
+ // Finish match: only car 1 left.
+ const wrecksBefore=q.run('career.totalWrecks');
+ q.run('state.cars[2].hp=0;state.cars[3].hp=0;');
+ q.go(3);
+ assert.equal(net.calls.end.length,1);
+ assert.equal(net.calls.end[0].winner,1);
+ assert.equal(net.calls.end[0].standings[0].id,1);
+ assert.equal(net.calls.end[0].standings[0].place,1);
+ assert.equal(q.run('mode'),'ended');
+ assert.equal(q.id('mpBackRoom').hidden,false);
+ assert.equal(q.run('career.totalWrecks'),wrecksBefore,'no career stat saves in MP');
+});
+
+test('guest initializes from match:init, consumes events/impacts once, spectates on death, and handles mid-match host leave',async()=>{
+ const net=makeFakeNet();
+ const q=mpSetup({net});
+ q.id('friends').click();
+ q.id('roomCodeInput').value='KRMZ';
+ await q.id('roomJoin').onclick();
+ net.lastOpts.onMatchInit({
+  localId:1,
+  seed:12345,
+  showSeed:67890,
+  settings:{arena:'mall',size:'full',grid:4,lives:1,skill:'normal'},
+  players:[
+   {seatId:0,name:'Hostie',car:0,looks:null},
+   {seatId:1,name:'Guesty',car:3,looks:{paint:'bone',glow:'none',plate:'factory',flame:'factory',horn:'factory'}},
+  ]
+ });
+ assert.equal(q.run('mp.active'),true);
+ assert.equal(q.run('mp.localId'),1);
+ assert.equal(q.run('mp.viewCar'),1);
+ assert.equal(q.run('state.cars[1].type'),3);
+ assert.equal(q.run('state.cars[1].paint'),'#d8cfb8');
+
+ q.go(3);
+ assert.ok(net.calls.predict.length>=1,'guest runs predictStep');
+ assert.equal(q.draws.at(-1).viewCar,1);
+
+ // Multi-tick catch-up loop clears tap-derived one-shot flags after tick 1.
+ net.calls.predict.length=0;
+ q.run('tapFire=true;acc=1/60;stepMpMatch(1/60,{steer:0,gas:0,fire:false,boost:false,drift:false,special:false,freeze:false,shield:false,mine:false,hop:false,rear:false});');
+ assert.equal(net.calls.predict.length,2);
+ assert.equal(net.calls.predict[0].inp.fire,true);
+ assert.equal(net.calls.predict[1].inp.fire,false);
+
+ // Opening pause sends and flushes idleActions immediately.
+ net.calls.sent.length=0;net.calls.flushed=0;
+ q.id('pause').click();
+ q.go(1);
+ assert.equal(net.calls.sent.length,1);
+ assert.equal(net.calls.sent[0].gas,0);
+ assert.equal(net.calls.flushed,1);
+ q.id('pause').click();
+ q.go(1);
+
+ // Events & impacts fire cleanly for localId 1.
+ net.lastOpts.onEvents([{eid:1,type:'repair',car:1,x:100,y:100}]);
+ assert.match(q.id('toast').textContent,/ARMOR RESTORED/);
+ net.lastOpts.onImpacts([{eid:2,by:1,target:2,amount:15,kind:'shot',ko:true,credited:true,dx:1,dy:0}]);
+ assert.equal(q.run('match.kos'),1);
+
+ // Guest car dies -> spectate surviving human host (seat 0).
+ q.run('state.cars[1].hp=0;state.cars[1].returns=0;delete state.cars[1].backAt;state.cars[0].hp=70;');
+ q.go(2);
+ assert.equal(q.run('mp.spectating'),true);
+ assert.equal(q.run('mp.viewCar'),0);
+ assert.equal(q.id('spectatePlate').textContent,'Wrecked. Watching Hostie.');
+
+ // Host leaves mid-match.
+ net.lastOpts.onHostLeft({code:'KRMZ'});
+ assert.equal(q.run('mode'),'ended');
+ assert.equal(q.id('endTitle').textContent,'Host disconnected');
+ assert.equal(q.id('mpBackRoom').hidden,true);
+});
+
+test('solo mode remains unchanged when !mp.active',()=>{
+ const q=mpSetup({net:makeFakeNet()});
+ q.id('start').click();
+ q.go(3);
+ assert.equal(q.run('mp.active'),false);
+ assert.equal(q.run('state.humans'),undefined);
+ assert.equal(q.id('spectatePlate').hidden,true);
+ assert.equal(q.id('mpBackRoom').hidden,true);
+ assert.equal(q.draws.at(-1).viewCar,0);
+});

@@ -71,6 +71,7 @@
 </section>
 <button type="button" id="radio" hidden><i id="radioArt" class="portrait" hidden></i><b id="speaker"></b><span id="line"></span><span id="tip"></span><small>Drive off or press Enter to skip</small></button>
 <div id="tell" role="status" hidden></div>
+<div id="spectatePlate" role="status" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <button id="openMap" hidden type="button" aria-label="Open arena map and pause" title="Arena map · M" aria-controls="mapPanel"></button>
 <section id="mapPanel" aria-labelledby="mapTitle" hidden>
@@ -124,6 +125,7 @@
      <button type="button" id="dailyRun" aria-label="Daily Challenge. Today’s Onslaught"><strong>Daily</strong><span id="dailyTag">Today</span><small id="dailyStrip">Today’s Onslaught</small></button>
      <button type="button" id="shortFuse" class="featured"><strong>Short Fuse</strong><span id="fuseBest">Tag</span><small>Pass the charge by contact. Get clear before zero.</small></button>
      <button type="button" id="campaign" class="featured"><strong>Night Shift Campaign</strong><span>Story</span><small>Five chapters, with a boss at the end.</small></button>
+     <button type="button" id="friends" class="featured"><strong>Friends</strong><span>Room code</span><small>Private room code derby with AI fill.</small></button>
      <button type="button" id="moreModes" aria-expanded="false" aria-controls="extraModes"><strong>More modes</strong><span aria-hidden="true">Race &amp; Convoy </span><small>Combat racing, Convoy, Night Sprint, Explore, Boss Rush and Circuit.</small></button>
      <div id="extraModes" hidden>
       <button type="button" id="bossRush"><strong>Boss Rush</strong><span id="rushBest">3 duels</span><small>Beat the Warden, the Surveyor and Kiln in one life.</small></button>
@@ -190,6 +192,30 @@
   <div id="garage" role="group" aria-label="Choose your car"></div>
  </section>
 </div>
+<section id="roomPanel" class="card roomCard" aria-labelledby="roomTitle" hidden>
+ <div class="roomHead"><h2 id="roomTitle">Friends</h2><button type="button" id="roomClose">Close</button></div>
+ <div class="roomField"><label for="roomName">Driver name</label><input type="text" id="roomName" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Driver"></div>
+ <div class="roomActions">
+  <button type="button" id="roomCreate" class="start">Create room</button>
+  <div class="roomJoinRow"><input type="text" id="roomCodeInput" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" aria-label="Room code"><button type="button" id="roomJoin">Join room</button></div>
+ </div>
+ <p id="roomStatus" role="status"></p>
+ <button type="button" id="roomRefresh" hidden>Refresh</button>
+ <div id="roomLobby" hidden>
+  <div class="roomCodeBar"><span>Room code <strong id="roomCodeDisplay"></strong></span><button type="button" id="roomCopy">Copy Invite Link</button></div>
+  <ul id="roomRoster" aria-label="Room roster"></ul>
+  <p id="roomAiFill"></p>
+  <div class="roomPlayerBar"><button type="button" id="roomReady" aria-pressed="false">Ready</button><button type="button" id="roomLeave">Leave room</button></div>
+  <div id="roomHostControls">
+   <label class="roomOpt roomOptWide"><span>Arena</span><select id="roomArena"><option value="mall">Mall After Midnight</option><option value="fossil">Exit 96: Fossil Falls</option><option value="drivein">Dead Air Drive-In</option><option value="ironworks">Ironworks Scrapyard</option><option value="suburbs">Hillcrest Suburbs</option><option value="pier">Blackwater Pier</option></select></label>
+   <label class="roomOpt"><span>Map size</span><select id="roomSize"><option value="full">Full</option><option value="compact">Compact</option></select></label>
+   <label class="roomOpt"><span>Grid size</span><select id="roomGrid"><option value="4">4 cars</option><option value="6" selected>6 cars</option><option value="8">8 cars</option></select></label>
+   <label class="roomOpt"><span>Lives</span><select id="roomLives"><option value="1">1 life</option><option value="3">3 lives</option></select></label>
+   <label class="roomOpt"><span>Bot skill</span><select id="roomSkill"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select></label>
+  </div>
+  <button type="button" id="roomStart" class="start">Start match</button>
+ </div>
+</section>
 <dialog id="airDesk" aria-labelledby="airTitle" hidden>
  <header class="airBar"><strong id="airTitle">Bad Blood</strong><span>87.3 FM</span><div class="airMeter" aria-hidden="true"></div><button id="airClose" type="button" aria-label="Close Bad Blood">×</button></header>
  <nav class="airTabs" aria-label="Bad Blood">
@@ -268,7 +294,7 @@
  <span id="unlockTask"></span>
 </section>
 <button type="button" id="airPause" class="airStrip" hidden aria-haspopup="dialog"><i></i><span><b id="airPauseHead"></b><small id="airPauseText"></small></span><em>›</em></button>
-<div id="pauseTools" class="pauseTools" hidden><button type="button" id="restartSprint" hidden>Restart sprint</button><button type="button" id="photoMode" hidden>Photo mode</button><button type="button" id="pauseLoadout" hidden>Loadout</button><button type="button" id="pauseSettings">Settings</button><button type="button" id="pauseControls">Controls</button></div><div id="runAgain"><button class="start" type="button" id="again"></button><button type="button" id="nextSprint" hidden>Next course<small id="nextName"></small></button></div><button type="button" id="watchReplay" hidden>Watch replay</button><button type="button" id="copySummary" hidden>Copy summary</button><p id="copyStatus" role="status" hidden></p><button id="back" type="button">Garage</button></section></div>
+<div id="pauseTools" class="pauseTools" hidden><button type="button" id="restartSprint" hidden>Restart sprint</button><button type="button" id="photoMode" hidden>Photo mode</button><button type="button" id="pauseLoadout" hidden>Loadout</button><button type="button" id="pauseSettings">Settings</button><button type="button" id="pauseControls">Controls</button></div><div id="runAgain"><button class="start" type="button" id="again"></button><button type="button" id="nextSprint" hidden>Next course<small id="nextName"></small></button></div><button type="button" id="mpBackRoom" class="start" hidden>Back to room</button><button type="button" id="watchReplay" hidden>Watch replay</button><button type="button" id="copySummary" hidden>Copy summary</button><p id="copyStatus" role="status" hidden></p><button id="back" type="button">Garage</button></section></div>
 <div id="settings" class="scrim settings" hidden>
  <section class="card settingsCard" aria-labelledby="settingsTitle">
   <div class="settingsHead"><h2 id="settingsTitle">Settings</h2><button type="button" id="settingsControls">Controls</button><button type="button" id="settingsClose">Done</button></div>
@@ -421,4 +447,4 @@
  <div class="actions"><button data-input="gas">Gas</button><button data-input="fire">Fire</button><button data-input="boost">Boost</button><button data-input="reverse" aria-label="Brake and reverse">Brake</button><button data-input="special" aria-label="Use special move">Special</button></div>
 </section>
 </main><script defer src="arenas.js?v=90"></script><script defer src="shows.js?v=90"></script><script defer src="signal.js?v=90"></script><script defer src="night.js?v=90"></script><script defer src="collapse.js?v=90"></script><script defer src="dynamics.js?v=90"></script><script defer src="impact.js?v=90"></script><script defer src="motion.js?v=90"></script><script defer src="world.js?v=90"></script><script defer src="sky.js?v=90"></script><script async onerror="window.LCRMaterials=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="materials.js?v=59"></script>
-<script async onerror="window.LCREffects=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="effects.js?v=59"></script><script defer src="sectors.js?v=90"></script><script defer src="roadgl.js?v=90"></script><script async onerror="window.LCRPropModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="prop-models.js?v=61"></script><script async onerror="window.LCRYardModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="yard-models.js?v=61"></script><script async onerror="window.LCRCombatModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="combat-models.js?v=71.1"></script><script async fetchpriority="low" onerror="window.LCRSignalModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="signal-models.js?v=76"></script><script async fetchpriority="low" onerror="window.LCRLandmarkModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="landmark-models.js?v=87"></script><script defer src="landmarks.js?v=90"></script><script defer src="landmark-meshes.js?v=59"></script><script defer src="props.js?v=90"></script><script defer src="streets.js?v=90"></script><script defer src="dressing.js?v=90"></script><script defer src="show-fx.js?v=90"></script><script defer src="stunts.js?v=90"></script><script defer src="collapse-fx.js?v=90"></script><script defer src="scene3d.js?v=90"></script><script defer src="sound.js?v=90"></script><script defer src="atlas.js?v=90"></script><script defer src="sprint.js?v=90"></script><script defer src="airwaves.js?v=90"></script><script defer src="panel-damage.js?v=90"></script><script defer src="traffic.js?v=90"></script><script defer src="traffic-fx.js?v=90"></script><script defer src="race.js?v=90"></script><script defer src="routes.js?v=90"></script><script defer src="drivers.js?v=90"></script><script defer src="tapes.js?v=90"></script><script defer src="highlight.js?v=90"></script><script defer src="game.js?v=90"></script></body></html>
+<script async onerror="window.LCREffects=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="effects.js?v=59"></script><script defer src="sectors.js?v=90"></script><script defer src="roadgl.js?v=90"></script><script async onerror="window.LCRPropModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="prop-models.js?v=61"></script><script async onerror="window.LCRYardModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="yard-models.js?v=61"></script><script async onerror="window.LCRCombatModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="combat-models.js?v=71.1"></script><script async fetchpriority="low" onerror="window.LCRSignalModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="signal-models.js?v=76"></script><script async fetchpriority="low" onerror="window.LCRLandmarkModels=0" onload="window.LCRRoad&&window.LCRRoad.syncAssets&&window.LCRRoad.syncAssets()" src="landmark-models.js?v=87"></script><script defer src="landmarks.js?v=90"></script><script defer src="landmark-meshes.js?v=59"></script><script defer src="props.js?v=90"></script><script defer src="streets.js?v=90"></script><script defer src="dressing.js?v=90"></script><script defer src="show-fx.js?v=90"></script><script defer src="stunts.js?v=90"></script><script defer src="collapse-fx.js?v=90"></script><script defer src="scene3d.js?v=90"></script><script defer src="sound.js?v=90"></script><script defer src="atlas.js?v=90"></script><script defer src="sprint.js?v=90"></script><script defer src="airwaves.js?v=90"></script><script defer src="panel-damage.js?v=90"></script><script defer src="traffic.js?v=90"></script><script defer src="traffic-fx.js?v=90"></script><script defer src="race.js?v=90"></script><script defer src="routes.js?v=90"></script><script defer src="drivers.js?v=90"></script><script defer src="tapes.js?v=90"></script><script defer src="highlight.js?v=90"></script><script defer src="net.js?v=90"></script><script defer src="game.js?v=90"></script></body></html>

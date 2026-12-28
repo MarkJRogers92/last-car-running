@@ -1,0 +1,607 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const W = require('../dist/world.js');
+const Net = require('../dist/net.js');
+
+/**
+ * Minimal in-process relay implementing the exact wire contract of
+ * relay/room.js and relay/dev-relay.cjs with zero TCP sockets.
+ */
+function createMemoryRelay() {
+  const rooms = new Map();
+  let seq = 0;
+
+  function makeSocketPair(room, peerId, role, code) {
+    const serverListeners = { message: [], close: [] };
+    const clientListeners = { open: [], message: [], close: [], error: [] };
+    const emit = (map, type, ev) => {
+      for (const fn of map[type].slice()) fn(ev);
+    };
+
+    const clientWs = {
+      readyState: 1, // OPEN
+      addEventListener(type, fn) {
+        if (clientListeners[type]) clientListeners[type].push(fn);
+      },
+      removeEventListener(type, fn) {
+        const list = clientListeners[type];
+        if (!list) return;
+        const idx = list.indexOf(fn);
+        if (idx >= 0) list.splice(idx, 1);
+      },
+      send(raw) {
+        if (clientWs.readyState !== 1) return;
+        emit(serverListeners, 'message', { data: raw });
+      },
+      close(closeCode = 1000, reason = '') {
+        if (clientWs.readyState === 3) return;
+        clientWs.readyState = 3;
+        emit(serverListeners, 'close', { code: closeCode, reason });
+        emit(clientListeners, 'close', { code: closeCode, reason, wasClean: true });
+      },
+    };
+
+    const peer = {
+      peerId,
+      role,
+      code,
+      closed: false,
+      sendToClient(obj) {
+        if (peer.closed || clientWs.readyState !== 1) return;
+        emit(clientListeners, 'message', { data: JSON.stringify(obj) });
+      },
+      closeFromServer(closeCode = 1000, reason = '') {
+        if (peer.closed) return;
+        peer.closed = true;
+        clientWs.readyState = 3;
+        emit(clientListeners, 'close', { code: closeCode, reason, wasClean: true });
+      },
+    };
+
+    serverListeners.message.push((ev) => {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch { return; }
+      if (role === 'guest') {
+        const host = room.get(0);
+        if (host && !host.closed) host.sendToClient({ from: peerId, m: msg });
+      } else if (role === 'host') {
+        if (!msg || typeof msg !== 'object' || msg.m === undefined) return;
+        const to = msg.to;
+        if (to === undefined || to === null || to === '*') {
+          for (const p of room.values()) {
+            if (p.role === 'guest' && !p.closed) p.sendToClient(msg.m);
+          }
+        } else {
+          const target = room.get(Number(to));
+          if (target && target.role === 'guest' && !target.closed) target.sendToClient(msg.m);
+        }
+      }
+    });
+
+    serverListeners.close.push(() => {
+      if (peer.closed) return;
+      peer.closed = true;
+      room.delete(peerId);
+      if (role === 'host') {
+        for (const g of Array.from(room.values())) {
+          if (g.role !== 'guest' || g.closed) continue;
+          g.sendToClient({ sys: 'host_left' });
+          g.closeFromServer(4000, 'Host disconnected');
+          room.delete(g.peerId);
+        }
+        rooms.delete(code);
+      } else {
+        const host = room.get(0);
+        if (host && !host.closed) host.sendToClient({ sys: 'peer_leave', peerId });
+      }
+    });
+
+    // Deliver open + welcome synchronously via microtask so listeners attach cleanly.
+    queueMicrotask(() => {
+      if (clientWs.readyState !== 1) return;
+      emit(clientListeners, 'open', {});
+      peer.sendToClient({ sys: 'welcome', peerId, role, code });
+      if (role === 'guest') {
+        const host = room.get(0);
+        if (host && !host.closed) host.sendToClient({ sys: 'peer_join', peerId });
+      }
+    });
+
+    return { clientWs, peer };
+  }
+
+  return {
+    createRoom() {
+      const code = `RM${String(++seq).padStart(2, '2')}`;
+      return { code };
+    },
+    connect({ code, role }) {
+      const upper = String(code || '').toUpperCase();
+      if (role === 'create') {
+        const room = rooms.get(upper) || new Map();
+        if (room.has(0)) throw new Error('Room already has host');
+        rooms.set(upper, room);
+        const { clientWs, peer } = makeSocketPair(room, 0, 'host', upper);
+        room.set(0, peer);
+        return clientWs;
+      }
+      if (role === 'join') {
+        const room = rooms.get(upper);
+        const host = room && room.get(0);
+        if (!host || host.closed) {
+          const fakeClosed = {
+            readyState: 3,
+            addEventListener(type, fn) {
+              if (type === 'close') queueMicrotask(() => fn({ code: 4004, reason: 'No active host', wasClean: true }));
+            },
+            removeEventListener() {},
+            send() {},
+            close() {},
+          };
+          return fakeClosed;
+        }
+        let peerId = -1;
+        for (let id = 1; id <= 3; id++) {
+          if (!room.has(id)) { peerId = id; break; }
+        }
+        if (peerId === -1) {
+          return {
+            readyState: 3,
+            addEventListener(type, fn) {
+              if (type === 'close') queueMicrotask(() => fn({ code: 4001, reason: 'Room full', wasClean: true }));
+            },
+            removeEventListener() {},
+            send() {},
+            close() {},
+          };
+        }
+        const { clientWs, peer } = makeSocketPair(room, peerId, 'guest', upper);
+        room.set(peerId, peer);
+        return clientWs;
+      }
+      throw new Error(`Unknown role: ${role}`);
+    },
+  };
+}
+
+async function flushMicrotasks(turns = 6) {
+  for (let i = 0; i < turns; i++) await new Promise((r) => queueMicrotask(r));
+}
+
+test('generic future-field round-trip preserves overcharge, reattaches spec, and rounds floats', () => {
+  const src = W.create(0, 'mall', 'classic', 'full');
+  src.humans = [0, 1];
+  src.night = { wrecks: [{ x: 10, y: 20, a: 0.5, type: 0 }], collapsed: ['west'] };
+  src.panels = true;
+  src.shows = { seed: 99, next: 12, rest: 40, count: 1 };
+  src.show = { kind: 'bowl', from: 1, at: 5, x: 100, y: 200, r: 64 };
+  W.setupMatch(src, 6, 3, true);
+
+  src.cars[0].overcharge = 4.25;
+  src.cars[0].futureFlag = 'build-95';
+  src.cars[0].x = 123.4567;
+  src.cars[0].y = -45.6789;
+  src.cars[0].vx = 12.344;
+  src.cars[0].vy = -0.001;
+  src.cars[0].z = 1.236;
+  src.cars[0].vz = 9.876;
+  src.cars[0].a = 1.5708;
+  src.cars[0].av = 0.336;
+  src.cars[0].boost = 88.888;
+  src.cars[0].energy = 44.444;
+  src.cars[0].hp = 91.119;
+  src.hulks.push({ x: 300, y: 400, z: 0, a: 1.2, type: 2 });
+
+  const encodedCar = Net.encodeCar(src.cars[0]);
+  assert.equal(encodedCar.spec, undefined);
+  assert.equal(encodedCar.overcharge, 4.25);
+  assert.equal(encodedCar.futureFlag, 'build-95');
+  assert.equal(encodedCar.x, 123.46);
+  assert.equal(encodedCar.y, -45.68);
+  assert.equal(encodedCar.vx, 12.34);
+  assert.ok(Object.is(encodedCar.vy, 0));
+  assert.equal(encodedCar.z, 1.24);
+  assert.equal(encodedCar.vz, 9.88);
+  assert.equal(encodedCar.a, 1.57);
+  assert.equal(encodedCar.av, 0.34);
+  assert.equal(encodedCar.boost, 88.89);
+  assert.equal(encodedCar.energy, 44.44);
+  assert.equal(encodedCar.hp, 91.12);
+
+  const decodedCar = Net.decodeCar(encodedCar, W.GARAGE);
+  assert.equal(decodedCar.spec, W.GARAGE[src.cars[0].type]);
+  assert.equal(decodedCar.overcharge, 4.25);
+
+  const snap = Net.encodeSnap(src, { tick: 7, ack: 3, lastSentEid: 0 });
+  const dst = W.create(0, 'mall', 'classic', 'full');
+  dst.humans = [0, 1];
+  W.setupMatch(dst, 6, 3, true);
+
+  Net.applySnap(dst, snap, W.GARAGE);
+
+  assert.equal(dst.cars[0].overcharge, 4.25);
+  assert.equal(dst.cars[0].futureFlag, 'build-95');
+  assert.equal(dst.cars[0].spec, W.GARAGE[dst.cars[0].type]);
+  assert.equal(dst.cars[0].x, 123.46);
+  assert.equal(dst.hulks.length, 1);
+  assert.deepEqual(dst.night.collapsed, ['west']);
+  assert.equal(dst.panels, true);
+  assert.deepEqual(dst.shows, { seed: 99, next: 12, rest: 40, count: 1 });
+  assert.deepEqual(dst.show, { kind: 'bowl', from: 1, at: 5, x: 100, y: 200, r: 64 });
+});
+
+test('dirty prop delta sends only damaged crate and strips static matchRules spots/fresh and car spec', () => {
+  const host = W.create(0, 'mall', 'classic', 'full');
+  host.humans = [0, 1];
+  W.setupMatch(host, 6, 3, true);
+  assert.ok(host.props.length > 50, 'full mall map should have many static props');
+
+  const crateIdx = host.props.findIndex((p) => p.kind === 'crate');
+  assert.ok(crateIdx >= 0);
+  W.hitProp(host, host.props[crateIdx], 5, 0, 0);
+
+  const snap = Net.encodeSnap(host, { tick: 1, ack: 0, lastSentEid: 0 });
+  assert.equal(snap.props.length, 1);
+  assert.equal(snap.props[0].i, crateIdx);
+  assert.equal(snap.props[0].hp, host.props[crateIdx].hp);
+  assert.equal(snap.props[0].broken, false);
+  assert.equal(snap.rules.spots, undefined);
+  assert.equal(snap.rules.fresh, undefined);
+  for (const c of snap.cars) assert.equal(c.spec, undefined);
+
+  const guest = W.create(0, 'mall', 'classic', 'full');
+  guest.humans = [0, 1];
+  W.setupMatch(guest, 6, 3, true);
+  const propsRef = guest.props;
+  const spotsRef = guest.matchRules.spots;
+  const freshRef = guest.matchRules.fresh;
+
+  Net.applySnap(guest, snap, W.GARAGE);
+  assert.equal(guest.props, propsRef);
+  assert.equal(guest.matchRules.spots, spotsRef);
+  assert.equal(guest.matchRules.fresh, freshRef);
+  assert.equal(guest.props[crateIdx].hp, host.props[crateIdx].hp);
+  assert.equal(guest.props[crateIdx].broken, false);
+
+  // Breaking the crate updates broken + brokenAt
+  host.time = 12.5;
+  W.hitProp(host, host.props[crateIdx], 999, 0, 0);
+  const snap2 = Net.encodeSnap(host, { tick: 2, ack: 1, lastSentEid: 0 });
+  Net.applySnap(guest, snap2, W.GARAGE);
+  assert.equal(guest.props, propsRef);
+  assert.equal(guest.props[crateIdx].broken, true);
+  assert.equal(guest.props[crateIdx].brokenAt, 12.5);
+  // Empty zones/strikes/metalDebris arrays must encode and clear stale guest entries
+  const emptyHost = W.create(0, 'mall', 'classic', 'compact');
+  emptyHost.humans = [0, 1];
+  emptyHost.zones = [];
+  emptyHost.strikes = [];
+  emptyHost.metalDebris = [];
+  const emptySnap = Net.encodeSnap(emptyHost, { tick: 3, ack: 1, lastSentEid: 0 });
+  assert.deepEqual(emptySnap.zones, []);
+  assert.deepEqual(emptySnap.strikes, []);
+  assert.deepEqual(emptySnap.metalDebris, []);
+  const staleGuest = W.create(0, 'mall', 'classic', 'compact');
+  staleGuest.zones = [{ x: 1, y: 2, r: 30 }];
+  staleGuest.strikes = [{ x: 1, y: 2, at: 5 }];
+  staleGuest.metalDebris = [{ x: 1, y: 2 }];
+  Net.applySnap(staleGuest, emptySnap, W.GARAGE);
+  assert.deepEqual(staleGuest.zones, []);
+  assert.deepEqual(staleGuest.strikes, []);
+  assert.deepEqual(staleGuest.metalDebris, []);
+});
+
+test('build-version mismatch rejects guest without adding to roster and fires onMismatch', async () => {
+  const relay = createMemoryRelay();
+  let mismatchPayload = null;
+  let lobbyUpdates = 0;
+
+  const host = Net.createSession({
+    relay,
+    build: 91,
+    name: 'Host',
+    car: 0,
+    onLobby() { lobbyUpdates++; },
+  });
+  const { code } = await host.createRoom();
+  await flushMicrotasks();
+
+  const guest = Net.createSession({
+    relay,
+    build: 90,
+    name: 'OldGuest',
+    car: 1,
+    token: 'old-tok',
+    onMismatch(info) { mismatchPayload = info; },
+  });
+  await guest.joinRoom(code);
+  await flushMicrotasks();
+
+  assert.deepEqual(mismatchPayload, { hostBuild: 91, guestBuild: 90 });
+  assert.equal(host.getPlayers().length, 1);
+  assert.equal(host.getPlayers()[0].peerId, 0);
+  assert.equal(lobbyUpdates, 0);
+
+  guest.close();
+  await flushMicrotasks();
+  assert.equal(host.getPlayers().length, 1);
+  host.close();
+});
+
+test('guest disconnect triggers AI takeover, token reconnect within 15s restores control, and expiry after 15s locks AI', async () => {
+  const relay = createMemoryRelay();
+  let clock = 1000;
+  const now = () => clock;
+  const statuses = [];
+
+  const host = Net.createSession({
+    relay,
+    now,
+    build: 90,
+    name: 'Host',
+    car: 0,
+    onPeerStatus(info) { statuses.push({ peerId: info.peerId, seatId: info.seatId, status: info.status }); },
+  });
+  const { code } = await host.createRoom();
+  await flushMicrotasks();
+
+  const g1 = Net.createSession({
+    relay,
+    now,
+    build: 90,
+    name: 'Guest1',
+    car: 1,
+    token: 'tok-guest-1',
+  });
+  await g1.joinRoom(code);
+  await flushMicrotasks();
+
+  assert.equal(host.getPlayers().length, 2);
+  host.startMatch({ seed: 413, arena: 'mall', size: 'compact', gridCount: 4, returns: 1, skill: 'normal', humans: [0, 1] });
+  await flushMicrotasks();
+
+  // Mid-match disconnect -> immediate AI takeover
+  g1.close();
+  await flushMicrotasks();
+  let seat1 = host.getPlayers().find((p) => p.seatId === 1);
+  assert.ok(seat1);
+  assert.equal(seat1.connected, false);
+  assert.equal(seat1.aiTakeover, true);
+  assert.equal(host.isAiTakeover(1), true);
+
+  // Wrong token cannot reclaim seat 1
+  const impostor = Net.createSession({
+    relay,
+    now,
+    build: 90,
+    name: 'Impostor',
+    car: 2,
+    token: 'wrong-token',
+  });
+  await impostor.joinRoom(code);
+  await flushMicrotasks();
+  assert.equal(host.isAiTakeover(1), true);
+  impostor.close();
+  await flushMicrotasks();
+
+  // Reconnect with matching token at +5s restores human control
+  clock += 5000;
+  const g1Re = Net.createSession({
+    relay,
+    now,
+    build: 90,
+    name: 'Guest1',
+    car: 1,
+    token: 'tok-guest-1',
+  });
+  await g1Re.joinRoom(code);
+  await flushMicrotasks();
+  seat1 = host.getPlayers().find((p) => p.seatId === 1);
+  assert.equal(seat1.connected, true);
+  assert.equal(seat1.aiTakeover, false);
+  assert.equal(host.isAiTakeover(1), false);
+  assert.equal(g1Re.getLocalId(), 1);
+
+  // Disconnect again and advance past +15s window -> token cleared, seat stays AI permanently
+  g1Re.close();
+  await flushMicrotasks();
+  assert.equal(host.isAiTakeover(1), true);
+
+  clock += 15000;
+  const g1Late = Net.createSession({
+    relay,
+    now,
+    build: 90,
+    name: 'Guest1',
+    car: 1,
+    token: 'tok-guest-1',
+  });
+  await g1Late.joinRoom(code);
+  await flushMicrotasks();
+  seat1 = host.getPlayers().find((p) => p.seatId === 1);
+  assert.equal(seat1.connected, false);
+  assert.equal(seat1.aiTakeover, true);
+  assert.equal(host.isAiTakeover(1), true);
+  assert.ok(statuses.some((e) => e.status === 'ai_takeover'));
+  assert.ok(statuses.some((e) => e.status === 'reconnected'));
+  assert.ok(statuses.some((e) => e.status === 'expired'));
+
+  g1Late.close();
+  host.close();
+});
+
+test('rollback/replay converges via W.step(), blends 20-unit error, snaps 90-unit error, interpolates remotes, and dedupes eids', () => {
+  let clock = 0;
+  const now = () => clock;
+  const seenEvents = [];
+  const seenImpacts = [];
+
+  const guest = Net.createSession({
+    now,
+    build: 90,
+    world: W,
+    onEvents(evs) { seenEvents.push(...evs); },
+    onImpacts(imps) { seenImpacts.push(...imps); },
+  });
+  guest.setLocalId(1);
+
+  // Build matching authoritative & guest states with clear lane for car 1
+  const hostState = W.create(0, 'mall', 'classic', 'compact');
+  hostState.humans = [0, 1];
+  hostState.props = [];
+  hostState.cars[1].x = 900;
+  hostState.cars[1].y = 465;
+  hostState.cars[1].a = 0;
+  hostState.cars[1].vx = 0;
+  hostState.cars[1].vy = 0;
+
+  const guestState = W.create(0, 'mall', 'classic', 'compact');
+  guestState.humans = [0, 1];
+  guestState.props = [];
+  guestState.cars[1].x = 900;
+  guestState.cars[1].y = 465;
+  guestState.cars[1].a = 0;
+  guestState.cars[1].vx = 0;
+  guestState.cars[1].vy = 0;
+
+  // Step host for 2 ticks with gas:1; guest predicts 4 ticks with gas:1
+  const driveIn = { gas: 1, steer: 0 };
+  for (let i = 0; i < 2; i++) W.step(hostState, { 0: {}, 1: driveIn }, 1 / 60);
+  for (let i = 0; i < 4; i++) guest.predictStep(guestState, driveIn, 1 / 60, { send: false });
+
+  // First baseline snap (primes hasSnapped + eid=1,2)
+  hostState.events = [{ type: 'fire', car: 0, x: 1, y: 2, eid: 1 }];
+  const baseImp = [{ target: 2, by: 0, amount: 4, eid: 2 }];
+  const snap1 = Net.encodeSnap(hostState, { tick: 2, ack: 2, lastSentEid: 0, imp: baseImp });
+  const r1 = guest.reconcile(guestState, snap1);
+  assert.equal(r1.snapped, false);
+  assert.equal(r1.replayed, 2);
+  assert.deepEqual(seenEvents.map((e) => e.eid), [1]);
+  assert.deepEqual(seenImpacts.map((i) => i.eid), [2]);
+
+  // Reconcile with +20 unit offset on host & duplicate eid 1,2 plus new eid 3
+  const expectedBeforeOffset = guestState.cars[1].x;
+  hostState.cars[1].x += 20;
+  hostState.events.push({ type: 'fire', car: 1, x: 3, y: 4, eid: 3 });
+  clock = 50;
+  const snap2 = Net.encodeSnap(hostState, { tick: 4, ack: 2, lastSentEid: 0, imp: [{ target: 2, by: 0, amount: 4, eid: 2 }] });
+  const r2 = guest.reconcile(guestState, snap2);
+  assert.equal(r2.snapped, false);
+  assert.ok(r2.error > 15 && r2.error < 25, `expected ~20 unit error, got ${r2.error}`);
+  assert.ok(r2.blend.x < -15 && r2.blend.x > -25, `expected ~-20 blend offset, got ${r2.blend.x}`);
+  assert.ok(Math.abs(guestState.cars[1].x - (expectedBeforeOffset + 20)) < 1, 'guest state should converge to authoritative + replayed pose');
+  // Duplicate eids 1 & 2 suppressed; only eid 3 fires
+  assert.deepEqual(seenEvents.map((e) => e.eid), [1, 3]);
+  assert.deepEqual(seenImpacts.map((i) => i.eid), [2]);
+
+  // Blend decays smoothly over 80 ms
+  clock = 90; // +40 ms into 80 ms blend
+  const midBlend = guest.getErrorOffset();
+  assert.ok(Math.abs(midBlend.x - r2.blend.x * 0.5) < 0.5, `expected ~half blend at 40ms, got ${midBlend.x}`);
+  clock = 130; // +80 ms -> fully blended
+  assert.equal(guest.getErrorOffset().x, 0);
+
+  // Offset +90 units snaps immediately
+  hostState.cars[1].x += 90;
+  const snap3 = Net.encodeSnap(hostState, { tick: 6, ack: 2, lastSentEid: 3 });
+  const r3 = guest.reconcile(guestState, snap3);
+  assert.equal(r3.snapped, true);
+  assert.equal(r3.blend.x, 0);
+  assert.equal(guest.getErrorOffset().x, 0);
+
+  // Remote interpolation buffer (3 snapshots, 90 ms delay, snap > 250 units)
+  const interpGuest = Net.createSession({ now, build: 90, world: W, interpDelayMs: 90, snapThreshold: 250 });
+  const makeRemoteSnap = (x, time) => {
+    const s = W.create(0, 'mall', 'classic', 'compact');
+    s.humans = [0, 1];
+    s.time = time;
+    s.cars[0].x = x;
+    return Net.encodeSnap(s, { tick: Math.round(time * 60), ack: 0, lastSentEid: 0 });
+  };
+  clock = 1000;
+  interpGuest.pushRemoteSnap(makeRemoteSnap(100, 0));
+  clock = 1050;
+  interpGuest.pushRemoteSnap(makeRemoteSnap(200, 0.05));
+  clock = 1100;
+  interpGuest.pushRemoteSnap(makeRemoteSnap(250, 0.1));
+  // At now=1115, targetTime = 1115 - 90 = 1025 -> halfway between 1000 (x=100) and 1050 (x=200)
+  const lerpCars = interpGuest.getInterpolatedCars(1115);
+  assert.ok(Math.abs(lerpCars[0].x - 150) < 0.01, `expected interpolated x=150, got ${lerpCars[0].x}`);
+
+  // Displacement > 250 units snaps immediately instead of lerping
+  clock = 1150;
+  interpGuest.pushRemoteSnap(makeRemoteSnap(600, 0.15)); // 250 -> 600 (+350 > 250)
+  const snapCars = interpGuest.getInterpolatedCars(1215); // targetTime = 1125 between 1100 (250) and 1150 (600)
+  assert.equal(snapCars[0].x, 600);
+});
+
+test('input throttle sends ~20 Hz steady, flushes discrete button edge immediately, and caps at 30 msgs/sec', async () => {
+  const relay = createMemoryRelay();
+  let clock = 0;
+  const now = () => clock;
+  const received = [];
+
+  const host = Net.createSession({
+    relay,
+    now,
+    build: 90,
+    onInput(peerId, msg) { received.push({ t: clock, peerId, ...msg }); },
+  });
+  const { code } = await host.createRoom();
+  await flushMicrotasks();
+
+  const guest = Net.createSession({ relay, now, build: 90, token: 'throttle-tok' });
+  await guest.joinRoom(code);
+  await flushMicrotasks();
+
+  // 60 steady steering updates across 1 second
+  for (let i = 0; i < 60; i++) {
+    clock = (i * 1000) / 60;
+    guest.sendInput({ gas: 1, steer: i % 2 ? 1 : -1 });
+  }
+  await flushMicrotasks();
+  assert.ok(received.length >= 19 && received.length <= 21, `expected ~20 steady msgs/sec, got ${received.length}`);
+
+  // Discrete button edge flushes immediately (10 ms after prior steady send)
+  received.length = 0;
+  clock = 2000;
+  guest.sendInput({ gas: 1, steer: 0 });
+  await flushMicrotasks();
+  assert.equal(received.length, 1);
+
+  clock = 2010;
+  guest.sendInput({ gas: 1, steer: 0, fire: true });
+  await flushMicrotasks();
+  assert.equal(received.length, 2, 'discrete fire edge should flush immediately');
+  assert.equal(received[1].input.fire, true);
+
+  // Falling discrete edge clears immediately too
+  clock = 2020;
+  guest.sendInput({ gas: 1, steer: 0, fire: false });
+  await flushMicrotasks();
+  assert.equal(received.length, 3, 'falling discrete edge should flush immediately');
+  assert.equal(received[2].input.fire, false);
+
+  // Explicit flushInput bypasses steady interval for idle clear (respecting 30 Hz cap)
+  clock = 2030;
+  guest.sendInput({ gas: 0, steer: 0, fire: false });
+  guest.flushInput();
+  await flushMicrotasks();
+  assert.equal(received.length, 4, 'flushInput should send idle state immediately');
+  assert.equal(received[3].input.gas, 0);
+
+  // Spam 60 discrete button toggles across 1 second -> hard cap <= 30 msgs/sec
+  received.length = 0;
+  clock = 4000;
+  for (let i = 0; i < 60; i++) {
+    clock = 4000 + (i * 1000) / 60;
+    guest.sendInput({ gas: 1, steer: 0, fire: i % 2 === 0 });
+  }
+  await flushMicrotasks();
+  assert.ok(received.length <= 30, `expected hard cap <= 30 msgs/sec, got ${received.length}`);
+
+  guest.close();
+  host.close();
+});

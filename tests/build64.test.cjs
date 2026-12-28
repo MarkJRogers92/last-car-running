@@ -2,7 +2,7 @@
 // Build 64: Roadside Sign — every way to play is a line on the sign, and the fonts travel with the game.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {setup,source}=require('./game-harness.cjs');
-const headlines=['start','onslaught','dailyRun','shortFuse','campaign'],extra=['bossRush','sprint','explore','circuit','combatRace','rivalRace','convoy','raid'];
+const headlines=['start','onslaught','dailyRun','shortFuse','campaign','friends'],extra=['bossRush','sprint','explore','circuit','combatRace','rivalRace','convoy','raid'];
 const modes=[...headlines,...extra],lines=[...headlines,'moreModes',...extra];
 const freshPad=()=>({axes:[0,0,0,0],buttons:Array.from({length:16},()=>({pressed:false,value:0}))});
 const lit=q=>q.run('modeIds[modeIds.map($).indexOf(document.activeElement)]')||'';
@@ -17,17 +17,22 @@ test('all thirteen modes are on the same sign once, with a description and an in
  }
  assert.doesNotMatch(html,/More ways to play|modesOpen/);
  // Night Sprint's line waits for its script, so ask the running game which lines show.
- const q=setup();q.go();assert.equal(q.run('modeButtons().length'),6);
+ const q=setup();q.go();assert.equal(q.run('modeButtons().length'),7);
  assert.equal(q.id('extraModes').hidden,true);assert.equal(q.id('moreModes').attrs['aria-expanded'],'false');
- q.id('moreModes').click();assert.equal(q.run('modeButtons().length'),14);
+ q.id('moreModes').click();assert.equal(q.run('modeButtons().length'),15);
  assert.equal(q.id('extraModes').hidden,false);assert.equal(q.id('moreModes').attrs['aria-expanded'],'true');
- assert.equal(q.run('modeButtons().filter(b=>b!==$("moreModes")).length'),13);
+ assert.equal(q.run('modeButtons().filter(b=>b!==$("moreModes")).length'),14);
 });
 
 test('every mode starts from the sign and comes back to its line',()=>{
  const started={start:'!state.onslaught&&!state.explore&&!state.daily&&!runList',onslaught:'state.onslaught&&!state.rush&&!state.daily',bossRush:'!!state.rush',shortFuse:'!!state.fuse',sprint:'!!state.sprint',explore:'state.explore&&!state.sprint',circuit:'runList===circuit',campaign:'runList===campaign',dailyRun:'!!state.daily',combatRace:'!!state.race&&state.cars.length===4',rivalRace:'!!state.race&&state.cars.length===2',convoy:'!!state.convoy&&!state.convoy.attack',raid:'!!state.convoy&&state.convoy.attack'};
  for(const id of modes){
   const q=setup({focus:true});q.go();if(extra.includes(id))q.id('moreModes').click();q.id(id).onclick();
+  if(id==='friends'){
+   assert.equal(q.run('mode'),'garage',id);assert.equal(q.id('roomPanel').hidden,false,id);
+   q.run('closeRoomPanel()');assert.equal(q.id('roomPanel').hidden,true,id);assert.equal(lit(q),id);
+   continue;
+  }
   assert.equal(q.run('mode'),'playing',id);assert.equal(q.run(started[id]),true,id);
   q.run('returnToGarage()');assert.equal(q.run('mode'),'garage');assert.equal(lit(q),id);
   assert.equal(q.id('extraModes').hidden,!extra.includes(id));
@@ -37,13 +42,13 @@ test('every mode starts from the sign and comes back to its line',()=>{
 test('the up and down arrows walk the sign, wrap round, and skip what compact maps cannot play',()=>{
  const q=setup({focus:true});q.go();q.run('document.activeElement=null');
  const walk=(key,n)=>Array.from({length:n},()=>{q.key(key);return lit(q);});
- assert.deepEqual(walk('ArrowDown',7),[...headlines,'moreModes','start']);
+ assert.deepEqual(walk('ArrowDown',8),[...headlines,'moreModes','start']);
  assert.deepEqual(walk('ArrowUp',1),['moreModes']);q.key('Enter');
  assert.deepEqual(walk('ArrowDown',9),[...extra,'start']);
- assert.deepEqual(walk('ArrowDown',14),[...lines.slice(1),'start']);
+ assert.deepEqual(walk('ArrowDown',15),[...lines.slice(1),'start']);
  assert.deepEqual(walk('ArrowUp',6),['raid','convoy','rivalRace','combatRace','circuit','explore']);
  q.id('sizeButton').onclick();q.id('start').focus();
- assert.deepEqual(walk('ArrowDown',8),['onslaught','dailyRun','shortFuse','campaign','moreModes','bossRush','circuit','start']);
+ assert.deepEqual(walk('ArrowDown',9),['onslaught','dailyRun','shortFuse','campaign','friends','moreModes','bossRush','circuit','start']);
  q.key('Escape');assert.equal(lit(q),'moreModes');assert.equal(q.id('extraModes').hidden,true);
  q.id('looksOpen').onclick();const before=lit(q);q.key('ArrowDown');assert.equal(lit(q),before,'the sign keeps still behind Customize');
  q.key('Escape');assert.equal(q.run('looksOpen'),false,'Escape leaves Customize');
@@ -60,7 +65,7 @@ test('a controller walks the sign with either stick, plays with A and steps away
  flick(1,-1);assert.equal(lit(q),'moreModes');press(0);flick(1,1);assert.equal(lit(q),'bossRush');
  press(1);assert.equal(lit(q),'moreModes');assert.equal(q.id('extraModes').hidden,true);
  assert.equal(q.run('prefs.skill'),'normal');
- flick(1,-1);flick(1,-1);flick(1,-1);assert.equal(lit(q),'dailyRun');
+ flick(1,-1);flick(1,-1);flick(1,-1);flick(1,-1);assert.equal(lit(q),'dailyRun');
  pad.buttons[0].pressed=true;q.go(4);
  assert.equal(q.run('!!state.daily&&mode==="playing"'),true);assert.equal(q.run('input().fire'),false,'the press that chose it does not fire');
 });

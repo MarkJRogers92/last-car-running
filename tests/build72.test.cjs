@@ -17,9 +17,9 @@ function player(prefs={},controller=null){
 test('the sign highlights four modes and matches the keyboard and controller order',()=>{
  const html=source('index.html'),bill=html.slice(html.indexOf('id="bill"'),html.indexOf('<section id="looks"'));
  const rows=[...bill.matchAll(/<button [^>]*id="([^"]+)"[^>]*><strong>/g)];
- const order=[...modes.slice(0,5),'moreModes',...modes.slice(5)];
+ const order=[...modes.slice(0,5),'friends','moreModes',...modes.slice(5)];
  assert.deepEqual(rows.map(m=>m[1]),order);
- assert.deepEqual(rows.filter(m=>m[0].includes('featured')||m[1]==='start').map(m=>m[1]),['start','onslaught','shortFuse','campaign']);
+ assert.deepEqual(rows.filter(m=>m[0].includes('featured')||m[1]==='start').map(m=>m[1]),['start','onslaught','shortFuse','campaign','friends']);
  const tables=html.slice(html.indexOf('id="helpControls"'),html.indexOf('id="helpKit"')).match(/<tbody>[^]*?<\/tbody>/g);
  assert.deepEqual(tables.map(t=>t.match(/scope="row"/g).length),[5,17]);
  assert.match(tables[1],/High beams<\/th><td><kbd>L<\/kbd>/);
