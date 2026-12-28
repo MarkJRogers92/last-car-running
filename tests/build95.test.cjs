@@ -271,14 +271,15 @@ test('old times on ground that now rolls make way, and what they unlocked stays'
  assert.equal(again.run('feats.sprint.have(career)'),3,'counted once');
 });
 
-test('a saved Fossil Falls route keeps its gates but not a time from the flat',()=>{
+test('a saved Fossil Falls route keeps its gates through both terrain changes',()=>{
  const s=arena(),p=s.cars[0],start={x:p.x,y:p.y,deck:-1},code=['LCR1','fossil',...S.courses.fossil.points.map(q=>[q[0],q[1],-1].map(n=>n.toString(36)).join(','))].join('.');
  const best={car:0,splits:[60,120,180,240,300,360]};
  const store=data=>{const m=new Map([['lcr-route-v1-fossil-0',JSON.stringify(data)]]);return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};};
  const read=data=>Routes.library(store(data),W.GARAGE.length).read(s,start,0);
- const old=read({code,best}),now=read({code,best,ground:95});
+ const old=read({code,best}),hills=read({code,best,ground:95}),now=read({code,best,ground:97});
  if(!old)assert.fail('the route still opens');
- assert.equal(old.points.length,6);assert.equal(old.best,null);assert.equal(now.best.splits.at(-1),360);
+ assert.equal(old.points.length,6);assert.equal(old.best,null);
+ assert.deepEqual(hills.points,old.points);assert.equal(hills.best,null);assert.equal(now.best.splits.at(-1),360);
 });
 
 test('a browser without WebGL still draws the hills and the roads over them',()=>{

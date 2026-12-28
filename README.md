@@ -4,6 +4,17 @@ Take on up to eleven opponents across seven arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 97 · Room to chase
+
+The big jumps stay. The roads between them give you more time on the ground to line up a shot.
+
+- **Dead Air Drive-In** keeps the big dunes at each end of the north bypass. Use boost to jump the smaller ones in the middle.
+- **Fossil Falls** has gentler bends around the rim. The west climb, quarry and first northeast crest still launch a fast car.
+- **Ironworks Scrapyard** has more level streets between the slag heaps. Both big jumps on the south road still flank the ramp.
+- **Hillcrest Suburbs** keeps its high neighborhoods and East Valley jump. The side streets ease into the climbs.
+
+The cars handle as before. Sprint, race and custom route times start over on these four maps. Saved routes, wins and unlocks stay.
+
 ## Build 96 · A closer look
 
 A pass over how everything looks. Nothing about play changes.

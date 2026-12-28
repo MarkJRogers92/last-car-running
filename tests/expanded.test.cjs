@@ -75,6 +75,8 @@ for(const id of Object.keys(stages)){
   s.cars.length=2;
   Object.assign(p,{x:b.x-55*Math.cos(a),y:b.y-55*Math.sin(a),a,deck:0,z:b.rise,roadZ:b.rise});
   Object.assign(t,{x:b.x,y:b.y,vx:0,vy:0,alt:6,cool:5});
+  ground(s,t);
+  assert.equal(t.z,0,'the rival is on the street beneath the bridge');
   assert.equal(W.lockOn(s,p),null);
   drive(s,5,{fire:true});
   assert.equal(t.hp,t.maxHp);assert.equal(p.hp,p.maxHp);
