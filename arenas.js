@@ -17,6 +17,28 @@ const layouts={
 };
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const boxDistance=(x,y,p)=>Math.hypot(x-clamp(x,p.x,p.x+p.w),y-clamp(y,p.y,p.y+p.h));
+// Ease a diagonal into the streets at either end with a circular arc tangent
+// to both. Leave junctions and square street corners in place.
+function bends({pts,width},roads){
+ const path=pts.slice(0,2);
+ for(let i=2;i<pts.length-2;i+=2){
+  const x=pts[i],y=pts[i+1],a=x-pts[i-2],b=y-pts[i-1],c=pts[i+2]-x,d=pts[i+3]-y;
+  const turn=Math.atan2(a*d-b*c,a*c+b*d),angle=Math.abs(turn),incoming=Math.hypot(a,b),short=Math.min(incoming,Math.hypot(c,d));
+  const fork=roads.some(q=>q.pts!==pts&&(q.pts[0]===x&&q.pts[1]===y||q.pts.at(-2)===x&&q.pts.at(-1)===y));
+  if(fork||angle<.08||angle>1.48){path.push(x,y);continue;}
+  const tan=Math.tan(angle/2),cut=Math.min(.42*short,540*tan),r=cut/tan;
+  // Keep the inside radius large enough for the kerb and gutter.
+  if(r<width/2+15){path.push(x,y);continue;}
+  const u=a/incoming,v=b/incoming,side=Math.sign(turn);
+  const cx=x-u*cut-v*r*side,cy=y-v*cut+u*r*side;
+  const steps=Math.ceil(angle/.10);
+  for(let j=0;j<=steps;j++){
+   const t=turn*j/steps,cos=Math.cos(t),sin=Math.sin(t);
+   path.push(cx+r*side*(v*cos+u*sin),cy-r*side*(u*cos-v*sin));
+  }
+ }
+ return path.concat(pts.slice(-2));
+}
 function setup(s,arena,round=0){
  const cfg=layouts[arena], [left,top,right,bottom]=cfg.bounds;
  s.bounds={left,top,right,bottom,width:right-left,height:bottom-top};
@@ -91,6 +113,7 @@ function setup(s,arena,round=0){
  const apron=(x,y,w,h)=>(s.aprons??=[]).push({x,y,w,h});
  const land=ground(arena);if(land)s.hills.push({kind:'land',x:land.x,y:land.y,w:land.w,h:land.h,land});
  cfg.build({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,pad,link,start,hazard,plateau,slope,setpiece,airliner,apron});
+ if(land)for(const r of s.roads)if(r.pts.length>4)r.pts=bends(r,s.roads);
  // Low roadside structures are separate from the permanent buildings. Each
  // footprint is also used for shots, rams, navigation and the pause map.
  for(const [visual,x,y,w,h] of breakables[arena]){
@@ -754,14 +777,41 @@ const sheltered=(s,x,y,z)=>roofs(s).some(r=>x>r[0]&&y>r[1]&&x<r[2]&&y<r[3]&&z<r[
 // drawn surface uses the same two, so nothing floats or sinks. The slope runs
 // smoothly from corner to corner, so a car does not rock over the grid.
 const grounds=new Map();
+// Subdivide each row and column using a cubic B-spline. Keep the ends
+// of level stretches fixed so pads and bridge abutments stay flat.
+function refine(z,nx,ny){
+ const w=nx*2-1,h=ny*2-1,out=new Float32Array(w*h);
+ function fill(start,step,n){
+  let prev=0;
+  for(let j=0,k=start;j<n;j++,k+=2*step){
+   const a=out[k],next=j+1<n?out[k+2*step]-a:0;
+   if(prev&&next)out[k]+=(next-prev)/8;
+   if(j+1<n){
+    // Ease the midpoint towards the level end of a transition.
+    const startFlat=prev===0,endFlat=j+2===n||out[k+4*step]===out[k+2*step];
+    out[k+step]=a+next*(startFlat===endFlat?.5:startFlat?.375:.625);
+   }
+   prev=next;
+  }
+ }
+ for(let j=0;j<ny;j++){
+  for(let i=0;i<nx;i++)out[2*j*w+i*2]=z[j*nx+i];
+  fill(2*j*w,1,nx);
+ }
+ for(let i=0;i<w;i++)fill(i,w,ny);
+ return out;
+}
 function ground(arena){
  if(grounds.has(arena))return grounds.get(arena);
  const q=Land?.[arena];let land=null;
  if(q){
-  const raw=atob(q.data),{nx,ny,cell}=q,z=new Float32Array(nx*ny),gx=new Float32Array(nx*ny),gy=new Float32Array(nx*ny);
-  for(let i=0;i<z.length;i++)z[i]=(raw.charCodeAt(2*i)+256*raw.charCodeAt(2*i+1))*q.unit;
+  const raw=atob(q.data),z0=new Float32Array(q.nx*q.ny);
+  for(let i=0;i<z0.length;i++)z0[i]=(raw.charCodeAt(2*i)+256*raw.charCodeAt(2*i+1))*q.unit;
+  const nx=q.nx*2-1,ny=q.ny*2-1,cell=q.cell/2,z=refine(z0,q.nx,q.ny);
+  // Keep the original five metres on either side for measuring slopes.
+  const gx=new Float32Array(nx*ny),gy=new Float32Array(nx*ny);
   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
-   const k=j*nx+i,l=i?k-1:k,r=i<nx-1?k+1:k,t=j?k-nx:k,b=j<ny-1?k+nx:k;
+   const k=j*nx+i,l=k-Math.min(i,2),r=k+Math.min(nx-1-i,2),t=k-nx*Math.min(j,2),b=k+nx*Math.min(ny-1-j,2);
    gx[k]=(z[r]-z[l])/(cell*(r-l));gy[k]=(z[b]-z[t])/(cell*(b-t)/nx);
   }
   land={x:q.x,y:q.y,w:(nx-1)*cell,h:(ny-1)*cell,cell,nx,ny,z,gx,gy};
