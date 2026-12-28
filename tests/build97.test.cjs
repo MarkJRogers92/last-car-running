@@ -43,6 +43,11 @@ function drive(id,x,y,end,boostAt){
 }
 
 test('the north bypass keeps its two end jumps and boost brings back the middle jumps',()=>{
+ const s=W.create(0,'drivein','explore','full');
+ // The middle pair still rises above the valley and blocks a shot across it.
+ const z=x=>A.terrainAt(s,x,-1450).z;
+ assert.ok(z(2300)>180&&z(3150)>150);
+ assert.ok(A.crest(s,2050,-1450,z(2050),2550,-1450,z(2550)));
  const run=x=>drive('drivein',5590,-1450,-4050,x);
  const plain=run();
  assert.equal(plain.length,2);

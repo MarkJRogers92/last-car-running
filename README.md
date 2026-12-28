@@ -6,7 +6,7 @@ Take on up to eleven opponents across seven arenas. Be the last car running.
 
 ## Build 97 · Room to chase
 
-The big jumps stay. The roads between them give you more time on the ground to line up a shot.
+The big jumps stay. Broader, rounder crests between them give you more time on the ground to line up a shot.
 
 - **Dead Air Drive-In** keeps the big dunes at each end of the north bypass. Use boost to jump the smaller ones in the middle.
 - **Fossil Falls** has gentler bends around the rim. The west climb, quarry and first northeast crest still launch a fast car.
