@@ -49,7 +49,7 @@ const PLAN={fossil:{margin:900,steep:.44,passes:60,
  level:s=>[...steady(s),[2440,240,700,460],[-830,200,190,540]]},
 // Dunes across a long desert strip. They run north to south, so the two fast
 // bypasses and the main street cross one after another.
-drivein:{margin:900,steep:.44,passes:48,
+drivein:{margin:900,steep:.44,passes:40,
  ridges:[
   // Main street.
   [-2890,180,-2830,760,560,225],[-1060,250,-1010,700,540,230,CLIMB],[2270,250,2330,690,520,215],[4430,220,4490,650,600,250,CLIMB],
