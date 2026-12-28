@@ -7,7 +7,7 @@ else root.LCRNet = api;
 'use strict';
 
 // Update once after deploying relay/ via `wrangler deploy`.
-const PROD_RELAY_URL = 'wss://last-car-running-relay.workers.dev';
+const PROD_RELAY_URL = 'wss://lcr-relay.lastcar.workers.dev';
 const isLocalHost = !!(root && root.location && (root.location.hostname === 'localhost' || root.location.hostname === '127.0.0.1'));
 const RELAY_URL = isLocalHost ? 'ws://127.0.0.1:4190' : PROD_RELAY_URL;
 

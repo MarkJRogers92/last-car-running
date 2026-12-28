@@ -44,6 +44,8 @@ https://lcr-relay.<your-subdomain>.workers.dev
 
 ## 3. Point `dist/net.js` at Your Deployed Relay (Once)
 
+Done in Build 100: the relay runs at `lcr-relay.lastcar.workers.dev`. Repeat this only if that address changes.
+
 Open `dist/net.js` and update `PROD_RELAY_URL` near the top to your `wss://` Worker URL:
 
 ```js
@@ -56,6 +58,6 @@ Commit and publish `dist/` as usual. Because `relay/` only handles room codes an
 
 ## 4. Cloudflare Free-Tier Headroom
 
-- **Included free limits:** 100,000 Worker/DO requests/day and 1,000,000 Durable Object WebSocket messages/day (with WebSocket hibernation keeping idle/between-message memory off the clock).
-- **Real-world 3-friend usage:** 20 Hz snapshots + ~20 Hz inputs per guest is ~80–120 relayed WebSocket messages/sec (~72,000–108,000 messages per 15-minute match), leaving roughly **~8+ hours/day** of active 3-player play within the free tier.
+- **Included free limits:** 100,000 Durable Object requests a day. Twenty messages into the relay count as one request, and messages out are free, so that is about 2,000,000 messages a day ([Cloudflare pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)).
+- **Measured use:** about 38 messages a second with two players and 115 with four. That is roughly **14 hours a day** for two players or **nearly 5 hours** for four, shared by every room.
 - **Zero surprise bills:** Cloudflare Workers Free enforces a hard daily cap rather than charging overages unless you explicitly upgrade to a paid Workers plan.
