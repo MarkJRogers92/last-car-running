@@ -49,12 +49,13 @@ const PLAN={fossil:{margin:900,steep:.44,passes:60,
  level:s=>[...steady(s),[2440,240,700,460],[-830,200,190,540]]},
 // Dunes across a long desert strip. They run north to south, so the two fast
 // bypasses and the main street cross one after another.
-drivein:{margin:900,steep:.44,passes:40,
+drivein:{margin:900,steep:.44,passes:40,crown:.15,
  ridges:[
   // Main street.
   [-2890,180,-2830,760,560,225],[-1060,250,-1010,700,540,230,CLIMB],[2270,250,2330,690,520,215],[4430,220,4490,650,600,250,CLIMB],
-  // West and east rims.
-  [-4240,-420,-3880,-390,640,225,CLIMB],[-4240,1000,-3880,1040,620,235,CLIMB],[-4200,2040,-3900,2070,520,165,CLIMB],
+  // Tighter dunes along the west rim leave room for the side streets.
+  // The first crests before the junction between the motel and pool.
+  [-4240,-670,-3880,-640,640,225,SIDE_STREET],[-4240,1000,-3880,1040,620,235,SIDE_STREET],[-4200,2040,-3900,2070,520,165,SIDE_STREET],
   [5400,-760,5790,-720,640,230,CLIMB],[5400,960,5790,1000,640,235,CLIMB],[5440,2060,5760,2090,480,150,CLIMB],
   // The northern bypass. Keep the end jumps high. Boost to jump the middle dunes.
   [-3620,-1640,-3580,-1270,600,215],[-960,-1640,-900,-1250,560,215,CLIMB],[420,-1640,480,-1250,560,205,BOOST],
@@ -77,7 +78,9 @@ drivein:{margin:900,steep:.44,passes:40,
  level:s=>[...steady(s),[-325,185,90,560]]},
 // Three hilltop neighborhoods over a valley. A top is a box with a height and
 // a long foot; the ridges cross the streets on it and between.
-suburbs:{margin:900,steep:.42,passes:48,
+// The tight gaps between houses and gates need the whole street to
+// settle with the yards. Only the stunt crests keep their original line.
+suburbs:{margin:900,steep:.42,passes:48,crown:0,
  tops:[[-2350,-1800,1550,850,760,105],[1450,-1900,2200,850,900,205],[-2500,1950,1000,600,640,130]],
  ridges:[
   // Maple Strip and East Valley.
@@ -203,21 +206,20 @@ function make(id){
   }
   lanes.push(...road);
   for(let i=0;i<n;i++){
-   if(hold[i]>=0)continue;
    const x=X(i),y=Y(i);
-   let near=width/2+160,a,b;
+   let near=width/2+160,a,b,u,v;
    for(const t of road){
     const dx=x-t.x,dy=y-t.y,k=clamp(dx*t.u+dy*t.v,0,t.len),d=Math.hypot(dx-t.u*k,dy-t.v*k);
-    if(d<near){near=d;a=t.x+t.u*k;b=t.y+t.v*k;}
+    if(d<near){near=d;a=t.x+t.u*k;b=t.y+t.v*k;u=t.u;v=t.v;}
    }
    if(a===undefined)continue;
    const f=1-ease((near-width/2-10)/150);
-   if(f>0)(ties[i]??=[]).push({x:a,y:b,f,w:f*f/(1+near/90)});
+   if(f>0)(ties[i]??=[]).push({x:a,y:b,u,v,d:near,r:width/2,f,w:f*f/(1+near/90)});
   }
  }
  // Blend crossing roads and fade to the natural hillside beyond the kerb.
  const bank=(a,k)=>{
-  if(!ties[k])return 0;
+  if(hold[k]>=0||!ties[k])return 0;
   let w=0,sum=0,most=0;
   for(const t of ties[k]){
    w+=t.w;sum+=t.w*sample(a,t.x,t.y);most=Math.max(most,t.f);
@@ -250,6 +252,62 @@ function make(id){
   }
  }
  limit(plan.steep*.9);
+ // A gentler limit across each road than along it. Keep the full grade
+ // where a road climbs, then fade back to the natural slope in the verge.
+ const base=z.slice(),links=[],flex=new Float64Array(n),anchor=new Float64Array(n);
+ for(let k=0;k<n;k++){
+  if(hold[k]>=0){flex[k]=owner[k]<floors.length||all[owner[k]].fixed?0:1;continue;}
+  flex[k]=1;
+  for(const t of ties[k]||[]){
+   const dx=-t.v*CELL,dy=t.u*CELL;
+   const lean=Math.abs(sample(base,t.x+dx,t.y+dy)-sample(base,t.x-dx,t.y-dy))/(2*CELL);
+   // Pull a gently banked centre line back towards its original profile.
+   // Hold the inner five metres of a high stunt ridge more firmly, unless
+   // it is the bank itself that is steep.
+   anchor[k]=Math.max(anchor[k],(plan.crown??.2)*(1-ease((t.d-20)/70))*(1-ease((lean-.065)/.13)));
+   flex[k]=Math.min(flex[k],1-jump[k]*ease((base[k]-55)/65)*(1-ease((t.d-50)/90))*(1-ease((lean-.24)/.08)));
+  }
+ }
+ for(let j=1;j<ny-1;j++)for(let k=j*nx+1;k<(j+1)*nx-1;k++){
+  for(const [q,dx,dy] of [[k+1,1,0],[k+nx,0,1],[k+nx+1,1,1],[k+nx-1,-1,1]]){
+   if(!flex[k]&&!flex[q]||hold[k]>=0&&owner[k]===owner[q])continue;
+   let rise=plan.steep*.92*Math.hypot(dx,dy);
+   for(const t of ties[k]||[]){
+    const along=dx*t.u+dy*t.v,across=dy*t.u-dx*t.v;
+    const d=Math.hypot(X(k)-t.x-t.v*across*CELL/2,Y(k)-t.y+t.u*across*CELL/2);
+    const bank=.064+.45*ease((d-t.r+25)/117);
+    rise=Math.min(rise,Math.abs(along)*plan.steep+Math.abs(across)*bank);
+   }
+   links.push({k,q,max:rise*CELL,share:flex[k]/(flex[k]+flex[q])});
+  }
+ }
+ // Cut into the hill and fill the low side together. Allow a yard to
+ // move as one slab, except where it touches water or a bridge.
+ for(let pass=0;pass<80;pass++){
+  for(let i=0;i<links.length;i++){
+   const {k,q,max,share}=links[pass%2?links.length-1-i:i],diff=z[q]-z[k];
+   if(Math.abs(diff)<=max)continue;
+   const move=(diff-Math.sign(diff)*max)*1.23;
+   z[k]+=move*share;z[q]-=move*(1-share);
+  }
+  for(let k=0;k<n;k++)z[k]+=anchor[k]*(base[k]-z[k]);
+  rings.forEach(({under},i)=>{
+   if(!under.length)return;
+   let sum=0,n=0;
+   for(const k of under)if(z[k]!==hold[k]){sum+=z[k]-hold[k];n++;}
+   if(n)all[i].z=clamp(all[i].z+sum/n*.5,0,all[i].most);
+   for(const k of under)z[k]=hold[k]=all[i].z;
+  });
+ }
+ // Round the shoulders by smoothing the change in height, not the original
+ // terrain. That leaves the crowns and landing slopes of the jumps intact.
+ const shift=new Float64Array(n);
+ for(let pass=0;pass<3;pass++){
+  for(let k=0;k<n;k++)shift[k]=z[k]-base[k];
+  for(let j=1;j<ny-1;j++)for(let k=j*nx+1;k<(j+1)*nx-1;k++)if(hold[k]<0){
+   z[k]+=.16*(.55+.45*flex[k])*change(shift,k);
+  }
+ }
  // The ground far outside runs out flat, where the painted distance begins.
  for(let i=0;i<n;i++){const x=X(i),y=Y(i),e=Math.min(x-x0,y-y0,x0+(nx-1)*CELL-x,y0+(ny-1)*CELL-y);z[i]=Math.max(0,z[i]*ease(e/520));}
  const data=Buffer.alloc(n*2);

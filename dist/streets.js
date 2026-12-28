@@ -374,7 +374,7 @@ function beads(s){
  return list;
 }
 // Crossings, stop lines, arrows, manholes and patched tarmac.
-function markings(s){
+function markings(s,terrain=s){
  const out=[],where=s.arena||'mall',town=['mall','suburbs','pier','airport'].includes(where),all=root.LCRProps?.runs(s)||[];
  const height=(x,y)=>{const t=root.LCRArenas?.terrainAt?.(s,x,y);return !t?0:t.hill?.kind==='slope'?null:t.z;};
  const busy=[...s.pads,...s.portals,...s.pickups.map(q=>({x:q.x,y:q.y,r:44}))];
@@ -399,6 +399,12 @@ function markings(s){
     if([-.7,0,.7].some(j=>covered(c-14*d,j*p.r)||covered(c+34*d,j*p.r)))continue;
     const [x,y]=at(c,0,0),z=height(x,y);
     if(z===null||height(...at(c+d*60,0,0).slice(0,2))!==z)continue;
+    // The baked street is still flat here. Consult the real hill so a row
+    // of bright crossings doesn't run up the face of a steep climb.
+    if(town&&root.LCRArenas?.rolling?.(terrain)){
+     const {gx,gy}=root.LCRArenas.terrainAt(terrain,x,y);
+     if(Math.hypot(gx,gy)>.18)continue;
+    }
     done.push(c);
     const quads=[];
     if(town&&!busy.some(t=>Math.hypot(t.x-x,t.y-y)<(t.r||80)+30)){
@@ -554,7 +560,7 @@ function prepare(s){
   layout={key:s.mapName,lamps:lamps(s),lanes:lanes(s),meshes:s.structures.map(placed)};
  }
 }
-function pavement({s,face,visible,group}){
+function pavement({s,terrain,face,visible,group}){
  const lot=s.arena==='drivein',park=s.arena==='fossil',iron=s.arena==='ironworks',sub=s.arena==='suburbs',trim=sub?'#d9be8c':iron?'#e89c5e':lot?'#ffb66a':park?'#cbc598':'#c49eb9';
  const runs=lanes(s);
  const stoneColor=sub?'#8d909c':iron?'#7d675a':lot?'#a98672':'#8b8494';
@@ -569,7 +575,7 @@ function pavement({s,face,visible,group}){
   for(const run of runs)if(visible(run.a,run.b,run.r+48))paint(run);
   return;
  }
- for(const m of markings(s))group(m.a,m.b,m.r,()=>{for(const q of m.quads)face(q.pts,q.c,1,false,q.k);});
+ for(const m of markings(s,terrain))group(m.a,m.b,m.r,()=>{for(const q of m.quads)face(q.pts,q.c,1,false,q.k);});
  // Store consecutive pieces in short runs for the frustum test.
  for(let i=0;i<runs.length;){
   const {a,b}=runs[i],start=i;
@@ -585,7 +591,7 @@ function pavement({s,face,visible,group}){
 const pieces=new WeakMap();
 // Yards, rock and woods that follow the slope they stand on.
 const leans=new Set(['stone','forest','pine','cliff','yard','scrap','containers']);
-function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,skin=()=>{},quiet=false,obstructs=()=>false,item,shade,calm=false,fallenMesh,steam,lay}){
+function draw({s,terrain,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,skin=()=>{},quiet=false,obstructs=()=>false,item,shade,calm=false,fallenMesh,steam,lay}){
  const fixed=!!group;
  const park=s.arena==='fossil',lot=s.arena==='drivein',iron=s.arena==='ironworks',sub=s.arena==='suburbs',pier=s.arena==='pier',air=s.arena==='airport',mall=!park&&!lot&&!iron&&!sub&&!pier&&!air;
  const rand=(n)=>((Math.imul(n,1664525)+1013904223)>>>0)/4294967296;
@@ -2325,7 +2331,7 @@ function draw({s,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardw
  // view. Water, animated lights and destructible shutters stay live.
  if(fixed){
   for(const h of s.hills||[])group(h.x+h.w/2,h.y+h.h/2,Math.hypot(h.w,h.h)/2+160,()=>drawHill(h));
-  pavement({s,face,visible,group});
+  pavement({s,terrain,face,visible,group});
   for(const p of s.props){
    if(!p.style||p.style==='lake'||p.style==='pool'||p.style==='slag'||p.style==='water'||p.feature==='shutter')continue;
    const model=root.LCRProps?.standin(s,p);

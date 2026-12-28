@@ -4,6 +4,12 @@ Take on up to eleven opponents across seven arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 99 · Hold the line
+
+The straights past Press Hall, Bone Quarry and West Yard lean less. The shoulders blend into the hills, and the steep climb through East Valley has fewer painted crossings. In Hood view you can see the landing as the car comes over the crest.
+
+The big jumps stay. On the Drive-In’s north bypass, head west through the gold Overdrive pickup and boost over the two middle dunes. Your times and unlocks carry over.
+
 ## Build 98 · Smoother bends
 
 Follow the curve past Sunset Motel or take the climb through Pine Ridge. The kerbs and lane markings now sweep around the bends. A finer surface smooths the crests and dips in the Drive-In, Fossil Falls, Ironworks and Hillcrest.
