@@ -442,13 +442,22 @@ function lanes(s){
  const runs=[];
  for(const {width,pts} of s.roads)for(let j=0;j<pts.length-2;j+=2){
   const [x,y,a,b]=pts.slice(j,j+4),len=Math.hypot(a-x,b-y);
-  runs.push({x,y,len,r:width/2,u:(a-x)/len,v:(b-y)/len});
+  const u=(a-x)/len,v=(b-y)/len,prev=j?runs.at(-1):null;
+  const seg={x,y,len,r:width/2,u,v,start:0,chain:runs.length};
+  // At a bend the two kerbs share the same end points. Intersect the
+  // offset lines along the angle bisector so the outside edge can't split.
+  const dot=prev?prev.u*u+prev.v*v:0;
+  if(dot>.99){
+   prev.end=seg.begin=[-(prev.v+v)/(1+dot),(prev.u+u)/(1+dot)];
+   seg.chain=prev.chain;seg.start=prev.start+prev.len;
+  }
+  runs.push(seg);
  }
  const pieces=[];
  for(const seg of runs){
   const {x,y,len,r,u,v}=seg;
   const open=(a,b)=>!runs.some(t=>{
-   if(t===seg)return false;
+   if(t.chain===seg.chain)return false;
    const dx=a-t.x,dy=b-t.y,along=dx*t.u+dy*t.v;
    return along>=-1&&along<=t.len+1&&Math.abs(dx*t.v-dy*t.u)<t.r;
   });
@@ -457,9 +466,22 @@ function lanes(s){
    const hInfo=s.hills?.length&&root.LCRArenas?.terrainAt?root.LCRArenas.terrainAt(s,a,b):null;
    if(hInfo?.hill?.kind==='slope')continue;
    const hz=hInfo?hInfo.z:0;
-   const point=(i,j,h)=>[a+u*i-v*j,b+v*i+u*j,h+hz];
+   const point=(i,j,h)=>{
+    const t=(k+w/2+i)/len;
+    const dx=(seg.begin?.[0]??-v)*(1-t)+(seg.end?.[0]??-v)*t;
+    const dy=(seg.begin?.[1]??u)*(1-t)+(seg.end?.[1]??u)*t;
+    return [a+u*i+dx*j,b+v*i+dy*j,h+hz];
+   };
    const line=(i,j,l,d,z)=>[point(i,j,z),point(i+l,j,z),point(i+l,j+d,z),point(i,j+d,z)];
-   const strip=[],shade=[],stone=[];
+   const strip=[],shade=[],stone=[],dashes=[];
+   // Carry the paint spacing around an arc, clipping a dash at each join.
+   const paint=(out,offset,size,j,d,z)=>{
+    const start=seg.start+k;
+    for(let at=offset-start%88;at<w;at+=88){
+     const from=Math.max(0,at),to=Math.min(w,at+size);
+     if(to>from)out.push(line(from-w/2,j,to-from,d,z));
+    }
+   };
    for(const d of [-1,1]){
     const e=r*d,clear=t=>open(a+u*t-v*e,b+v*t+u*e);
     // The kerb runs right up to a junction and stops there.
@@ -473,10 +495,13 @@ function lanes(s){
      if(root.LCRProps?.PAVED[s.arena||'mall'])stone.push([line(from,e+1.4*d,long,6*d,.12),line(from,e-5*d,long,3.6*d,.11)]);
      i=n;
     }
-    if(r>128&&clear(0))strip.push(line(-w/2,e-10*d,18,3*d,.14));
+    if(r>128&&clear(0))paint(strip,0,18,e-10*d,3*d,.14);
    }
-   const dash=open(a,b)&&w>=38&&!root.LCRAirfield?.roadKind(s,r*2)?line(-17,-1.45,34,2.9,.15):null;
-   pieces.push({a,b,r,strip,shade,dash,stone});
+   if(open(a,b)&&!root.LCRAirfield?.roadKind(s,r*2)){
+    if(seg.begin||seg.end)paint(dashes,27,34,-1.45,2.9,.15);
+    else if(w>=38)dashes.push(line(-17,-1.45,34,2.9,.15));
+   }
+   pieces.push({a,b,r,strip,shade,dashes,stone});
   }
  }
  gridCache.set(s,pieces);return pieces;
@@ -533,12 +558,12 @@ function pavement({s,face,visible,group}){
  const lot=s.arena==='drivein',park=s.arena==='fossil',iron=s.arena==='ironworks',sub=s.arena==='suburbs',trim=sub?'#d9be8c':iron?'#e89c5e':lot?'#ffb66a':park?'#cbc598':'#c49eb9';
  const runs=lanes(s);
  const stoneColor=sub?'#8d909c':iron?'#7d675a':lot?'#a98672':'#8b8494';
- function paint({strip,shade,dash,stone}){
+ function paint({strip,shade,dashes,stone}){
   // Full detail is baked once; the plain canvas keeps the painted edge.
   if(group&&stone.length)for(const [kerb,gutter] of stone){face(kerb,stoneColor,1.12,false,.94);face(gutter,'#0a0b12',1,true,.42);}
   else for(const q of shade)face(q,'#101925',1,true,.38);
   if(!group||!stone.length)for(const q of strip)face(q,trim,1,true,.47);
-  if(dash)face(dash,sub?'#ffcf70':iron?'#ff9c42':lot?'#ffcb6a':park?'#bac6b5':'#8dcddd',1,true,.56);
+  for(const dash of dashes)face(dash,sub?'#ffcf70':iron?'#ff9c42':lot?'#ffcb6a':park?'#bac6b5':'#8dcddd',1,true,.56);
  }
  if(!group){
   for(const run of runs)if(visible(run.a,run.b,run.r+48))paint(run);

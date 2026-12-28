@@ -18,8 +18,8 @@ const spans=s=>s.bridges.map(b=>b.vertical?[b.x-310,b.y-b.reach-190,620,2*b.reac
 // Spread the secondary ridges over a longer approach and round their
 // summits. Stunt ridges retain the original narrow crest and full height.
 const ROLL={width:1.22,height:.50},CLIMB={width:1.20,height:.70};
-const SIDE_STREET={width:1.10,height:.82},DUNE_PAIR={width:1.15,height:.72};
-const PLAN={fossil:{margin:900,steep:.44,
+const SIDE_STREET={width:1.10,height:.82},DUNE_PAIR={width:1.15,height:.72,jump:true},BOOST={...CLIMB,jump:true};
+const PLAN={fossil:{margin:900,steep:.44,passes:60,
  // A line from a to b, how far its foot reaches, its height and an optional rounded profile.
  ridges:[
   // West road: a long climb with the crest over the main road.
@@ -49,7 +49,7 @@ const PLAN={fossil:{margin:900,steep:.44,
  level:s=>[...steady(s),[2440,240,700,460],[-830,200,190,540]]},
 // Dunes across a long desert strip. They run north to south, so the two fast
 // bypasses and the main street cross one after another.
-drivein:{margin:900,steep:.44,
+drivein:{margin:900,steep:.44,passes:48,
  ridges:[
   // Main street.
   [-2890,180,-2830,760,560,225],[-1060,250,-1010,700,540,230,CLIMB],[2270,250,2330,690,520,215],[4430,220,4490,650,600,250,CLIMB],
@@ -57,7 +57,7 @@ drivein:{margin:900,steep:.44,
   [-4240,-420,-3880,-390,640,225,CLIMB],[-4240,1000,-3880,1040,620,235,CLIMB],[-4200,2040,-3900,2070,520,165,CLIMB],
   [5400,-760,5790,-720,640,230,CLIMB],[5400,960,5790,1000,640,235,CLIMB],[5440,2060,5760,2090,480,150,CLIMB],
   // The northern bypass. Keep the end jumps high. Boost to jump the middle dunes.
-  [-3620,-1640,-3580,-1270,600,215],[-960,-1640,-900,-1250,560,215,CLIMB],[420,-1640,480,-1250,560,205,CLIMB],
+  [-3620,-1640,-3580,-1270,600,215],[-960,-1640,-900,-1250,560,215,CLIMB],[420,-1640,480,-1250,560,205,BOOST],
   [2290,-1640,2340,-1250,580,230,DUNE_PAIR],[3180,-1640,3210,-1260,520,180,DUNE_PAIR],[4560,-1640,4620,-1270,640,245],
   // The southern bypass. Keep the two launches either side of the long straight.
   [-3180,2340,-3120,2700,620,220,CLIMB],[-1900,2340,-1860,2700,520,190],[120,2340,170,2700,600,225,CLIMB],
@@ -73,10 +73,11 @@ drivein:{margin:900,steep:.44,
  roll:40,
  // The movie screen, its forecourt and the ground it falls on.
  floor:s=>[[300,90,1240,760],...spans(s)],
- level:steady},
+ // Keep both feet of the Dead Air gantry on one level.
+ level:s=>[...steady(s),[-325,185,90,560]]},
 // Three hilltop neighborhoods over a valley. A top is a box with a height and
 // a long foot; the ridges cross the streets on it and between.
-suburbs:{margin:900,steep:.42,
+suburbs:{margin:900,steep:.42,passes:48,
  tops:[[-2350,-1800,1550,850,760,105],[1450,-1900,2200,850,900,205],[-2500,1950,1000,600,640,130]],
  ridges:[
   // Maple Strip and East Valley.
@@ -100,7 +101,7 @@ suburbs:{margin:900,steep:.42,
  level:s=>[...steady(s),[-1690,-1960,480,300],[860,1680,200,540]]},
 // Heaps of slag and scrap. The scrap yards are the hills, and the grid of wide
 // roads climbs over their shoulders between the level foundry floors.
-ironworks:{margin:900,steep:.44,
+ironworks:{margin:900,steep:.44,passes:60,
  ridges:[
   // Pull the outer piles back into the yards. The middle one still crosses the north road.
   [-740,-1740,-740,-1450,640,280],[130,-2350,130,-1400,660,270],[2235,-1770,2235,-1400,540,240],[-1900,-2350,-1880,-1950,440,140,ROLL],[3270,-2350,3290,-1950,460,170,CLIMB],
@@ -133,7 +134,7 @@ function make(id){
  const x0=Math.floor((b.left-plan.margin)/CELL)*CELL,y0=Math.floor((b.top-plan.margin)/CELL)*CELL;
  const nx=Math.ceil((b.right+plan.margin-x0)/CELL)+1,ny=Math.ceil((b.bottom+plan.margin-y0)/CELL)+1,n=nx*ny;
  const X=i=>x0+i%nx*CELL,Y=i=>y0+Math.floor(i/nx)*CELL;
- let z=new Float64Array(n);
+ const z=new Float64Array(n),jump=new Float64Array(n);
  // Stunt ridges rise at an even grade, with a foot that eases in and a tight crest.
  const side=d=>d>=1?0:d>.72?(1-d)**2/(2*.28)*1.19:d<.09?1-(d*d/.18+.0)*1.19-.0:clamp((.72-d)*1.19+.28*.5*1.19,0,1);
  const top=side(.0901),bump=d=>d<.09?top+(.09*.5-(d*d)/(.18))*1.19:side(d);
@@ -144,6 +145,8 @@ function make(id){
    const dx=bx-ax,dy=by-ay,t=clamp(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1),0,1);
    const wob=1+.34*(noise(x/470+ax,y/470)-.5)+.14*(noise(x/170,y/170+ay)-.5);
    const d=Math.hypot(x-ax-dx*t,y-ay-dy*t)/r;
+   // Leave the takeoff intact and ease back into the surrounding slope.
+   if(!spread||spread.jump)jump[i]=Math.max(jump[i],1-ease((d*r-180)/165));
    if(spread){
     // Keep a little variation in width. The slope of this curve is zero
     // both at the summit and where it meets the surrounding ground.
@@ -189,22 +192,39 @@ function make(id){
  const settle=()=>{for(let i=0;i<n;i++)if(hold[i]>=0)z[i]=hold[i];};
  for(let i=0;i<n;i++){let w=0,sum=0,most=0;all.forEach((p,k)=>{const t=1-near[k][i]/reach(p);if(t>0){const q=ease(t)**1.2;w+=q*q;sum+=q*q*p.z;most=Math.max(most,q);}});if(w)z[i]=z[i]*(1-most)+sum/w*most;}
  settle();
- // Roads are cut and banked: level from kerb to kerb, blended at the shoulder.
- const lanes=[];
- for(const {width,pts} of s.roads)for(let j=0;j<pts.length-2;j+=2){const [x,y,c,d]=pts.slice(j,j+4),len=Math.hypot(c-x,d-y);if(len>1)lanes.push({x,y,len,u:(c-x)/len,v:(d-y)/len,r:width/2});}
- const grade=()=>{
-  const before=z.slice();
+ // A bend counts as one road, however many short chords draw its arc.
+ // Cache the nearest point on each road for grading and easing the shoulders.
+ const lanes=[],ties=[];
+ for(const {width,pts} of s.roads){
+  const road=[];
+  for(let j=0;j<pts.length-2;j+=2){
+   const [x,y,c,d]=pts.slice(j,j+4),len=Math.hypot(c-x,d-y);
+   if(len>1)road.push({x,y,len,u:(c-x)/len,v:(d-y)/len,r:width/2});
+  }
+  lanes.push(...road);
   for(let i=0;i<n;i++){
    if(hold[i]>=0)continue;
-   let w=0,sum=0,most=0;
-   for(const t of lanes){
-    const dx=X(i)-t.x,dy=Y(i)-t.y,k=clamp(dx*t.u+dy*t.v,0,t.len),d=Math.hypot(dx-t.u*k,dy-t.v*k),f=1-ease((d-t.r-10)/150);
-    if(f<=0)continue;
-    const q=f*f/(1+d/90);w+=q;sum+=q*sample(before,t.x+t.u*k,t.y+t.v*k);most=Math.max(most,f);
+   const x=X(i),y=Y(i);
+   let near=width/2+160,a,b;
+   for(const t of road){
+    const dx=x-t.x,dy=y-t.y,k=clamp(dx*t.u+dy*t.v,0,t.len),d=Math.hypot(dx-t.u*k,dy-t.v*k);
+    if(d<near){near=d;a=t.x+t.u*k;b=t.y+t.v*k;}
    }
-   if(w)z[i]=before[i]*(1-most)+sum/w*most;
+   if(a===undefined)continue;
+   const f=1-ease((near-width/2-10)/150);
+   if(f>0)(ties[i]??=[]).push({x:a,y:b,f,w:f*f/(1+near/90)});
   }
+ }
+ // Blend crossing roads and fade to the natural hillside beyond the kerb.
+ const bank=(a,k)=>{
+  if(!ties[k])return 0;
+  let w=0,sum=0,most=0;
+  for(const t of ties[k]){
+   w+=t.w;sum+=t.w*sample(a,t.x,t.y);most=Math.max(most,t.f);
+  }
+  return (sum/w-a[k])*most;
  };
+ const grade=()=>{const before=z.slice();for(let i=0;i<n;i++)z[i]+=bank(before,i);};
  const limit=steep=>{for(let pass=0;pass<60;pass++){let moved=0;
   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const k=j*nx+i;if(hold[k]>=0)continue;let lo=-1e9,hi=1e9;
    for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++)if((a||b)&&i+a>=0&&i+a<nx&&j+b>=0&&j+b<ny){const q=z[k+b*nx+a],m=steep*CELL*Math.hypot(a,b);lo=Math.max(lo,q-m);hi=Math.min(hi,q+m);}
@@ -214,6 +234,22 @@ function make(id){
  const soften=()=>{const c=z.slice();for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const k=j*nx+i;if(hold[k]>=0)continue;const q=(4*c[k]+2*(c[k-1]+c[k+1]+c[k-nx]+c[k+nx])+c[k-nx-1]+c[k-nx+1]+c[k+nx-1]+c[k+nx+1])/16;z[k]=c[k]+(q-c[k])*(q<c[k]?.45:1);}};
  for(let k=0;k<3;k++){grade();limit(plan.steep*(1-.04*k));soften();float();}
  limit(plan.steep*.9);soften();float();soften();
+ // Fair the ground after grading. A little tension rounds peaks and dips.
+ // Penalising changes of curvature spreads a sudden kink over the approach
+ // without taking the height out of a long, even climb.
+ const lap=new Float64Array(n),change=(a,k)=>a[k-1]+a[k+1]+a[k-nx]+a[k+nx]-4*a[k];
+ for(let pass=0;pass<plan.passes;pass++){
+  const before=z.slice();
+  for(let j=1;j<ny-1;j++)for(let k=j*nx+1;k<(j+1)*nx-1;k++)lap[k]=change(before,k);
+  for(let j=1;j<ny-1;j++)for(let k=j*nx+1;k<(j+1)*nx-1;k++){
+   if(hold[k]>=0)continue;
+   const flat=hold[k-1]===0||hold[k+1]===0||hold[k-nx]===0||hold[k+nx]===0;
+   const adjust=.035*lap[k]-.017*change(lap,k)+.055*bank(before,k)-(flat?.15*before[k]:0);
+   const free=1-jump[k]*ease((before[k]-30)/90);
+   z[k]=Math.max(0,before[k]+free*adjust);
+  }
+ }
+ limit(plan.steep*.9);
  // The ground far outside runs out flat, where the painted distance begins.
  for(let i=0;i<n;i++){const x=X(i),y=Y(i),e=Math.min(x-x0,y-y0,x0+(nx-1)*CELL-x,y0+(ny-1)*CELL-y);z[i]=Math.max(0,z[i]*ease(e/520));}
  const data=Buffer.alloc(n*2);

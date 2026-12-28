@@ -489,7 +489,9 @@ test('every wheel turns on the ground beneath it, up, down and across a hill',()
   assert.ok(n>60,id+' had '+n+' wheels to check');
   // Where the slope changes all at once, a wheel still stays under its arch.
   let worst=[0,0,0,0];
-  for(let x=b.left+300;x<b.right-300;x+=37)for(let y=b.top+300;y<b.bottom-300;y+=41){
+  // Probe the refined grid vertices as well as the space between them.
+  for(const [sx,sy] of [[37,41],[land.cell,land.cell]])
+  for(let x=b.left+300;x<b.right-300;x+=sx)for(let y=b.top+300;y<b.bottom-300;y+=sy){
    const q=A.terrainAt(s,x,y);if(q.gx*q.gx+q.gy*q.gy>.2)continue;
    for(const a of [0,.8,1.6,2.4]){const ca=Math.cos(a),sa=Math.sin(a),dx=xs[2]*ca-13*sa,dy=xs[2]*sa+13*ca,t=H.height(land,x+dx,y+dy)-q.z-dx*q.gx-dy*q.gy;if(t>worst[0])worst=[t,x,y,a];}
   }

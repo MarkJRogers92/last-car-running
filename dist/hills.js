@@ -65,7 +65,8 @@ function mesh(q){
   // Where a bank meets level ground it starts out level, so no line shows.
   if(z[k]){v[k*5+3]=gx[k];v[k*5+4]=gy[k];}}
  // In blocks, so that a view draws only the ones it can see.
- const parts=[],side=12;
+ // Keep the same 60-metre culling blocks on the finer mesh.
+ const parts=[],side=Math.round(600/cell);
  for(let J=0;J<ny-1;J+=side)for(let I=0;I<nx-1;I+=side){
   const from=order.length;let x0=nx,x1=0,y0=ny,y1=0,top=0;
   for(let j=J;j<Math.min(ny-1,J+side);j++)for(let i=I;i<Math.min(nx-1,I+side);i++){
@@ -142,7 +143,7 @@ function outlook(q,eye){
 const GRASS={soil:['#2c493f','#2f4d42'],road:['#343c40','#373f43']},SAND={soil:['#5b3c39','#613f3b'],road:['#45343b','#49373e']},TURF={soil:['#25392f','#283d33'],road:['#31353f','#343843']},CINDER={soil:['#35292b','#3a2d2e'],road:['#3a3338','#3e363b']};
 function sketch(q,{s,face,visible,x,y,reach=1500}){
  const look={drivein:SAND,suburbs:TURF,ironworks:CINDER}[s.arena]||GRASS;
- const n=2,size=q.cell*n,at=(X,Y,up)=>[X,Y,height(q,X,Y)+up],far=(X,Y)=>Math.hypot(X-x,Y-y)>reach;
+ const n=Math.round(100/q.cell),size=q.cell*n,at=(X,Y,up)=>[X,Y,height(q,X,Y)+up],far=(X,Y)=>Math.hypot(X-x,Y-y)>reach;
  const col=v=>Math.max(0,Math.min(q.nx-1,Math.floor((v-q.x)/size)*n)),row=v=>Math.max(0,Math.min(q.ny-1,Math.floor((v-q.y)/size)*n));
  for(let j=row(y-reach);j<Math.min(q.ny-n,row(y+reach));j+=n)for(let i=col(x-reach);i<Math.min(q.nx-n,col(x+reach));i+=n){
   const X=q.x+i*q.cell,Y=q.y+j*q.cell;
@@ -171,7 +172,7 @@ function sketch(q,{s,face,visible,x,y,reach=1500}){
 // A see-through picture of the hills for the maps: light from the top left,
 // a paler wash with height and a thin line at every `step` of it.
 const steps=70;
-function relief(q,n=3){
+function relief(q,n=2){
  const w=(q.nx-1)*n,h=(q.ny-1)*n,data=new Uint8ClampedArray(w*h*4);
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
   const u=(i+.5)/n,v=(j+.5)/n,a=Math.floor(u),b=Math.floor(v),k=b*q.nx+a,p=u-a,r=v-b;

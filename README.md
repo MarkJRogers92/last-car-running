@@ -4,6 +4,12 @@ Take on up to eleven opponents across seven arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 98 · Smoother bends
+
+Follow the curve past Sunset Motel or take the climb through Pine Ridge. The kerbs and lane markings now sweep around the bends. A finer surface smooths the crests and dips in the Drive-In, Fossil Falls, Ironworks and Hillcrest.
+
+The big jumps are still there. Boost over the middle dunes on the north bypass, or take them at normal speed to keep your wheels down. Build 97 times carry over.
+
 ## Build 97 · Room to chase
 
 The big jumps stay. Broader, rounder crests between them give you more time on the ground to line up a shot.

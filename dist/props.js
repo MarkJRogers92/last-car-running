@@ -65,7 +65,8 @@ function runs(s){
   list=[];
   for(const {width,pts} of s.roads)for(let j=0;j<pts.length-2;j+=2){
    const [x,y,a,b]=pts.slice(j,j+4),len=Math.hypot(a-x,b-y);
-   if(len)list.push({x,y,len,r:width/2,u:(a-x)/len,v:(b-y)/len});
+   if(len)list.push({x,y,len,r:width/2,u:(a-x)/len,v:(b-y)/len,
+    left:Math.min(x,a),right:Math.max(x,a),top:Math.min(y,b),bottom:Math.max(y,b)});
   }
   runsOf.set(s.roads,list);
  }
@@ -75,6 +76,9 @@ function runs(s){
 function roadGap(s,x,y){
  let best=Infinity;
  for(const t of runs(s)){
+  // Skip the short chords of a distant bend once a closer road is known.
+  const reach=best+t.r;
+  if(x<t.left-reach||x>t.right+reach||y<t.top-reach||y>t.bottom+reach)continue;
   const dx=x-t.x,dy=y-t.y,k=clamp(dx*t.u+dy*t.v,0,t.len);
   best=Math.min(best,Math.hypot(dx-k*t.u,dy-k*t.v)-t.r);
  }
