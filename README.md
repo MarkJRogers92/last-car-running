@@ -12,7 +12,7 @@ Pick **Friends** on the sign, create a room and send the four-letter code or the
 - Everyone drives their own car with their own paint, plate and bolt-on parts. Damage, supplies, crowns and wrecks are the same on every screen.
 - Wrecked early? Watch a friend until the end. Then go back to the room for the next round.
 - Lost your connection? Join with the same code within 15 seconds to get your car back. A bot drives it until then.
-- The match runs in the host's browser. If the host leaves, it ends for everyone.
+- The match runs in the host's browser, so keep that tab in view. While it is hidden, everyone waits. If the host leaves, the match ends for everyone.
 
 **Drive-In:** a rival who runs over the relay no longer cuts the lights in the first seconds. The blackout keeps its time in every arena, and you can still shoot the relay to bring it on early.
 

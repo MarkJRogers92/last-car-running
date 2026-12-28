@@ -406,3 +406,30 @@ test('RoomRelay (relay/room.js): WebSocketPair, attachments, message routing, an
   const status2 = await room.fetch(new Request('https://relay.internal/status'));
   assert.deepEqual(await status2.json(), { active: false });
 });
+
+test('both relays drop an oversized message from a guest, and pass a big one from the host', async (t) => {
+  const relay = createMemoryRelay();
+  t.after(() => relay.closeAll());
+  const { code } = relay.createRoom();
+  const host = await wrapMemorySocket(relay.connect({ code, role: 'create' }));
+  const guest = await wrapMemorySocket(relay.connect({ code, role: 'join' }));
+  await host.nextMessage(); await host.nextMessage(); await guest.nextMessage();
+  const big = 'x'.repeat(20000);
+  guest.send({ t: 'hello', name: big });
+  await host.expectNoMessage();
+  guest.send({ t: 'hello', name: 'Pal' });
+  assert.equal((await host.nextMessage()).m.name, 'Pal');
+  host.send({ to: 1, m: { t: 'snap', big } });
+  assert.equal((await guest.nextMessage()).big, big);
+
+  const { RoomRelay } = await import('../relay/room.js');
+  const socket = (att) => ({ sent: [], deserializeAttachment: () => att, send(raw) { this.sent.push(raw); } });
+  const h = socket({ peerId: 0, role: 'host', code }), g = socket({ peerId: 1, role: 'guest', code });
+  const room = new RoomRelay({ getWebSockets: () => [h, g] }, {});
+  await room.webSocketMessage(g, JSON.stringify({ t: 'hello', name: big }));
+  assert.equal(h.sent.length, 0);
+  await room.webSocketMessage(g, JSON.stringify({ t: 'hello', name: 'Pal' }));
+  assert.equal(h.sent.length, 1);
+  await room.webSocketMessage(h, JSON.stringify({ to: 1, m: { t: 'snap', big } }));
+  assert.equal(g.sent.length, 1);
+});

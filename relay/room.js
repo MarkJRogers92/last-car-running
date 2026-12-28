@@ -1,4 +1,6 @@
 const decoder = new TextDecoder();
+// A friend only sends a name, a car and button presses.
+const MAX_GUEST_CHARS = 8192;
 
 export class RoomRelay {
   constructor(ctx, env) {
@@ -92,6 +94,7 @@ export class RoomRelay {
     if (!att || att.rejected || att.closed) return;
 
     const raw = typeof message === 'string' ? message : decoder.decode(message);
+    if (att.role === 'guest' && raw.length > MAX_GUEST_CHARS) return;
     let msg;
     try {
       msg = JSON.parse(raw);

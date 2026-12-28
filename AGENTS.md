@@ -164,7 +164,9 @@ git diff --check
      - A guest hears of an event only if it has an `eid`. `step()` numbers the ones other files push straight to `s.events`.
      - Guests get what `encodeSnap()` names. Anything new a guest must see goes there, and into `STEADY_KEYS` when it often stays the same. The relay carries it 20 times a second for each friend, so keep it small.
      - Caches are keyed by the match, the car and the landmark. `applySnap()` refreshes cars and hazards in place, and `mpRenderView()` hands back one view per match. A new object each frame would reset the camera, the skid marks and the hills.
-     - Raise `DEFAULT_BUILD` in `net.js` and `BUILD_NUM` in `game.js` with every build. Players on different builds can't share a room.
+     - The host never trusts what arrives. `cleanInput()` in `net.js` lets through known keys only, so a new control needs a line there, and looks are matched against `LOOKS`.
+     - `mp.quiet` counts the time since the last update. After .6 s a guest stops driving on and shows "Waiting for the host.", because a hidden host tab gets no frames.
+     - Raise `DEFAULT_BUILD` in `net.js` with every build. `game.js` reads its number from `#buildLabel` in `index.html`. Players on different builds can't share a room (`tests/build100.test.cjs`).
    - Keep static scenery preloaded per map in `dist/roadgl.js` (`prepare()`); breakable props (shutters, crates, barrels) stay dynamic.
 
 ## Publishing to GitHub & GitHub Pages

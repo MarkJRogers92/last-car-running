@@ -58,7 +58,7 @@ function mpSetup({search='',saved={},sessionSaved={},net=null,render=true,audio=
  id('roomLives').value='1';
  id('roomSkill').value='normal';
  const win={
-  document:{getElementById:id,createElement:el,addEventListener(){},activeElement:null},
+  document:{getElementById:id,createElement:el,addEventListener:(k,f)=>(listeners['page:'+k]??=[]).push(f),activeElement:null},
   navigator:{getGamepads:()=>[],clipboard:{async writeText(t){win._copied=t;}}},
   console,URLSearchParams,
   location:{search,origin:'https://example.test',pathname:'/last-car-running/',reload(){reloads.push(true);}},
@@ -95,7 +95,8 @@ function mpSetup({search='',saved={},sessionSaved={},net=null,render=true,audio=
   for(const f of listeners[type]||[]){if(stop)break;f(e);}
  };
  const go=(n=1)=>{for(let i=0;i<n;i++){const f=next;next=null;assert.ok(f,'game loop stopped');f(now+=1000/60);}};
- return {id,run,storage,sessStorage,key,go,draws,reloads,win};
+ const fire=type=>{for(const f of listeners['page:'+type]||[])f({});};
+ return {id,run,storage,sessStorage,key,go,fire,draws,reloads,win};
 }
 
 function makeFakeNet(){
@@ -476,4 +477,86 @@ test('while watching, a guest\'s clock fills in between updates and never runs b
  assert.ok(at(1510)>=10.1,'never backwards');
  q.run('state.time=10.3');
  assert.ok(Math.abs(at(1520)-10.3)<1e-9);
+});
+
+test('a wrong code, a full room and a lost line each say so, and leave nothing hanging',async()=>{
+ for(const [code,text] of [[4004,'No room has that code.'],[4001,'Room is full.'],[1006,'Could not connect to room.']]){
+  const net=makeFakeNet(),q=mpSetup({net});
+  q.id('friends').click();
+  q.id('roomCodeInput').value='KRMZ';
+  await q.id('roomJoin').onclick();
+  assert.equal(q.id('roomStatus').textContent,'Joining room...');
+  net.lastOpts.onClose({code});
+  assert.equal(q.id('roomStatus').textContent,text);
+  assert.equal(q.run('mp.session'),null);
+  assert.equal(q.id('roomPanel').hidden,false,'ready for another try');
+ }
+ const {q,net}=await guestMatch();
+ net.lastOpts.onClose({code:1006});
+ assert.equal(q.run('mode'),'ended');
+ assert.equal(q.id('endTitle').textContent,'Connection lost');
+ assert.match(q.id('endText').textContent,/Join KRMZ again quickly/);
+ assert.equal(q.id('mpBackRoom').hidden,true);
+ q.id('back').click();
+ assert.equal(q.run('mode'),'garage');assert.equal(q.run('mp.lost'),null);
+});
+
+test('a friend\'s match waits when the host goes quiet, says so, and carries on after',async()=>{
+ const {q,net}=await guestMatch(),plate=q.id('spectatePlate');
+ q.go(20);
+ assert.equal(plate.hidden,true,'a short gap is only the internet');
+ q.go(40);
+ assert.equal(plate.hidden,false);assert.equal(plate.textContent,'Waiting for the host.');
+ const steps=net.calls.predict.length,time=q.run('state.time');
+ q.go(60);
+ assert.equal(net.calls.predict.length,steps);assert.equal(q.run('state.time'),time);
+ assert.equal(net.calls.sent.at(-1).gas,0,'the car is left idling');
+ net.lastOpts.onSnap({},{applied:true});
+ q.go(2);
+ assert.equal(plate.hidden,true);assert.ok(net.calls.predict.length>steps);
+});
+
+test('loose pieces settle on a friend\'s screen after their own car is wrecked',async()=>{
+ const {q,net}=await guestMatch();
+ q.run('state.cars[1].hp=0;state.cars[1].returns=0;delete state.cars[1].backAt;state.crumbs=[{x:0,y:0,z:9,vz:60,vx:50,vy:0,spin:0,k:3,life:.5,color:"#fff"}]');
+ q.go(5);
+ assert.ok(q.run('state.crumbs[0].x')>0);
+ for(let i=0;i<40;i++){net.lastOpts.onSnap({},{});q.go(1);}
+ assert.equal(q.run('state.crumbs.length'),0);
+});
+
+test('a controller cannot start a solo run from the room, and starting one leaves it',async()=>{
+ const net=makeFakeNet(),q=mpSetup({net}),pad={buttons:Array.from({length:16},()=>({pressed:false,value:0})),axes:[0,0,0,0]};
+ q.win.navigator.getGamepads=()=>[pad];
+ q.id('friends').click();
+ await q.id('roomCreate').onclick();
+ for(const i of [9,0,3,4,7,10,11]){
+  pad.buttons[i]={pressed:true,value:1};q.go(2);
+  pad.buttons[i]={pressed:false,value:0};q.go(2);
+  assert.equal(q.run('mode'),'garage','button '+i);
+ }
+ assert.ok(q.run('!!mp.session'));
+ q.run('start()');
+ assert.equal(q.run('mode'),'playing');
+ assert.equal(q.run('mp.session'),null);assert.equal(net.calls.closed,1);
+ assert.equal(q.id('roomPanel').hidden,true);assert.equal(q.run('mp.role'),null);
+});
+
+test('leaving full screen keeps the room\'s pause menu open',async()=>{
+ const {q}=await guestMatch();
+ q.go(1);q.id('pause').click();
+ assert.equal(q.run('mp.paused'),true);
+ q.fire('fullscreenchange');
+ assert.equal(q.run('mp.paused'),true);
+});
+
+test('only plates, horns and seats this game knows are used',async()=>{
+ const {q,net}=await guestMatch();
+ const worn=looks=>q.run('{const c={type:3,id:2};applyCosmeticLook(c,'+JSON.stringify(looks)+');c}');
+ assert.equal(worn({plate:'HUNTER',horn:'air'}).plate,'HUNTER');assert.equal(worn({plate:'HUNTER',horn:'air'}).horn,'air');
+ const odd=worn({plate:'x'.repeat(5000),horn:{a:1}});
+ assert.equal(odd.plate,undefined);assert.equal(odd.horn,undefined);
+ net.lastOpts.onMatchInit({localId:1,seed:1,showSeed:2,settings:{arena:'mall',size:'full',grid:4},
+  players:[{seatId:0,name:'Hostie',car:0},{seatId:1,name:'Guesty',car:3},{seatId:'__proto__',name:'Odd',car:0},{seatId:40,name:'Odd',car:0},null]});
+ assert.deepEqual(Array.from(q.run('state.humans')),[0,1]);
 });

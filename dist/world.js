@@ -773,6 +773,17 @@ function burst(s,x,y,color,count=12,baseZ=0,material,from){
  if(material){bit.material=material;bit.piece=i;}
  if(from)bit.from=from[i%from.length];
  s.crumbs.push(bit);}if(s.crumbs.length>220)s.crumbs.splice(0,s.crumbs.length-220);}
+// Loose pieces fly, bounce and fade. A friend's screen calls this by itself while
+// it is not stepping the match.
+function settle(s,dt){
+ for(const c of s.crumbs){c.life-=dt;c.x+=c.vx*dt;c.y+=c.vy*dt;c.vx*=Math.pow(.05,dt);c.vy*=Math.pow(.05,dt);
+  if(c.z!==undefined){
+   c.vz-=480*dt;c.z+=c.vz*dt;c.spin+=c.k*dt*2.8;
+   const low=1+(c.lies?floorAt(s,c.x,c.y)-c.baseZ:0);
+   if(c.z<low){c.z=low;c.vz=Math.abs(c.vz)*.31;c.vx*=.64;c.vy*=.64;}
+  }
+ }s.crumbs=s.crumbs.filter(c=>c.life>0);
+}
 // A wreck leaves one small repair and at most one partial clip. Keep both
 // on the road the car occupied, even if it was jumping when it was hit.
 function salvage(s,c){
@@ -3178,13 +3189,7 @@ function step(s,inputs,dt,onImpact){
    }
   }
  }
- for(const c of s.crumbs){c.life-=dt;c.x+=c.vx*dt;c.y+=c.vy*dt;c.vx*=Math.pow(.05,dt);c.vy*=Math.pow(.05,dt);
-  if(c.z!==undefined){
-   c.vz-=480*dt;c.z+=c.vz*dt;c.spin+=c.k*dt*2.8;
-   const low=1+(c.lies?floorAt(s,c.x,c.y)-c.baseZ:0);
-   if(c.z<low){c.z=low;c.vz=Math.abs(c.vz)*.31;c.vx*=.64;c.vy*=.64;}
-  }
- }s.crumbs=s.crumbs.filter(c=>c.life>0);
+ settle(s,dt);
  if(s.time>300&&!s.onslaught){for(const c of s.cars)if(c.hp>0)environment(c,dt*4,'overtime',0);}
  if(s.fuse)tickFuse(s);
  if(s.race)ext.LCRRace.tick(s,dt);
@@ -3195,5 +3200,5 @@ function step(s,inputs,dt,onImpact){
  // Number those too, or a friend's game never hears of them.
  if(s.humans)for(const e of s.events)if(e.eid===undefined)e.eid=nextEid(s);
 }
-return {WIDTH,HEIGHT,bounds,easeIn,GARAGE,ARENAS,SKILLS,MUTATORS,WEAPONS,PERKS,RARES,BOSSES,bossForWave,perkOffer,takePerk,energyCost,shieldWait,canPopShield,create,stockArena,startRush,startFuse,setupMatch,step,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,triggerWeapon,remoteDanger,shotGun,shotAge,gunColor,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep,shotHeading,coverBetween,allies,ramForecast,Dynamics,Weather:Impact};
+return {WIDTH,HEIGHT,bounds,easeIn,GARAGE,ARENAS,SKILLS,MUTATORS,WEAPONS,PERKS,RARES,BOSSES,bossForWave,perkOffer,takePerk,energyCost,shieldWait,canPopShield,create,stockArena,startRush,startFuse,setupMatch,step,settle,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,triggerWeapon,remoteDanger,shotGun,shotAge,gunColor,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep,shotHeading,coverBetween,allies,ramForecast,Dynamics,Weather:Impact};
 });

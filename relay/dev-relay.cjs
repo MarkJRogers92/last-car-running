@@ -8,6 +8,7 @@ const CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/;
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const LOCAL_ORIGIN_RE = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 const MAX_FRAME_BYTES = 16 * 1024 * 1024;
+const MAX_GUEST_CHARS = 8192; // the same limit as room.js
 
 function isAllowedOrigin(origin) {
   if (!origin) return true;
@@ -155,7 +156,7 @@ function createRoomEngine() {
 
       return {
         onText(raw) {
-          if (peer.closed) return;
+          if (peer.closed || raw.length > MAX_GUEST_CHARS) return;
           let msg;
           try {
             msg = JSON.parse(raw);

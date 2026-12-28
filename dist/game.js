@@ -18,7 +18,7 @@ const mp={
  settings:{arena:'mall',size:'full',grid:6,lives:1,skill:'normal',sky:0,weather:false},
  session:null,lastSeenEid:0,evBuf:[],impBuf:[],snapAcc:0,tick:0,
  spectating:false,paused:false,wasActiveLocal:false,ended:false,endSent:false,standings:null,
- hostLeft:false,mismatch:false,lobbyOpen:false,ready:false,savedArena:null,
+ hostLeft:false,lost:null,quiet:0,waiting:false,mismatch:false,lobbyOpen:false,ready:false,savedArena:null,
  wantWeapon:null,weaponRev:0,lastWeaponRev:{},specPrev:{fire:false,left:false,right:false}
 };
 const myCarId=()=>mp.active?mp.localId:0;
@@ -2399,6 +2399,8 @@ function startEvent(id){
 }
 for(const id of Object.keys(eventNames))if($(id))$(id).onclick=()=>{if(mode==='garage')startEvent(id);};
 function start(explore=false,onslaught=false,daily=null,rush=false,sprint=false,fuse=false,options={}){
+ // Driving alone means leaving the room, or the host could pull this run into a match.
+ if(!mp.active&&(mp.session||mp.lobbyOpen)){mp.savedArena=null;leaveMpRoom();}
  if(looksOpen)toggleLooks(false);lesson=nextLesson;nextLesson=null;perkDue=0;won=false;finale=null;lastBlow=null;garageOrbit=0;orbitVel=0;
  const plan=daily?dailyPlan(daily):null;
  activeDaily=plan;
@@ -3449,7 +3451,7 @@ if($('fillScreen'))$('fillScreen').onclick=toggleFill;
 if($('fillToggle'))$('fillToggle').onclick=toggleFill;
 for(const name of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener?.(name,()=>{
  labelFill();
- if(!filled()&&mode==='playing')pause();
+ if(!filled()&&mode==='playing'&&!mp.paused)pause();
 });
 labelFill();
 window.addEventListener('blur',()=>{clearInput();photoDrag=null;if(mode==='playing'&&!mp.active)pause();});
@@ -3683,6 +3685,10 @@ function input(){const h=held.size?new Set(held.values()):EMPTY_SET,k=(...a)=>a.
    else if(b(12))sc.scrollTop=Math.max(0,sc.scrollTop-18);
   }
   if(press(0)||press(1)||press(8)||press(9))toggleHelp();
+  syncPad();return idleActions();
+ }
+ if(mode==='garage'&&mp.lobbyOpen){
+  if(press(1))closeRoomPanel();
   syncPad();return idleActions();
  }
  if(mode==='paused'||mp.active&&mp.paused||mode==='ended'){
@@ -5073,9 +5079,9 @@ function applyCosmeticLook(car,chosen){
  for(const [k,v] of [
   ['paint',get('paint')?.color],
   ['glow',get('glow')?.color],
-  ['plate',src.plate&&src.plate!=='factory'?src.plate:undefined],
+  ['plate',src.plate!=='factory'&&get('plate')?.id],
   ['flame',get('flame')?.color],
-  ['horn',src.horn&&src.horn!=='factory'?src.horn:undefined]
+  ['horn',src.horn!=='factory'&&get('horn')?.id]
  ]){
   if(v)car[k]=v;
   else delete car[k];
@@ -5118,9 +5124,10 @@ function buildMpBoard(rawSettings,players,seed,showSeed){
 }
 function updateSpectatePlate(){
  const el=$('spectatePlate');if(!el)return;
- const showPlate=mp.active&&mp.spectating&&mode==='playing'&&!mp.paused;
+ const showPlate=mp.active&&(mp.spectating||mp.waiting)&&mode==='playing'&&!mp.paused;
  el.hidden=!showPlate;
  if(!showPlate)return;
+ if(mp.waiting){hudText('spectatePlate','Waiting for the host.');return;}
  const target=state.cars[mp.viewCar];
  const name=target?(mp.names[mp.viewCar]||target.rivalName||target.spec?.name||('Driver '+mp.viewCar)):'Driver';
  hudText('spectatePlate','Wrecked. Watching '+name+'.');
@@ -5236,7 +5243,7 @@ function enterMpState(s,cfg,players,localId){
  mp.names={};for(const p of players)mp.names[p.seatId]=p.name;
  mp.spectating=false;mp.paused=false;mp.wasActiveLocal=false;mp.ended=false;mp.endSent=false;mp.standings=null;
  mp.evBuf=[];mp.impBuf=[];mp.snapAcc=0;mp.tick=0;mp.wantWeapon=null;mp.weaponRev=0;mp.lastWeaponRev={};
- mp.specPrev={fire:false,left:false,right:false};mp.lobbyOpen=false;
+ mp.specPrev={fire:false,left:false,right:false};mp.lobbyOpen=false;mp.quiet=0;mp.waiting=false;
  if($('roomPanel'))$('roomPanel').hidden=true;
  state=s;acc=0;intro=0;finale=null;lastBlow=null;hitStop=0;shake=0;
  feed=[];flashes=[];match=blankMatch();impact={out:null,in:null};incomingSectors.length=0;
@@ -5258,8 +5265,8 @@ function finishMpMatch(msg){
  const myRow=mp.standings.find(r=>r.id===mp.localId);
  const winRow=mp.standings.find(r=>r.id===winnerId);
  hudText('endTag',arenaMeta().name.toUpperCase()+' / FRIENDS');
- hudText('endTitle',mp.hostLeft?'Host disconnected':winnerId===null?'No Survivors':won?'Last Car Running':'Finished #'+(myRow?.place||'?'));
- hudText('endText',mp.hostLeft?'The host left the room.':winnerId===null?'Nobody made it out.':won?'You won the room derby.':(winRow?.name||'A rival')+' won the room derby.');
+ hudText('endTitle',mp.lost?mp.lost[0]:winnerId===null?'No Survivors':won?'Last Car Running':'Finished #'+(myRow?.place||'?'));
+ hudText('endText',mp.lost?mp.lost[1]:winnerId===null?'Nobody made it out.':won?'You won the room derby.':(winRow?.name||'A rival')+' won the room derby.');
  if($('endNote')){$('endNote').hidden=true;$('endNote').textContent='';}
  $('back').textContent=mp.hostLeft?'Garage':'Leave room';
  matchCard(won);show('ended');clearInput();
@@ -5281,7 +5288,7 @@ function leaveMpRoom(){
  const prevArena=mp.savedArena;
  mp.active=false;mp.role=null;mp.localId=0;mp.viewCar=0;mp.roomCode=null;mp.players=[];mp.names={};
  mp.spectating=false;mp.paused=false;mp.wasActiveLocal=false;mp.ended=false;mp.endSent=false;mp.standings=null;
- mp.hostLeft=false;mp.mismatch=false;mp.lobbyOpen=false;mp.ready=false;mp.savedArena=null;
+ mp.hostLeft=false;mp.lost=null;mp.mismatch=false;mp.lobbyOpen=false;mp.ready=false;mp.savedArena=null;
  mp.evBuf=[];mp.impBuf=[];mp.snapAcc=0;mp.tick=0;mp.wantWeapon=null;mp.weaponRev=0;mp.lastWeaponRev={};
  if($('roomLobby'))$('roomLobby').hidden=true;
  if($('roomPanel'))$('roomPanel').hidden=true;
@@ -5290,6 +5297,18 @@ function leaveMpRoom(){
  if($('mpBackRoom'))$('mpBackRoom').hidden=true;
  if(prevArena!==null)selectArena(prevArena);
  state=newBoard();cx=770;cy=470;show('garage');clearInput();$('friends')?.focus?.({preventScroll:true});
+}
+// The room is gone, because the host left or this player's own line dropped.
+function loseRoom(title,text,status){
+ mp.hostLeft=true;mp.lost=[title,text];
+ if(mp.session){try{mp.session.close();}catch(_){}mp.session=null;}
+ if(mp.active&&!mp.ended){
+  finishMpMatch({winner:null,standings:computeMpStandings(state)});
+  return;
+ }
+ if($('roomLobby'))$('roomLobby').hidden=true;
+ if($('mpBackRoom'))$('mpBackRoom').hidden=true;
+ hudText('roomStatus',status);
 }
 function makeMpCallbacks(){
  return {
@@ -5307,7 +5326,7 @@ function makeMpCallbacks(){
    if(!mp.active)hudText('roomStatus',mp.role==='host'?'Share the room code or invite link.':'Waiting for the host to start.');
   },
   onMatchInit(msg){
-   const players=Array.isArray(msg.players)?msg.players:[];
+   const players=(Array.isArray(msg.players)?msg.players:[]).filter(p=>[0,1,2,3].includes(p?.seatId));
    const {s,cfg}=buildMpBoard(msg.settings,players,msg.seed,msg.showSeed);
    mp.session?.attachState?.(s);
    const localId=Number.isInteger(msg.localId)?msg.localId:(mp.session?.getLocalId?.()??0);
@@ -5315,6 +5334,7 @@ function makeMpCallbacks(){
    mp.lastSeenEid=mp.session?.getLastSeenEid?.()||0;
   },
   onSnap(_snap,info){
+   mp.quiet=0;
    if(mp.session)mp.lastSeenEid=mp.session.getLastSeenEid?.()||mp.lastSeenEid;
    if(info?.applied)dirty=true;
   },
@@ -5338,15 +5358,14 @@ function makeMpCallbacks(){
    hudText('roomStatus','Update available. Refresh to join.');
   },
   onHostLeft(){
-   mp.hostLeft=true;
-   if(mp.session){try{mp.session.close();}catch(_){}mp.session=null;}
-   if(mp.active&&!mp.ended){
-    finishMpMatch({winner:null,standings:computeMpStandings(state)});
-    return;
-   }
-   if($('roomLobby'))$('roomLobby').hidden=true;
-   if($('mpBackRoom'))$('mpBackRoom').hidden=true;
-   hudText('roomStatus','Host disconnected.');
+   loseRoom('Host disconnected','The host left the room.','Host disconnected.');
+  },
+  onClose(info){
+   if(!mp.session)return;
+   const joined=mp.active||!$('roomLobby')?.hidden;
+   loseRoom('Connection lost',
+    mp.role==='host'?'Your connection dropped, so the room closed.':'Your connection dropped. Join '+mp.roomCode+' again quickly to get your car back.',
+    info?.code===4004?'No room has that code.':info?.code===4001?'Room is full.':joined?'Your connection dropped.':'Could not connect to room.');
   },
   onPeerStatus({seatId,status,players,player}){
    if(Array.isArray(players))mp.players=players;
@@ -5371,7 +5390,7 @@ async function createMpRoom(){
  if(mp.session){try{mp.session.close();}catch(_){}mp.session=null;}
  const name=saveMpName($('roomName')?.value||'Host')||'Host';
  const cfg=readRoomControls();
- mp.role='host';mp.settings=cfg;mp.hostLeft=false;mp.mismatch=false;
+ mp.role='host';mp.settings=cfg;mp.hostLeft=false;mp.lost=null;mp.mismatch=false;
  if($('roomRefresh'))$('roomRefresh').hidden=true;
  mp.session=window.LCRNet.createSession({build:BUILD_NUM,role:'host',name,car:choice,looks:{...look},settings:cfg,...makeMpCallbacks()});
  hudText('roomStatus','Creating room...');
@@ -5397,7 +5416,7 @@ async function joinMpRoom(){
  if(mp.session){try{mp.session.close();}catch(_){}mp.session=null;}
  const name=saveMpName($('roomName')?.value||'Driver')||'Driver';
  const savedToken=loadMpToken(code);
- mp.role='guest';mp.roomCode=code;mp.hostLeft=false;mp.mismatch=false;mp.ready=false;
+ mp.role='guest';mp.roomCode=code;mp.hostLeft=false;mp.lost=null;mp.mismatch=false;mp.ready=false;
  if($('roomRefresh'))$('roomRefresh').hidden=true;
  if($('roomReady'))$('roomReady').setAttribute('aria-pressed','false');
  mp.session=window.LCRNet.createSession({build:BUILD_NUM,role:'guest',code,token:savedToken||undefined,name,car:choice,looks:{...look},...makeMpCallbacks()});
@@ -5429,6 +5448,11 @@ function startMpHost(){
 function stepMpMatch(dt,rawActions){
  mp.session?.tick?.();
  const meCar=myCar();
+ // The host's page stops when its tab is hidden, and so must everybody else's
+ // match. Driving on alone would only end in a jump back.
+ mp.quiet+=dt;
+ const waiting=mp.role==='guest'&&mp.quiet>.6;
+ if(waiting!==mp.waiting){mp.waiting=waiting;updateSpectatePlate();}
  if(isLocalEliminated(meCar)){
   if(!mp.spectating||!isAliveCar(state.cars[mp.viewCar])){
    mp.spectating=true;
@@ -5446,7 +5470,7 @@ function stepMpMatch(dt,rawActions){
  }else{
   mp.specPrev={fire:!!rawActions.fire,left:rawActions.steer<-.4,right:rawActions.steer>.4};
  }
- const activeLocal=!mp.paused&&mode==='playing'&&!mp.spectating;
+ const activeLocal=!mp.paused&&mode==='playing'&&!mp.spectating&&!mp.waiting;
  if(mp.role==='guest'&&mp.wasActiveLocal&&!activeLocal){
   mp.session?.sendInput?.(idleActions());
   mp.session?.flushInput?.();
@@ -5511,7 +5535,7 @@ function stepMpMatch(dt,rawActions){
   }else if(mp.role==='guest'){
    if(activeLocal&&isAliveCar(meCar)){
     mp.session.predictStep(state,localActions,1/60,{send:true});
-   }
+   }else if(!mp.waiting)W.settle(state,1/60);
    if(state.events.length)state.events.length=0;
   }
   for(const k of ['drift','fire','special','freeze','shield','mine','hop','rear']){

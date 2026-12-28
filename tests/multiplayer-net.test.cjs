@@ -726,3 +726,77 @@ test('updates stay small enough for a home connection, and every numbered event 
   assert.ok(mean < 16000, `an update averages ${Math.round(mean)} bytes`);
   q.host.close();
 });
+
+test('a friend who rejoins is listened to again from their first press', async () => {
+  const q = await pair();
+  for (let i = 0; i < 40; i++) q.guest.predictStep(q.g, { gas: 1, steer: 0 }, 1 / 60);
+  q.guest.flushInput();
+  assert.ok(q.host.getGuestAcks()[1] > 20);
+  // The relay has not noticed the lost line yet, so the old seat still looks taken.
+  const back = Net.createSession({ relay: q.relay, name: 'Pal', car: 1, token: 'pal' });
+  await back.joinRoom(q.code);
+  await flushMicrotasks();
+  assert.equal(back.getLocalId(), 1);
+  assert.equal(q.host.getPlayers().length, 2);
+  assert.equal(q.host.getGuestAcks()[1], 0, 'their page counts from the start');
+  back.attachState(q.g);
+  for (let i = 0; i < 4; i++) back.predictStep(q.g, { gas: 1, steer: 0 }, 1 / 60);
+  back.flushInput();
+  assert.equal(q.host.getGuestAcks()[1], 4);
+  q.guest.close();
+  await flushMicrotasks();
+  assert.equal(q.host.isAiTakeover(1), false, 'the old line closing late changes nothing');
+  back.close();
+  q.host.close();
+});
+
+test('nothing a friend sends can break the host\'s match', async () => {
+  const q = await pair();
+  const line = q.relay.connect({ code: q.code, role: 'join' });
+  await flushMicrotasks();
+  const send = (m) => line.send(typeof m === 'string' ? m : JSON.stringify(m));
+  q.host.endMatch({});
+  send({ t: 'hello', build: 100, name: 'Odd' });
+  send({ t: 'hello', build: 100, name: 'Odd' });
+  send({ t: 'hello', build: 100, name: 'Odd' });
+  assert.deepEqual(q.host.getPlayers().map((p) => p.seatId), [0, 1, 2], 'one seat for each friend');
+  for (const bad of ['{"steer":"x","gas":1e999,"fire":"yes","__proto__":{"boost":true},"hp":500}', '[]', '"go"', 'null']) {
+    send(`{"t":"inp","seq":1,"input":${bad}}`);
+    const input = q.host.getGuestInputs()[2];
+    assert.deepEqual([input.steer, input.gas, input.fire, input.boost, input.hp], [0, 0, false, false, undefined]);
+    q.h.humans = [0, 1, 2];
+    for (let i = 0; i < 5; i++) W.step(q.h, q.host.getGuestInputs(), 1 / 60);
+  }
+  send({ t: 'inp', seq: 2, input: { steer: -9, gas: 40, weapon: 'seeker', weaponRev: 3 } });
+  const input = q.host.getGuestInputs()[2];
+  assert.deepEqual([input.steer, input.gas, input.weapon, input.weaponRev], [-1, 1, 'seeker', 3]);
+  for (const c of q.h.cars) assert.ok(Number.isFinite(c.x + c.y + c.vx + c.vy), 'car ' + c.id);
+  q.host.close();
+});
+
+test('a quick tap that starts and ends between two steps still counts, once', async () => {
+  const q = await pair();
+  q.guest.sendInput({ fire: true });
+  q.guest.sendInput({ fire: false });
+  assert.equal(q.host.getGuestInputs()[1].fire, true);
+  assert.equal(q.host.getGuestInputs()[1].fire, false);
+  q.guest.sendInput({ fire: true });
+  assert.equal(q.host.getGuestInputs()[1].fire, true);
+  assert.equal(q.host.getGuestInputs()[1].fire, true, 'a held button stays held');
+  q.host.close();
+});
+
+test('a closed line is reported with its reason, unless this side hung up', async () => {
+  const relay = createMemoryRelay();
+  const heard = [];
+  const lost = Net.createSession({ relay, name: 'Pal', car: 0, onClose: (e) => heard.push(e.code) });
+  await lost.joinRoom('ZZZZ');
+  await flushMicrotasks();
+  assert.deepEqual(heard, [4004]);
+  const host = Net.createSession({ relay, name: 'Host', car: 0, onClose: () => heard.push('host') });
+  await host.createRoom();
+  await flushMicrotasks();
+  host.close();
+  await flushMicrotasks();
+  assert.deepEqual(heard, [4004]);
+});

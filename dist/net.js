@@ -285,6 +285,22 @@ function applySnap(s, snap, garage) {
   return s;
 }
 
+const HELD_KEYS = ['analog', 'holdBrake', 'fire', 'boost', 'drift', 'special', 'freeze', 'shield', 'mine', 'hop', 'rear'];
+
+// The host drives cars with what friends send, so only known keys get through,
+// and only as the kind of value the match expects.
+function cleanInput(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const out = {};
+  for (const k of ['steer', 'gas']) out[k] = Number.isFinite(src[k]) ? Math.max(-1, Math.min(1, src[k])) : 0;
+  for (const k of HELD_KEYS) out[k] = src[k] === true;
+  if (typeof src.weapon === 'string' && Number.isFinite(src.weaponRev)) {
+    out.weapon = src.weapon;
+    out.weaponRev = src.weaponRev;
+  }
+  return out;
+}
+
 function hasDiscreteEdge(prev, next) {
   if (!next || typeof next !== 'object') return false;
   for (let i = 0; i < DISCRETE_KEYS.length; i++) {
@@ -510,6 +526,7 @@ function createSession(opts) {
   }
 
   function handleHostHello(peerId, msg) {
+    if (peerToSeat.has(peerId)) return; // one seat for each friend
     const guestBuild = msg.build;
     if (guestBuild !== build) {
       sendTo(peerId, { t: 'mismatch', hostBuild: build, guestBuild });
@@ -522,7 +539,8 @@ function createSession(opts) {
       let matchSeat = null;
       if (guestToken) {
         for (const seat of seats.values()) {
-          if (seat.seatId > 0 && seat.token && seat.token === guestToken && !seat.connected) {
+          // The relay can be slow to notice a lost line, so the key is enough.
+          if (seat.seatId > 0 && seat.token && seat.token === guestToken) {
             matchSeat = seat;
             break;
           }
@@ -539,6 +557,8 @@ function createSession(opts) {
       matchSeat.aiTakeover = false;
       matchSeat.disconnectedAt = null;
       matchSeat.lastInput = {};
+      matchSeat.taps = {};
+      matchSeat.lastAck = 0; // their page counts from the start again
       peerToSeat.set(peerId, matchSeat.seatId);
       sendTo(peerId, { t: 'welcome_peer', peerId, seatId: matchSeat.seatId, reconnected: true, token: matchSeat.token });
       sentLists = {}; // whoever is back has none of them yet
@@ -568,6 +588,7 @@ function createSession(opts) {
       disconnectedAt: null,
       lastAck: 0,
       lastInput: {},
+      taps: {},
     };
     seats.set(seatId, seat);
     peerToSeat.set(peerId, seatId);
@@ -598,7 +619,10 @@ function createSession(opts) {
       if (typeof msg.seq === 'number' && msg.seq >= seat.lastAck) {
         seat.lastAck = msg.seq;
       }
-      seat.lastInput = msg.input && typeof msg.input === 'object' ? cloneValue(msg.input) : {};
+      const input = cleanInput(msg.input);
+      // A quick press can start and end between two steps. Keep it until one has seen it.
+      for (const k of HELD_KEYS) if (input[k] && !seat.lastInput[k]) seat.taps[k] = true;
+      seat.lastInput = input;
       if (o.onInput) o.onInput(seatId, { seq: seat.lastAck, input: seat.lastInput, peerId });
     }
   }
@@ -614,6 +638,7 @@ function createSession(opts) {
       seat.aiTakeover = true;
       seat.disconnectedAt = now();
       seat.lastInput = {};
+      seat.taps = {};
       emitPeerStatus(peerId, seatId, 'ai_takeover', seat);
       emitLobby();
     } else {
@@ -765,11 +790,12 @@ function createSession(opts) {
     closed = false;
     roomCode = String(code || '').trim().toUpperCase();
     const url = `${toWsBase(relayUrl)}/ws?code=${encodeURIComponent(roomCode)}&role=${wsRole}`;
-    ws = relay ? relay.connect({ code: roomCode, role: wsRole, url }) : createSocket(url);
-    attachSocketListeners(ws, {
+    const socket = ws = relay ? relay.connect({ code: roomCode, role: wsRole, url }) : createSocket(url);
+    attachSocketListeners(socket, {
       open() {},
       message: handleMessageEvent,
       close(ev) {
+        if (closed || ws !== socket) return; // this side hung up, or has moved on
         if (o.onClose) o.onClose({ code: ev && ev.code, reason: ev && ev.reason });
       },
       error(err) {
@@ -863,6 +889,7 @@ function createSession(opts) {
       seat.aiTakeover = !seat.connected;
       seat.lastAck = 0;
       seat.lastInput = {};
+      seat.taps = {};
     }
     for (const seat of seats.values()) {
       if (seat.seatId === 0 || !seat.connected) continue;
@@ -926,7 +953,8 @@ function createSession(opts) {
     const out = {};
     for (const seat of seats.values()) {
       if (seat.seatId === 0 || seat.aiTakeover || !seat.connected) continue;
-      out[seat.seatId] = seat.lastInput || {};
+      out[seat.seatId] = { ...seat.lastInput, ...seat.taps };
+      seat.taps = {};
     }
     return out;
   }

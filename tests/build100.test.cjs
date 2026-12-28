@@ -23,3 +23,10 @@ test('the player can still cut the lights from the first second',()=>{
  W.hitProp(s,relay(s),50,0,0,Object.assign(()=>{},{by:3}));
  assert.ok(relay(s).broken);assert.equal(s.air.darkAt,due);
 });
+test('the page, the room check and the offline copy agree on the build',()=>{
+ const read=f=>require('node:fs').readFileSync(require('node:path').join(__dirname,'../dist',f),'utf8');
+ const label=read('index.html').match(/id="buildLabel">BUILD (\d+)</)?.[1];
+ assert.ok(label,'game.js reads the number from this label');
+ assert.equal(read('net.js').match(/DEFAULT_BUILD = (\d+)/)[1],label);
+ assert.equal(read('sw.js').match(/CACHE\s*=\s*'lcr-v(\d+)'/)[1],label);
+});
