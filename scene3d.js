@@ -4723,7 +4723,7 @@ function bake(s,renderer,group){
  // On real hills the streets are drawn as if flat and laid on the land after.
  const flat=root.LCRHills?.level(s)||{s,own:p=>p};
  try{
-  root.LCRStreets.draw({s:flat.s,group:(x,y,r,emit,footprint,...rest)=>group(x,y,r,emit,footprint&&flat.own(footprint),...rest),face,deckFace,box,ground,cam:null,visible:()=>true,
+  root.LCRStreets.draw({s:flat.s,terrain:s,group:(x,y,r,emit,footprint,...rest)=>group(x,y,r,emit,footprint&&flat.own(footprint),...rest),face,deckFace,box,ground,cam:null,visible:()=>true,
    hardware:true,halo:renderer.halo,skin:kind=>renderer.body(kind>0,kind),panel:(pts,name)=>renderer.panel(pts,name,NEAR),time:0});
  }finally{gpu=previous;}
 }
@@ -4750,7 +4750,8 @@ function draw(g,s,o){
  // Look into a committed turn, easing back toward the nose after a hit.
  // Sample the simulated heading so duplicate renders cannot add rotation.
  const elapsed=prev===s&&cam?s.time-cam.at:0;
- const continuous=follow&&prev===s&&cam&&elapsed>=0&&elapsed<.15&&Math.hypot(p.x-cam.driverX,p.y-cam.driverY)<100;
+ const sameRide=prev===s&&cam&&elapsed>=0&&elapsed<.15&&Math.hypot(p.x-cam.driverX,p.y-cam.driverY)<100;
+ const continuous=follow&&sameRide;
  const rate=continuous&&elapsed>0?ang(a,cam.heading)/elapsed:0;
  const hit=follow&&p.hit>0;
  const target=hit||Math.abs(rate)>5||p.flight>0?0:limit(rate*.049,-.12,.12)*limit((travel-96)/190,0,1);
@@ -4807,7 +4808,25 @@ function draw(g,s,o){
  // Look along the road on a climb. Follow its height under the camera,
  // keeping the car in frame on the transition back to level ground.
  let pitch=isGarage?.093:(admission?.135:lot?.125:wide?.168:.22)+air*(o.reduce?.68:.85)*.0017+clearance*.0031;
- if(hood)pitch=.05-(Math.atan(p.grade||0)+limit(p.airPitch||0,-.42,.42)*(o.reduce?0:.6))*Math.cos(turn);
+ if(hood){
+  // The tyres report zero grade in the air. Follow the arc instead so the
+  // landing comes into view before contact. Ease only the car's pitch,
+  // leaving mouse look immediate and cutting on seat changes and warps.
+  let slope=Math.atan(p.grade||0);
+  if(p.leap){
+   const speed=Math.max(210,Math.hypot(p.vx,p.vy));
+   slope=limit(Math.atan2(p.airVz,speed),-.42,.42)*(p.vx*Math.cos(a)+p.vy*Math.sin(a))/speed;
+  }else if(sameRide&&cam.leaping&&!p.grade&&p.deck<0&&root.LCRArenas?.terrainAt){
+   // Contact comes one tick before the tyres report the new grade.
+   const q=root.LCRArenas.terrainAt(s,p.x,p.y);
+   slope=Math.atan(q.gx*Math.cos(a)+q.gy*Math.sin(a));
+  }
+  cam.leaping=!!p.leap;
+  const tip=slope+limit(p.airPitch||0,-.42,.42)*(o.reduce?0:.6);
+  if(!sameRide||cam.hoodTip===undefined||!root.LCRArenas?.rolling?.(s))cam.hoodTip=tip;
+  else cam.hoodTip+=limit((tip-cam.hoodTip)*(1-Math.exp(-elapsed*11)),-elapsed*1.6,elapsed*1.6);
+  pitch=.05-cam.hoodTip*Math.cos(turn);
+ }
  else if(p.deck>=0){
   const b=s.bridges[p.deck],u=b.vertical?p.y-b.y:p.x-b.x,v=b.vertical?F[1]:F[0];
   const behind=root.LCRArenas.elevation(b,u-v*cam.back);
