@@ -626,10 +626,10 @@ async function pair(arena = 'pier', opts = {}) {
     return s;
   };
   const events = [];
-  const host = Net.createSession({ relay: listen, name: 'Host', car: 0 });
+  const host = Net.createSession({ relay: listen, now: opts.now, name: 'Host', car: 0 });
   const { code } = await host.createRoom();
   await flushMicrotasks();
-  const guest = Net.createSession({ relay, name: 'Pal', car: 1, token: 'pal', onEvents: (list) => events.push(...list) });
+  const guest = Net.createSession({ relay, now: opts.now, name: 'Pal', car: 1, token: 'pal', onEvents: (list) => events.push(...list) });
   await guest.joinRoom(code);
   await flushMicrotasks();
   const h = make(), g = make();
@@ -756,9 +756,8 @@ test('nothing a friend sends can break the host\'s match', async () => {
   await flushMicrotasks();
   const send = (m) => line.send(typeof m === 'string' ? m : JSON.stringify(m));
   q.host.endMatch({});
-  send({ t: 'hello', build: 100, name: 'Odd' });
-  send({ t: 'hello', build: 100, name: 'Odd' });
-  send({ t: 'hello', build: 100, name: 'Odd' });
+  const build = Number(require('node:fs').readFileSync(require.resolve('../dist/index.html'), 'utf8').match(/BUILD (\d+)/)[1]);
+  for (let i = 0; i < 3; i++) send({ t: 'hello', build, name: 'Odd' });
   assert.deepEqual(q.host.getPlayers().map((p) => p.seatId), [0, 1, 2], 'one seat for each friend');
   for (const bad of ['{"steer":"x","gas":1e999,"fire":"yes","__proto__":{"boost":true},"hp":500}', '[]', '"go"', 'null']) {
     send(`{"t":"inp","seq":1,"input":${bad}}`);
@@ -799,4 +798,125 @@ test('a closed line is reported with its reason, unless this side hung up', asyn
   host.close();
   await flushMicrotasks();
   assert.deepEqual(heard, [4004]);
+});
+
+test('one second of silence cancels gas and fire, including pending taps, without starting a bot', async () => {
+  let clock = 0;
+  const q = await pair('mall', { now: () => clock });
+  q.guest.sendInput({ gas: 1, fire: true });
+  assert.equal(q.host.getGuestInputs()[1].gas, 1);
+  clock = 999;
+  q.guest.sendInput({ gas: 1, fire: true, mine: true });
+  clock += 1000;
+  const idle = q.host.getGuestInputs()[1];
+  assert.deepEqual([idle.gas, idle.fire, idle.mine], [0, false, false]);
+  assert.equal(q.host.isAiTakeover(1), false);
+  q.guest.sendInput({ gas: -1 });
+  assert.equal(q.host.getGuestInputs()[1].gas, -1);
+  q.host.close();
+});
+
+test('away beats the input cap, gives the bot the wheel, and discards buffered controls', async () => {
+  let clock = 0;
+  const q = await pair('mall', { now: () => clock });
+  for (let i = 0; i < 32; i++) q.guest.sendInput({ gas: 1, fire: !!(i % 2) });
+  assert.equal(q.host.getGuestAcks()[1], 30);
+  q.guest.sendAway();
+  assert.equal(q.host.isAiTakeover(1), true);
+  clock = 1200;
+  q.guest.tick();
+  const c = q.h.cars[1], x = c.x, y = c.y;
+  for (let i = 0; i < 30; i++) W.step(q.h, q.host.getGuestInputs(), 1 / 60);
+  assert.ok(Math.hypot(c.x - x, c.y - y) > 1, 'the bot actually drives the car');
+  assert.equal(q.host.isAiTakeover(1), true);
+  q.guest.sendInput({ gas: -1 });
+  assert.equal(q.host.isAiTakeover(1), false);
+  const back = q.host.getGuestInputs()[1];
+  assert.deepEqual([back.gas, back.fire], [-1, false]);
+  q.host.close();
+});
+
+test('late arrivals wait outside the roster and get real seats in the next round', async () => {
+  const q = await pair();
+  const late = (name) => {
+    const events = [];
+    const client = Net.createSession({ relay: q.relay, name, onQueued: () => events.push('queued'),
+      onLobby: m => events.push(['lobby', m.players.find(p => p.seatId === m.localId)?.name]),
+      onMatchInit: m => events.push(['start', m.localId]), onMatchEnd: () => events.push('end'),
+      onClose: e => events.push(e.code) });
+    return { client, events };
+  };
+  const leaver = late('Gone'), bob = late('Bob'), ann = late('Ann'), extra = late('Extra');
+  for (const p of [leaver, bob, extra]) await p.client.joinRoom(q.code);
+  await flushMicrotasks();
+  assert.deepEqual(extra.events, [4001]);
+  leaver.client.close();
+  await ann.client.joinRoom(q.code);
+  await flushMicrotasks();
+  q.host.updateSettings({ grid: 6 });
+  assert.deepEqual(bob.events, ['queued']);
+  assert.deepEqual(ann.events, ['queued']);
+  q.host.endMatch({ winner: 0 });
+  assert.deepEqual(bob.events, ['queued', ['lobby', 'Bob']]);
+  assert.deepEqual(ann.events, ['queued', ['lobby', 'Ann']]);
+  bob.client.sendProfile({ ready: true });
+  assert.equal(q.host.getPlayers().find(p => p.name === 'Bob').ready, true);
+  assert.equal(q.host.getPlayers().some(p => p.name === 'Gone'), false);
+  q.host.startMatch({});
+  for (const p of [bob, ann]) assert.deepEqual(p.events.at(-1), ['start', p.client.getLocalId()]);
+  q.host.close();
+});
+
+test('a closing match socket can recover before the old close handshake finishes', async () => {
+  const q = await pair('mall');
+  let socket, tries = 0, restored = 0;
+  const relay = { ...q.relay, connect(opts) {
+    tries++;
+    return socket = q.relay.connect(opts);
+  } };
+  q.guest.close();
+  const guest = Net.createSession({ relay, name: 'Pal', token: 'pal', onReconnected: () => restored++ });
+  await guest.joinRoom(q.code);
+  await flushMicrotasks();
+  const old = socket;
+  old.readyState = 2; // CLOSING, but the relay may take seconds to confirm it.
+  guest.tick();
+  await flushMicrotasks();
+  assert.equal(tries, 2);
+  assert.equal(restored, 1);
+  assert.equal(guest.getLocalId(), 1);
+  old.close();
+  guest.sendInput({ gas: 1 });
+  assert.equal(q.host.getGuestInputs()[1].gas, 1);
+  guest.close();
+  q.host.close();
+});
+
+test('after a host outage, reused relay numbers cannot steal another returning driver’s controls', async () => {
+  let clock = 0;
+  const relay = createMemoryRelay(), now = () => clock;
+  const host = Net.createSession({ relay, now });
+  const { code } = await host.createRoom();
+  const guests = [];
+  for (let id = 1; id <= 3; id++) {
+    const guest = Net.createSession({ relay, now, name: 'Guest ' + id });
+    guests.push(guest);
+    await guest.joinRoom(code);
+    await flushMicrotasks();
+  }
+  host.startMatch({});
+  host.recover();
+  await flushMicrotasks();
+  // The relay has closed the old room. Guests retry in reverse order.
+  clock = 1100;
+  for (const g of [...guests].reverse()) { g.tick(); await flushMicrotasks(); }
+  host.tick();
+  assert.deepEqual(host.getPlayers().map(p => p.peerId), [0, 3, 2, 1]);
+  for (const [i, g] of guests.entries()) {
+    assert.equal(g.getLocalId(), i + 1);
+    g.sendInput({ gas: (i + 1) / 4 });
+  }
+  const inputs = host.getGuestInputs();
+  assert.deepEqual(guests.map((_, i) => inputs[i + 1]?.gas), [.25, .5, .75]);
+  host.close();
 });

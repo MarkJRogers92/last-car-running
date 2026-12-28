@@ -11,7 +11,7 @@ const PROD_RELAY_URL = 'wss://lcr-relay.lastcar.workers.dev';
 const isLocalHost = !!(root && root.location && (root.location.hostname === 'localhost' || root.location.hostname === '127.0.0.1'));
 const RELAY_URL = isLocalHost ? 'ws://127.0.0.1:4190' : PROD_RELAY_URL;
 
-const DEFAULT_BUILD = 100;
+const DEFAULT_BUILD = 101;
 const ROUND_KEYS = new Set(['x', 'y', 'z', 'vx', 'vy', 'vz', 'a', 'av', 'boost', 'energy', 'hp']);
 const DISCRETE_KEYS = ['fire', 'special', 'freeze', 'shield', 'mine', 'hop', 'rear', 'cycle', 'weaponCycle'];
 const STEADY_INTERVAL_MS = 49.5; // ~20 Hz steady (tolerates 3 * 16.666 ms float rounding)
@@ -174,6 +174,7 @@ function encodeSnap(s, meta) {
     crown: s.crown ? cloneValue(s.crown) : null,
     duel: s.duel ? cloneValue(s.duel) : null,
   };
+  if (m.gridWait) snap.gridWait = m.gridWait;
   if (s.show !== undefined) snap.show = s.show ? cloneValue(s.show) : null;
   if (s.drop !== undefined) snap.drop = s.drop ? cloneValue(s.drop) : null;
   if (s.nextDrop !== undefined) snap.nextDrop = s.nextDrop;
@@ -384,6 +385,7 @@ function createSession(opts) {
   let roomCode = o.code ? String(o.code).trim().toUpperCase() : null;
   let ws = null;
   let closed = false;
+  let recovery = null;
   let localId = role === 'host' ? 0 : null;
   let token = o.token || makeToken();
   let profile = {
@@ -395,12 +397,14 @@ function createSession(opts) {
 
   // Host state
   let inMatch = false;
+  let roundId = 0;
   let lastMatchInit = null;
   let lobbySettings = o.settings ? cloneValue(o.settings) : {};
   let lastSentEid = 0;
   let snapTick = 0;
   let sentLists = {}; // the last text sent for each steady list
   const seats = new Map(); // seatId -> seat record
+  const waiting = new Map(); // peerId -> next-round hello
   const peerToSeat = new Map(); // peerId -> seatId
 
   // Guest / shared netcode state
@@ -526,7 +530,7 @@ function createSession(opts) {
   }
 
   function handleHostHello(peerId, msg) {
-    if (peerToSeat.has(peerId)) return; // one seat for each friend
+    if (peerToSeat.has(peerId) || waiting.has(peerId)) return; // one seat for each friend
     const guestBuild = msg.build;
     if (guestBuild !== build) {
       sendTo(peerId, { t: 'mismatch', hostBuild: build, guestBuild });
@@ -547,13 +551,14 @@ function createSession(opts) {
         }
       }
       if (!matchSeat) {
-        sendTo(peerId, { t: 'match_in_progress' });
-        emitPeerStatus(peerId, null, 'rejected_late', null);
+        waiting.set(peerId, msg);
+        sendTo(peerId, { t: 'queued' });
         return;
       }
-      peerToSeat.delete(matchSeat.peerId);
+      if (peerToSeat.get(matchSeat.peerId) === matchSeat.seatId) peerToSeat.delete(matchSeat.peerId);
       matchSeat.peerId = peerId;
       matchSeat.connected = true;
+      matchSeat.loaded = true;
       matchSeat.aiTakeover = false;
       matchSeat.disconnectedAt = null;
       matchSeat.lastInput = {};
@@ -570,6 +575,11 @@ function createSession(opts) {
       return;
     }
 
+    seatGuest(peerId, msg, guestToken);
+    emitLobby();
+  }
+
+  function seatGuest(peerId, msg, guestToken) {
     const seatId = allocateSeatId(peerId);
     if (seatId < 0) {
       sendTo(peerId, { t: 'room_full' });
@@ -594,7 +604,6 @@ function createSession(opts) {
     peerToSeat.set(peerId, seatId);
     sendTo(peerId, { t: 'welcome_peer', peerId, seatId, reconnected: false, token: seat.token });
     emitPeerStatus(peerId, seatId, 'joined', seat);
-    emitLobby();
   }
 
   function handleHostPeerMessage(peerId, msg) {
@@ -615,7 +624,19 @@ function createSession(opts) {
       emitLobby();
       return;
     }
+    if (msg.t === 'loaded' && inMatch && msg.roundId === roundId) {
+      seat.loaded = true;
+      return;
+    }
+    if (msg.t === 'away' && inMatch) {
+      seat.lastInput = {};
+      seat.taps = {};
+      seat.aiTakeover = true;
+      return;
+    }
     if (msg.t === 'inp') {
+      seat.inputAt = now();
+      seat.aiTakeover = false;
       if (typeof msg.seq === 'number' && msg.seq >= seat.lastAck) {
         seat.lastAck = msg.seq;
       }
@@ -628,6 +649,7 @@ function createSession(opts) {
   }
 
   function handleHostPeerLeave(peerId) {
+    waiting.delete(peerId);
     const seatId = peerToSeat.get(peerId);
     if (seatId === undefined || seatId === 0) return;
     peerToSeat.delete(peerId);
@@ -668,16 +690,30 @@ function createSession(opts) {
 
   function handleGuestMessage(msg) {
     if (!msg || typeof msg !== 'object') return;
+    if (msg.t === 'bye') {
+      close();
+      o.onHostLeft?.({ code: roomCode, refresh: msg.refresh === true });
+      return;
+    }
     if (msg.t === 'mismatch') {
+      close();
       if (o.onMismatch) o.onMismatch({ hostBuild: msg.hostBuild, guestBuild: msg.guestBuild });
       return;
     }
     if (msg.t === 'welcome_peer') {
       localId = msg.seatId;
       if (msg.token) token = msg.token;
+      if (recovery && !msg.reconnected) inMatch = false; // Round ended while offline.
+      return;
+    }
+    if (msg.t === 'queued') {
+      if (recovery) { failConnection({ reason: 'Seat expired' }); return; }
+      o.onQueued?.();
       return;
     }
     if (msg.t === 'lobby') {
+      if (!Array.isArray(msg.players) || !msg.players.some(p => p.seatId === localId)) return;
+      if (recovery && !inMatch) finishRecovery();
       guestPlayers = Array.isArray(msg.players) ? cloneValue(msg.players) : [];
       if (o.onLobby) {
         o.onLobby({
@@ -692,6 +728,7 @@ function createSession(opts) {
       return;
     }
     if (msg.t === 'peer_status') {
+      if (localId === null) return;
       if (Array.isArray(msg.players)) guestPlayers = cloneValue(msg.players);
       if (o.onPeerStatus) {
         const players = getPlayers();
@@ -706,9 +743,13 @@ function createSession(opts) {
       return;
     }
     if (msg.t === 'match:init') {
+      inMatch = true;
+      roundId = msg.roundId;
+      if (msg.reconnected && attachedState) restoreProps(attachedState, localPropUndo);
       if (msg.localId !== undefined) localId = msg.localId;
       resetMatchClientState(!msg.reconnected);
       if (o.onMatchInit) o.onMatchInit(msg);
+      finishRecovery();
       return;
     }
     if (msg.t === 'snap') {
@@ -731,11 +772,13 @@ function createSession(opts) {
       return;
     }
     if (msg.t === 'match:end') {
+      if (!inMatch || localId === null) return;
+      inMatch = false;
       if (o.onMatchEnd) o.onMatchEnd(msg);
       return;
     }
-    if (msg.t === 'match_in_progress' || msg.t === 'room_full') {
-      if (o.onError) o.onError({ type: msg.t });
+    if (msg.t === 'room_full') {
+      failConnection({ code: 4001 });
     }
   }
 
@@ -748,7 +791,7 @@ function createSession(opts) {
     if (msg.sys === 'welcome') {
       roomCode = msg.code || roomCode;
       if (role === 'guest') {
-        localId = msg.peerId;
+        localId = null; // Relay peer numbers can differ from the seat assigned by the host.
         rawSend({
           t: 'hello',
           build,
@@ -760,6 +803,8 @@ function createSession(opts) {
       } else if (role === 'host') {
         localId = 0;
         if (!seats.has(0)) initHostSeat();
+        // Let returning drivers catch up with the reopened room before bots move.
+        if (recovery) recovery.resumeAt = now() + 3000;
       }
       return;
     }
@@ -772,8 +817,12 @@ function createSession(opts) {
       return;
     }
     if (msg.sys === 'host_left') {
-      guestPlayers = [];
-      if (o.onHostLeft) o.onHostLeft({ code: roomCode });
+      if (inMatch) recover();
+      else {
+        close();
+        guestPlayers = [];
+        o.onHostLeft?.({ code: roomCode });
+      }
       return;
     }
 
@@ -793,13 +842,18 @@ function createSession(opts) {
     const socket = ws = relay ? relay.connect({ code: roomCode, role: wsRole, url }) : createSocket(url);
     attachSocketListeners(socket, {
       open() {},
-      message: handleMessageEvent,
+      message(ev) {
+        if (!closed && ws === socket) handleMessageEvent(ev);
+      },
       close(ev) {
-        if (closed || ws !== socket) return; // this side hung up, or has moved on
-        if (o.onClose) o.onClose({ code: ev && ev.code, reason: ev && ev.reason });
+        if (closed || ws !== socket) return;
+        ws = null;
+        // 4001 means a full room to a guest, or our old host socket still closing.
+        if (inMatch && !(role === 'guest' && ev?.code === 4001)) recover();
+        else failConnection({ code: ev?.code, reason: ev?.reason });
       },
       error(err) {
-        if (o.onError) o.onError(err);
+        if (!closed && ws === socket && !recovery) o.onError?.(err);
       },
     });
     return ws;
@@ -812,6 +866,7 @@ function createSession(opts) {
     lastSentEid = 0;
     snapTick = 0;
     seats.clear();
+    waiting.clear();
     peerToSeat.clear();
     initHostSeat();
     let code;
@@ -841,12 +896,75 @@ function createSession(opts) {
     return { code: roomCode };
   }
 
-  function close() {
+  function disconnect() {
+    const socket = ws;
+    ws = null; // Ignore late messages and close events from a replaced socket.
+    try { socket?.close(1000, 'closed'); } catch {}
+  }
+
+  function close(reason = 'leave') {
+    if (closed) return;
+    if (role === 'host' && ws) broadcast({ t: 'bye', refresh: reason === 'refresh' });
     closed = true;
-    if (ws) {
-      try { ws.close(1000, 'closed'); } catch {}
-      ws = null;
+    recovery = null;
+    if (role === 'host') queueMicrotask(disconnect); // Send the last notice before closing.
+    else disconnect();
+  }
+
+  function failConnection(info) {
+    recovery = null;
+    closed = true;
+    disconnect();
+    o.onClose?.(info);
+  }
+
+  function finishRecovery() {
+    if (!recovery) return;
+    recovery = null;
+    o.onReconnected?.({ inMatch });
+  }
+
+  // A match belongs to this page. Swap only the transport, preserving the host's
+  // world, seat keys and event sequence, or the guest's picture and room key.
+  function recover() {
+    if (!inMatch || closed) return;
+    disconnect();
+    const t = now();
+    if (!recovery) {
+      recovery = { deadline: t + reconnectWindowMs, next: t, returning: [] };
+      pendingInput = null;
+      o.onReconnecting?.();
     }
+    if (role === 'host') {
+      waiting.clear();
+      peerToSeat.clear();
+      peerToSeat.set(0, 0);
+      recovery.resumeAt = null;
+      for (const seat of seats.values()) {
+        if (!seat.seatId || !seat.connected) continue;
+        recovery.returning.push(seat);
+        seat.connected = false;
+        seat.aiTakeover = true;
+        seat.disconnectedAt = t;
+      }
+    }
+    retryConnection();
+  }
+
+  function retryConnection() {
+    const t = now();
+    if (recovery.resumeAt != null) {
+      if (t >= recovery.resumeAt || t >= recovery.deadline || recovery.returning.every(s => s.connected)) finishRecovery();
+      return;
+    }
+    if (t >= recovery.deadline) { failConnection({ reason: 'Reconnect timed out' }); return; }
+    if (ws && t < recovery.attemptUntil) return;
+    if (t < recovery.next) return;
+    disconnect();
+    recovery.next = t + 1000;
+    recovery.attemptUntil = t + 3000; // A refused join can take several seconds to close.
+    try { connectSocket(roomCode, role === 'host' ? 'create' : 'join'); }
+    catch { /* Still offline. The same deadline applies to every attempt. */ }
   }
 
   function updateHostProfile(patch) {
@@ -884,8 +1002,10 @@ function createSession(opts) {
     lastSentEid = 0;
     snapTick = 0;
     sentLists = {};
-    lastMatchInit = initPayload ? cloneValue(initPayload) : {};
+    lastMatchInit = { ...cloneValue(initPayload), roundId: ++roundId };
     for (const seat of seats.values()) {
+      seat.loaded = seat.seatId === 0;
+      seat.inputAt = undefined;
       seat.aiTakeover = !seat.connected;
       seat.lastAck = 0;
       seat.lastInput = {};
@@ -913,6 +1033,10 @@ function createSession(opts) {
       }
     }
     broadcast({ t: 'match:end', ...(endPayload ? cloneValue(endPayload) : {}) });
+    for (const [peerId, msg] of waiting) {
+      seatGuest(peerId, msg, typeof msg.token === 'string' ? msg.token : null);
+    }
+    waiting.clear();
     emitLobby();
   }
 
@@ -952,7 +1076,16 @@ function createSession(opts) {
     expireDisconnected();
     const out = {};
     for (const seat of seats.values()) {
-      if (seat.seatId === 0 || seat.aiTakeover || !seat.connected) continue;
+      if (seat.seatId === 0) continue;
+      if (seat.aiTakeover || !seat.connected) {
+        out[seat.seatId] = null; // Explicit bot control, distinct from a quiet human.
+        continue;
+      }
+      if (now() - seat.inputAt >= 1000) {
+        seat.lastInput = cleanInput({});
+        seat.taps = {};
+        seat.inputAt = undefined;
+      }
       out[seat.seatId] = { ...seat.lastInput, ...seat.taps };
       seat.taps = {};
     }
@@ -1004,6 +1137,15 @@ function createSession(opts) {
     pendingSeq = inputSeq;
     pendingEdge = pendingEdge || edge;
     return tryFlushPending(t);
+  }
+
+  function sendAway() {
+    if (role !== 'guest') return;
+    // A visibility change may be the last chance to send. Cancel even a capped tap.
+    pendingInput = lastRawInput = null;
+    pendingEdge = false;
+    unacked = [];
+    rawSend({ t: 'away' });
   }
 
   function flushInput() {
@@ -1200,7 +1342,11 @@ function createSession(opts) {
     createRoom,
     joinRoom,
     close,
+    recover,
     tick() {
+      if (recovery) { retryConnection(); return; }
+      // The relay can release a seat long before the closing handshake returns.
+      if (!closed && inMatch && ws?.readyState === 2) { recover(); return; }
       expireDisconnected();
       if (role === 'guest') tryFlushPending(now());
     },
@@ -1216,6 +1362,11 @@ function createSession(opts) {
     updateSettings,
     sendProfile,
     startMatch,
+    sendLoaded() { if (role === 'guest') rawSend({ t: 'loaded', roundId }); },
+    loadingName() {
+      for (const seat of seats.values()) if (seat.connected && !seat.loaded) return seat.name;
+      return '';
+    },
     endMatch,
     broadcastSnap,
     sendTo,
@@ -1223,6 +1374,7 @@ function createSession(opts) {
     getGuestInputs,
     getGuestAcks,
     sendInput,
+    sendAway,
     flushInput,
     predictStep,
     reconcile,

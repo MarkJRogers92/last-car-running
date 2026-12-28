@@ -96,7 +96,8 @@ function mpSetup({search='',saved={},sessionSaved={},net=null,render=true,audio=
  };
  const go=(n=1)=>{for(let i=0;i<n;i++){const f=next;next=null;assert.ok(f,'game loop stopped');f(now+=1000/60);}};
  const fire=type=>{for(const f of listeners['page:'+type]||[])f({});};
- return {id,run,storage,sessStorage,key,go,fire,draws,reloads,win};
+ const windowEvent=type=>{for(const f of listeners[type]||[])f({});};
+ return {id,run,storage,sessStorage,key,go,fire,windowEvent,draws,reloads,win};
 }
 
 function makeFakeNet(){
@@ -122,6 +123,8 @@ function makeFakeNet(){
     async joinRoom(c,jo){calls.join++;role='guest';code=c;if(jo?.token)token=jo.token;return {code};},
     close(){calls.closed++;},
     tick(){},
+    loadingName(){return '';},
+    sendLoaded(){},
     attachState(s){attached=s;},
     getRole(){return role;},
     getCode(){return code;},
@@ -272,6 +275,7 @@ test('host creates room, runs duplicate human cars, keeps stepping/broadcasting 
  assert.equal(q.run('!state.broadcast&&!state.air&&!state.mutators&&!state.perks&&!state.tricks&&!state.assist'),true);
  assert.equal(net.calls.start.length,1);
 
+ q.go(182); // Finish the three-second grid countdown.
  // Eliminate host car while 2 contenders remain: host keeps stepping & broadcasting while spectating.
  q.run('state.cars[0].hp=0;state.cars[0].returns=0;delete state.cars[0].backAt;');
  const snapsBefore=net.calls.snaps.length;
@@ -357,6 +361,7 @@ test('guest initializes from match:init, consumes events/impacts once, spectates
  assert.equal(q.run('mp.viewCar'),1);
  assert.equal(q.run('state.cars[1].type'),3);
  assert.equal(q.run('state.cars[1].paint'),'#d8cfb8');
+ net.lastOpts.onSnap({tick:0,time:0},{applied:true}); // The host releases the grid.
 
  q.go(3);
  assert.ok(net.calls.predict.length>=1,'guest runs predictStep');
@@ -419,6 +424,7 @@ async function guestMatch({settings={},looks={},net=makeFakeNet()}={}){
  net.lastOpts.onMatchInit({localId:1,seed:12345,showSeed:67890,
   settings:{arena:'mall',size:'full',grid:4,lives:1,skill:'normal',...settings},
   players:[{seatId:0,name:'Hostie',car:0,looks:looks.host||null},{seatId:1,name:'Guesty',car:3,looks:looks.guest||null}]});
+ net.lastOpts.onSnap({tick:0,time:0},{applied:true});
  return {q,net};
 }
 
@@ -495,7 +501,7 @@ test('a wrong code, a full room and a lost line each say so, and leave nothing h
  net.lastOpts.onClose({code:1006});
  assert.equal(q.run('mode'),'ended');
  assert.equal(q.id('endTitle').textContent,'Connection lost');
- assert.match(q.id('endText').textContent,/Join KRMZ again quickly/);
+ assert.match(q.id('endText').textContent,/Could not reconnect/);
  assert.equal(q.id('mpBackRoom').hidden,true);
  q.id('back').click();
  assert.equal(q.run('mode'),'garage');assert.equal(q.run('mp.lost'),null);
@@ -559,4 +565,240 @@ test('only plates, horns and seats this game knows are used',async()=>{
  net.lastOpts.onMatchInit({localId:1,seed:1,showSeed:2,settings:{arena:'mall',size:'full',grid:4},
   players:[{seatId:0,name:'Hostie',car:0},{seatId:1,name:'Guesty',car:3},{seatId:'__proto__',name:'Odd',car:0},{seatId:40,name:'Odd',car:0},null]});
  assert.deepEqual(Array.from(q.run('state.humans')),[0,1]);
+});
+
+test('a hidden guest sends idle and away immediately, even with no more frames',async()=>{
+ const {q,net}=await guestMatch(),calls=[];
+ net.session.sendAway=()=>calls.push('away');
+ q.key('w');q.go(4);
+ assert.equal(net.calls.predict.at(-1).inp.gas,1);
+ q.win.document.hidden=true;q.fire('visibilitychange');
+ assert.equal(net.calls.sent.at(-1)?.gas,0);
+ assert.equal(net.calls.flushed,1);
+ assert.deepEqual(calls,['away']);
+ const before=net.calls.predict.length;
+ q.go(3);
+ assert.equal(net.calls.predict.length,before,'a final hidden frame cannot take the wheel back');
+ assert.equal(net.calls.sent.length,1);
+ q.win.document.hidden=false;q.fire('visibilitychange');q.go(3);
+ assert.ok(net.calls.predict.length>before);
+});
+
+test('a late friend sees a next-round notice until the host seats them',async()=>{
+ const net=makeFakeNet(),q=mpSetup({net,search:'?room=KRMZ'});
+ await q.id('roomJoin').onclick();
+ net.lastOpts.onQueued();
+ assert.match(q.id('roomStatus').textContent,/next round/i);
+ assert.equal(q.id('roomLobby').hidden,true);
+ net.lastOpts.onLobby({localId:2,role:'guest',players:[{name:'Pal',seatId:2}]});
+ assert.equal(q.id('roomLobby').hidden,false);
+ assert.equal(q.id('roomReady').hidden,false);
+});
+
+// Two complete game loops and real sessions. The relay delivers messages between frames.
+const deliver=()=>new Promise(resolve=>setImmediate(resolve));
+async function connectedGames(){
+ const Net=require('../dist/net.js'),relay=require('../relay/dev-relay.cjs').createMemoryRelay();
+ let clock=0;
+ function player(name){
+  const sockets=[],messages=[],line={down:false,attempts:0};
+  const transport={...relay,connect(opts){
+   line.attempts++;
+   if(line.down)throw new Error('Network unavailable');
+   const socket=relay.connect(opts),send=socket.send;
+   sockets.push(socket);
+   socket.send=raw=>{messages.push(JSON.parse(raw));send(raw);};
+   return socket;
+  }};
+  const q=mpSetup({net:{createSession:opts=>Net.createSession({...opts,relay:transport,now:()=>clock})}});
+  q.go(2);q.id('friends').click();q.id('roomName').value=name;
+  return {...q,sockets,messages,line};
+ }
+ const host=player('Mark'),guest=player('Pal');
+ host.run('Math.random=()=>.25'); // Keep the match and show seeds reproducible.
+ await host.id('roomCreate').onclick();await deliver();
+ guest.id('roomCodeInput').value=host.run('mp.roomCode');
+ await guest.id('roomJoin').onclick();await deliver();
+ assert.equal(host.run('mp.players.length'),2);
+ async function advance(n){
+  for(let i=0;i<n;i+=3){
+   const frames=Math.min(n-i,3);
+   clock+=frames*1000/60;
+   host.go(frames);await deliver();guest.go(frames);await deliver();
+  }
+ }
+ async function start(){
+  guest.id('roomReady').click();await deliver();
+  host.id('roomStart').click();await deliver();
+ }
+ return {host,guest,advance,start};
+}
+
+test('Start warns about an unready friend once, then lets the host override',async()=>{
+ const {host}=await connectedGames();
+ host.id('roomStart').click();
+ assert.equal(host.run('mp.active'),false);
+ assert.match(host.id('roomStatus').textContent,/Pal isn't ready.*Start again/);
+ host.id('roomStart').click();
+ assert.equal(host.run('mp.active'),true);
+});
+
+test('a slow guest holds both clocks until a shared countdown, with live updates throughout',async()=>{
+ const {host,guest,advance,start}=await connectedGames();
+ let loading=true;
+ guest.win.LCRRoad={waiting:()=>loading};
+ await start();
+ const grid=host.run('state.cars.map(c=>[c.x,c.y,c.hp])');
+ host.key('w');guest.key('w');
+ await advance(90);
+ assert.equal(host.run('state.time'),0);
+ assert.equal(guest.run('state.time'),0);
+ assert.match(host.id('spectatePlate').textContent,/Waiting for Pal/);
+ assert.ok(host.messages.filter(p=>p.m?.t==='snap').length>=29);
+ assert.equal(guest.messages.some(m=>m.t==='loaded'),false);
+ loading=false;
+ await advance(9);
+ assert.equal(guest.messages.filter(m=>m.t==='loaded').length,1);
+ for(const count of [3,2,1]){
+  for(const q of [host,guest]){
+   assert.equal(q.id('spectatePlate').hidden,false);
+   assert.match(q.id('spectatePlate').textContent,new RegExp(String(count)));
+   assert.equal(q.run('state.time'),0);
+  }
+  await advance(count===1?48:60);
+ }
+ assert.deepEqual(host.run('state.cars.map(c=>[c.x,c.y,c.hp])'),grid);
+ assert.equal(guest.messages.some(m=>m.t==='inp'),false);
+ await advance(18);
+ for(const q of [host,guest]){
+  assert.ok(q.run('state.time')>0);
+  assert.equal(q.id('spectatePlate').hidden,true);
+ }
+});
+
+test('the host keeps sending from behind its own loading sign and caps the grid wait at 20 seconds',async()=>{
+ const {host,guest,advance,start}=await connectedGames();
+ host.win.LCRRoad={waiting:()=>true};
+ guest.win.LCRRoad={waiting:()=>true};
+ await start();
+ await advance(1194);
+ assert.equal(host.run('state.time'),0);
+ assert.ok(host.messages.filter(p=>p.m?.t==='snap').length>=390);
+ await advance(15);
+ for(const q of [host,guest]){
+  assert.equal(q.id('loading').hidden,true);
+  assert.match(q.id('spectatePlate').textContent,/3/);
+ }
+ await advance(183);
+ assert.ok(host.run('state.time')>0);
+});
+
+test('a guest who leaves during loading no longer delays the countdown',async()=>{
+ const {host,guest,advance,start}=await connectedGames();
+ guest.win.LCRRoad={waiting:()=>true};
+ await start();await advance(6);
+ guest.run('leaveMpRoom()');await deliver();
+ await advance(12);
+ assert.equal(host.run('state.time'),0);
+ assert.match(host.id('spectatePlate').textContent,/3/);
+ await advance(180);
+ assert.ok(host.run('state.time')>0);
+});
+
+for(const side of ['host','guest'])test('a five-second '+side+' outage restores the same game without a second countdown',async()=>{
+ const games=await connectedGames(),{host,guest,advance,start}=games,cut=games[side];
+ await start();await advance(204);
+ host.run('state.cars[1].hp=47');
+ await advance(6);
+ const time=host.run('state.time'),car=guest.run('myCar()'),code=host.run('mp.roomCode');
+ assert.equal(car.hp,47);
+ cut.line.down=true;
+ cut.sockets[0].close(1006);await deliver();
+ assert.equal(cut.run('mode'),'playing');
+ assert.equal(cut.id('spectatePlate').textContent,'Reconnecting.');
+ assert.equal(cut.id('spectatePlate').hidden,false);
+ if(side==='host')assert.equal(guest.id('spectatePlate').textContent,'Reconnecting.');
+ else assert.equal(host.run('mp.session.isAiTakeover(1)'),true);
+ const frozen=cut.run('state.time');
+ await advance(300);
+ assert.equal(cut.run('state.time'),frozen);
+ assert.ok(cut.line.attempts>=5&&cut.line.attempts<=7);
+ cut.line.down=false;
+ await advance(144);
+ assert.ok(host.run('state.time')>time);
+ assert.equal(guest.run('myCar()'),car);
+ assert.equal(guest.run('mp.localId'),1);
+ assert.equal(host.run('mp.roomCode'),code);
+ assert.equal(host.run('mp.session.isAiTakeover(1)'),false);
+ // A stand-in bot can take damage or pick up a repair. Compare with the wire
+ // value at the next authoritative update, before another prediction step.
+ host.run('mp.session.broadcastSnap(state,{ev:[],imp:[]})');await deliver();
+ const hp=require('../dist/net.js').encodeCar(host.run('state.cars[1]')).hp;
+ assert.equal(guest.run('myCar().hp'),hp);
+ if(side==='host')assert.equal(hp,47);
+ for(const q of [host,guest]){
+  assert.equal(q.run('mode'),'playing');
+  assert.equal(q.id('spectatePlate').hidden,true);
+ }
+ guest.key('w');await advance(9);
+ assert.equal(host.run('mp.session.getGuestInputs()[1].gas'),1);
+});
+
+test('an offline event freezes a silent line and retries stop after fifteen seconds',async()=>{
+ const {host,guest,advance,start}=await connectedGames();
+ await start();await advance(192);
+ guest.line.down=true;guest.windowEvent('offline');await deliver();
+ assert.equal(guest.id('spectatePlate').textContent,'Reconnecting.');
+ await advance(890);
+ assert.equal(guest.run('mode'),'playing');
+ await advance(16);
+ assert.equal(guest.run('mode'),'ended');
+ assert.equal(guest.id('endTitle').textContent,'Connection lost');
+ assert.equal(guest.id('mpBackRoom').hidden,true);
+ const attempts=guest.line.attempts;
+ guest.line.down=false;guest.windowEvent('online');await advance(90);
+ assert.equal(guest.line.attempts,attempts);
+ assert.equal(host.run('mp.session.isAiTakeover(1)'),true);
+});
+
+test('leaving cancels a pending retry and a full room is a terminal response',async()=>{
+ for(const full of [true,false]){
+  const {guest,advance,start}=await connectedGames();
+  await start();await advance(192);
+  guest.line.down=true;guest.sockets[0].close(full?4001:1006);await deliver();
+  if(full){
+   assert.equal(guest.run('mode'),'ended');
+   assert.match(guest.id('endText').textContent,/full/i);
+  }else{
+   assert.equal(guest.run('mode'),'playing');
+   guest.run('leaveMpRoom()');
+  }
+  const attempts=guest.line.attempts;
+  guest.line.down=false;await advance(90);
+  assert.equal(guest.line.attempts,attempts);
+ }
+});
+
+for(const refresh of [false,true])test('host '+(refresh?'refresh':'Leave room')+' ends the match immediately and explains why',async()=>{
+ const {host,guest,start,advance}=await connectedGames();
+ await start();await advance(189);
+ if(refresh)host.windowEvent('pagehide');
+ else {host.id('pause').click();host.id('back').click();}
+ await deliver();
+ assert.equal(guest.run('mode'),'ended');
+ assert.match(guest.id('endText').textContent,refresh?/page|refresh/i:/host left/i);
+ assert.equal(guest.sockets.length,1);
+ assert.equal(host.messages.at(-1)?.m.t,'bye');
+});
+
+test('a guest already in another tab when Start is pressed also gets a stand-in',async()=>{
+ const {host,guest,start,advance}=await connectedGames();
+ guest.win.document.hidden=true;guest.fire('visibilitychange');
+ await start();
+ assert.equal(host.run('mp.session.isAiTakeover(1)'),true);
+ await advance(195);
+ assert.equal(host.run('mp.session.isAiTakeover(1)'),true);
+ guest.win.document.hidden=false;guest.fire('visibilitychange');
+ await advance(6);
+ assert.equal(host.run('mp.session.isAiTakeover(1)'),false);
 });
