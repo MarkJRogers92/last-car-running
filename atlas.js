@@ -9,7 +9,7 @@ const A=node?require('./arenas.js'):root.LCRArenas,W=node?require('./world.js'):
 const $=key=>document.getElementById(key),memo=new WeakMap(),navCache=new WeakMap(),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const carId=(s,viewCar=0)=>Number.isInteger(viewCar)&&s.cars?.[viewCar]?viewCar:0;
 const carAt=(s,viewCar=0)=>s.cars?.[carId(s,viewCar)];
-const you='#fffbe9',pin='#ffd23f',violet='#cf96ff',rival='#ff726c';
+const you='#fffbe9',pin='#ffd23f',violet='#cf96ff',rival='#ff726c',friend='#6cb4ff';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function view(s){
  if(!memo.has(s)){
@@ -606,7 +606,8 @@ function map(g,s,v,ox,oy,k,width,height,big,viewCar=0){
   let x=X(q.x),y=Y(q.y);
   const payback=s.matchRules?.drivers[id]?.foe===q.id;
   const rematch=q.id===s.rematch&&!(q.safeUntil>s.time);
-  const color=W.allies?.(s,id,q.id)?'#62f1d7':crowned?'#ffdb40':payback?'#ff8857':rematch?'#6efff4':q===series?'#f4abff':q.vendetta?'#ff9c45':q.rivalName?'#ffb754':rival;
+  const pal=!!s.humans?.includes(q.id);
+  const color=W.allies?.(s,id,q.id)?'#62f1d7':pal?friend:crowned?'#ffdb40':payback?'#ff8857':rematch?'#6efff4':q===series?'#f4abff':q.vendetta?'#ff9c45':q.rivalName?'#ffb754':rival;
   if(!big&&(x<6||y<6||x>width-6||y>height-6)){
    const angle=Math.atan2(y-height/2,x-width/2);
    const m=Math.min((width/2-7)/Math.abs(x-width/2),(height/2-7)/Math.abs(y-height/2));
@@ -627,6 +628,9 @@ function map(g,s,v,ox,oy,k,width,height,big,viewCar=0){
   }else if(q.vendetta){
    dot(g,x,y,6.3,'#17140f');
    for(const d of [-1,1])track(g,[x-3.6,y-d*3.6,x+3.6,y+d*3.6],color,2.4);
+  }else if(pal){
+   const r=big?8:6.4,diamond=[x,y-r,x+r,y,x,y+r,x-r,y,x,y-r];
+   track(g,diamond,'#17140f',4);g.fillStyle=color;g.fill();
   }else{
    dot(g,x,y,q.boss?7.2:5.1,q.boss?'#ffd84d':'#17140f');dot(g,x,y,q.boss?4.9:3.9,q.boss?'#ff3c4f':color);
   }
@@ -716,6 +720,7 @@ function chart(s,viewCar=0){
  }
  btn.hidden=!s.attraction||racing||editing;
  $('mapClear').hidden=$('mapKey').hidden=racing||editing;
+ if($('mapFriend'))$('mapFriend').hidden=!(s.humans?.length>1);
  $('mapPanel').setAttribute('data-sprint',String(racing));
  $('mapPanel').setAttribute('data-editor',String(editing));
  if(s.attraction){

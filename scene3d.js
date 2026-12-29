@@ -4032,10 +4032,11 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
   const series=!cam.guest&&root.LCRSignal?.focus(scene)===c;
   const flag=payback?'PAYBACK  ':rematch?'REMATCH  ':series?(scene.air.tied?'1–1  ':'VS  '):c.vendetta&&!cam.guest?'× ':'';
   const teammate=root.Wreck?.allies?.(scene,viewId,c.id);
-  const name=teammate?'ALLY  '+c.spec.name.toUpperCase():carrying?'FUSE':returning?'PROTECTED':flag+(c.rivalName||c.spec.name).toUpperCase();
+  const friend=!!scene?.humans?.includes(c.id);
+  const name=teammate?'ALLY  '+c.spec.name.toUpperCase():carrying?'FUSE':returning?'PROTECTED':(friend?'◆ ':'')+flag+(c.rivalName||c.spec.name).toUpperCase();
   const final=!!scene?.duel&&(scene.humans?scene.cars?.find(q=>q&&q.id!==viewId&&(q.hp>0||q.backAt))?.id===c.id:scene.duel.id===c.id);
   const focus=carrying||final||crowned||payback||rematch||series;
-  const color=teammate?'#6af5df':carrying?'#ff8451':returning?'#7affd2':crowned?'#ffdf4a':payback?'#ff9364':rematch?'#6efff4':series?'#f4abff':final||c.vendetta?'#ffcb4f':'#ffd5cb';
+  const color=teammate?'#6af5df':carrying?'#ff8451':returning?'#7affd2':friend?'#6cb4ff':crowned?'#ffdf4a':payback?'#ff9364':rematch?'#6efff4':series?'#f4abff':final||c.vendetta?'#ffcb4f':'#ffd5cb';
   sign(name+(c.returns?'  +'+c.returns:''),c.x,c.y,lift+top+(carrying||crowned?34:15),color,focus?.86:.59,props,focus?1100:670,fuse?undefined:hp,36,false,c.id);
   }else if(c.hp>0&&c.id!=null&&c.id!==viewId&&!cam.replay&&scene?.eventId){
   const ally=root.Wreck?.allies?.(scene,viewId,c.id),rank=scene.race?.standings.indexOf(c.id)+1;

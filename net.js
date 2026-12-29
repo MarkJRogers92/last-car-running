@@ -11,7 +11,7 @@ const PROD_RELAY_URL = 'wss://lcr-relay.lastcar.workers.dev';
 const isLocalHost = !!(root && root.location && (root.location.hostname === 'localhost' || root.location.hostname === '127.0.0.1'));
 const RELAY_URL = isLocalHost ? 'ws://127.0.0.1:4190' : PROD_RELAY_URL;
 
-const DEFAULT_BUILD = 101;
+const DEFAULT_BUILD = 102;
 const ROUND_KEYS = new Set(['x', 'y', 'z', 'vx', 'vy', 'vz', 'a', 'av', 'boost', 'energy', 'hp']);
 const DISCRETE_KEYS = ['fire', 'special', 'freeze', 'shield', 'mine', 'hop', 'rear', 'cycle', 'weaponCycle'];
 const STEADY_INTERVAL_MS = 49.5; // ~20 Hz steady (tolerates 3 * 16.666 ms float rounding)
@@ -26,6 +26,7 @@ const BLEND_DURATION_MS = 80;
 const MAX_UNACKED = 120;
 const MAX_SNAP_BUFFER = 3;
 const MAX_NAME_LEN = 12;
+const LINE_MS = 60000; // how far back the connection report looks
 // Whole lists that often stay the same from one update to the next. Messages
 // arrive in order, so an unchanged one is only named and the guest keeps its copy.
 const STEADY_KEYS = ['props', 'mines', 'remotes', 'fires', 'arcs', 'hazards', 'stopLines', 'pickups', 'shows', 'show', 'drop',
@@ -63,7 +64,7 @@ function toWsBase(relayUrl) {
 }
 
 function cleanName(name, fallback) {
-  const s = String(name == null ? '' : name).trim().slice(0, MAX_NAME_LEN);
+  const s = (typeof name === 'string' ? name : '').trim().slice(0, MAX_NAME_LEN);
   return s || fallback || 'Driver';
 }
 
@@ -385,6 +386,7 @@ function createSession(opts) {
   let roomCode = o.code ? String(o.code).trim().toUpperCase() : null;
   let ws = null;
   let closed = false;
+  let joined = false; // the room has let this page in, so a lost line is worth waiting for
   let recovery = null;
   let localId = role === 'host' ? 0 : null;
   let token = o.token || makeToken();
@@ -406,6 +408,7 @@ function createSession(opts) {
   const seats = new Map(); // seatId -> seat record
   const waiting = new Map(); // peerId -> next-round hello
   const peerToSeat = new Map(); // peerId -> seatId
+  const wonBefore = new Map(); // a friend's key -> rounds won, for as long as the room is open
 
   // Guest / shared netcode state
   let guestPlayers = [];
@@ -427,6 +430,28 @@ function createSession(opts) {
   let pendingSeq = 0;
   let pendingEdge = false;
   let sendTimes = [];
+  let hornAt = -Infinity;
+
+  // The last minute of the line, for the connection report: [when, value].
+  const line = { rtt: [], gap: [], fix: [] };
+  let unconfirmed = []; // [seq, when it was sent]
+  let snapAt = null;
+  let reconnects = 0;
+
+  function noteLine(kind, value) {
+    const t = now(), list = line[kind];
+    list.push([t, value]);
+    while (t - list[0][0] > LINE_MS) list.shift();
+  }
+
+  function lineReport() {
+    const t = now(), out = { reconnects };
+    for (const kind of Object.keys(line)) {
+      const v = line[kind].filter((q) => t - q[0] <= LINE_MS).map((q) => q[1]).sort((a, b) => a - b);
+      out[kind] = v.length ? { mid: v[v.length >> 1], high: v[Math.floor((v.length - 1) * 0.95)], worst: v.at(-1) } : null;
+    }
+    return out;
+  }
 
   function initHostSeat() {
     seats.set(0, {
@@ -437,6 +462,7 @@ function createSession(opts) {
       car: profile.car,
       looks: profile.looks ? cloneValue(profile.looks) : null,
       ready: true,
+      wins: 0,
       connected: true,
       aiTakeover: false,
       disconnectedAt: null,
@@ -454,6 +480,7 @@ function createSession(opts) {
       car: seat.car,
       looks: seat.looks ? cloneValue(seat.looks) : null,
       ready: !!seat.ready,
+      wins: seat.wins,
       connected: !!seat.connected,
       aiTakeover: !!seat.aiTakeover,
     };
@@ -509,16 +536,24 @@ function createSession(opts) {
   }
 
   function expireDisconnected() {
-    if (role !== 'host' || !inMatch) return;
-    const t = now();
+    if (role !== 'host') return;
     for (const seat of seats.values()) {
-      if (seat.seatId === 0 || seat.connected || seat.disconnectedAt === null || !seat.token) continue;
-      if (t - seat.disconnectedAt >= reconnectWindowMs) {
+      if (seat.seatId === 0 || seat.connected || !seat.token || isHeld(seat)) continue;
+      if (inMatch) {
         seat.token = null;
         seat.aiTakeover = true;
         emitPeerStatus(seat.peerId, seat.seatId, 'expired', seat);
+      } else {
+        seats.delete(seat.seatId);
+        emitPeerStatus(seat.peerId, seat.seatId, 'left', seat);
+        emitLobby();
       }
     }
+  }
+
+  // A friend whose line dropped has a short while to come back to the same seat.
+  function isHeld(seat) {
+    return !!seat.token && now() - seat.disconnectedAt < reconnectWindowMs;
   }
 
   function allocateSeatId(preferredId) {
@@ -539,48 +574,59 @@ function createSession(opts) {
     expireDisconnected();
     const guestToken = typeof msg.token === 'string' && msg.token ? msg.token : null;
 
-    if (inMatch) {
-      let matchSeat = null;
-      if (guestToken) {
-        for (const seat of seats.values()) {
-          // The relay can be slow to notice a lost line, so the key is enough.
-          if (seat.seatId > 0 && seat.token && seat.token === guestToken) {
-            matchSeat = seat;
-            break;
-          }
-        }
+    let seat = null;
+    if (guestToken) {
+      for (const q of seats.values()) {
+        // The relay can be slow to notice a lost line, so the key is enough.
+        if (q.seatId > 0 && q.token === guestToken) { seat = q; break; }
       }
-      if (!matchSeat) {
+    }
+    if (!seat) {
+      if (inMatch) {
         waiting.set(peerId, msg);
         sendTo(peerId, { t: 'queued' });
         return;
       }
-      if (peerToSeat.get(matchSeat.peerId) === matchSeat.seatId) peerToSeat.delete(matchSeat.peerId);
-      matchSeat.peerId = peerId;
-      matchSeat.connected = true;
-      matchSeat.loaded = true;
-      matchSeat.aiTakeover = false;
-      matchSeat.disconnectedAt = null;
-      matchSeat.lastInput = {};
-      matchSeat.taps = {};
-      matchSeat.lastAck = 0; // their page counts from the start again
-      peerToSeat.set(peerId, matchSeat.seatId);
-      sendTo(peerId, { t: 'welcome_peer', peerId, seatId: matchSeat.seatId, reconnected: true, token: matchSeat.token });
-      sentLists = {}; // whoever is back has none of them yet
-      if (lastMatchInit) {
-        sendTo(peerId, { t: 'match:init', ...cloneValue(lastMatchInit), localId: matchSeat.seatId, reconnected: true });
-      }
-      emitPeerStatus(peerId, matchSeat.seatId, 'reconnected', matchSeat);
+      seatGuest(peerId, msg, guestToken);
       emitLobby();
       return;
     }
-
-    seatGuest(peerId, msg, guestToken);
+    if (peerToSeat.get(seat.peerId) === seat.seatId) peerToSeat.delete(seat.peerId);
+    seat.peerId = peerId;
+    seat.connected = true;
+    seat.left = false;
+    seat.loaded = true;
+    seat.aiTakeover = false;
+    seat.disconnectedAt = null;
+    seat.lastInput = {};
+    seat.taps = {};
+    seat.lastAck = 0; // their page counts from the start again
+    // Between rounds they may have changed car or pressed Ready while away.
+    if (!inMatch) updateSeat(seat, { ...msg, ready: msg.ready === true });
+    peerToSeat.set(peerId, seat.seatId);
+    sendTo(peerId, { t: 'welcome_peer', peerId, seatId: seat.seatId, reconnected: inMatch, token: seat.token });
+    if (inMatch) {
+      sentLists = {}; // whoever is back has none of them yet
+      sendTo(peerId, { t: 'match:init', ...cloneValue(lastMatchInit), localId: seat.seatId, reconnected: true });
+    }
+    emitPeerStatus(peerId, seat.seatId, 'reconnected', seat);
     emitLobby();
   }
 
+  function updateSeat(seat, msg) {
+    if (msg.name !== undefined) seat.name = cleanName(msg.name, seat.name);
+    if (Number.isInteger(msg.car)) seat.car = msg.car;
+    if (msg.looks !== undefined) seat.looks = msg.looks ? cloneValue(msg.looks) : null;
+    if (msg.ready !== undefined) seat.ready = !!msg.ready;
+  }
+
   function seatGuest(peerId, msg, guestToken) {
-    const seatId = allocateSeatId(peerId);
+    let seatId = allocateSeatId(peerId);
+    if (seatId < 0) {
+      // A seat kept for someone away must not turn away a friend who is here.
+      const away = Array.from(seats.values()).find((q) => q.seatId > 0 && !q.connected);
+      if (away) { seats.delete(away.seatId); seatId = away.seatId; }
+    }
     if (seatId < 0) {
       sendTo(peerId, { t: 'room_full' });
       return;
@@ -593,6 +639,7 @@ function createSession(opts) {
       car: Number.isInteger(msg.car) ? msg.car : 0,
       looks: msg.looks ? cloneValue(msg.looks) : null,
       ready: false,
+      wins: wonBefore.get(guestToken) || 0,
       connected: true,
       aiTakeover: false,
       disconnectedAt: null,
@@ -617,11 +664,14 @@ function createSession(opts) {
     if (!seat || seatId === 0) return;
 
     if (msg.t === 'profile') {
-      if (msg.name !== undefined) seat.name = cleanName(msg.name, seat.name);
-      if (Number.isInteger(msg.car)) seat.car = msg.car;
-      if (msg.looks !== undefined) seat.looks = msg.looks ? cloneValue(msg.looks) : null;
-      if (msg.ready !== undefined) seat.ready = !!msg.ready;
+      updateSeat(seat, msg);
       emitLobby();
+      return;
+    }
+    if (msg.t === 'bye') {
+      seat.left = true; // They chose to go, so only a match keeps their car, with a bot in it.
+      seat.heardAt = undefined;
+      if (!inMatch) handleHostPeerLeave(peerId);
       return;
     }
     if (msg.t === 'loaded' && inMatch && msg.roundId === roundId) {
@@ -629,13 +679,19 @@ function createSession(opts) {
       return;
     }
     if (msg.t === 'away' && inMatch) {
+      seat.heardAt = undefined; // They looked away. That is not the line.
       seat.lastInput = {};
       seat.taps = {};
       seat.aiTakeover = true;
       return;
     }
+    if (msg.t === 'horn') {
+      if (inMatch) o.onHorn?.(seatId); // The page decides what it sounds like, and how often.
+      return;
+    }
     if (msg.t === 'inp') {
-      seat.inputAt = now();
+      if (inMatch && seat.heardAt !== undefined) noteLine('gap', now() - seat.heardAt);
+      seat.inputAt = seat.heardAt = now();
       seat.aiTakeover = false;
       if (typeof msg.seq === 'number' && msg.seq >= seat.lastAck) {
         seat.lastAck = msg.seq;
@@ -655,19 +711,14 @@ function createSession(opts) {
     peerToSeat.delete(peerId);
     const seat = seats.get(seatId);
     if (!seat) return;
-    if (inMatch) {
-      seat.connected = false;
-      seat.aiTakeover = true;
-      seat.disconnectedAt = now();
-      seat.lastInput = {};
-      seat.taps = {};
-      emitPeerStatus(peerId, seatId, 'ai_takeover', seat);
-      emitLobby();
-    } else {
-      seats.delete(seatId);
-      emitPeerStatus(peerId, seatId, 'left', seat);
-      emitLobby();
-    }
+    seat.connected = false;
+    seat.disconnectedAt = now();
+    seat.lastInput = {};
+    seat.taps = {};
+    if (inMatch) seat.aiTakeover = true;
+    else if (seat.left) seats.delete(seatId);
+    emitPeerStatus(peerId, seatId, inMatch ? 'ai_takeover' : seat.left ? 'left' : 'away', seat);
+    emitLobby();
   }
 
   function resetMatchClientState(resetEid) {
@@ -686,6 +737,8 @@ function createSession(opts) {
     pendingSeq = 0;
     pendingEdge = false;
     sendTimes = [];
+    unconfirmed = [];
+    snapAt = null;
   }
 
   function handleGuestMessage(msg) {
@@ -703,11 +756,14 @@ function createSession(opts) {
     if (msg.t === 'welcome_peer') {
       localId = msg.seatId;
       if (msg.token) token = msg.token;
-      if (recovery && !msg.reconnected) inMatch = false; // Round ended while offline.
+      joined = true;
+      if (recovery && !msg.reconnected && inMatch) { inMatch = false; profile.ready = false; } // Round ended while offline.
       return;
     }
     if (msg.t === 'queued') {
-      if (recovery) { failConnection({ reason: 'Seat expired' }); return; }
+      if (recovery && inMatch) { failConnection({ reason: 'Seat expired' }); return; }
+      joined = true;
+      finishRecovery();
       o.onQueued?.();
       return;
     }
@@ -743,16 +799,20 @@ function createSession(opts) {
       return;
     }
     if (msg.t === 'match:init') {
+      // Someone who dropped between rounds comes back to a round they have not seen.
+      const sameRound = msg.reconnected && msg.roundId === roundId;
       inMatch = true;
       roundId = msg.roundId;
-      if (msg.reconnected && attachedState) restoreProps(attachedState, localPropUndo);
+      if (sameRound && attachedState) restoreProps(attachedState, localPropUndo);
       if (msg.localId !== undefined) localId = msg.localId;
-      resetMatchClientState(!msg.reconnected);
+      resetMatchClientState(!sameRound);
       if (o.onMatchInit) o.onMatchInit(msg);
       finishRecovery();
       return;
     }
     if (msg.t === 'snap') {
+      if (snapAt !== null) noteLine('gap', now() - snapAt);
+      snapAt = now();
       for (const k of STEADY_KEYS) {
         if (msg[k] !== undefined) keptLists[k] = msg[k];
         else if (msg.same && msg.same.includes(k)) msg[k] = keptLists[k];
@@ -774,6 +834,7 @@ function createSession(opts) {
     if (msg.t === 'match:end') {
       if (!inMatch || localId === null) return;
       inMatch = false;
+      profile.ready = false;
       if (o.onMatchEnd) o.onMatchEnd(msg);
       return;
     }
@@ -799,9 +860,11 @@ function createSession(opts) {
           name: profile.name,
           car: profile.car,
           looks: profile.looks,
+          ready: profile.ready,
         });
       } else if (role === 'host') {
         localId = 0;
+        joined = true;
         if (!seats.has(0)) initHostSeat();
         // Let returning drivers catch up with the reopened room before bots move.
         if (recovery) recovery.resumeAt = now() + 3000;
@@ -817,7 +880,7 @@ function createSession(opts) {
       return;
     }
     if (msg.sys === 'host_left') {
-      if (inMatch) recover();
+      if (joined) recover();
       else {
         close();
         guestPlayers = [];
@@ -848,8 +911,9 @@ function createSession(opts) {
       close(ev) {
         if (closed || ws !== socket) return;
         ws = null;
-        // 4001 means a full room to a guest, or our old host socket still closing.
-        if (inMatch && !(role === 'guest' && ev?.code === 4001)) recover();
+        // 4001 means a full room to a guest, or our old host socket still closing. The
+        // relay may count a guest's own lost line, so one on the way back tries again.
+        if (joined && (recovery || role === 'host' || ev?.code !== 4001)) recover();
         else failConnection({ code: ev?.code, reason: ev?.reason });
       },
       error(err) {
@@ -863,6 +927,7 @@ function createSession(opts) {
     role = 'host';
     localId = 0;
     inMatch = false;
+    joined = false;
     lastSentEid = 0;
     snapTick = 0;
     seats.clear();
@@ -887,6 +952,7 @@ function createSession(opts) {
 
   async function joinRoom(code, joinOpts) {
     role = 'guest';
+    joined = false;
     if (joinOpts && joinOpts.token) token = joinOpts.token;
     if (joinOpts && joinOpts.name !== undefined) profile.name = cleanName(joinOpts.name, profile.name);
     if (joinOpts && Number.isInteger(joinOpts.car)) profile.car = joinOpts.car;
@@ -905,9 +971,10 @@ function createSession(opts) {
   function close(reason = 'leave') {
     if (closed) return;
     if (role === 'host' && ws) broadcast({ t: 'bye', refresh: reason === 'refresh' });
+    else if (localId !== null) rawSend({ t: 'bye' });
     closed = true;
     recovery = null;
-    if (role === 'host') queueMicrotask(disconnect); // Send the last notice before closing.
+    if (localId !== null) queueMicrotask(disconnect); // Send the last notice before closing.
     else disconnect();
   }
 
@@ -921,19 +988,19 @@ function createSession(opts) {
   function finishRecovery() {
     if (!recovery) return;
     recovery = null;
+    reconnects++;
     o.onReconnected?.({ inMatch });
   }
 
-  // A match belongs to this page. Swap only the transport, preserving the host's
+  // A room belongs to this page. Swap only the transport, preserving the host's
   // world, seat keys and event sequence, or the guest's picture and room key.
   function recover() {
-    if (!inMatch || closed) return;
+    if (!joined || closed) return;
     disconnect();
-    const t = now();
-    if (!recovery) {
+    const t = now(), first = !recovery;
+    if (first) {
       recovery = { deadline: t + reconnectWindowMs, next: t, returning: [] };
       pendingInput = null;
-      o.onReconnecting?.();
     }
     if (role === 'host') {
       waiting.clear();
@@ -944,10 +1011,11 @@ function createSession(opts) {
         if (!seat.seatId || !seat.connected) continue;
         recovery.returning.push(seat);
         seat.connected = false;
-        seat.aiTakeover = true;
+        seat.aiTakeover = inMatch;
         seat.disconnectedAt = t;
       }
     }
+    if (first) o.onReconnecting?.();
     retryConnection();
   }
 
@@ -1005,7 +1073,7 @@ function createSession(opts) {
     lastMatchInit = { ...cloneValue(initPayload), roundId: ++roundId };
     for (const seat of seats.values()) {
       seat.loaded = seat.seatId === 0;
-      seat.inputAt = undefined;
+      seat.inputAt = seat.heardAt = undefined;
       seat.aiTakeover = !seat.connected;
       seat.lastAck = 0;
       seat.lastInput = {};
@@ -1022,13 +1090,17 @@ function createSession(opts) {
     if (role !== 'host') return;
     inMatch = false;
     lastMatchInit = null;
+    const champion = seats.get(endPayload?.winner);
+    if (champion && !champion.aiTakeover) {
+      champion.wins++;
+      if (champion.token) wonBefore.set(champion.token, champion.wins);
+    }
     for (const [seatId, seat] of Array.from(seats.entries())) {
       if (seatId === 0) { seat.ready = true; continue; }
-      if (!seat.connected) {
+      if (!seat.connected && (seat.left || !isHeld(seat))) {
         seats.delete(seatId);
       } else {
         seat.aiTakeover = false;
-        seat.disconnectedAt = null;
         seat.ready = false;
       }
     }
@@ -1121,6 +1193,8 @@ function createSession(opts) {
     if (!ok) return false;
     lastSentAt = t;
     sendTimes.push(t);
+    unconfirmed.push([pendingSeq, t]);
+    if (unconfirmed.length > MAX_UNACKED) unconfirmed.shift();
     lastSentInput = cloneValue(pendingInput);
     pendingInput = null;
     pendingEdge = false;
@@ -1146,6 +1220,12 @@ function createSession(opts) {
     pendingEdge = false;
     unacked = [];
     rawSend({ t: 'away' });
+  }
+
+  function sendHorn() {
+    if (role !== 'guest' || !inMatch || now() - hornAt < 1000) return false;
+    hornAt = now();
+    return rawSend({ t: 'horn' });
   }
 
   function flushInput() {
@@ -1292,6 +1372,7 @@ function createSession(opts) {
     const hadPrev = hasSnapped && !!prevCar;
     const preX = prevCar ? prevCar.x : 0;
     const preY = prevCar ? prevCar.y : 0;
+    const wasUp = prevCar?.hp > 0;
 
     // Undo any predicted crate/prop damage before applying authoritative deltas.
     restoreProps(s, localPropUndo);
@@ -1299,6 +1380,9 @@ function createSession(opts) {
 
     if (typeof snap.ack === 'number') {
       unacked = unacked.filter((entry) => entry.seq > snap.ack);
+      let sent = null;
+      while (unconfirmed.length && unconfirmed[0][0] <= snap.ack) sent = unconfirmed.shift()[1];
+      if (sent !== null) noteLine('rtt', now() - sent);
     }
 
     let replayed = 0;
@@ -1318,6 +1402,7 @@ function createSession(opts) {
       const dx = preX - postCar.x;
       const dy = preY - postCar.y;
       error = Math.hypot(dx, dy);
+      if (wasUp && postCar.hp > 0) noteLine('fix', error); // a respawn is not a correction
       if (error < BLEND_IGNORE_ERR) {
         blend = { x: 0, y: 0, remainMs: 0, durationMs: BLEND_DURATION_MS, lastAt: t };
       } else if (error <= BLEND_SNAP_ERR) {
@@ -1346,7 +1431,7 @@ function createSession(opts) {
     tick() {
       if (recovery) { retryConnection(); return; }
       // The relay can release a seat long before the closing handshake returns.
-      if (!closed && inMatch && ws?.readyState === 2) { recover(); return; }
+      if (!closed && joined && ws?.readyState === 2) { recover(); return; }
       expireDisconnected();
       if (role === 'guest') tryFlushPending(now());
     },
@@ -1357,6 +1442,7 @@ function createSession(opts) {
     getLocalId() { return localId; },
     setLocalId(id) { localId = id; },
     getPlayers,
+    lineReport,
     isAiTakeover,
     updateHostProfile,
     updateSettings,
@@ -1375,6 +1461,7 @@ function createSession(opts) {
     getGuestAcks,
     sendInput,
     sendAway,
+    sendHorn,
     flushInput,
     predictStep,
     reconcile,
