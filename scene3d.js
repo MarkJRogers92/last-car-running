@@ -4886,7 +4886,7 @@ function bake(s,renderer,group){
  // On real hills the streets are drawn as if flat and laid on the land after.
  const flat=root.LCRHills?.level(s)||{s,own:p=>p};
  try{
-  root.LCRStreets.draw({s:flat.s,terrain:s,group:(x,y,r,emit,footprint,...rest)=>group(x,y,r,emit,footprint&&flat.own(footprint),...rest),face,deckFace,box,ground,cam:null,visible:()=>true,
+  root.LCRStreets.draw({s:flat.s,terrain:s,sunny:sunUp(s),group:(x,y,r,emit,footprint,...rest)=>group(x,y,r,emit,footprint&&flat.own(footprint),...rest),face,deckFace,box,ground,cam:null,visible:()=>true,
    hardware:true,halo:renderer.halo,skin:kind=>renderer.body(kind>0,kind),panel:(pts,name)=>renderer.panel(pts,name,NEAR),time:0});
  }finally{gpu=previous;}
 }
@@ -5226,7 +5226,7 @@ function draw(g,s,o){
  const env={s,me:s.cars[viewId],cam,face,deckFace,box,ground,sign,visible,halo,obstructs,fallenMesh,hideScreen:hideScreen||!!(lot&&fall),time:o.reduce?0:s.time,quiet:o.reduce};
  if(s.full){
   const steam=soft&&iron&&!o.reduce?(x,y,z)=>stackSteam(x,y,z,s.time,calm):null;
-  const streets={...env,lay,item:gpu?.item,shade:gpu?.shade,calm,steam,skin:kind=>gpu?.body(kind>0,kind),panel:(pts,name)=>gpu.panel(pts,name,NEAR),hardware:!!gpu};
+  const streets={...env,lay,sunny:sunUp(s),item:gpu?.item,shade:gpu?.shade,calm,steam,skin:kind=>gpu?.body(kind>0,kind),panel:(pts,name)=>gpu.panel(pts,name,NEAR),hardware:!!gpu};
   if(gpu){
    const loose=root.LCRProps?.update(s,o.flashes);
    if(loose){
