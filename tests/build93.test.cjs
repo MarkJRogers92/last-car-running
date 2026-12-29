@@ -10,8 +10,8 @@ const plain=v=>JSON.parse(JSON.stringify(v));
 const gl=source('roadgl.js');
 
 // ------------------------------------------------------------------- skies
-test('the six skies everybody knows keep their numbers, and all seven arenas have a second one',()=>{
- assert.equal(Sky.moods.length,7);assert.equal(Sky.paint.length,2);
+test('the six skies everybody knows keep their numbers, all seven arenas have a second one, and two have daylight',()=>{
+ assert.equal(Sky.moods.length,7);assert.equal(Sky.paint.length,3);
  // Air, key direction, key colour and grade of the first sky, as Build 92 drew them.
  const was=[
   [[.106,.098,.172],[.80,-.36,.45],[.62,.38,.74],[[.010,.004,.026],[1.03,.99,1.02],.80]],
@@ -24,7 +24,8 @@ test('the six skies everybody knows keep their numbers, and all seven arenas hav
  ];
  const names=new Set();
  Sky.moods.forEach((pair,i)=>{
-  assert.equal(pair.length,2);
+  // Build 104 gave the Drive-In and the Pier a third sky, daylight.
+  assert.equal(pair.length,i===2||i===5?3:2);
   const m=pair[0];if(was[i])assert.deepEqual(plain([m.air,m.key,m.tint,m.look]),was[i],m.name);
   assert.deepEqual(plain([m.snow,m.weather??null]),[0,null],m.name+' leaves the weather alone');
   if(was[i]&&i!==3)assert.deepEqual(plain([m.fill,m.ground]),[[1,1,1],[1,1,1]],m.name+' leaves the ground alone');
@@ -33,9 +34,9 @@ test('the six skies everybody knows keep their numbers, and all seven arenas hav
    for(const [k,n] of [['air',3],['to',2],['glow',3],['key',3],['tint',3],['cloud',4],['warm',3],['sheen',3],['fill',3],['ground',3]])assert.ok(q[k].length===n&&q[k].every(Number.isFinite),q.name+' '+k);
    assert.ok(q.key[2]>0,q.name+' is lit from above');
   }
-  for(const k of ['wet','rain','fog','storm'])assert.ok(pair[1].weather[k]>=0,pair[1].name+' '+k);
+  for(const q of pair.slice(1))for(const k of ['wet','rain','fog','storm'])assert.ok(q.weather[k]>=0,q.name+' '+k);
  });
- assert.equal(names.size,14);
+ assert.equal(names.size,15);
 });
 
 test('a second sky is only a picture: the match never reads it, and the road never looks drier than it is',()=>{

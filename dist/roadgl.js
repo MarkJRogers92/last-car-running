@@ -24,7 +24,10 @@ uniform float storm,time,dim;
 uniform vec4 weather; // wetness, rain, fog, storm
 uniform vec3 boostCol;
 uniform float studio; // 1 in the garage, where the car stands on a lit turntable
+uniform vec3 day; // 1 while the sun is up, and how far a shadow falls each way for its height
 uniform sampler2D grain;
+// Clean daylight lets you see further before the air closes in.
+float airy(float fog){return mix(fog,fog*fog,day.x);}
 // The street behind the turntable keeps its colours but gives up the stage.
 float houseLights(vec2 p){return studio>0.?mix(1.,mix(1.,.66,smoothstep(74.,250.,distance(p,car[0].xy))),studio):1.;}
 // Bring strong light down as one colour. Squeezing red, green and blue on their
@@ -112,6 +115,7 @@ vec3 lightPool(vec2 p,vec2 xy,vec3 tint,float size){
  return tint*t*t;
 }
 vec3 localLight(vec2 p){
+ if(day.x>0.)return vec3(0.);
  if(venue==0){
   return lightPool(p,vec2(350,460),vec3(.40,.04,.17),235.)+
    lightPool(p,vec2(1170,465),vec3(.02,.33,.37),234.)+
@@ -147,6 +151,18 @@ const beneath=`
 // that surface is, measured along the slope the car stands on.
 void beneath(vec2 p,vec2 q,float here,int i,inout vec4 glow){
  float L=lamps[i].x;
+ if(day.x>0.){
+  // By day it is the sun's shadow. It has an edge, falls the way every other
+  // shadow does, and slides out from under a car that leaves the ground.
+  if(abs(q.x)>L+95.||abs(q.y)>105.)return;
+  float high=max(0.,lamps[i].y-here),gap=1e3;
+  vec2 way=vec2(dot(car[i].zw,day.yz),dot(vec2(-car[i].w,car[i].z),day.yz)),size=vec2(L*.92,11.5);
+  for(int k=0;k<4;k++)gap=min(gap,length(max(abs(q+way*(high+float(k)*6.))-(k>1?size*vec2(.52,.88):size),0.)));
+  glow.a*=1.-.60*day.x*(1.-smoothstep(0.,2.6+high*.12,gap));
+  float under=1.-smoothstep(0.,11.,length(max(abs(q)-vec2(L*.80,8.),0.)));
+  glow.a*=1.-.52*under*(1.-smoothstep(2.,26.,high));
+  return;
+ }
  if(q.x>L+25.||q.x< -L-128.||abs(q.y)>76.)return;
  float track=optics[i].z;
  vec2 back=vec2((q.x+L+8.)/26.,(abs(q.y)-10.)/9.);
@@ -230,7 +246,8 @@ void main(){}
 // Plain colors of each venue's ground: road, verge, bare earth, steep rock and
 // paving. The hills and their reflections share them.
 const inks=`
-vec3 roadInk(){return venue==0?vec3(.150,.140,.190):venue==1?vec3(.112,.160,.196):venue==3?vec3(.142,.118,.118):venue==6?vec3(.128,.136,.158):venue==4?vec3(.118,.128,.166):venue==5?vec3(.135,.125,.158):vec3(.235,.148,.172);}
+// The Drive-In's asphalt is rosy because its sunset is. By day it is only sun-bleached.
+vec3 roadInk(){if(day.x>0.)return venue==2?vec3(.196,.180,.176):vec3(.158,.158,.166);return venue==0?vec3(.150,.140,.190):venue==1?vec3(.112,.160,.196):venue==3?vec3(.142,.118,.118):venue==6?vec3(.128,.136,.158):venue==4?vec3(.118,.128,.166):venue==5?vec3(.135,.125,.158):vec3(.235,.148,.172);}
 vec3 vergeInk(){return venue==0?vec3(.118,.104,.158):venue==1?vec3(.096,.190,.150):venue==3?vec3(.185,.120,.098):venue==6?vec3(.128,.158,.108):venue==4?vec3(.088,.150,.118):venue==5?vec3(.176,.142,.153):vec3(.330,.176,.130);}
 vec3 earthInk(){return venue==1?vec3(.225,.205,.165):venue==2?vec3(.40,.235,.17):venue==3?vec3(.125,.088,.078):venue==4?vec3(.165,.150,.135):venue==6?vec3(.190,.165,.125):vec3(.16,.14,.15);}
 vec3 rockInk(){return venue==2?vec3(.455,.235,.165):venue==3?vec3(.172,.128,.120):venue==4?vec3(.215,.210,.222):vec3(.262,.250,.232);}
@@ -247,7 +264,7 @@ uniform sampler2D spillMap;
 vec4 district(vec2 p){
  if(!wide)return vec4(0.);
  vec2 uv=(p-limits.xy)/limits.zw;
- return textureLod(spillMap,uv,0.);
+ return textureLod(spillMap,uv,0.)*vec4(vec3(1.-day.x),1.);
 }
 float daylight(vec3 p,float dist){
  if(!wide||dist>1740.)return 1.;
@@ -303,7 +320,7 @@ vec3 horizonColor(vec3 ray){
 }
 vec3 keyTint(){return keyCol;}
 // Warm and cool lamp light, from the same map that paints it on the road.
-vec3 lampLight(sampler2D map,vec2 at){vec2 q=texture(map,at).gb;return q.x*vec3(.95,.52,.20)+q.y*vec3(.14,.62,.95);}
+vec3 lampLight(sampler2D map,vec2 at){if(day.x>0.)return vec3(0.);vec2 q=texture(map,at).gb;return q.x*vec3(.95,.52,.20)+q.y*vec3(.14,.62,.95);}
 `;
 // The ground, written once. `baked` is the flat sheet behind everything, with
 // its light worked out beforehand. `hill` is the surface of real hills: `spot`
@@ -342,6 +359,9 @@ vec3 surface(vec2 p,float depth,vec3 ray){
   streams=steep*mix(.22,.88,smoothstep(.36,.74,stream))*smoothstep(.05,.45,weather.x+(venue==2?0.:.22))*(1.-smoothstep(.40,.62,climb))*mix(.30,1.,lane);
   water=water*(1.-steep)+streams;
  }`:''}
+ // Under a dry sun nothing stands on the road unless it has really rained.
+ float damp=mix(1.,smoothstep(.18,.66,weather.x),day.x);
+ water*=damp;
  vec3 base=roadInk();
  if(wide){
   vec3 apron=vergeInk();
@@ -350,7 +370,7 @@ vec3 surface(vec2 p,float depth,vec3 ray){
   float crag=smoothstep(.29,.40,climb+.15*(wear-.5)+.09*(grit-.5));
   float layer=noiseAt(vec2(spot.z*.30+wear*2.4,dot(p,vec2(.013,-.011))));
   apron=mix(apron,rockInk()*(.60+.72*layer),crag*.88);`:''}
-  if(yard>0.)base=mix(base,venue==2?vec3(.250,.165,.180):venue==6?vec3(.205,.208,.214):vec3(.128,.126,.150),yard);
+  if(yard>0.)base=mix(base,venue==2?(day.x>0.?vec3(.205,.182,.170):vec3(.250,.165,.180)):venue==6?vec3(.205,.208,.214):vec3(.128,.126,.150),yard);
   if(pave>0.){
    // Slabs laid in courses, with a band of darker stone every sixth row.
    float size=venue==0?30.:venue==4?34.:26.;
@@ -427,6 +447,7 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  vec2 warp=slope*.9+swell;
  if(sea)warp=vec2(sin(p.y*.23+p.x*.028-time*1.6),cos(p.y*.14-time*1.1+noiseAt(p*.031+vec2(time*.06,0.))*6.))*.7;
  float wet=sea?.91:mix((venue==0?.62:venue==1?.56:venue==3?.48:venue==4?.56:.36),.91,weather.x)*mix(.42,1.,lane)*(1.-.86*lie);
+ if(!sea)wet*=.22+.78*damp;
  wet=mix(wet,.80,disc);
  // Three looks along the ripple blur a thin neon line instead of folding it.
  vec2 bend=warp*vec2(.008,.041)*(1.24-.80*water);
@@ -448,7 +469,7 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  float sun=daylight(${hill?'spot':'vec3(p,0.)'},depth);
  vec3 color=mix(base*(.76+.24*sun)*(1.-dim*.58),reflected,gloss);
  vec3 key=keyWay();
- vec3 bump=normalize(vec3(slope*1.3${hill?'-lean*1.5':''},1.));
+ vec3 bump=normalize(vec3(slope*(1.3-.75*day.x)${hill?'-lean*1.5':''},1.));
  ${hill?'// Turned to the sky or away from it, so a bank reads at night.\n float turned=dot(lean,-normalize(key.xy+1e-4));color*=clamp(1.+turned*(turned<0.?.72:1.35),.68,1.65);':''}
  color+=base*keyTint()*max(0.,dot(bump,key))*.62*sun*(1.-dim*.78);
  float relief=clamp(1.+dot(slope,vec2(.6,-.5)),.55,1.6);
@@ -459,10 +480,13 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  color+=shop.rgb*(.14+.12*water+.13*fresnel)*relief*(1.-dim*.87);
  color*=1.-.47*shop.a;
  color+=vec3(.22,.28,.42)*storm*(.25+.65*water);
- if(wide)color+=(mark.g*vec3(.36,.165,.05)+mark.b*vec3(.024,.174,.290))*(.62*relief+water*.36)*(1.-dim*.78);
+ if(wide&&day.x==0.)color+=(mark.g*vec3(.36,.165,.05)+mark.b*vec3(.024,.174,.290))*(.62*relief+water*.36)*(1.-dim*.78);
  // Low beams rake across the surface, so its grain stands out in them.
  color+=vec3(.41,.385,.28)*(beam.x*(.30+.24*water)+1.5*(1.-.66*lie)*(base.r+base.g+base.b)*max(.55*beam.x,beam.x-.75*dot(slope,beam.yz)));
- color*=glow.a;
+ // Sun on the water, broken up by the swell.
+ if(sea&&day.x>0.)color+=keyTint()*day.x*.62*pow(max(0.,dot(reflect(ray,normalize(vec3(warp*.30+swell*.22,1.))),key)),70.)*sun;
+ // The sun's shadow has nothing left to take where a building already stands in the light.
+ color*=day.x>0.?mix(mix(1.,glow.a,.40),glow.a,sun):glow.a;
  if(studio>0.){
   // One lamp straight above, and the spill of the rim on the road round it.
   float far=distance(p,car[0].xy);
@@ -471,7 +495,7 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  }
  vec3 air=mist(normalize(ray.xy))*(1.-.30*studio);
  if(wide&&depth>1350.)air=mix(air,horizonColor(ray),smoothstep(1350.,2760.,depth));
- float fog=wide?smoothstep(mix(560.,270.,weather.z),mix(2700.,910.,weather.z),depth):.88*smoothstep(mix(335.,165.,weather.z),mix(1260.,560.,weather.z),depth);
+ float fog=wide?airy(smoothstep(mix(560.,270.,weather.z),mix(2700.,910.,weather.z),depth)):.88*smoothstep(mix(335.,165.,weather.z),mix(1260.,560.,weather.z),depth);
  if(weather.z>.01)fog*=.82+.28*noiseAt(p*.0017+vec2(time*.022,time*.009));
  return mix(color,air,clamp(fog,0.,1.));
 }
@@ -509,7 +533,7 @@ void main(){
  color*=max(.53,plot.a);
  vec3 air=mist(normalize(ray.xy));
  if(t>1350.)air=mix(air,horizonColor(ray),smoothstep(1350.,2760.,t));
- frag=vec4(mix(color,air,smoothstep(mix(560.,270.,weather.z),mix(2700.,910.,weather.z),t)),1.);
+ frag=vec4(mix(color,air,airy(smoothstep(mix(560.,270.,weather.z),mix(2700.,910.,weather.z),t))),1.);
 }`;
 // The surface of real hills. It sits a hair further back than it is, so what
 // is painted on it wins at any distance.
@@ -704,7 +728,7 @@ void main(){
  if(attr.y==3.){
   float t=max(0.,1.-length(uvLight));
   float falloff=wide?1.-smoothstep(800.,2040.,rangeXY):1.;
-  frag=vec4(paint.rgb,paint.a*t*t*falloff*presence);
+  frag=vec4(paint.rgb,paint.a*t*t*falloff*presence*(1.-.66*day.x));
   return;
  }
  if(attr.y==20.){
@@ -744,7 +768,10 @@ void main(){
     if(abs(bulb.x)<.009&&bulb.y>.061)col*=.46;
    }
    float rail=smoothstep(.0,.048,min(min(uvLight.x,1.-uvLight.x),min(uvLight.y,1.-uvLight.y)));
-   col=mix(col*(.61+.39*rail),seen,.135+.52*edge)+bounce*.14;
+   // By day a house is dark inside, a shop is dimmer than the street, and both
+   // give back the sky.
+   col*=mix(1.,attr.y==8.?.62:.16,day.x);
+   col=mix(col*(.61+.39*rail),seen,.135+.52*edge+day.x*.20*(1.-edge))+bounce*.14;
   }else if(attr.y==23.){
    // A lake at night: ripples break up the sky, and the shallows show at the rim.
    float far=smoothstep(180.,1400.,rangeXY);
@@ -797,7 +824,7 @@ void main(){
    float grime=.82+.12*mottling+(layer<0||fine==0.?.14*noiseAt(plane*.87):.07);
    if(layer>=0){
     vec4 skin=wallAt(turned?plane.yx:plane,layer);
-    vec2 slope=(skin.rg*2.-1.)*fine*1.25;
+    vec2 slope=(skin.rg*2.-1.)*fine*(1.25-.55*day.x);
     if(turned)slope=slope.yx;
     bump=side.z>max(side.x,side.y)?vec3(slope,0.):side.x>side.y?vec3(0.,slope):vec3(slope.x,0.,slope.y);
     bump=normalize(n+bump);
@@ -819,6 +846,8 @@ void main(){
     }
     base*=.30+1.40*skin.a;
    }
+   // Raised asphalt fades in the sun like the road it joins.
+   if(day.x>0.&&(terrace||layer==0))base=mix(base,dot(base,vec3(.30,.59,.11))*vec3(1.05,1.,.95),.82*day.x);
    // Snow settles on roofs, kerbs and ledges. Paint on the road stays clear.
    if(snow>0.&&n.z>.5&&(terrace||world.z>1.2)){
     float cap=snow*smoothstep(.55,.86,n.z)*(terrace||layer==0||layer==6?smoothstep(.44,.66,mottling*.5+.5*noiseAt(plane*.031))*.72:.62+.34*smoothstep(.25,.55,mottling));
@@ -859,16 +888,22 @@ void main(){
    col+=vec3(.14,.18,.28)*storm*(.4+.6*max(0.,n.z));
   }
  }else{
+  // By day a sign is a painted thing: the sun gives it a bright and a dull side.
+  if(day.x>0.){
+   vec3 face=dot(n,eye-world)<0.?-n:n;
+   col*=mix(1.,.76+.32*max(0.,dot(face,keyWay())),day.x);
+  }
   // Neon reads above paper white, so the glow pass can pick it out.
   float hot=max(col.r,max(col.g,col.b));
   // Printed letters need a tighter halo than the bare neon tubes.
-  col*=attr.y==4.?1.02+hdr*.23*smoothstep(.55,1.,hot):1.12+hdr*smoothstep(.45,1.05,hot);
+  float blaze=hdr*(1.-.85*day.x);
+  col*=attr.y==4.?1.02+blaze*.23*smoothstep(.55,1.,hot):1.12+blaze*smoothstep(.45,1.05,hot);
   // Cut power to high shop neon. Road markings and brake lights stay clear.
   col*=1.-dim*.80*smoothstep(40.,78.,world.z);
  }
  // Use radial distance so a turn cannot brighten the edges of a block.
  // The last band converges on the exact sky behind it before culling.
- float fog=wide?smoothstep(mix(345.,190.,weather.z),mix(2630.,980.,weather.z),rangeXY)*(lit?.83:.97):smoothstep(mix(145.,95.,weather.z),mix(1100.,530.,weather.z),d)*(lit?.44:.91);
+ float fog=wide?airy(smoothstep(mix(345.,190.,weather.z),mix(2630.,980.,weather.z),rangeXY))*(lit?.83:.97):smoothstep(mix(145.,95.,weather.z),mix(1100.,530.,weather.z),d)*(lit?.44:.91);
  col=mix(col,mist(out2),fog);
  float opacity=paint.a;
  if(wide&&rangeXY>1970.){
@@ -1438,13 +1473,15 @@ void main(){
   lit=mix(lit,burnt,min(1.,wreck.x*1.4));
  }
  if(wreck.w>0.){
-  // A hit burns brightest where it landed and runs along the outline. The
-  // paint stays readable, even when the next shot lands before this one fades.
+  // A hit burns brightest where it landed and runs along the outline. It adds
+  // hot light to the paint and never paints over it, so a red car stays red
+  // even when the next shot lands before this one fades.
   vec3 gap=(local-struck.xyz)/vec3(10.,8.,8.);
   float spot=struck.w*exp(-dot(gap,gap)),rim=f*f*(body?1.:.5);
-  lit=mix(lit,vec3(1.15,.96,.82)*(1.+hdr*.35),wreck.w*min(.72,.55*rim+.72*spot));
+  lit*=1.+wreck.w*(.30*rim+.42*spot);
+  lit+=vec3(1.05,.47,.13)*wreck.w*(.24*rim+.50*spot*spot)+vec3(.85,.80,.66)*wreck.w*pow(spot,9.)*(.55+hdr*.35);
  }
- float fog=wide?smoothstep(mix(345.,190.,weather.z),mix(2630.,980.,weather.z),range)*.97:smoothstep(mix(145.,95.,weather.z),mix(1100.,530.,weather.z),d)*.91;
+ float fog=wide?airy(smoothstep(mix(345.,190.,weather.z),mix(2630.,980.,weather.z),range))*.97:smoothstep(mix(145.,95.,weather.z),mix(1100.,530.,weather.z),d)*.91;
  lit=mix(lit,mist(normalize(world.xy-eye.xy)),fog);
  float opacity=1.;
  if(wide&&range>1970.){
@@ -1466,6 +1503,7 @@ out vec2 at;
 out vec4 color;
 out vec3 lightUp,air;
 flat out vec3 play;
+flat out float seed;
 out float height,fire;
 void main(){
  vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;
@@ -1480,6 +1518,7 @@ void main(){
  gl_Position=vec4(lens.xy*depth+vec2(side,up)*lens.zw,(wide?1.0034:1.009)*depth-12.,depth);
  float far=length(place.xy-eye.xy);
  play=vec3(floor(film.x),fract(film.x),film.w);
+ seed=fract(dot(place.xy,vec2(.0137,.0171)))*31.;
  color=tint;fire=heat;
  // A puff right against the lens would only fog the driver's view.
  color.a*=smoothstep(26.,95.,far);
@@ -1490,7 +1529,7 @@ void main(){
  for(int i=0;i<carCount;i++)beam+=vec3(.65,.56,.41)*headlights(place.xy,place.z,i);
  vec3 flash=combatLight(place.xy,place.z);
  lightUp=keyTint()*.55+vec3(.30,.32,.42)*skyFill+beam*.5+tame(flash,.6)*.75+vec3(.3,.36,.5)*storm;
-   float fog=wide?smoothstep(mix(345.,190.,weather.z),mix(2630.,980.,weather.z),far)*.95:smoothstep(mix(145.,95.,weather.z),mix(1100.,530.,weather.z),far)*.8;
+   float fog=wide?airy(smoothstep(mix(345.,190.,weather.z),mix(2630.,980.,weather.z),far))*.95:smoothstep(mix(145.,95.,weather.z),mix(1100.,530.,weather.z),far)*.8;
  air=mist(normalize(place.xy-eye.xy))*fog;
  color.rgb*=1.-fog;lightUp*=1.-fog*.4;fire*=1.-fog*.55;
 }`;
@@ -1503,20 +1542,43 @@ in vec2 at;
 in vec4 color;
 in vec3 lightUp,air;
 flat in vec3 play;
+flat in float seed;
 in float height,fire;
 out vec4 frag;
-vec3 look(float n){
- vec2 q=clamp(vec2(at.x,-at.y)*.5+.5,.006,.994);
- return texture(films,vec3((vec2(mod(n,8.),floor(n/8.))+q)/8.,play.z)).rgb;
+vec2 cell(vec2 p,float n,float rim){
+ return (vec2(mod(n,8.),floor(n/8.))+clamp(vec2(p.x,-p.y)*.5+.5,rim,1.-rim))/8.;
+}
+vec3 look(vec2 p,float n){return texture(films,vec3(cell(p,n,.006),play.z)).rgb;}
+float dice(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float grit(vec2 p){
+ vec2 i=floor(p),f=fract(p);f*=f*(3.-2.*f);
+ return mix(mix(dice(i),dice(i+vec2(1.,0.)),f.x),mix(dice(i+vec2(0.,1.)),dice(i+1.),f.x),f.y);
 }
 void main(){
- vec3 v=mix(look(play.x),look(min(63.,play.x+1.)),play.y);
+ vec2 p=at;
+ float torn=0.;
+ // The film rolls up into smooth balls. Tear a burst while it plays: bend it,
+ // then eat into its edge, so flames lick out and no two of them look alike.
+ if(play.z<.5){
+  float run=(play.x+play.y)*.055;
+  vec2 q=at*5.+seed;
+  vec2 bend=vec2(grit(q-vec2(0.,run)),grit(q+vec2(19.7,7.3-run)))-.5;
+  bend+=.55*(vec2(grit(q*2.7+bend*2.-vec2(0.,run*2.)),grit(q*2.7+vec2(5.1,31.4-run*2.)))-.5);
+  p+=bend*vec2(.20,.24)*(1.-.62*smoothstep(12.,34.,play.x));
+  torn=grit(q*2.1+bend*4.-vec2(0.,run*3.))*.62+grit(q*5.3-vec2(0.,run*5.))*.38;
+ }
+ vec3 v=mix(look(p,play.x),look(p,min(63.,play.x+1.)),play.y);
+ if(play.z<.5){
+  float deep=textureLod(films,vec3(cell(p,play.x,.06),0.),3.2).r;
+  float left=smoothstep(torn*.86-.06,torn*.86+.20,deep);
+  v.r*=left;v.b*=left*mix(.62,1.28,smoothstep(.25,.75,torn));
+ }
  float base=smoothstep(-.15,1.,height);
  float cover=v.r*color.a*base;
  // Thin edges let more light through than the thick middle.
  vec3 smoke=color.rgb*lightUp*(.34+1.10*v.g)+air;
  // Fire deep inside lights the smoke around it.
- if(fire>0.){vec2 q=clamp(vec2(at.x,-at.y)*.5+.5,.06,.94);float ember=textureLod(films,vec3((vec2(mod(play.x,8.),floor(play.x/8.))+q)/8.,play.z),3.).b;smoke+=vec3(.95,.27,.055)*ember*fire*(.25+.75*v.g)*.55;}
+ if(fire>0.){float ember=textureLod(films,vec3(cell(p,play.x,.06),play.z),3.).b;smoke+=vec3(.95,.27,.055)*ember*fire*(.25+.75*v.g)*.55;}
  float t=v.b*abs(fire)*base;
  vec3 hot=fire<0.?color.rgb*t*2.2+t*t*.8:vec3(1.42,.27,.025)*t*(.35+.65*t)+vec3(.95,.74,.13)*t*t*t+vec3(.25,.42,.55)*pow(t,7.);
  vec3 c=smoke*cover*(1.-.55*min(1.,t))+hot*(.85+hdr*.35);
@@ -1704,7 +1766,7 @@ void main(){
  col+=vec3(.14,.18,.28)*storm*(.4+.6*max(0.,n.z));
  // Lamplight through a window is never pure yellow.
  vec3 shine=vec3(c.rg,max(c.b,.50*min(c.r,c.g)));
- col=mix(col,shine*(1.05+hdr*.50)*(1.-dim*.60),lamp);
+ col=mix(col,shine*(1.05+hdr*.50)*(1.-dim*.60)*(1.-.34*day.x),lamp);
  // Collectibles keep their identifying paint in deep shade. A narrow rim
  // catches light as they turn, without washing out the printed symbols.
  if(finishKind==1.){
@@ -1712,7 +1774,7 @@ void main(){
   col=max(col,enamel)+tone*edge*.27+vec3(.22,.20,.14)*pow(max(0.,dot(r,normalize(vec3(-.2,.55,.8)))),18.);
  }
  vec2 out2=normalize(world.xy-eye.xy);
-  col=mix(col,mist(out2),smoothstep(mix(345.,190.,weather.z),mix(2630.,980.,weather.z),rangeXY)*mix(.97,.86,lamp));
+  col=mix(col,mist(out2),airy(smoothstep(mix(345.,190.,weather.z),mix(2630.,980.,weather.z),rangeXY))*mix(.97,.86,lamp));
  if(rangeXY>1970.)col=mix(col,horizonColor(normalize(world-eye)),smoothstep(1970.,2820.,rangeXY));
  col*=houseLights(world.xy);
  frag=vec4(col,thin);
@@ -1731,7 +1793,7 @@ function pipeline(gl){
   gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
   const u={p};
-  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','optics','pose','carCount','flashPos','flashCol','storm','weather','roof','brokenLamps','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','hour','studio','airTo','airGlow','keyDir','keyCol','skyFill','groundTint','warmCol','sheenCol','cloudCol','snow','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','damage','paddle','state','door','coat','wrap','shade','grimeLevel','cabin','vents','seat','skin3','hair3','suit3','reflectionReach','finishKind','skin','bump','parts','glowMap','beamMap','films','wreck','struck','veil','unit','plan','smoothed','shadeMap','spillMap'])u[name]=gl.getUniformLocation(p,name);
+  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','optics','pose','carCount','flashPos','flashCol','storm','weather','roof','brokenLamps','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','hour','studio','day','airTo','airGlow','keyDir','keyCol','skyFill','groundTint','warmCol','sheenCol','cloudCol','snow','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','damage','paddle','state','door','coat','wrap','shade','grimeLevel','cabin','vents','seat','skin3','hair3','suit3','reflectionReach','finishKind','skin','bump','parts','glowMap','beamMap','films','wreck','struck','veil','unit','plan','smoothed','shadeMap','spillMap'])u[name]=gl.getUniformLocation(p,name);
   u.dents=gl.getUniformLocation(p,'dents[0]');
   gl.useProgram(p);gl.uniform1i(u.shadeMap,4);gl.uniform1i(u.spillMap,5);
   gl.uniform1i(u.grain,0);gl.uniform1i(u.mirror,1);gl.uniform1i(u.signs,2);gl.uniform1i(u.street,3);gl.uniform1i(u.plan,15);gl.uniform1i(u.dome,9);gl.uniform1i(u.detail,10);gl.uniform1i(u.glowMap,11);gl.uniform1i(u.beamMap,12);gl.uniform1i(u.films,13);gl.uniform1f(u.presence,1);
@@ -2393,7 +2455,7 @@ function pipeline(gl){
  // Paint the sky of a venue once and keep at most two domes in VRAM.
  const domeFb=gl.createFramebuffer(),domes=Array(12).fill(null);
  const domeOrder=[];
- const painters=[null,null];
+ const painters=[null,null,null];
  let painted=-1;
  function paintSky(venue,hour){
   const id=venue+7*hour;
@@ -2654,7 +2716,7 @@ function pipeline(gl){
    cars[j]=visibleCar?c.x:-1e4;cars[j+1]=visibleCar?c.y:-1e4;
    cars[j+2]=Math.cos(c?.a||0);cars[j+3]=Math.sin(c?.a||0);
    lamps[j]=[29,37,33,25,35,38,37.7,37.6,34.2,37,39][c?.type]||29;
-   lamps[j+1]=c?.z||0;lamps[j+2]=c?.hp>0?1:0;lamps[j+3]=i===0&&boosting?1:0;
+   lamps[j+1]=c?.z||0;lamps[j+2]=c?.hp>0?air.day?.08:1:0;lamps[j+3]=i===0&&boosting?1:0;
    const body=s.night&&root.LCRCars?.[c?.type];
    if(body?.head){
     lamps[j]=body.head[0];optics[j]=body.head[1];optics[j+1]=body.head[2];
@@ -2674,7 +2736,7 @@ function pipeline(gl){
    gl.uniform1i(u.venue,venue);gl.uniform1i(u.wide,s.full?1:0);gl.uniform3fv(u.haze,air.air);
    gl.uniform1i(u.hour,hour);gl.uniform2fv(u.airTo,air.to);gl.uniform3fv(u.airGlow,air.glow);gl.uniform4fv(u.cloudCol,air.cloud);
    gl.uniform3fv(u.keyDir,air.key);gl.uniform3fv(u.keyCol,air.tint);gl.uniform3fv(u.skyFill,air.fill);gl.uniform3fv(u.groundTint,air.ground);
-   gl.uniform3fv(u.warmCol,air.warm);gl.uniform3fv(u.sheenCol,air.sheen);gl.uniform1f(u.snow,air.snow);gl.uniform1f(u.studio,mode==='garage'?1:0);
+   gl.uniform3fv(u.warmCol,air.warm);gl.uniform3fv(u.sheenCol,air.sheen);gl.uniform1f(u.snow,air.snow);gl.uniform1f(u.studio,mode==='garage'?1:0);gl.uniform3f(u.day,air.day||0,air.key[0]/air.key[2],air.key[1]/air.key[2]);
    gl.uniform1i(u.carCount,carCount);gl.uniform4fv(u.car,cars);gl.uniform4fv(u.lamps,lamps);gl.uniform4fv(u.optics,optics);gl.uniform2fv(u.pose,pose);
    gl.uniform4fv(u.flashPos,flashPos);gl.uniform4fv(u.flashCol,flashCol);gl.uniform1f(u.storm,storm||0);
    gl.uniform1f(u.time,time||0);gl.uniform1f(u.dim,dim||0);gl.uniform3fv(u.boostCol,boostRgb);

@@ -1,4 +1,5 @@
-// Fourteen skies, two for each arena. Each one is painted once, when its arena is
+// Sixteen skies: two for each arena, and daylight for the Drive-In and Blackwater
+// Pier. Each one is painted once, when its arena is
 // chosen, into a panorama that wraps around the whole map. The painting can be
 // as rich as it likes: while driving, the sky costs one texture read per pixel.
 (function(root){
@@ -6,7 +7,7 @@
 // Shared with every shader that fades into the distance. `haze` is the plain
 // air of the venue, and one side of the horizon glows with its sun or moon.
 const air=`
-uniform int hour; // 0 is the arena's own night, 1 its second mood
+uniform int hour; // 0 is the arena's own night, 1 its second mood, 2 daylight
 uniform vec2 airTo;
 uniform vec3 airGlow;
 vec3 mist(vec2 d){
@@ -32,6 +33,8 @@ in vec2 uv;
 out vec4 frag;
 `+air+`
 const float TAU=6.2831853;
+// Lamps and lit windows on the skyline go out by day.
+float dark(){return hour>1?0.:1.;}
 float square(float x){return x*x;}
 float hash(vec2 p){
  vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);
@@ -119,7 +122,7 @@ void towers(inout vec3 col,float az,float z,vec2 d,float count,float low,float h
  if(s>.90){
   // Aircraft lamp at the top of each mast.
   vec2 b=vec2((u-.5)*TAU/count,z-(h+.022+.03*q));
-  col+=vec3(1.,.10,.06)*(exp(-dot(b,b)*90000.)*2.2+exp(-length(b)*230.)*.35);
+  col+=vec3(1.,.10,.06)*(exp(-dot(b,b)*90000.)*2.2+exp(-length(b)*230.)*.35)*dark();
  }
 }
 // A mountain range. Faces turned to the light are paler, and snow holds on
@@ -174,7 +177,7 @@ vec3 foothills(vec2 d,float az,float z){
  if(venue==5){
   float ripple=soft(vec2(az*200.,depth*590.));
   float bay=pow(max(0.,dot(d,vec2(.58,.81))),48.);
-  return air*(.44+.29*ripple)+(hour>0?vec3(1.5,.80,.36):vec3(.49,.77,.93))*bay*(.06+.34*ripple*ripple);
+  return air*(hour>1?vec3(.40,.62,.80):vec3(1.))*(.44+.29*ripple)+(hour>1?vec3(1.1,1.05,.95):hour>0?vec3(1.5,.80,.36):vec3(.49,.77,.93))*bay*(.06+.34*ripple*ripple);
  }
  vec2 cell=vec2(az*346.,y*121.),id=floor(cell),q=fract(cell);
  float lit=hash(id+47.),avenue=.067+.012*sin(d.x*9.+d.y*3.);
@@ -185,7 +188,7 @@ vec3 foothills(vec2 d,float az,float z){
  vec3 night=mix(vec3(1.,.46,.17),vec3(.30,.67,.93),step(.87,lit)*float(venue!=3));
  if(venue==2||venue==3)night=vec3(1.,.41,.095);
  if(venue==2)windows*=.22;
- low+=night*(windows*.61+highway*.58);
+ low+=night*(windows*.61+highway*.58)*dark();
  return mix(low,air,vapor);
 }
 // Distinct stepped crowns, antennae and banks of lit offices on the two
@@ -241,10 +244,10 @@ void crossing(inout vec3 col,vec2 d,float z,vec2 center,float size,vec3 ink){
  if(y<.231&&(tower<.009&&v<0.||abs(tower-.014)<.0045||tower<.018&&fract(v*4.)<.087))col=ink;
  if(x<.72&&lead<.005){
   float pin=abs(fract(x*61.)-.5);
-  col+=vec3(.75,1.42,1.72)*smoothstep(.29,.46,pin)*(1.-smoothstep(.001,.004,lead));
+  col+=vec3(.75,1.42,1.72)*smoothstep(.29,.46,pin)*(1.-smoothstep(.001,.004,lead))*dark();
  }
- col+=vec3(1.25,.69,.25)*(1.-smoothstep(.001,.004,abs(y-deck-.008)))*step(.77,fract(x*69.));
- col+=vec3(1.87,.18,.09)*exp(-length(vec2(tower-.014,y-.232))*260.);
+ col+=vec3(1.25,.69,.25)*(1.-smoothstep(.001,.004,abs(y-deck-.008)))*step(.77,fract(x*69.))*dark();
+ col+=vec3(1.87,.18,.09)*exp(-length(vec2(tower-.014,y-.232))*260.)*dark();
 }
 // Buttes, fins and pylons on the desert skyline. The colours come from the mood.
 void mesas(inout vec3 col,vec2 d,float az,float z,float side,vec3 air,mat3 shade,mat2x3 fin,vec3 ink){
@@ -347,14 +350,14 @@ void works(inout vec3 col,vec2 d,float az,float z,float up,vec3 air,vec3 far,vec
 }
 void shoreline(inout vec3 col,vec2 d,float az,float z,vec3 air,vec3 town,vec3 ink,vec3 ink2,vec3 stone){
  // A low line of distant ferries and the old lighthouse.
- towers(col,az,z,d,105.,.013,.11,11.,town,.29,.47);
+ towers(col,az,z,d,105.,.013,.11,11.,town,.29*dark(),.47);
  crossing(col,d,z,vec2(.997,.077),1.,ink);
  crossing(col,d,z,vec2(-.85,.527),.62,ink2);
  float a=atan(dot(d,vec2(-.72,.69)),dot(d,vec2(.69,.72)));
  float tower=step(abs(a),.0045+max(0.,.11-z)*.045)*step(z,.112);
  if(tower>0.)col=mix(stone,air,.22);
  vec2 lp=vec2(a,z-.112);
- col+=vec3(1.7,.84,.30)*(exp(-dot(lp,lp)*85000.)+exp(-length(lp)*170.)*.40);
+ col+=vec3(1.7,.84,.30)*(exp(-dot(lp,lp)*85000.)+exp(-length(lp)*170.)*.40)*dark();
 }
 // Low hills with a city spread over their feet, a control tower and the line of
 // planes coming in to land. Everything keeps its place in both moods.
@@ -746,6 +749,55 @@ vec3 shoot(vec3 r){
  return mix(air,col,smoothstep(-.004,.030,z)*.55+.45*smoothstep(-.004,.004,z));
 }
 `;
+// Daylight, for the arenas that have it. The skyline keeps its place here too.
+const third=`
+// Fair-weather clouds a long way off: flat underneath, heaped on top, and
+// brightest along the edge.
+void cumulus(inout vec3 col,vec2 d,float z,float base,float tall,float seed,vec3 lit,vec3 shade,vec3 air){
+ float mass=smoothstep(.43,.70,fbm(d*3.1+seed,4));
+ float heap=fbm(d*(15.+z*46.)+1.6*fbm(d*(8.+z*24.)+seed,3)+seed*3.,6);
+ float edge=base+tall*mass*(.55+.70*fbm(d*8.+seed*2.,4))-z+.075*(heap-.5);
+ float body=smoothstep(-.002,.012,edge)*smoothstep(base-.010+.012*heap,base+.012+.012*heap,z)*smoothstep(.02,.22,mass);
+ vec3 c=mix(shade,lit,clamp(.12+1.9*(heap-.34)+.55*exp(-max(edge,0.)*30.)+.35*smoothstep(base,base+tall,z),0.,1.));
+ col=mix(col,mix(c,air,.12+.38*exp(-(z-base)*24.)),body*.94);
+}
+vec3 shoot(vec3 r){
+ vec2 d=normalize(r.xy);
+ float az=atan(r.y,r.x)/TAU+.5,z=r.z,up=max(0.,z);
+ vec3 air=mist(d),col;
+ if(z<0.)return mix(air,foothills(d,az,z),smoothstep(0.,.018,-z));
+ vec2 plane=r.xy/(up+.14);
+ if(venue==2){
+  // Mid-afternoon in the desert: a hard sun, a deep dry blue, red rock.
+  vec3 to=normalize(vec3(.66,-.55,.60));
+  float m=length(r-to),side=max(0.,dot(d,normalize(to.xy)));
+  col=mix(vec3(.72,.79,.84),vec3(.34,.57,.86),1.-exp(-up*5.2));
+  col=mix(col,vec3(.10,.27,.66),smoothstep(.16,.95,up));
+  col+=vec3(.20,.12,.03)*exp(-up*11.)*(.45+.55*side);
+  col+=vec3(1.,.90,.70)*(exp(-m*3.2)*.16+exp(-m*12.)*.50);
+  if(m<.034)col=mix(col,vec3(3.2,3.0,2.5),1.-smoothstep(.030,.034,m));
+  vec2 c=clouds(plane*vec2(.55,.62)+19.,normalize(to.xy)*.9,.565,.15);
+  col=mix(col,mix(vec3(.50,.58,.72),vec3(1.12,1.08,1.02),c.y),c.x*.90*smoothstep(.10,.26,up));
+  cumulus(col,d,z,.075,.135,5.,vec3(1.10,1.05,.97),vec3(.56,.62,.73),air);
+  mesas(col,d,az,z,.72,air,mat3(.66,.44,.38,.58,.29,.19,.22,.14,.08),mat2x3(.33,.165,.130,.86,.48,.30),vec3(.27,.22,.22));
+ }else{
+  // The morning after the storm: washed air and a long way to see.
+  vec3 sun=normalize(vec3(.50,.70,.60));
+  float m=length(r-sun),side=max(0.,dot(d,normalize(sun.xy)));
+  col=mix(vec3(.70,.83,.91),vec3(.29,.55,.86),1.-exp(-up*5.));
+  col=mix(col,vec3(.07,.24,.63),smoothstep(.16,.95,up));
+  col+=vec3(.12,.10,.05)*exp(-up*12.)*(.3+.7*side);
+  col+=vec3(1.,.94,.80)*(exp(-m*3.)*.16+exp(-m*12.)*.50);
+  if(m<.034)col=mix(col,vec3(3.2,3.1,2.8),1.-smoothstep(.030,.034,m));
+  // Mares' tails, high up and combed by the wind.
+  float hair=ridged(plane*vec2(.40,1.35)*mat2(.81,.59,-.59,.81)+13.,5)*smoothstep(.44,.72,fbm(plane*.34+6.,4));
+  col=mix(col,vec3(.96,.98,1.),hair*.62*smoothstep(.14,.34,up));
+  cumulus(col,d,z,.050,.150,17.,vec3(1.10,1.09,1.05),vec3(.55,.65,.77),air);
+  shoreline(col,d,az,z,air,vec3(.40,.50,.60),vec3(.30,.40,.50),vec3(.42,.53,.63),vec3(.86,.85,.82));
+ }
+ return mix(air,col,smoothstep(-.004,.030,z)*.55+.45*smoothstep(-.004,.004,z));
+}
+`;
 const main=`
 void main(){
  // Two samples along the skyline, where the fine edges are. One is enough
@@ -760,13 +812,13 @@ void main(){
  }
  frag=vec4(max(sum/float(n),0.),1.);
 }`;
-const paint=[tools+first+main,tools+second+main];
+const paint=[tools+first+main,tools+second+main,tools+third+main];
 // What each sky does to the ground under it. `air` is the colour of distance and
 // `glow` brightens it toward `to`. `key` is the way to the sun or moon, in the
 // colour `tint`. `cloud` is the thin moving layer and how much of it shows.
 // `warm` and `sheen` are the light and the lamps on the cars. `fill` and `ground`
 // tint open sky light and the road, and `look` is shadow tint, highlight tint and
-// strength of the glow pass.
+// strength of the glow pass. `day` is 1 where the sun is up: lamps give way to it.
 const one=[1,1,1];
 const night=(name,air,to,glow,key,tint,cloud,warm,sheen,look)=>({name,air,to,glow,key,tint,cloud,warm,sheen,fill:one,ground:one,snow:0,look});
 const moods=[
@@ -781,7 +833,10 @@ const moods=[
  [night('Sunset',[.317,.15,.215],[.77,-.64],[.44,.15,-.02],[.76,-.63,.24],[1.25,.52,.24],[.83,.29,.20,.127],[1,.74,.60],[1,.66,.46],[[.020,.002,.022],[1.06,.99,.96],.82]),
   {name:'Stars',air:[.084,.112,.205],to:[.77,-.64],glow:[.10,.035,.005],key:[-.52,.66,.52],tint:[.40,.56,.88],cloud:[.12,.16,.28,.06],warm:[.80,.90,1],sheen:[.66,.84,1],
    fill:[.86,.96,1.18],ground:[.50,.72,1.12],snow:0,look:[[.004,.008,.028],[1.03,1.00,.99],.90],
-   weather:{wet:0,rain:0,fog:0,storm:0},falls:'dust'}],
+   weather:{wet:0,rain:0,fog:0,storm:0},falls:'dust'},
+  {name:'Daylight',air:[.68,.74,.79],to:[.77,-.64],glow:[.10,.06,0],key:[.66,-.55,.60],tint:[2.90,2.55,2.05],cloud:[.98,.98,1,.055],warm:[1.42,1.34,1.20],sheen:[.86,.94,1],
+   fill:[1.22,1.38,1.72],ground:[1.46,1.46,1.50],snow:0,look:[[0,0,0],[1,1,1],.14],
+   weather:{wet:0,rain:0,fog:0,storm:0},falls:'',day:1}],
  // The sun is down but its light is still in the west. What faces away from it
  // is lit by the blue half of the sky, or brick, road and haze are all one brown.
  [{...night('Dusk',[.190,.118,.150],[.96,.28],[.27,.085,-.02],[.80,.24,.42],[1.18,.50,.20],[.58,.16,.065,.127],[1,.82,.68],[1,.72,.46],[[.010,.008,.016],[1.05,1,.96],.80]),
@@ -796,25 +851,32 @@ const moods=[
  [night('Storm',[.090,.179,.223],[.54,.84],[.16,.095,.09],[.63,.72,.38],[.55,.94,.93],[.28,.37,.55,.127],[.86,.94,1],[.70,.88,1],[[.002,.014,.020],[1.02,1.01,1.04],.84]),
   {name:'Dawn',air:[.470,.360,.440],to:[.587,.81],glow:[.52,.26,.02],key:[.60,.78,.30],tint:[1.34,.86,.54],cloud:[.92,.52,.46,.12],warm:[1,.86,.70],sheen:[1,.82,.66],
    fill:[1.18,1.10,1.30],ground:[1.12,1.10,1.28],snow:0,look:[[.014,.006,.016],[1.05,1.00,.95],.74],
-   weather:{wet:0,rain:0,fog:.10,storm:0},falls:'dust'}],
+   weather:{wet:0,rain:0,fog:.10,storm:0},falls:'dust'},
+  {name:'Daylight',air:[.64,.77,.86],to:[.587,.81],glow:[.09,.07,.03],key:[.50,.70,.60],tint:[2.80,2.60,2.25],cloud:[.98,.99,1,.055],warm:[1.40,1.36,1.26],sheen:[.84,.95,1],
+   fill:[1.26,1.42,1.72],ground:[1.40,1.42,1.50],snow:0,look:[[0,0,0],[1,1,1],.14],
+   weather:{wet:0,rain:0,fog:0,storm:0},falls:'',day:1}],
  [night('Last call',[.112,.140,.232],[-.52,-.854],[.24,.105,.02],[.72,-.46,.50],[.52,.68,1.02],[.30,.36,.62,.06],[.92,.95,1],[.74,.88,1],[[.004,.008,.030],[1.05,1.00,.97],.84]),
   {name:'Dust storm',air:[.470,.318,.205],to:[.72,-.46],glow:[.26,.15,.05],key:[.72,-.46,.50],tint:[1.12,.70,.36],cloud:[.62,.42,.27,.15],warm:[1,.84,.64],sheen:[1,.80,.58],
    fill:[1.20,1.04,.86],ground:[1.30,1.10,.86],snow:0,look:[[.016,.008,.004],[1.05,1.00,.92],.72],
    weather:{wet:0,rain:0,fog:.74,storm:0},falls:'dust'}]
 ];
+// How many skies an arena has, by its name. The mall's state has none.
+const order=['mall','fossil','drivein','ironworks','suburbs','pier','airport'];
+const skies=arena=>moods[Math.max(0,order.indexOf(arena))].length;
 // Indoors, on the small circuits, there is no sky to change.
-const hour=s=>s?.hour===1&&s.full?1:0;
+const hour=s=>s?.full&&s.hour>0&&s.hour<skies(s.arena)?s.hour:0;
 const mood=(venue,h=0)=>moods[venue][h];
 // The weather to draw. Grip always follows the match's own weather, so a wet
 // road looks at least as wet as it is, whatever falls from the sky.
 const drawn={};
 function weather(s,venue){
  const w=s.weather||{};
- if(!hour(s))return w;
- const m=moods[venue][1].weather;
+ const h=hour(s);
+ if(!h)return w;
+ const m=moods[venue][h].weather;
  drawn.wet=Math.max(w.wet||0,m.wet);drawn.rain=m.rain&&Math.max(m.rain,w.rain||0);
  drawn.fog=m.fog;drawn.storm=m.storm*(w.storm||0);drawn.lightning=m.storm*(w.lightning||0);
  return drawn;
 }
-root.LCRSky={air,paint,moods,hour,mood,weather};
+root.LCRSky={air,paint,moods,hour,mood,skies,weather};
 })(globalThis);

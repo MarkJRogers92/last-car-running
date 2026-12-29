@@ -32,8 +32,8 @@ test('metal impacts create bounded render-only sparks, glass and seat fragments'
  const injected=source.replace('root.LCR3D={draw};','root.LCR3D={draw,damageFragments};'),root={};root.window=root;vm.runInNewContext(injected,root);
  const s={time:2,cars:[{id:1,type:2,x:40,y:70,z:0,roadZ:0,a:.4,hp:20,maxHp:100,metal:{impacts:1,glass:.7,door:.5,hood:.8,doorSide:-1}}]};
  const before=JSON.stringify(s),parts=root.LCR3D.damageFragments(s);
- assert.deepEqual(Array.from(parts,p=>p.kind),['spark','spark','spark','glass','glass','glass','seat','seat']);
- root.LCR3D.damageFragments(s);assert.equal(root.LCR3D.damageFragments(s).length,8,'the same collision is not emitted twice');
+ assert.deepEqual(Array.from(parts,p=>p.kind),['spark','spark','spark',...Array(9).fill('glass'),'seat','seat']);
+ root.LCR3D.damageFragments(s);assert.equal(root.LCR3D.damageFragments(s).length,14,'the same collision is not emitted twice');
  assert.equal(JSON.stringify(s),before);
 });
 test('wheel suspension and oil trail track terrain and damage independently',()=>{

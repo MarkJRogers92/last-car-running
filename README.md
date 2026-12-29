@@ -4,6 +4,13 @@ Take on up to eleven opponents across seven arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 104 · Daylight
+
+- **Daylight at the Drive-In and Blackwater Pier.** Click the sky switch under **Start match** until it says **Daylight**. You get a blue sky, long shadows, red mesas and a bright sea. Like the other skies it changes the picture only, unless weather rules are on: then the Drive-In is hot and the Pier is clear. Friends rooms can pick it too.
+- **Explosions burn properly.** A white flash, torn flames, sparks that bounce, burning pieces that trail smoke, and a dark cloud that hangs over the spot for about five seconds.
+- **Wrecks leave real parts.** Hoods, doors, bumpers, fenders, exhausts and hubcaps in the car's own paint, and broken glass that glitters as you drive past.
+- **Hard hits keep the car's color.** A hit lights the paint up instead of turning it white.
+
 ## Build 103 · The long night
 
 - **The campaign remembers your place.** The line on the sign becomes **Continue campaign** and shows your chapter. Each car keeps its own place. **Start over** goes back to chapter 1, and your saved place stays until you win it.
@@ -132,7 +139,7 @@ It works in Start match, Onslaught and Explore on full maps. Daily, Sprint, race
 
 This one is about how the game looks on a computer. Handling, damage, rivals and scores are the same.
 
-- Every arena has a second sky: **Snow** at the Mall, **Fog** in Fossil Falls, **Stars** over the Drive-In, **Rain** on the Ironworks, a **Full moon** above Hillcrest and **Dawn** at the Pier. Use the third switch under **Start match**. Each arena remembers your choice, and it changes the picture only.
+- Every arena has a second sky: **Snow** at the Mall, **Fog** in Fossil Falls, **Stars** over the Drive-In, **Rain** on the Ironworks, a **Full moon** above Hillcrest and **Dawn** at the Pier. The Drive-In and the Pier also have **Daylight**. Use the third switch under **Start match**. Each arena remembers your choice, and it changes the picture only.
 - Windows are glass now. You can see the cabin, the wheel and the driver through them, with the street reflected on top. Car paint no longer sparkles.
 - Explosions are new. They burn from white to orange and leave rolling smoke, and a blast no longer turns the road white or washes the cars out.
 - Palms, potted palms, flower tubs, the old-world plants round the Rex and the roof planters have real leaves. The gold route arrows are longer and easier to read from behind the wheel.
