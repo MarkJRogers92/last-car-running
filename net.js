@@ -11,7 +11,7 @@ const PROD_RELAY_URL = 'wss://lcr-relay.lastcar.workers.dev';
 const isLocalHost = !!(root && root.location && (root.location.hostname === 'localhost' || root.location.hostname === '127.0.0.1'));
 const RELAY_URL = isLocalHost ? 'ws://127.0.0.1:4190' : PROD_RELAY_URL;
 
-const DEFAULT_BUILD = 104;
+const DEFAULT_BUILD = 105;
 const ROUND_KEYS = new Set(['x', 'y', 'z', 'vx', 'vy', 'vz', 'a', 'av', 'boost', 'energy', 'hp']);
 const DISCRETE_KEYS = ['fire', 'special', 'freeze', 'shield', 'mine', 'hop', 'rear', 'cycle', 'weaponCycle'];
 const STEADY_INTERVAL_MS = 49.5; // ~20 Hz steady (tolerates 3 * 16.666 ms float rounding)

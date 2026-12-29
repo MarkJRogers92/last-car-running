@@ -1,7 +1,7 @@
-// Sixteen skies: two for each arena, and daylight for the Drive-In and Blackwater
-// Pier. Each one is painted once, when its arena is
-// chosen, into a panorama that wraps around the whole map. The painting can be
-// as rich as it likes: while driving, the sky costs one texture read per pixel.
+// Twenty-one skies: two for each arena after dark, and one by day. Each is painted
+// once, when its arena is chosen, into a panorama that wraps around the whole
+// map. The painting can be as rich as it likes: while driving, the sky costs one
+// texture read per pixel.
 (function(root){
 'use strict';
 // Shared with every shader that fades into the distance. `haze` is the plain
@@ -81,12 +81,12 @@ vec3 starfield(vec3 r,float amount){
  }
  return c*amount;
 }
-vec3 disc(vec3 r,vec3 to,float size,vec3 lit,vec3 dark){
+vec3 disc(vec3 r,vec3 to,float size,vec3 lit,vec3 dim){
  vec3 u=normalize(cross(to,vec3(0,0,1))),v=cross(u,to);
  vec2 q=vec2(dot(r,u),dot(r,v))/size;
  float l=length(q);
  float maria=fbm(q*1.7+4.,5),pit=ridged(q*4.+2.,4);
- vec3 c=mix(lit,dark,smoothstep(.42,.66,maria)*.75)*(.86+.22*pit);
+ vec3 c=mix(lit,dim,smoothstep(.42,.66,maria)*.75)*(.86+.22*pit);
  return c*(1.-.28*l*l);
 }
 // One rank of towers around the horizon, count of them in the full circle.
@@ -114,8 +114,8 @@ void towers(inout vec3 col,float az,float z,vec2 d,float count,float low,float h
   c+=pane*(open*tint*(.45+.75*fract(on*37.))+vec3(.012,.016,.03));
   // Lit crowns and thin vertical neon on a few of them.
   if(venue==0||venue==4){
-   if(r>.80)c+=smoothstep(top-.0045,top-.002,z)*(s<.5?vec3(.15,.95,1.):vec3(1.,.22,.62))*1.3;
-   if(venue==0&&q>.9)c+=(1.-smoothstep(.0,.028,abs(u-.24)))*vec3(1.,.25,.6)*.8*step(z,top*.9);
+   if(r>.80)c+=smoothstep(top-.0045,top-.002,z)*(s<.5?vec3(.15,.95,1.):vec3(1.,.22,.62))*1.3*dark();
+   if(venue==0&&q>.9)c+=(1.-smoothstep(.0,.028,abs(u-.24)))*vec3(1.,.25,.6)*.8*step(z,top*.9)*dark();
   }
   col=mix(c,air*1.15,clamp(veil+.55*exp(-z*26.),0.,1.));
  }
@@ -133,11 +133,22 @@ void range(inout vec3 col,vec2 d,float z,float seed,float freq,float base,float 
  float t=base+tall*ridged(p+e*freq*.4,6)*(.35+.9*soft((d+e*.4)*2.1+seed*1.7));
  if(z<h){
   float below=(h-z)/max(tall,.001);
-  float fold=ridged(vec2(dot(p,vec2(1.,.3))*5.+below*1.8,below*3.4+seed),4);
-  float face=clamp(.45+(h-t)*46.,0.,1.)*(.45+.75*fold);
-  vec3 c=mix(rock,lit,face);
-  float cap=(1.-smoothstep(.04,.30,below+.32*fold-.05))*snow;
-  c=mix(c,vec3(.62,.76,.92)*(.40+.75*face),cap);
+  vec3 c;
+  if(hour>1){
+   // Seen by day the slopes need a shape: spurs with a bright and a dull side,
+   // snow lying where it can, and bare rock under it.
+   vec2 across=vec2(-d.y,d.x),q=d*freq*9.*(1.+(h-z)*1.3)+seed,o=across*.13*dot(across,vec2(.93,.36))-d*.09;
+   float spur=ridged(q,5),face=clamp(.44+(spur-ridged(q+o,5))*2.4+(h-t)*8.,0.,1.);
+   c=mix(rock,lit,face);
+   float lies=(1.-smoothstep(.20,.66,below+.62*(.52-spur)))*smoothstep(.14,.44,face)*snow;
+   c=mix(c,mix(vec3(.64,.74,.88),vec3(1.06,1.05,1.03),face),lies);
+  }else{
+   float fold=ridged(vec2(dot(p,vec2(1.,.3))*5.+below*1.8,below*3.4+seed),4);
+   float face=clamp(.45+(h-t)*46.,0.,1.)*(.45+.75*fold);
+   c=mix(rock,lit,face);
+   float cap=(1.-smoothstep(.04,.30,below+.32*fold-.05))*snow;
+   c=mix(c,vec3(.62,.76,.92)*(.40+.75*face),cap);
+  }
   col=mix(c,mist(d)*1.08,clamp(veil+.85*exp(-z*34.),0.,1.));
  }
 }
@@ -156,9 +167,9 @@ vec3 foothills(vec2 d,float az,float z){
  vec3 air=mist(d);
  float grade=fbm(d*5.+depth*vec2(1.,3.),3);
  float y=depth+.048*grade+.013*sin(az*TAU*4.);
- vec3 low=air*(.49+.42*grade);
+ vec3 low=air*(hour>1?.86+.16*grade:.49+.42*grade);
  float vapor=.14+.36*fbm(vec2(d.x*8.+d.y*6.,y*35.),3);
- if(venue==1&&hour>0)return air*(.93+.10*grade);
+ if(venue==1&&hour==1)return air*(.93+.10*grade);
  if(venue==1){
   // Tree lines recede up the valley. Give each hill its own silhouette
   // and keep the mist in the dips rather than on a single horizon line.
@@ -168,7 +179,7 @@ vec3 foothills(vec2 d,float az,float z){
    float a=az*(638.-k*116.),row=hash(vec2(floor(a),21.+k));
    float tip=(.005+.026*row)*(.18+.82*(1.-abs(fract(a)*2.-1.)));
    float band=smoothstep(ridge-tip-.001,ridge-tip+.001,depth);
-   vec3 pine=mix(vec3(.051,.121,.157),vec3(.012,.044,.068),k*.5)*(.77+.36*row);
+   vec3 pine=(hour>1?mix(vec3(.200,.310,.240),vec3(.085,.170,.095),k*.5):mix(vec3(.051,.121,.157),vec3(.012,.044,.068),k*.5))*(.77+.36*row);
    low=mix(low,pine,band*.9);
    low+=vec3(.035,.064,.077)*band*smoothstep(.012,.040,depth-ridge);
   }
@@ -213,10 +224,12 @@ void downtown(inout vec3 col,float az,vec2 d,float z,float scale){
   width=y<.82?1.:.85;
  }
  if(side<width&&y<cap){
+  // By day the same crowns are pale stone, blue glass and painted trim.
   vec3 wall=mix(vec3(.031,.034,.085),vec3(.115,.085,.165),smoothstep(-.02,.02,u));
+  if(hour>1){wall=mix(vec3(.34,.42,.54),vec3(.62,.65,.69),smoothstep(-.02,.02,u))*(.86+.22*seed);tube=tube*.16+vec3(-.06);}
   vec2 pane=vec2((u/w+1.)*5.5,y*43.);
   float home=hash(floor(pane)+i*19.);
-  if(y<.91&&home>.58&&fract(pane.x)>.46&&fract(pane.y)>.5)wall+=mix(tube,vec3(1.,.81,.52),home)*.58;
+  if(y<.91&&home>.58&&fract(pane.x)>.46&&fract(pane.y)>.5)wall+=hour>1?vec3(-.13,-.09,-.03):mix(tube,vec3(1.,.81,.52),home)*.58;
   if(shape<.68){
    if(cap-y<.019||side>width-.045)wall+=tube*.76;
    if(y<.79&&fract(y*8.+shift)<.048)wall+=tube*.3;
@@ -227,7 +240,7 @@ void downtown(inout vec3 col,float az,vec2 d,float z,float scale){
   col=mix(wall,mist(d),clamp(.20+.55*exp(-6.*y),0.,1.));
  }
  vec2 tip=vec2(u-w*(shape<.37?.67:shape<.68?.68:0.),z-h*(shape<.37?1.01:shape<.68?1.:1.15));
- col+=vec3(1.8,.21,.11)*exp(-length(tip)*315.);
+ col+=vec3(1.8,.21,.11)*exp(-length(tip)*315.)*dark();
 }
 // Paired suspension towers, cables, hangers, roadway and marker lights.
 void crossing(inout vec3 col,vec2 d,float z,vec2 center,float size,vec3 ink){
@@ -302,7 +315,7 @@ void works(inout vec3 col,vec2 d,float az,float z,float up,vec3 air,vec3 far,vec
   bool wire=crane>0.&&crane<.203&&abs(z-crown-.058+.04*crane)<.0013;
   bool hoist=abs(crane-.151)<.0014&&y<0.&&y>-.103;
   if(mast||jib||wire||hoist||(abs(crane+.044)<.021&&abs(y)<.017))col=mix(air,near*vec3(1.2,1.045,.885),.80);
-  col+=vec3(2.,.27,.08)*exp(-length(vec2(crane-.203,y))*295.);
+  col+=vec3(2.,.27,.08)*exp(-length(vec2(crane-.203,y))*295.)*dark();
  }
  // Two ranks of works. Every stack trails its own smoke.
  for(int i=0;i<2;i++){
@@ -311,7 +324,7 @@ void works(inout vec3 col,vec2 d,float az,float z,float up,vec3 air,vec3 far,vec
    float me=mod(id+float(n),count),r0=hash(vec2(me,seed)),r1=hash(vec2(me,seed+5.)),r2=hash(vec2(me,seed+9.));
    float u=(t-(id+float(n))-.5-(r1-.5)*.5)/count*TAU;
    float h=(i==0?.060:.070)+(i==0?.085:.135)*r0*r0,w=(i==0?.0034:.0062)*(1.+.6*r2);
-   vec3 dark=i==0?mid:near;
+   vec3 iron=i==0?mid:near;
    if(r2>.14){
     float rise=max(0.,z-h),drift=u-rise*(.55+.5*r1)-1.6*rise*rise;
     float body=smoothstep(.36,.70,fbm(vec2(drift*(40.-14.*k),z*24.-r0*30.),5))*exp(-square(drift/(w*1.1+.26*rise)))*step(h,z)*exp(-rise*9.);
@@ -319,7 +332,7 @@ void works(inout vec3 col,vec2 d,float az,float z,float up,vec3 air,vec3 far,vec
    }
    float flue=w*(1.+.35*(1.-z/h));
    if(z<h&&abs(u)<flue){
-    col=dark*(1.+.9*u/flue)+vec3(.9,.26,.07)*.10*smoothstep(.2,1.,u/flue);
+    col=iron*(1.+.9*u/flue)+vec3(.9,.26,.07)*.10*smoothstep(.2,1.,u/flue);
     if(fract((h-z)*46.)<.22&&z>h*.6)col+=vec3(.26,.075,.03);
     col=mix(col,air,(i==0?.36:.06)+.6*exp(-z*40.));
    }
@@ -328,8 +341,8 @@ void works(inout vec3 col,vec2 d,float az,float z,float up,vec3 air,vec3 far,vec
     // A gas flare instead of smoke.
     float lick=b.y/(.030+.012*r0),wob=.0016*sin(b.y*300.+r0*9.);
     float flame=exp(-square((b.x-wob)/(.0042*max(.15,1.1-lick*.8))))*step(0.,b.y)*step(lick,1.);
-    col+=vec3(2.4,.92,.22)*flame*(1.-lick*.6)+vec3(1.,.32,.07)*exp(-length(b-vec2(0.,.012))*34.)*.60;
-   }else if(r2>.72)col+=vec3(1.,.09,.04)*(exp(-dot(b,b)*70000.)*2.+exp(-length(b)*190.)*.30);
+    col+=vec3(2.4,.92,.22)*flame*(1.-lick*.6)*mix(.40,1.,dark())+vec3(1.,.32,.07)*exp(-length(b-vec2(0.,.012))*34.)*mix(.05,.60,dark());
+   }else if(r2>.72)col+=vec3(1.,.09,.04)*(exp(-dot(b,b)*70000.)*2.+exp(-length(b)*190.)*.30)*dark();
   }
   // Sheds, conveyors and cooling towers under the stacks.
   float s=az*(i==0?96.:61.),sid=floor(s),su=fract(s),sr=hash(vec2(sid,seed+17.));
@@ -339,7 +352,7 @@ void works(inout vec3 col,vec2 d,float az,float z,float up,vec3 air,vec3 far,vec
   if(z<roof){
    vec3 wall=i==0?mid*vec3(1.0416667,1.0434783,1.0238095):near*vec3(.92,.9545454,.9615385);
    vec2 g=vec2(su*7.,z*190.);
-   if(sr<=.86)wall+=step(.80,hash(floor(g)+sid))*step(.30,fract(g.x))*step(.45,fract(g.y))*vec3(1.05,.42,.10)*.75;
+   if(sr<=.86)wall+=step(.80,hash(floor(g)+sid))*step(.30,fract(g.x))*step(.45,fract(g.y))*(hour>1?vec3(-.09,-.07,-.04):vec3(1.05,.42,.10)*.75);
    col=mix(wall,air,(i==0?.36:.05)+.55*exp(-z*42.));
   }
  }
@@ -382,14 +395,14 @@ void airfield(inout vec3 col,vec2 d,float az,float z,vec3 air,vec3 far,vec3 near
   col=mix(town*.62,air,.22+.5*veil);
   if(z>.102&&z<.121)col=mix(col,vec3(.50,1.10,.98),(.35+.5*step(.18,abs(fract(a*330.)-.5)))*max(lamps,.35));
  }
- vec2 b=vec2(a,z-.157);col+=vec3(1.7,.16,.08)*(exp(-dot(b,b)*80000.)+exp(-length(b)*200.)*.25);
+ vec2 b=vec2(a,z-.157);col+=vec3(1.7,.16,.08)*(exp(-dot(b,b)*80000.)+exp(-length(b)*200.)*.25)*dark();
  // Lamps on the way in: each one smaller, lower and further out.
  for(int i=0;i<5;i++){
   float k=float(i);
   vec2 p=vec2(atan(dot(d,vec2(-.10,.995)),dot(d,vec2(.995,.10)))-.030*k*(1.+.2*k),z-.235+.041*k);
   p.y+=.004*sin(k*4.);
   float s=1.-.13*k;
-  col+=vec3(1.5,1.42,1.20)*(exp(-dot(p,p)*52000./s)*1.9+exp(-length(p)*(120.+30.*k))*.34)*s*(1.-.55*veil);
+  col+=vec3(1.5,1.42,1.20)*mix(.30,1.,dark())*(exp(-dot(p,p)*52000./s)*1.9+exp(-length(p)*(120.+30.*k))*.34*dark())*s*(1.-.55*veil);
  }
 }
 // Vapour trails: straight, frayed behind and sharp at the plane.
@@ -422,9 +435,9 @@ void hamlet(inout vec3 col,vec2 d,float az,float z,vec3 air,vec3 town,vec3 wood,
    if(e>.62&&z<h-.006){
     float gable=.34-abs(f.x)*.85;
     if(abs(f.x)<.34&&f.y<gable&&f.y>-.36){
-     col=vec3(.082,.082,.140)*(1.2-.5*k);
+     col=hour>1?mix(mix(vec3(.80,.76,.69),vec3(.58,.67,.74),step(.5,fract(e*17.))),vec3(.74,.55,.48),step(.75,fract(e*23.)))*(1.02-.14*k):vec3(.082,.082,.140)*(1.2-.5*k);
      if(f.y>gable-.17)col*=.5;
-     if(abs(abs(f.x)-.15)<.062&&abs(f.y+.10)<.10)col=mix(vec3(1.35,.80,.32),vec3(.7,.95,1.35),step(.88,fract(e*31.)))*(e>.74?1.:.10);
+     if(abs(abs(f.x)-.15)<.062&&abs(f.y+.10)<.10)col=hour>1?vec3(.17,.23,.32):mix(vec3(1.35,.80,.32),vec3(.7,.95,1.35),step(.88,fract(e*31.)))*(e>.74?1.:.10);
     }
    }
    col=mix(col,air*1.05,(.36-.26*k)+.6*exp(-z*46.));
@@ -435,7 +448,7 @@ void hamlet(inout vec3 col,vec2 d,float az,float z,vec3 air,vec3 town,vec3 wood,
  float tank=step(length(vec2(a,(z-.128)*1.25)),.020)+step(abs(abs(a)-.013*(1.5-z*5.)),.0012)*step(z,.118);
  float spire=step(abs(a-.42),.010*clamp((.150-z)/.060,0.,1.));
  if(tank+spire>0.)col=mix(ink,air,.18);
- vec2 b=vec2(a,z-.146);col+=vec3(1.,.10,.06)*(exp(-dot(b,b)*70000.)*2.+exp(-length(b)*200.)*.3);
+ vec2 b=vec2(a,z-.146);col+=vec3(1.,.10,.06)*(exp(-dot(b,b)*70000.)*2.+exp(-length(b)*200.)*.3)*dark();
 }
 `;
 // The skies the arenas opened with.
@@ -749,7 +762,7 @@ vec3 shoot(vec3 r){
  return mix(air,col,smoothstep(-.004,.030,z)*.55+.45*smoothstep(-.004,.004,z));
 }
 `;
-// Daylight, for the arenas that have it. The skyline keeps its place here too.
+// Daylight. The skyline keeps its place here too.
 const third=`
 // Fair-weather clouds a long way off: flat underneath, heaped on top, and
 // brightest along the edge.
@@ -761,13 +774,78 @@ void cumulus(inout vec3 col,vec2 d,float z,float base,float tall,float seed,vec3
  vec3 c=mix(shade,lit,clamp(.12+1.9*(heap-.34)+.55*exp(-max(edge,0.)*30.)+.35*smoothstep(base,base+tall,z),0.,1.));
  col=mix(col,mix(c,air,.12+.38*exp(-(z-base)*24.)),body*.94);
 }
+// Clear air from the horizon up, with the sun in it.
+vec3 clear(vec3 r,vec3 sun,vec3 low,vec3 mid,vec3 high,vec3 near){
+ float up=max(0.,r.z),m=length(r-sun),side=max(0.,dot(normalize(r.xy),normalize(sun.xy)));
+ vec3 c=mix(mix(low,mid,1.-exp(-up*5.)),high,smoothstep(.16,.95,up));
+ c+=near*exp(-up*11.)*(.35+.65*side)+vec3(1.,.93,.77)*(exp(-m*3.1)*.16+exp(-m*12.)*.50);
+ return m<.034?mix(c,vec3(3.2,3.05,2.7),1.-smoothstep(.030,.034,m)):c;
+}
 vec3 shoot(vec3 r){
  vec2 d=normalize(r.xy);
  float az=atan(r.y,r.x)/TAU+.5,z=r.z,up=max(0.,z);
  vec3 air=mist(d),col;
  if(z<0.)return mix(air,foothills(d,az,z),smoothstep(0.,.018,-z));
  vec2 plane=r.xy/(up+.14);
- if(venue==2){
+ if(venue==0){
+  // Late morning downtown. Glass towers against a clean blue sky.
+  vec3 sun=normalize(vec3(.72,-.33,.60));
+  col=clear(r,sun,vec3(.75,.82,.87),vec3(.34,.59,.88),vec3(.09,.28,.67),vec3(.13,.10,.05));
+  vec2 c=clouds(plane*vec2(.50,.66)+5.,normalize(sun.xy)*.9,.585,.15);
+  col=mix(col,mix(vec3(.55,.62,.74),vec3(1.11,1.09,1.05),c.y),c.x*.90*smoothstep(.12,.28,up));
+  cumulus(col,d,z,.100,.150,23.,vec3(1.10,1.07,1.02),vec3(.58,.65,.76),air);
+  towers(col,az,z,d,190.,.035,.150,2.,vec3(.50,.58,.69),0.,.52);
+  downtown(col,az,d,z,.94);
+  towers(col,az,z,d,118.,.028,.215,41.,vec3(.43,.49,.58),0.,.25);
+  towers(col,az,z,d,74.,.018,.120,77.,vec3(.36,.37,.42),0.,.08);
+ }else if(venue==1){
+  // A bright morning in the valley: snow on the peaks, green slopes, and the
+  // volcano smoking away to itself.
+  vec3 sun=normalize(vec3(.72,.28,.62));
+  col=clear(r,sun,vec3(.71,.84,.91),vec3(.26,.54,.88),vec3(.06,.22,.62),vec3(.10,.10,.05));
+  float hair=ridged(plane*vec2(.42,1.30)*mat2(.90,-.43,.43,.90)+29.,5)*smoothstep(.46,.74,fbm(plane*.36+3.,4));
+  col=mix(col,vec3(.97,.99,1.),hair*.55*smoothstep(.16,.36,up));
+  cumulus(col,d,z,.130,.120,41.,vec3(1.10,1.08,1.04),vec3(.57,.66,.77),air);
+  range(col,d,z,3.1,2.6,.040,.215,vec3(.27,.34,.44),vec3(.66,.68,.69),1.,.30,-1.);
+  float a=atan(dot(d,vec2(.26,.966)),dot(d,vec2(.966,-.26)));
+  float cone=.205-abs(a)*.62-.012*ridged(vec2(a*30.,z*20.),3),mouth=.178;
+  float rise=max(0.,z-mouth),sway=a-.10*rise-.35*rise*rise;
+  float puff=fbm(vec2(sway*24.,z*13.-1.),5),plume=smoothstep(.42,.70,puff)*exp(-square(sway/(.022+.34*rise)))*step(mouth-.01,z)*exp(-rise*4.);
+  col=mix(col,mix(vec3(.46,.45,.47),vec3(.86,.84,.82),smoothstep(.40,.72,puff+.6*sway))+vec3(.55,.16,.03)*exp(-rise*42.),clamp(plume*1.2,0.,.92));
+  if(z<min(cone,mouth)){
+   vec3 rock=mix(vec3(.25,.24,.27),vec3(.58,.50,.45),clamp(.5+a*5.,0.,1.)*ridged(vec2(a*60.,z*9.),4));
+   rock+=vec3(.75,.20,.04)*exp(-(mouth-z)*190.);
+   col=mix(rock,air*1.02,.18+.8*exp(-z*36.));
+  }
+  range(col,d,z,17.7,4.4,.026,.110,vec3(.17,.28,.23),vec3(.38,.50,.28),.05,.20,-1.);
+  conifers(col,az,d,z,340.,.020,.050,5.,vec3(.140,.240,.160));
+  conifers(col,az,d,z,190.,.004,.055,23.,vec3(.075,.150,.085));
+ }else if(venue==3){
+  // Day shift. A dry haze over the yards, and steam where the smoke was red.
+  vec3 sun=normalize(vec3(.66,.22,.63));
+  col=clear(r,sun,vec3(.80,.80,.77),vec3(.45,.62,.80),vec3(.15,.33,.62),vec3(.16,.10,.02));
+  vec2 c=clouds(plane*vec2(.56,.80)+53.,normalize(sun.xy)*.9,.555,.18);
+  col=mix(col,mix(vec3(.56,.60,.67),vec3(1.10,1.06,1.),c.y),c.x*.88*smoothstep(.10,.26,up));
+  cumulus(col,d,z,.120,.130,61.,vec3(1.08,1.04,.97),vec3(.60,.63,.69),air);
+  works(col,d,az,z,up,air,vec3(.55,.56,.58),vec3(.42,.40,.41),vec3(.27,.235,.225),vec3(.66,.66,.67),vec3(.36,.34,.31),0.);
+ }else if(venue==4){
+  // A summer Saturday: heaped clouds over the hills and white houses in the trees.
+  vec3 sun=normalize(vec3(.66,.42,.62));
+  col=clear(r,sun,vec3(.73,.85,.92),vec3(.31,.59,.90),vec3(.08,.27,.68),vec3(.11,.09,.04));
+  vec2 c=clouds(plane*vec2(.60,.74)+71.,normalize(sun.xy)*.9,.575,.15);
+  col=mix(col,mix(vec3(.55,.64,.77),vec3(1.12,1.10,1.06),c.y),c.x*.92*smoothstep(.12,.28,up));
+  cumulus(col,d,z,.080,.185,7.,vec3(1.11,1.09,1.04),vec3(.56,.65,.77),air);
+  hamlet(col,d,az,z,air,vec3(.50,.57,.66),vec3(.24,.37,.23),vec3(.13,.25,.11),vec3(.36,.40,.46));
+ }else if(venue==6){
+  // Good flying weather: high thin cloud and a day's worth of trails.
+  vec3 sun=normalize(vec3(.66,-.44,.60));
+  col=clear(r,sun,vec3(.77,.84,.88),vec3(.35,.60,.90),vec3(.08,.26,.67),vec3(.12,.09,.04));
+  float hair=ridged(plane*vec2(.36,1.25)*mat2(.88,.47,-.47,.88)+61.,5)*smoothstep(.42,.72,fbm(plane*.32+11.,4));
+  col=mix(col,vec3(.97,.98,1.),hair*.55*smoothstep(.12,.32,up));
+  col=mix(col,vec3(1.06,1.06,1.05),trails(r,3.)*.80);
+  cumulus(col,d,z,.055,.095,31.,vec3(1.09,1.07,1.03),vec3(.58,.66,.76),air);
+  airfield(col,d,az,z,air,vec3(.46,.53,.58),vec3(.40,.45,.35),vec3(.56,.60,.65),0.,.30);
+ }else if(venue==2){
   // Mid-afternoon in the desert: a hard sun, a deep dry blue, red rock.
   vec3 to=normalize(vec3(.66,-.55,.60));
   float m=length(r-to),side=max(0.,dot(d,normalize(to.xy)));
@@ -795,6 +873,7 @@ vec3 shoot(vec3 r){
   cumulus(col,d,z,.050,.150,17.,vec3(1.10,1.09,1.05),vec3(.55,.65,.77),air);
   shoreline(col,d,az,z,air,vec3(.40,.50,.60),vec3(.30,.40,.50),vec3(.42,.53,.63),vec3(.86,.85,.82));
  }
+ if(venue==1)return mix(air,col,smoothstep(-.004,.044,z));
  return mix(air,col,smoothstep(-.004,.030,z)*.55+.45*smoothstep(-.004,.004,z));
 }
 `;
@@ -821,15 +900,19 @@ const paint=[tools+first+main,tools+second+main,tools+third+main];
 // strength of the glow pass. `day` is 1 where the sun is up: lamps give way to it.
 const one=[1,1,1];
 const night=(name,air,to,glow,key,tint,cloud,warm,sheen,look)=>({name,air,to,glow,key,tint,cloud,warm,sheen,fill:one,ground:one,snow:0,look});
+// The light of a clear day. No lamps, no rain, and a plain picture: the sun does the work.
+const day=(air,to,glow,key,tint,warm,fill,ground)=>({name:'Daylight',air,to,glow,key,tint,cloud:[.98,.98,1,.055],warm,sheen:[.86,.94,1],fill,ground,snow:0,look:[[0,0,0],[1,1,1],.14],weather:{wet:0,rain:0,fog:0,storm:0},falls:'',day:1});
 const moods=[
  [night('Midnight',[.106,.098,.172],[.92,-.39],[.17,.035,.13],[.80,-.36,.45],[.62,.38,.74],[.46,.16,.41,.127],[.86,.94,1],[.70,.88,1],[[.010,.004,.026],[1.03,.99,1.02],.80]),
   {name:'Snow',air:[.262,.282,.392],to:[.92,-.39],glow:[.085,.025,.065],key:[.62,-.42,.66],tint:[.52,.58,.86],cloud:[.32,.33,.46,.10],warm:[.92,.96,1],sheen:[.74,.90,1],
    fill:[1.08,1.16,1.32],ground:[.92,1.02,1.12],snow:1,look:[[.006,.012,.030],[1.00,1.01,1.03],.66],
-   weather:{wet:.0,rain:0,fog:.42,storm:0},falls:'snow'}],
+   weather:{wet:.0,rain:0,fog:.42,storm:0},falls:'snow'},
+  day([.68,.75,.81],[.92,-.39],[.09,.07,.03],[.72,-.33,.60],[2.80,2.58,2.20],[1.40,1.35,1.25],[1.24,1.40,1.72],[1.42,1.42,1.50])],
  [night('Aurora',[.149,.255,.347],[.95,.30],[.05,.10,.12],[.94,.31,.40],[.40,.62,.78],[0,0,0,0],[.86,.94,1],[.70,.88,1],[[0,.014,.026],[1.05,1.01,.95],.76]),
   {name:'Fog',air:[.335,.405,.405],to:[.95,.30],glow:[.13,.14,.105],key:[.88,.29,.62],tint:[.30,.33,.29],cloud:[.40,.47,.47,.16],warm:[.95,1,.94],sheen:[.80,.92,.92],
    fill:[1.06,1.16,1.14],ground:[1.02,1.06,.98],snow:0,look:[[.004,.012,.014],[1.03,1.01,.97],.80],
-   weather:{wet:.30,rain:0,fog:1.12,storm:0},falls:'mist'}],
+   weather:{wet:.30,rain:0,fog:1.12,storm:0},falls:'mist'},
+  day([.66,.78,.85],[.95,.30],[.08,.07,.03],[.72,.28,.62],[2.80,2.58,2.18],[1.40,1.35,1.24],[1.24,1.42,1.72],[1.40,1.42,1.48])],
  [night('Sunset',[.317,.15,.215],[.77,-.64],[.44,.15,-.02],[.76,-.63,.24],[1.25,.52,.24],[.83,.29,.20,.127],[1,.74,.60],[1,.66,.46],[[.020,.002,.022],[1.06,.99,.96],.82]),
   {name:'Stars',air:[.084,.112,.205],to:[.77,-.64],glow:[.10,.035,.005],key:[-.52,.66,.52],tint:[.40,.56,.88],cloud:[.12,.16,.28,.06],warm:[.80,.90,1],sheen:[.66,.84,1],
    fill:[.86,.96,1.18],ground:[.50,.72,1.12],snow:0,look:[[.004,.008,.028],[1.03,1.00,.99],.90],
@@ -843,11 +926,13 @@ const moods=[
    fill:[.84,1.26,1.86],ground:[1.14,1.72,2.36]},
   {name:'Rain',air:[.172,.216,.262],to:[.96,.28],glow:[.10,.045,.010],key:[.58,.30,.72],tint:[.34,.46,.58],cloud:[.22,.27,.32,.16],warm:[.84,.93,1],sheen:[.72,.88,1],
    fill:[.96,1.10,1.22],ground:[.80,1.00,1.14],snow:0,look:[[.004,.010,.020],[1.03,1.00,.98],.86],
-   weather:{wet:.62,rain:.82,fog:.34,storm:1},falls:'rain'}],
+   weather:{wet:.62,rain:.82,fog:.34,storm:1},falls:'rain'},
+  day([.72,.74,.74],[.96,.28],[.10,.07,.01],[.66,.22,.63],[2.58,2.30,1.90],[1.40,1.32,1.18],[1.24,1.38,1.66],[1.44,1.44,1.48])],
  [night('Overcast',[.114,.129,.212],[.86,.51],[.055,.07,.13],[.83,.50,.48],[.46,.56,.90],[.28,.37,.55,.127],[.86,.94,1],[.70,.88,1],[[.002,.008,.030],[1.05,1,.95],.76]),
   {name:'Full moon',air:[.150,.205,.320],to:[.86,.51],glow:[.13,.15,.19],key:[.83,.50,.62],tint:[.80,.92,1.16],cloud:[.40,.50,.68,.07],warm:[.94,.98,1],sheen:[.76,.90,1],
    fill:[.98,1.08,1.24],ground:[1.06,1.18,1.26],snow:0,look:[[.002,.010,.032],[1.03,1.01,.99],.80],
-   weather:{wet:.0,rain:0,fog:0,storm:0},falls:'bugs'}],
+   weather:{wet:.0,rain:0,fog:0,storm:0},falls:'bugs'},
+  day([.67,.79,.86],[.86,.51],[.08,.07,.03],[.66,.42,.62],[2.82,2.60,2.20],[1.41,1.36,1.25],[1.24,1.42,1.72],[1.40,1.42,1.49])],
  [night('Storm',[.090,.179,.223],[.54,.84],[.16,.095,.09],[.63,.72,.38],[.55,.94,.93],[.28,.37,.55,.127],[.86,.94,1],[.70,.88,1],[[.002,.014,.020],[1.02,1.01,1.04],.84]),
   {name:'Dawn',air:[.470,.360,.440],to:[.587,.81],glow:[.52,.26,.02],key:[.60,.78,.30],tint:[1.34,.86,.54],cloud:[.92,.52,.46,.12],warm:[1,.86,.70],sheen:[1,.82,.66],
    fill:[1.18,1.10,1.30],ground:[1.12,1.10,1.28],snow:0,look:[[.014,.006,.016],[1.05,1.00,.95],.74],
@@ -858,7 +943,8 @@ const moods=[
  [night('Last call',[.112,.140,.232],[-.52,-.854],[.24,.105,.02],[.72,-.46,.50],[.52,.68,1.02],[.30,.36,.62,.06],[.92,.95,1],[.74,.88,1],[[.004,.008,.030],[1.05,1.00,.97],.84]),
   {name:'Dust storm',air:[.470,.318,.205],to:[.72,-.46],glow:[.26,.15,.05],key:[.72,-.46,.50],tint:[1.12,.70,.36],cloud:[.62,.42,.27,.15],warm:[1,.84,.64],sheen:[1,.80,.58],
    fill:[1.20,1.04,.86],ground:[1.30,1.10,.86],snow:0,look:[[.016,.008,.004],[1.05,1.00,.92],.72],
-   weather:{wet:0,rain:0,fog:.74,storm:0},falls:'dust'}]
+   weather:{wet:0,rain:0,fog:.74,storm:0},falls:'dust'},
+  day([.71,.78,.83],[.83,-.55],[.09,.07,.03],[.66,-.44,.60],[2.82,2.58,2.18],[1.40,1.35,1.24],[1.24,1.40,1.70],[1.42,1.43,1.49])]
 ];
 // How many skies an arena has, by its name. The mall's state has none.
 const order=['mall','fossil','drivein','ironworks','suburbs','pier','airport'];

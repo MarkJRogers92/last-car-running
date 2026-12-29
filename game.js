@@ -10,7 +10,7 @@ const clips=window.LCRHighlight?.create($,audio);
 const keys=new Set(),mouse=new Set(),held=new Map(),touch=$('touch'),garage=$('garage'),desc=document.createElement('p');
 desc.id='carDesc';garage.after(desc);
 const limit=(x,a,b)=>Math.max(a,Math.min(b,x));
-const BUILD_NUM=Number(($('buildLabel')?.textContent||'').match(/\d+/)?.[0]||104);
+const BUILD_NUM=Number(($('buildLabel')?.textContent||'').match(/\d+/)?.[0]||105);
 const MP_NAME_KEY='lcr_mp_name',MP_ROOM_KEY='lcr_mp_room',MP_CODE_RE=/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/,MP_BUF_CAP=64;
 const mpTokenKey=code=>'lcr_mp_token_'+String(code||'').toUpperCase();
 const mp={
@@ -5168,7 +5168,7 @@ function clampRoomGrid(){
  const at=Math.max(0,W.ARENAS.findIndex(a=>a.id===$('roomArena')?.value));
  if(Sky)for(const [id,hour] of [['roomSkyFirst',0],['roomSkySecond',1],['roomSkyThird',2]])if($(id)){
   const sky=Sky.mood(at,hour);
-  // Only some arenas have a third. Without one the choice falls back to the first.
+  // An arena without a third sky falls back to the first.
   if(sky)hudText(id,sky.name);
   if(hour>1){$(id).hidden=$(id).disabled=!sky;if(!sky&&$('roomSky')?.value===String(hour))$('roomSky').value='0';}
  }
