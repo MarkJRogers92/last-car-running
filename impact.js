@@ -19,10 +19,10 @@ const ELEMENTS={
  clear:{name:'Clear sky',rule:'Clear sky. Supply drops come twice as often, and cloaks fade twice as fast.',call:'CLEAR SKY. MORE SUPPLY DROPS',drop:.5,cloak:2,dry:true,brief:'More supply drops.'},
  dust:{name:'Dust storm',rule:'Dust storm. Rivals lose you at a distance, and gusts shove every car.',call:'DUST STORM. IT HIDES YOU TOO',sight:480,gust:.85,brief:'Dust hides cars. Gusts.'}
 };
-// The first and the second sky of each arena.
-const SKIES={mall:['cold','snow'],fossil:['cold','fog'],drivein:['heat','clear'],ironworks:['heat','rain'],suburbs:['gusts','clear'],pier:['storm','fog'],airport:['clear','dust']};
+// The skies of each arena, in the order they are offered.
+const SKIES={mall:['cold','snow'],fossil:['cold','fog'],drivein:['heat','clear','heat'],ironworks:['heat','rain'],suburbs:['gusts','clear'],pier:['storm','fog','clear'],airport:['clear','dust']};
 const CALM=Object.freeze({});
-const element=(arena,sky)=>SKIES[arena]?.[sky?1:0]||null;
+const element=(arena,sky)=>SKIES[arena]?.[sky||0]||null;
 const rules=s=>ELEMENTS[s.element]||CALM;
 // The wind blows on match time: a warning, a shove, then a rest. Each gust
 // comes from its own side.
