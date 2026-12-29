@@ -142,3 +142,60 @@ test('LCR3D.draw centers camera on o.viewCar and isolates viewCar mechanics with
   Object.assign(s.cars[2], { x: 400, y: 300, a: 0 });
   assert.equal(api.linedUp(s), s.cars[2]);
 });
+
+// Every colour painted on a canvas, and every name written on it.
+function inkCanvas() {
+  const ink = { fills: new Set(), names: [] };
+  const g = { fillStyle: '' };
+  ink.g = new Proxy(g, {
+    get: (o, k) =>
+      k === 'fill' ? () => ink.fills.add(o.fillStyle)
+      : k === 'fillText' ? (t) => ink.names.push([String(t), o.fillStyle])
+      : k in o ? o[k] : String(k).startsWith('create') ? () => ({ addColorStop() {} }) : () => {},
+  });
+  return ink;
+}
+const FRIEND = '#6cb4ff';
+
+test('people are blue with a diamond on the radar and in their labels, and bots are not', () => {
+  const board = (size) => {
+    const s = W.create(0, 'mall', 'classic', size);
+    W.setupMatch(s, 4, 0, size === 'full');
+    s.props = [];
+    Object.assign(s.cars[0], { x: 600, y: 600, a: 0, rivalName: 'Mark' });
+    Object.assign(s.cars[1], { x: 760, y: 600, rivalName: 'Pal' });
+    Object.assign(s.cars[2], { x: 760, y: 660 });
+    return s;
+  };
+  const full = board('full'), lot = board('compact');
+  const onRadar = () => {
+    const ink = inkCanvas();
+    makeAtlasContext().LCRAtlas.radar(ink.g, full, 1280, 720, 'KB', false, 0, 0);
+    return ink.fills.has(FRIEND);
+  };
+  const labels = () => {
+    const ink = inkCanvas();
+    makeSceneContext().LCR3D.draw(ink.g, lot, { w: 1280, h: 720, dt: 1 / 60, mode: 'playing', viewCar: 0 });
+    return ink.names.filter(([, color]) => color === FRIEND).map(([text]) => text);
+  };
+  assert.equal(onRadar(), false, 'nothing changes in a match alone');
+  assert.deepEqual(labels(), []);
+
+  full.humans = lot.humans = [0, 1];
+  const before = JSON.stringify([full, lot]);
+  assert.equal(onRadar(), true);
+  assert.deepEqual(labels(), ['◆ PAL']);
+  assert.equal(JSON.stringify([full, lot]), before);
+
+  // Holding the crown, or being one of the last two, does not hide who it is.
+  full.crown = lot.crown = { id: 1, end: 99, span: 15 };
+  lot.duel = { id: 1, at: 1 };
+  assert.equal(onRadar(), true);
+  assert.deepEqual(labels(), ['◆ PAL']);
+
+  // Off the edge of the radar the pointer keeps the colour. A wreck shows nothing.
+  full.cars[1].x = 1700;
+  assert.equal(onRadar(), true);
+  full.cars[1].hp = 0;
+  assert.equal(onRadar(), false);
+});

@@ -4,6 +4,18 @@ Take on up to eleven opponents across seven arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 102 · One more round
+
+Everyone needs Build 102 to share a room, so refresh the page before you play.
+
+- **The room stays open between rounds.** If somebody's connection drops in the room or on the results screen, their seat is held for 15 seconds and the game reconnects by itself.
+- **Rounds won** are counted on the results screen and in the room for as long as it stays open.
+- **Friends are easy to find.** They are blue with a diamond on the radar, on the map and over their cars.
+- **Horns carry.** Press K and everyone close enough hears your horn, from where your car is.
+- **The host's room settings are remembered** for next time.
+- **Accepting an invite is lighter.** On a first visit, the 50 MB offline copy waits until you leave the room.
+- **The pause menu shows the connection** in a Friends match. Copy connection report puts the last minute's timings on the clipboard, with no names or room code.
+
 ## Build 100 · Friends
 
 Pick **Friends** on the sign, create a room and send the four-letter code or the invite link. Up to four of you drive in one match, and bots fill the other seats.

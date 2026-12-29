@@ -6,9 +6,9 @@ const A=require(path.join(dist,'arenas.js'));
 const Shows=require(path.join(dist,'shows.js'));
 const source=f=>fs.readFileSync(path.join(dist,f),'utf8');
 
-function mpSetup({search='',saved={},sessionSaved={},net=null,render=true,audio=null,focus=true}={}){
+function mpSetup({search='',saved={},sessionSaved={},net=null,render=true,audio=null,focus=true,page=null}={}){
  const els=new Map(),storage=new Map(Object.entries(saved)),sessStorage=new Map(Object.entries(sessionSaved));
- const listeners={},draws=[],reloads=[];
+ const listeners={},draws=[],reloads=[],timers=[];
  let next=null,now=0;
  const ctx=new Proxy({},{
   get:(o,k)=>k in o?o[k]:/Gradient$/.test(String(k))?()=>({addColorStop(){}}):k==='measureText'?t=>({width:String(t).length*7}):()=>{},
@@ -49,6 +49,7 @@ function mpSetup({search='',saved={},sessionSaved={},net=null,render=true,audio=
  id('roomPanel').hidden=true;
  id('roomLobby').hidden=true;
  id('roomRefresh').hidden=true;
+ id('roomScore').hidden=true;
  id('spectatePlate').hidden=true;
  id('mpBackRoom').hidden=true;
  id('roomArena').value='mall';
@@ -63,6 +64,7 @@ function mpSetup({search='',saved={},sessionSaved={},net=null,render=true,audio=
   console,URLSearchParams,
   location:{search,origin:'https://example.test',pathname:'/last-car-running/',reload(){reloads.push(true);}},
   requestAnimationFrame:f=>{next=f;return 1;},
+  setInterval:(run,every)=>timers.push({run,every}),
   addEventListener:(k,f)=>(listeners[k]??=[]).push(f),
   dispatchEvent(){},
   devicePixelRatio:1,
@@ -80,6 +82,7 @@ function mpSetup({search='',saved={},sessionSaved={},net=null,render=true,audio=
   };
  }
  if(net)win.LCRNet=net;
+ if(page){win.location.protocol=page.protocol;win.navigator.serviceWorker=page.worker;}
  if(audio)win.LCRAudio={create:()=>audio};
  win.window=win;win.globalThis=win;
  const ctxVm=vm.createContext(win);
@@ -97,7 +100,7 @@ function mpSetup({search='',saved={},sessionSaved={},net=null,render=true,audio=
  const go=(n=1)=>{for(let i=0;i<n;i++){const f=next;next=null;assert.ok(f,'game loop stopped');f(now+=1000/60);}};
  const fire=type=>{for(const f of listeners['page:'+type]||[])f({});};
  const windowEvent=type=>{for(const f of listeners[type]||[])f({});};
- return {id,run,storage,sessStorage,key,go,fire,windowEvent,draws,reloads,win};
+ return {id,run,storage,sessStorage,key,go,fire,windowEvent,draws,reloads,timers,win};
 }
 
 function makeFakeNet(){
@@ -610,9 +613,11 @@ async function connectedGames(){
    socket.send=raw=>{messages.push(JSON.parse(raw));send(raw);};
    return socket;
   }};
-  const q=mpSetup({net:{createSession:opts=>Net.createSession({...opts,relay:transport,now:()=>clock})}});
+  const played=[],quiet=()=>{};
+  const audio=new Proxy({enabled:true,effect:(...a)=>played.push(a)},{get:(o,k)=>k in o?o[k]:quiet});
+  const q=mpSetup({audio,net:{createSession:opts=>Net.createSession({...opts,relay:transport,now:()=>clock})}});
   q.go(2);q.id('friends').click();q.id('roomName').value=name;
-  return {...q,sockets,messages,line};
+  return {...q,sockets,messages,line,played};
  }
  const host=player('Mark'),guest=player('Pal');
  host.run('Math.random=()=>.25'); // Keep the match and show seeds reproducible.
@@ -801,4 +806,345 @@ test('a guest already in another tab when Start is pressed also gets a stand-in'
  guest.win.document.hidden=false;guest.fire('visibilitychange');
  await advance(6);
  assert.equal(host.run('mp.session.isAiTakeover(1)'),false);
+});
+
+const seatText=(q,seat)=>q.id('roomRoster').children.find(li=>li.attrs['data-seat']===String(seat))?.textContent||'';
+for(const side of ['host','guest'])test('a '+side+' whose line drops in the room comes back to it, seat and Ready included',async()=>{
+ const games=await connectedGames(),{host,guest,advance}=games,cut=games[side];
+ guest.id('roomReady').click();await deliver();
+ cut.line.down=true;cut.sockets[0].close(1006);await deliver();
+ assert.equal(cut.id('roomStatus').textContent,'Reconnecting.');
+ assert.equal(cut.id('roomLobby').hidden,false);
+ assert.match(seatText(host,1),/Pal.*Reconnecting/);
+ assert.equal(host.id('roomStart').disabled,side==='host');
+ await advance(240);
+ cut.line.down=false;
+ await advance(260);
+ for(const q of [host,guest]){
+  assert.equal(q.run('mp.reconnecting'),false);
+  assert.equal(q.run('mp.players.length'),2);
+  assert.match(seatText(q,1),/Pal.*Ready/);
+  assert.equal(q.id('roomLobby').hidden,false);
+  assert.doesNotMatch(q.id('roomStatus').textContent,/Reconnecting/);
+ }
+ host.id('roomStart').click();await deliver();
+ for(const q of [host,guest])assert.equal(q.run('mp.active&&state.humans.length'),2);
+});
+
+test('a drop on the results screen leaves both players on it, then the next round starts',async()=>{
+ for(const side of ['host','guest']){
+  const games=await connectedGames(),{host,guest,advance,start}=games,cut=games[side];
+  await start();await advance(204);
+  host.run('for(const c of state.cars)if(c.id)c.hp=0');await advance(12);
+  for(const q of [host,guest])assert.equal(q.run('mode'),'ended');
+  cut.line.down=true;cut.sockets[0].close(1006);await deliver();
+  await advance(180);cut.line.down=false;await advance(260);
+  for(const q of [host,guest]){
+   assert.equal(q.run('mode'),'ended',side+' drop');
+   assert.equal(q.id('endTitle').textContent.length>0&&q.id('endTitle').textContent!=='Connection lost',true);
+   assert.equal(q.id('mpBackRoom').hidden,false);
+   q.id('mpBackRoom').onclick();
+   assert.equal(q.run('mp.players.length'),2);
+  }
+  await start();await advance(204);
+  for(const q of [host,guest])assert.ok(q.run('mode==="playing"&&state.time>0'));
+ }
+});
+
+test('a friend who drops on the results screen while the host starts again joins the new round',async()=>{
+ const {host,guest,advance,start}=await connectedGames();
+ await start();await advance(204);
+ host.run('for(const c of state.cars)if(c.id)c.hp=0');await advance(12);
+ const old=guest.run('state');
+ guest.line.down=true;guest.sockets[0].close(1006);await deliver();
+ host.id('mpBackRoom').onclick();
+ assert.match(seatText(host,1),/Reconnecting/);
+ host.id('roomStart').click();await deliver();
+ assert.equal(host.run('mp.active'),true,'a friend who is away does not hold up the round');
+ guest.line.down=false;await advance(260);
+ assert.notEqual(guest.run('state'),old);
+ for(const q of [host,guest])assert.ok(q.run('mode==="playing"&&state.time>0'));
+ assert.equal(host.run('mp.session.isAiTakeover(1)'),false);
+ guest.key('w');await advance(9);
+ assert.equal(host.run('mp.session.getGuestInputs()[1].gas'),1);
+});
+
+test('a room that never comes back is closed with a reason, and another can be made',async()=>{
+ const {host,guest,advance}=await connectedGames();
+ for(const q of [host,guest])q.line.down=true;
+ host.sockets[0].close(1006);await deliver();
+ await advance(890);
+ for(const q of [host,guest])assert.equal(q.id('roomStatus').textContent,'Reconnecting.');
+ await advance(30);
+ for(const q of [host,guest]){
+  assert.equal(q.id('roomStatus').textContent,'Could not reconnect to the room.');
+  assert.equal(q.id('roomLobby').hidden,true);
+  assert.equal(q.run('mp.session'),null);
+ }
+ host.line.down=false;
+ await host.id('roomCreate').onclick();await deliver();
+ assert.equal(host.id('roomLobby').hidden,false);
+ assert.equal(host.run('mp.reconnecting'),false);
+});
+
+test('a hidden tab still looks after its room',()=>{
+ const net=makeFakeNet(),q=mpSetup({net});
+ let ticks=0;
+ q.run('mp.session={tick(){}}');q.win.count=()=>ticks++;
+ q.run('mp.session.tick=()=>count()');
+ q.go(3);assert.equal(ticks,3);
+ for(const {every,run} of q.timers){assert.equal(every,1000);run();}
+ assert.equal(ticks,3,'frames do it while the tab is in view');
+ q.win.document.hidden=true;
+ for(const {run} of q.timers)run();
+ assert.equal(ticks,4);
+});
+
+test('the score is on both results screens and in the room after a round',async()=>{
+ const {host,guest,advance,start}=await connectedGames();
+ for(const q of [host,guest])assert.equal(q.id('roomScore').hidden,true,'nothing to show before a round');
+ const round=async loser=>{
+  await start();await advance(204);
+  host.run('for(const c of state.cars)if(c.id==='+loser+'||c.id>1)c.hp=0');await advance(12);
+ };
+ await round(1);
+ for(const q of [host,guest]){
+  assert.equal(q.id('endNote').hidden,false);
+  assert.equal(q.id('endNote').textContent,'Rounds won: Mark 1, Pal 0.');
+  q.id('mpBackRoom').onclick();
+  assert.equal(q.id('roomScore').hidden,false);
+  assert.equal(q.id('roomScore').textContent,'Rounds won: Mark 1, Pal 0.');
+ }
+ await round(0);
+ for(const q of [host,guest])assert.equal(q.id('endNote').textContent,'Rounds won: Mark 1, Pal 1.');
+ guest.run('leaveMpRoom()');await deliver();
+ host.id('mpBackRoom').onclick();
+ assert.equal(host.id('roomScore').hidden,true,'one person has nobody to keep score against');
+});
+
+test('everyone near enough hears a horn, in that driver\'s own sound, about once a second',async()=>{
+ const {host,guest,advance,start}=await connectedGames();
+ for(const [q,horn] of [[host,'air'],[guest,'surf']])q.run('look.horn='+JSON.stringify(horn));
+ guest.run('mp.session.sendProfile({looks:{...look}})');await deliver();
+ await start();
+ const played=[host.played,guest.played];
+ const horns=i=>played[i].filter(([cue])=>/^horn/.test(cue)).map(([cue])=>cue);
+ host.key('k');guest.key('k');await advance(6);
+ assert.deepEqual([horns(0),horns(1)],[['hornAir'],['hornSurf']],'on the grid each driver hears only their own');
+ await advance(204);
+ played[0].length=played[1].length=0;
+ host.run('Object.assign(state.cars[1],{x:state.cars[0].x+90,y:state.cars[0].y})');await advance(3);
+ guest.key('k');guest.key('k');await advance(9);
+ assert.deepEqual(horns(0),['hornSurf'],'two presses in one second reach a friend once');
+ assert.deepEqual(horns(1),['hornSurf','hornSurf'],'and never echo back');
+ const close=played[0].find(([cue])=>cue==='hornSurf')[2];
+ await advance(66);
+ host.key('k');host.key('k');await advance(9);
+ assert.deepEqual(horns(1).slice(2),['hornAir']);
+ // Farther off it is quieter, and across the map it is gone.
+ played[0].length=0;
+ const honkFrom=async away=>{
+  await advance(66);
+  host.run('Object.assign(state.cars[1],{x:state.cars[0].x+'+away+',y:state.cars[0].y,vx:0,vy:0})');
+  host.run('hornFrom(1)');await advance(3);
+ };
+ await honkFrom(700);
+ assert.ok(played[0].find(([cue])=>cue==='hornSurf')[2]<close);
+ played[0].length=0;
+ await honkFrom(3000);
+ assert.deepEqual(horns(0),[]);
+ // A wreck has no horn.
+ host.run('state.cars[1].hp=0');guest.key('k');await advance(9);
+ assert.deepEqual(horns(0),[]);
+});
+
+test('a horn alone stays on this page',()=>{
+ const net=makeFakeNet(),q=mpSetup({net});
+ q.run('start()');q.key('k');
+ assert.equal(q.run('state.events.some(e=>e.type==="horn")'),false);
+});
+
+const ROOM='lcr_mp_room',roomControls=q=>['Arena','Size','Grid','Lives','Skill','Sky','Weather'].map(k=>q.id('room'+k).value);
+test('the host finds the room as they last set it up',async()=>{
+ const first=mpSetup({net:makeFakeNet()});
+ assert.equal(first.storage.has(ROOM),false);
+ first.id('friends').click();await first.id('roomCreate').onclick();
+ for(const [k,v] of [['Arena','pier'],['Size','full'],['Grid','8'],['Lives','3'],['Skill','hard'],['Sky','1'],['Weather','on']])first.id('room'+k).value=v;
+ first.id('roomWeather').dispatch('change');
+ const saved=first.storage.get(ROOM);
+ assert.deepEqual(JSON.parse(saved),{arena:'pier',size:'full',grid:8,lives:3,skill:'hard',sky:1,weather:true});
+
+ const net=makeFakeNet(),later=mpSetup({net,saved:{[ROOM]:saved}});
+ later.id('friends').click();
+ assert.deepEqual(roomControls(later),['pier','full','8','3','hard','1','on']);
+ await later.id('roomCreate').onclick();
+ assert.deepEqual({...net.lastOpts.settings},JSON.parse(saved),'friends see it from the start');
+});
+
+test('a damaged or out of date saved room falls back setting by setting',()=>{
+ for(const bad of ['{','null','7','[]','{"arena":"moon","size":"full","grid":99,"lives":"x","skill":"__proto__","sky":4,"weather":"yes"}']){
+  const q=mpSetup({net:makeFakeNet(),saved:{[ROOM]:bad}});
+  q.id('friends').click();
+  assert.equal(q.id('roomArena').value,'mall',bad);
+  assert.equal(q.id('roomGrid').value,'6',bad);
+  assert.equal(q.id('roomSkill').value,'normal',bad);
+ }
+ const small=mpSetup({net:makeFakeNet(),saved:{[ROOM]:'{"arena":"suburbs","size":"compact","grid":8,"weather":true}'}});
+ small.id('friends').click();
+ assert.deepEqual([small.id('roomArena').value,small.id('roomGrid').value,small.id('roomWeather').value],['suburbs','4','off']);
+});
+
+// The page as a browser serves it, with a service worker to register.
+function offlinePage({search='',returning=false}={}){
+ const asked=[];
+ const q=mpSetup({net:makeFakeNet(),search,page:{protocol:'https:',worker:{controller:returning?{}:null,register:f=>{asked.push(f);return Promise.resolve();}}}});
+ return {...q,asked};
+}
+test('the offline copy waits until an invited friend is out of the room',async()=>{
+ const alone=offlinePage();
+ alone.windowEvent('load');
+ assert.deepEqual(alone.asked,['sw.js'],'everyone else is unchanged');
+
+ const back=offlinePage({search:'?room=KRMZ',returning:true});
+ back.windowEvent('load');
+ assert.deepEqual(back.asked,['sw.js'],'a returning player still gets updates');
+
+ const invited=offlinePage({search:'?room=KRMZ'});
+ invited.windowEvent('load');
+ assert.deepEqual(invited.asked,[]);
+ await invited.id('roomJoin').onclick();invited.go(30);
+ assert.deepEqual(invited.asked,[]);
+ invited.id('roomLeave').onclick();
+ assert.deepEqual(invited.asked,['sw.js']);
+ invited.id('friends').click();invited.id('roomClose').onclick();
+ assert.deepEqual(invited.asked,['sw.js'],'once is enough');
+
+ const shy=offlinePage({search:'?room=KRMZ'});
+ shy.windowEvent('load');shy.id('roomClose').onclick();
+ assert.deepEqual(shy.asked,['sw.js'],'closing the invite counts as leaving');
+
+ const early=offlinePage({search:'?room=KRMZ'});
+ early.id('roomClose').onclick();
+ assert.deepEqual(early.asked,[],'never before the page has loaded');
+ early.windowEvent('load');
+ assert.deepEqual(early.asked,['sw.js']);
+
+ const solo=offlinePage({search:'?room=KRMZ'});
+ solo.windowEvent('load');solo.run('start()');
+ assert.deepEqual(solo.asked,['sw.js'],'a match alone does not need the room');
+});
+
+test('the pause menu says how the line is, and copies a report without names or the room',async()=>{
+ const {host,guest,advance,start}=await connectedGames();
+ await start();await advance(400);
+ for(const q of [host,guest]){
+  assert.equal(q.id('copyLine').hidden,true);
+  q.id('pause').click();
+  assert.equal(q.id('copyLine').hidden,false);
+  assert.equal(q.id('endNote').hidden,false);
+ }
+ assert.match(guest.id('endNote').textContent,/^Connection good\. \d+ ms\.$/);
+ assert.equal(host.id('endNote').textContent,'Connection good.');
+ await guest.id('copyLine').onclick();
+ assert.equal(guest.id('copyStatus').textContent,'Connection report copied.');
+ const text=guest.win._copied,build=guest.run('BUILD_NUM');
+ assert.match(text,new RegExp('^Last Car Running connection report\\nBuild '+build+', '));
+ assert.match(text,/\nFriend, 2 players, Mall After Midnight\n/);
+ assert.match(text,/\nRound trip: middle \d+ ms, 95% within \d+ ms, worst \d+ ms\n/);
+ assert.match(text,/\nBetween updates: middle \d+ ms/);
+ assert.match(text,/\nCorrections: middle /);
+ assert.match(text,/\nWaited for the host 0 times, reconnected 0 times$/);
+ for(const secret of ['Mark','Pal',guest.run('mp.roomCode'),guest.run('mp.session.getToken()')])assert.equal(text.includes(secret),false,secret);
+ await host.id('copyLine').onclick();
+ assert.match(host.win._copied,/\nHost, 2 players, /);
+ assert.doesNotMatch(host.win._copied,/Round trip|Corrections/);
+ // Without a clipboard the report itself is shown.
+ guest.win.navigator.clipboard=null;
+ await guest.id('copyLine').onclick();
+ assert.match(guest.id('copyStatus').textContent,/connection report/);
+ // It follows the line while the menu is open, and goes when the menu does.
+ guest.line.down=true;guest.sockets[0].close(1006);await advance(6);
+ assert.equal(guest.id('endNote').textContent,'Reconnecting.');
+ guest.line.down=false;await advance(130);
+ assert.match(guest.id('endNote').textContent,/^Connection /);
+ guest.id('again').click();
+ assert.equal(guest.id('copyLine').hidden,true);
+});
+
+test('a slow or uneven line is called that',()=>{
+ const q=mpSetup({net:makeFakeNet()});
+ const say=(trip,gap)=>q.run('mp.role="guest";mp.session={lineReport:()=>('+JSON.stringify({rtt:trip&&{mid:trip},gap:gap&&{high:gap},fix:null,reconnects:0})+')};lineNote()');
+ assert.equal(say(82,60),'Connection good. 82 ms.');
+ assert.equal(say(160,60),'Connection fair. 160 ms.');
+ assert.equal(say(60,200),'Connection fair. 60 ms.');
+ assert.equal(say(400,60),'Connection poor. 400 ms.');
+ assert.equal(say(60,900),'Connection poor. 60 ms.');
+ assert.equal(say(null,null),'Checking the connection.');
+ q.run('mp.session=null');
+ assert.equal(q.run('lineNote()'),'');
+});
+
+test('the report names the browser, not the ones it claims to be',()=>{
+ const q=mpSetup({net:makeFakeNet()}),name=ua=>q.run('browserName('+JSON.stringify(ua)+')');
+ const mac='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) ',win='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) ';
+ assert.equal(name(mac+'Chrome/143.0.0.0 Safari/537.36'),'Chrome 143 on Mac');
+ assert.equal(name(win+'Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0'),'Edge 143 on Windows');
+ assert.equal(name(mac+'Version/26.1 Safari/605.1.15'),'Safari 26 on Mac');
+ assert.equal(name('Mozilla/5.0 (X11; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0'),'Firefox 145 on Linux');
+ assert.equal(name(''),'Unknown browser');
+});
+
+test('the pause menu alone has no connection report',()=>{
+ const q=mpSetup({net:makeFakeNet()});
+ q.run('start()');q.go(5);q.id('pause').click();
+ assert.equal(q.run('mode'),'paused');
+ assert.equal(q.id('copyLine').hidden,true);
+});
+
+test('somebody new to the room sees the score, and a new room starts from nothing',async()=>{
+ const {host,guest,advance,start}=await connectedGames();
+ await start();await advance(204);
+ host.run('for(const c of state.cars)if(c.id)c.hp=0');await advance(12);
+ for(const q of [host,guest])q.id('mpBackRoom').onclick();
+ guest.run('leaveMpRoom()');await deliver();
+ guest.id('roomCodeInput').value=host.run('mp.roomCode');
+ await guest.id('roomJoin').onclick();await deliver();
+ assert.equal(guest.id('roomScore').hidden,false);
+ assert.equal(guest.id('roomScore').textContent,'Rounds won: Mark 1, Pal 0.');
+ // The room is lost, and its count goes with it.
+ host.run('mp.waits=3');
+ host.line.down=true;host.sockets.at(-1).close(1006);await deliver();await advance(930);
+ host.line.down=false;
+ await host.id('roomCreate').onclick();await deliver();
+ assert.equal(host.run('mp.rounds'),0);
+ assert.equal(host.run('mp.waits'),0);
+});
+
+test('a line lost on the results screen says so there',async()=>{
+ const {host,guest,advance,start}=await connectedGames();
+ await start();await advance(204);
+ host.run('for(const c of state.cars)if(c.id)c.hp=0');await advance(12);
+ guest.line.down=true;guest.sockets[0].close(1006);await deliver();
+ assert.equal(guest.id('endNote').textContent,'Reconnecting. Rounds won: Mark 1, Pal 0.');
+ guest.line.down=false;await advance(130);
+ assert.equal(guest.id('endNote').textContent,'Rounds won: Mark 1, Pal 0.');
+ guest.line.down=true;guest.sockets.at(-1).close(1006);await deliver();await advance(930);
+ assert.equal(guest.id('mpBackRoom').hidden,true);
+ assert.equal(guest.id('endNote').hidden,false);
+ assert.equal(guest.id('endNote').textContent,'Could not reconnect to the room. Rounds won: Mark 1, Pal 0.');
+});
+
+test('without WebGL a friend keeps the crown and protected labels',()=>{
+ const net=makeFakeNet(),q=mpSetup({net});
+ q.run('start()');q.go(3);
+ q.win.written=[];
+ const label=setup=>{
+  q.win.written.length=0;
+  q.run('state.humans=[0,1];state.crown=null;state.cars[1].rivalName="Pal";state.cars[1].safeUntil=0;state.time=9;'+setup+';{const w=g.fillText;g.fillText=t=>written.push(t);car(state.cars[1]);g.fillText=w;}');
+  return q.win.written[0];
+ };
+ assert.match(label(''),/^◆ Pal$/i);
+ assert.match(label('state.crown={id:1,end:20,span:15}'),/^◆ CROWN  Pal$/i);
+ assert.equal(label('state.cars[1].safeUntil=20'),'PROTECTED');
+ assert.doesNotMatch(label('delete state.humans'),/◆/);
 });

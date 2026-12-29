@@ -10,8 +10,8 @@ const clips=window.LCRHighlight?.create($,audio);
 const keys=new Set(),mouse=new Set(),held=new Map(),touch=$('touch'),garage=$('garage'),desc=document.createElement('p');
 desc.id='carDesc';garage.after(desc);
 const limit=(x,a,b)=>Math.max(a,Math.min(b,x));
-const BUILD_NUM=Number(($('buildLabel')?.textContent||'').match(/\d+/)?.[0]||101);
-const MP_NAME_KEY='lcr_mp_name',MP_CODE_RE=/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/,MP_BUF_CAP=64;
+const BUILD_NUM=Number(($('buildLabel')?.textContent||'').match(/\d+/)?.[0]||102);
+const MP_NAME_KEY='lcr_mp_name',MP_ROOM_KEY='lcr_mp_room',MP_CODE_RE=/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/,MP_BUF_CAP=64;
 const mpTokenKey=code=>'lcr_mp_token_'+String(code||'').toUpperCase();
 const mp={
  active:false,role:null,localId:0,viewCar:0,roomCode:null,players:[],names:{},
@@ -20,7 +20,7 @@ const mp={
  session:null,lastSeenEid:0,evBuf:[],impBuf:[],snapAcc:0,tick:0,
  spectating:false,paused:false,wasActiveLocal:false,ended:false,endSent:false,standings:null,
  hostLeft:false,lost:null,quiet:0,waiting:false,mismatch:false,lobbyOpen:false,ready:false,savedArena:null,
- wantWeapon:null,weaponRev:0,lastWeaponRev:{},specPrev:{fire:false,left:false,right:false}
+ wantWeapon:null,weaponRev:0,lastWeaponRev:{},specPrev:{fire:false,left:false,right:false},roundId:0,rounds:0,hornAt:{},waits:0,lineAt:0
 };
 const myCarId=()=>mp.active?mp.localId:0;
 const viewCarId=()=>mp.active?(state?.cars?.[mp.viewCar]?mp.viewCar:(state?.cars?.[mp.localId]?mp.localId:0)):0;
@@ -376,9 +376,27 @@ function applyLook(s){
  if(trying?.kind==='paint')delete c.wrap;else Signal?.paint(c,career.signal);
 }
 function honkHorn(previewCue){
- const q=previewCue?null:LOOKS.horn.find(h=>h.id===(trying?.kind==='horn'?trying.q.id:look.horn));
- const cue=previewCue||q?.cue||'hornAir';
- audio?.effect?.(cue,0,previewCue||q?.cue?1:.55);
+ const [cue,level]=previewCue?[previewCue,1]:hornSound(trying?.kind==='horn'?trying.q.id:look.horn);
+ audio?.effect?.(cue,0,level);
+ if(previewCue||!mp.active||mp.ended||mp.paused||mode!=='playing')return;
+ if(mp.role==='host')hornFrom(mp.localId);else mp.session?.sendHorn?.();
+}
+function hornSound(id){
+ const cue=LOOKS.horn.find(h=>h.id===id)?.cue;
+ return [cue||'hornAir',cue?1:.55];
+}
+// The host puts each horn in the match, where everybody hears it from the car.
+function hornFrom(id){
+ const c=state.cars[id];
+ if(!mp.active||mp.ended||mp.gridWait||!isAliveCar(c)||last<(mp.hornAt[id]||0))return;
+ mp.hornAt[id]=last+900;
+ state.events.push({type:'horn',x:c.x,y:c.y,car:id});
+}
+function hearHorn(e){
+ if(!audio?.enabled||e.car===myCarId())return;
+ const p=ear(),dx=e.x-p.x,dy=e.y-p.y,d=Math.max(1,Math.hypot(dx,dy)),far=d/1500;
+ const [cue,level]=hornSound(state.cars[e.car]?.horn),volume=level*Math.max(0,1-far);
+ if(volume>.035)audio.effect(cue,(dy*Math.cos(p.a)-dx*Math.sin(p.a))/d*.83,volume,Math.min(1,far));
 }
 const lookHint='Preview any finish, flame or bolt-on part. Pick a horn to hear it with sound on.';
 const partHint=' Looks only. A hard crash tears it off until the next match.';
@@ -696,7 +714,7 @@ function refreshRulesStrip(){
 }
 if($('rulesStrip'))$('rulesStrip').onclick=()=>{if(mode==='garage')toggleSettings(true);};
 const settingsIds=['fillToggle','keysButton','lookToggle','lookSpeed','camera','music','musicVolume','mute','effectsVolume','voicesVolume','skillButton','sizeButton','mirrorToggle','beamToggle','shakeToggle','fxToggle','steerToggle','energyToggle','sprintDirToggle','sprintGhostToggle','sprintHazToggle','gridToggle','returnToggle','bountyToggle','weatherToggle',...mutButtons.map(([id])=>id),'fmPrev','fmPlay','fmNext','fmAuto','fmClassic','settingsControls','settingsClose'];
-const endIds=['again','nextSprint','watchWreck','saveWreck','shareWreck','watchFinish','watchReplay','copySummary','airResult','airPause','restartSprint','photoMode','pauseLoadout','pauseSettings','pauseControls','back'];
+const endIds=['again','nextSprint','watchWreck','saveWreck','shareWreck','watchFinish','watchReplay','copySummary','airResult','airPause','restartSprint','photoMode','pauseLoadout','pauseSettings','pauseControls','copyLine','back'];
 function overlayButtons(){
  if(mode==='settings')return (keysOpen?keyButtons():settingsIds.map($)).filter(q=>q&&!q.hidden&&!q.disabled);
  if(mode==='paused'&&inventoryOpen)return inventoryKeys.map((_,i)=>$('slot'+i)).filter(q=>q&&!q.hidden&&!q.disabled);
@@ -1368,6 +1386,7 @@ function show(newMode){
  if($('photoMode'))$('photoMode').hidden=mp.active||mode!=='paused'||!state.explore||!!state.sprint||!!lesson;
  if($('copyStatus')){$('copyStatus').hidden=true;$('copyStatus').textContent='';}
  if($('pauseTools'))$('pauseTools').hidden=mode!=='paused'&&!mpPaused;
+ if($('copyLine'))$('copyLine').hidden=!mpPaused;
  if($('pauseLoadout'))$('pauseLoadout').hidden=mp.active||mode!=='paused'||gunsOff()||state.cars[0].seeker===undefined;
  if($('mpBackRoom'))$('mpBackRoom').hidden=!(mode==='ended'&&mp.active&&!mp.hostLeft);
  if($('runAgain'))$('runAgain').hidden=mode==='ended'&&mp.active;
@@ -2925,7 +2944,7 @@ function matchFormat(){
  const q=state.matchRules;
  return q.count+' cars, '+(q.returns?'two respawns':'one life')+' each';
 }
-function pause(){if(photoOn){togglePhoto(false);return;}if(mode==='map'){toggleMap();return;}if(mode==='settings'){if(keysOpen)openKeys(false);else toggleSettings(false);return;}if(mode==='help'){toggleHelp();return;}if(mp.active&&!mp.ended&&mode==='playing'){mp.paused=!mp.paused;if(mp.paused){$('endTag').textContent=arenaMeta().name.toUpperCase()+' / PAUSE';$('endTitle').textContent='Pit Stop';$('endText').textContent='The match continues while this menu is open.';if($('endNote'))$('endNote').hidden=true;$('back').textContent='Leave room';$('again').textContent='Resume match';if($('standings'))$('standings').hidden=true;if($('runAgain'))$('runAgain').hidden=false;show('playing');clearInput();overlayAt=0;$('again').focus();}else{show('playing');lockHeldPad(activePad);$('view').focus();}dirty=true;return;}if(mode==='paused'){if(inventoryOpen){closeInventory();return;}lockHeldPad(activePad);show('playing');$('view').focus();return;}if(mode!=='playing')return;const isCamp=runList===campaign;$('endTag').textContent=arenaMeta().name.toUpperCase()+' / PAUSE';$('endTitle').textContent='Pit Stop';$('endText').textContent=state.eventId?eventPause():state.fuse?'Pass the charge by contact. You have unlimited boost while carrying it. Stay clear at zero.':state.sprint?sprintPause():lesson?'The lesson is paused. Leave any time and restart it from the garage.':state.explore?'You’ve visited '+visited.size+' of '+state.districts.length+' districts. Open the map to plan your next route.':state.rush?'Boss Rush · '+state.wave+' of 3 · '+W.BOSSES[state.cars[1].bossKind].name:bout<0?(state.matchRules?matchFormat()+'. Last one running wins.':'The match is paused.'):(isCamp?'Chapter ':'Bout ')+(bout+1)+' of '+activeRun().length+'. Returning to the garage ends this run.';if($('endNote')){$('endNote').hidden=!state.perks;if(state.perks)$('endNote').textContent='Upgrades: '+perkSummary();}$('back').textContent=bout<0?'Garage':(isCamp?'Leave campaign':'Leave circuit');$('again').textContent=state.explore?'Keep driving':'Resume match';show('paused');clearInput();overlayAt=0;$('again').focus();}
+function pause(){if(photoOn){togglePhoto(false);return;}if(mode==='map'){toggleMap();return;}if(mode==='settings'){if(keysOpen)openKeys(false);else toggleSettings(false);return;}if(mode==='help'){toggleHelp();return;}if(mp.active&&!mp.ended&&mode==='playing'){mp.paused=!mp.paused;if(mp.paused){$('endTag').textContent=arenaMeta().name.toUpperCase()+' / PAUSE';$('endTitle').textContent='Pit Stop';$('endText').textContent='The match continues while this menu is open.';showLine();$('back').textContent='Leave room';$('again').textContent='Resume match';if($('standings'))$('standings').hidden=true;if($('runAgain'))$('runAgain').hidden=false;show('playing');clearInput();overlayAt=0;$('again').focus();}else{show('playing');lockHeldPad(activePad);$('view').focus();}dirty=true;return;}if(mode==='paused'){if(inventoryOpen){closeInventory();return;}lockHeldPad(activePad);show('playing');$('view').focus();return;}if(mode!=='playing')return;const isCamp=runList===campaign;$('endTag').textContent=arenaMeta().name.toUpperCase()+' / PAUSE';$('endTitle').textContent='Pit Stop';$('endText').textContent=state.eventId?eventPause():state.fuse?'Pass the charge by contact. You have unlimited boost while carrying it. Stay clear at zero.':state.sprint?sprintPause():lesson?'The lesson is paused. Leave any time and restart it from the garage.':state.explore?'You’ve visited '+visited.size+' of '+state.districts.length+' districts. Open the map to plan your next route.':state.rush?'Boss Rush · '+state.wave+' of 3 · '+W.BOSSES[state.cars[1].bossKind].name:bout<0?(state.matchRules?matchFormat()+'. Last one running wins.':'The match is paused.'):(isCamp?'Chapter ':'Bout ')+(bout+1)+' of '+activeRun().length+'. Returning to the garage ends this run.';if($('endNote')){$('endNote').hidden=!state.perks;if(state.perks)$('endNote').textContent='Upgrades: '+perkSummary();}$('back').textContent=bout<0?'Garage':(isCamp?'Leave campaign':'Leave circuit');$('again').textContent=state.explore?'Keep driving':'Resume match';show('paused');clearInput();overlayAt=0;$('again').focus();}
 $('start').onclick=()=>start();
 const unlockNote=had=>{const now=earnedList().filter(n=>!had.includes(n));return now.length?'★ Unlocked: '+now.join(', ')+'.':'';};
 // Onslaught pauses after each wave so the player can take one upgrade.
@@ -3458,8 +3477,19 @@ for(const name of ['fullscreenchange','webkitfullscreenchange'])document.addEven
  if(!filled()&&mode==='playing'&&!mp.paused)pause();
 });
 labelFill();
+// The offline copy is 50 MB. A friend on a first visit needs their line for the
+// match, so theirs waits until they are out of the room. A copy that is already
+// here only fetches what changed, and an old one could not join anyway.
+let pageLoaded=false,offlineAsked=false;
+function saveOffline(){
+ if(!pageLoaded||offlineAsked||!navigator.serviceWorker.controller&&(mp.session||mp.lobbyOpen||mp.active))return;
+ offlineAsked=true;
+ navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
 window.addEventListener('blur',()=>{clearInput();photoDrag=null;if(mode==='playing'&&!mp.active)pause();});
-window.addEventListener('offline',()=>{if(mp.active&&!mp.ended)mp.session?.recover();});
+window.addEventListener('offline',()=>{mp.session?.recover?.();});
+// Frames stop in a hidden tab, which is just where a host goes to send the invite.
+window.setInterval?.(()=>{if(document.hidden)mp.session?.tick?.();},1000);
 window.addEventListener('pagehide',()=>{if(mp.role==='host')mp.session?.close('refresh');});
 document.addEventListener?.('visibilitychange',()=>{
  const hid=!!document.hidden;
@@ -3474,7 +3504,7 @@ document.addEventListener?.('visibilitychange',()=>{
 });
 if(typeof location==='object'&&/^https?:$/.test(location.protocol)&&navigator.serviceWorker?.register){
  // Install the base game first. The radio caches individual songs on demand.
- const save=()=>navigator.serviceWorker.register('sw.js').catch(()=>{});
+ const save=()=>{pageLoaded=true;saveOffline();};
  if(document.readyState==='complete')save();else window.addEventListener('load',save,{once:true});
 }
 for(const b of touch.querySelectorAll('[data-input]')){
@@ -4010,8 +4040,10 @@ function car(c){
   g.strokeStyle='#ffca35';g.lineWidth=4;g.stroke();
  }
  const ally=W.allies?.(state,viewCarId(),c.id),place=state.race?.standings.indexOf(c.id)+1;
- const label=carrying?'FUSE':marked?'CROWN  '+carLabel(c.id):c.safeUntil>state.time?'PROTECTED':state.rematch===c.id?'REMATCH  '+carLabel(c.id):c.vendetta?'× '+carLabel(c.id):ally?'ALLY · '+carLabel(c.id):place?place+'. '+carLabel(c.id):carLabel(c.id);
- if(mode!=='garage'){g.font='800 12px '+TYPE;g.textAlign='center';g.strokeStyle='#050710';g.lineWidth=3;g.strokeText(label,c.x,c.y-28);g.fillStyle=ally?'#62f1d7':marked?'#ffca35':state.rematch===c.id?'#6efff4':c.vendetta?'#ff9c45':c.id!==myCarId()&&!ally?'#ffe6e1':'#9fffe4';g.fillText(label,c.x,c.y-28);g.fillStyle='#151722';g.fillRect(c.x-16,c.y-24,32,3);g.fillStyle=c.id!==myCarId()&&!ally?'#ee7e91':'#79f3cb';g.fillRect(c.x-16,c.y-24,32*hp,3);}
+ const pal=c.id!==viewCarId()&&!!state.humans?.includes(c.id);
+ const text=carrying?'FUSE':marked?'CROWN  '+carLabel(c.id):c.safeUntil>state.time?'PROTECTED':state.rematch===c.id?'REMATCH  '+carLabel(c.id):c.vendetta?'× '+carLabel(c.id):ally?'ALLY · '+carLabel(c.id):place?place+'. '+carLabel(c.id):carLabel(c.id);
+ const label=pal&&text.includes(carLabel(c.id))?'◆ '+text:text;
+ if(mode!=='garage'){g.font='800 12px '+TYPE;g.textAlign='center';g.strokeStyle='#050710';g.lineWidth=3;g.strokeText(label,c.x,c.y-28);g.fillStyle=ally?'#62f1d7':pal?'#6cb4ff':marked?'#ffca35':state.rematch===c.id?'#6efff4':c.vendetta?'#ff9c45':c.id!==myCarId()&&!ally?'#ffe6e1':'#9fffe4';g.fillText(label,c.x,c.y-28);g.fillStyle='#151722';g.fillRect(c.x-16,c.y-24,32,3);g.fillStyle=c.id!==myCarId()&&!ally?'#ee7e91':'#79f3cb';g.fillRect(c.x-16,c.y-24,32*hp,3);}
 }
 const fossilFloor=document.createElement('canvas');fossilFloor.width=W.WIDTH;fossilFloor.height=W.HEIGHT;
 {
@@ -4636,6 +4668,7 @@ function battleHud(){
  if(level!==battleLevel)$('battleBar').style.setProperty('--level',battleLevel=level);
 }
 function handleMatchEvent(k,actions){
+ if(k.type==='horn'){hearHorn(k);return;}
  const me=myCarId(),mine=k.car===me,showMine=mine&&!mp.spectating;
  eventFX(k);
  if(k.type==='raceGate'){
@@ -4780,6 +4813,7 @@ function handleMatchEvent(k,actions){
  if(showMine&&k.type==='special'&&myCar().type<4)toast(myCar().spec.special.toUpperCase());
 }
 function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0,(t-last)/1000));last=t;restPointer();const actions=input();if(mode==='playing')stepView(dt,actions.fire||tapFire);
+ if(mp.session&&(!mp.active||mp.ended))mp.session.tick?.();
  if(photoOn){
   const axis=i=>{const v=activePad?.axes?.[i]||0;return Math.abs(v)>.17?v:0;};
   const x=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'))+axis(0);
@@ -5149,6 +5183,50 @@ function updateSpectatePlate(){
  const name=target?(mp.names[mp.viewCar]||target.rivalName||target.spec?.name||('Driver '+mp.viewCar)):'Driver';
  hudText('spectatePlate','Wrecked. Watching '+name+'.');
 }
+// How the line has been for the last minute. A friend's number is the time from a
+// press to the host's answer. The host hears no answer, only how steady people are.
+function lineNote(){
+ const q=mp.session?.lineReport?.();
+ if(!q)return '';
+ if(mp.reconnecting)return 'Reconnecting.';
+ if(!q.gap)return mp.role==='guest'?'Checking the connection.':'';
+ const trip=q.rtt?.mid||0,gap=q.gap.high;
+ return 'Connection '+(trip<=120&&gap<=120?'good':trip<=220&&gap<=250?'fair':'poor')+'.'+(q.rtt?' '+Math.round(trip)+' ms.':'');
+}
+function showLine(){
+ mp.lineAt=last+1000;
+ if(!$('endNote'))return;
+ const text=lineNote();
+ $('endNote').hidden=!text;hudText('endNote',text);
+}
+function browserName(ua=navigator.userAgent||''){
+ // Every browser also claims to be older ones, so the order matters.
+ const [name,key]=[['Edge','Edg'],['Opera','OPR'],['Firefox','Firefox'],['Chrome','Chrome'],['Safari','Version']].find(q=>ua.includes(q[1]+'/'))||['Unknown browser'];
+ const system=[['iPhone','iPhone'],['iPad','iPad'],['Android','Android'],['Windows','Windows'],['Mac','Macintosh'],['Linux','Linux']].find(q=>ua.includes(q[1]))?.[0];
+ return name+(key?' '+parseInt(ua.split(key+'/')[1]):'')+(system?' on '+system:'');
+}
+// No names, room code or key, so it is safe to paste anywhere.
+function lineReportText(){
+ const q=mp.session?.lineReport?.();
+ if(!q)return '';
+ const row=(label,v,unit)=>v&&label+': middle '+Math.round(v.mid)+unit+', 95% within '+Math.round(v.high)+unit+', worst '+Math.round(v.worst)+unit;
+ const times=n=>n+(n===1?' time':' times'),people=mp.players.length,host=mp.role==='host';
+ return ['Last Car Running connection report','Build '+BUILD_NUM+', '+browserName(),
+  (host?'Host':'Friend')+', '+people+(people===1?' player':' players')+', '+arenaMeta().name,'Last 60 seconds:',
+  row('Round trip',q.rtt,' ms'),row(host?'Between friends’ controls':'Between updates',q.gap,' ms'),row('Corrections',q.fix,' units'),
+  (host?'Reconnected ':'Waited for the host '+times(mp.waits)+', reconnected ')+times(q.reconnects)
+ ].filter(Boolean).join('\n');
+}
+if($('copyLine'))$('copyLine').onclick=async()=>{
+ const text=lineReportText(),status=$('copyStatus');
+ if(!text)return;
+ let copied=false;
+ try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);copied=true;}}catch(_){}
+ if(!mp.active||!mp.paused||!status)return;
+ status.textContent=copied?'Connection report copied.':text;
+ status.hidden=false;
+ status.scrollIntoView?.({block:'nearest'});
+};
 function cycleSpectate(dir){
  if(!mp.active||!mp.spectating||!state?.cars?.length)return mp.viewCar;
  const alive=mpAliveIds(state,mp.localId);
@@ -5158,14 +5236,26 @@ function cycleSpectate(dir){
  updateSpectatePlate();dirty=true;
  return mp.viewCar;
 }
+// Rounds won by each person, once this page or the room has finished a round.
+function mpScore(){
+ if(mp.players.length<2||!mp.rounds&&!mp.players.some(p=>p.wins))return '';
+ return 'Rounds won: '+mp.players.map(p=>(p.name||'Driver '+p.seatId)+' '+(p.wins||0)).join(', ')+'.';
+}
+function showMpScore(){
+ const id=mp.ended?'endNote':'roomScore',el=$(id);
+ if(!el)return;
+ const text=[mp.ended&&mp.reconnecting?'Reconnecting.':'',mpScore()].filter(Boolean).join(' ');
+ el.hidden=!text;hudText(id,text);
+}
 function syncRoomRoster(){
+ showMpScore();
  const roster=$('roomRoster');
  if(roster){
   const nodes=mp.players.map(p=>{
    const li=document.createElement('li');
    const carName=(W.GARAGE[p.car]||W.GARAGE[0]).name;
    const roleTag=p.seatId===0?' (Host)':'';
-   const statusTag=p.aiTakeover||!p.connected?' Bot':p.seatId!==0&&p.ready?' Ready':'';
+   const statusTag=!p.connected?' Reconnecting':p.aiTakeover?' Bot':p.seatId!==0&&p.ready?' Ready':'';
    li.textContent=(p.name||('Driver '+p.seatId))+roleTag+' '+carName+statusTag;
    li.setAttribute('data-seat',String(p.seatId));
    li.setAttribute('data-ready',String(!!p.ready));
@@ -5182,7 +5272,7 @@ function syncRoomRoster(){
    (cfg.weather?' '+W.Weather.ELEMENTS[W.Weather.element(cfg.arena,cfg.sky)].rule:'');
  hudText('roomAiFill',fill);
  if($('roomHostControls'))$('roomHostControls').hidden=mp.role!=='host';
- if($('roomStart')){$('roomStart').hidden=mp.role!=='host';$('roomStart').disabled=mp.role!=='host';}
+ if($('roomStart')){$('roomStart').hidden=mp.role!=='host';$('roomStart').disabled=mp.role!=='host'||mp.reconnecting;}
  if($('roomReady'))$('roomReady').hidden=mp.role==='host';
 }
 function openRoomPanel(prefill=''){
@@ -5206,6 +5296,7 @@ function closeRoomPanel(){
  mp.lobbyOpen=false;
  if($('roomPanel'))$('roomPanel').hidden=true;
  if(mode==='garage')$('friends')?.focus?.({preventScroll:true});
+ saveOffline();
 }
 function mpMarkImpact(q){
  if(mp.active&&mp.role==='host'&&q&&typeof q.eid==='number'){
@@ -5262,7 +5353,7 @@ function enterMpState(s,cfg,players,localId,reconnected=false){
  mp.active=true;mp.localId=localId;mp.viewCar=localId;mp.players=players;mp.settings=cfg;
  mp.names={};for(const p of players)mp.names[p.seatId]=p.name;
  mp.spectating=false;mp.paused=false;mp.wasActiveLocal=false;mp.ended=false;mp.endSent=false;mp.standings=null;
- mp.evBuf=[];mp.impBuf=[];mp.snapAcc=0;mp.tick=0;mp.wantWeapon=null;mp.weaponRev=0;mp.lastWeaponRev={};
+ mp.evBuf=[];mp.impBuf=[];mp.snapAcc=0;mp.tick=0;mp.wantWeapon=null;mp.weaponRev=0;mp.lastWeaponRev={};mp.hornAt={};
  mp.specPrev={fire:false,left:false,right:false};mp.lobbyOpen=false;mp.quiet=0;mp.waiting=false;
  if($('roomPanel'))$('roomPanel').hidden=true;
  state=s;acc=0;intro=0;finale=null;lastBlow=null;hitStop=0;shake=0;
@@ -5279,6 +5370,7 @@ function enterMpState(s,cfg,players,localId,reconnected=false){
 function finishMpMatch(msg){
  if(mp.ended)return;
  mp.ended=true;mp.paused=false;mp.spectating=false;mp.reconnecting=false;holdUntil=0;
+ if(!mp.lost)mp.rounds++;
  const winnerId=msg&&msg.winner!==undefined?msg.winner:(state.mpWinner??null);
  mp.standings=msg?.standings||computeMpStandings(state);
  won=winnerId===mp.localId;
@@ -5289,7 +5381,7 @@ function finishMpMatch(msg){
  hudText('endTag',arenaMeta().name.toUpperCase()+' / FRIENDS');
  hudText('endTitle',mp.lost?mp.lost[0]:winnerId===null?'No Survivors':won?'Last Car Running':'Finished #'+(myRow?.place||'?'));
  hudText('endText',mp.lost?mp.lost[1]:winnerId===null?'Nobody made it out.':won?'You won the room derby.':(winRow?.name||'A rival')+' won the room derby.');
- if($('endNote')){$('endNote').hidden=true;$('endNote').textContent='';}
+ showMpScore();
  $('back').textContent=mp.hostLeft?'Garage':'Leave room';
  matchCard(won);show('ended');clearInput();
  if(!mp.hostLeft&&$('mpBackRoom'))$('mpBackRoom').focus?.({preventScroll:true});
@@ -5303,7 +5395,7 @@ function backToMpRoom(){
  if($('roomPanel'))$('roomPanel').hidden=false;
  if($('roomLobby'))$('roomLobby').hidden=false;
  show('garage');syncRoomRoster();
- hudText('roomStatus',mp.role==='host'?'Back in the room. Ready for the next round.':'Back in the room. Press Ready for the next round.');
+ hudText('roomStatus',mp.reconnecting?roomNote():mp.role==='host'?'Back in the room. Ready for the next round.':'Back in the room. Press Ready for the next round.');
 }
 function leaveMpRoom(){
  if(mp.session){try{mp.session.close();}catch(_){}mp.session=null;}
@@ -5311,7 +5403,7 @@ function leaveMpRoom(){
  holdUntil=0;mp.gridWait=null;mp.confirmStart=false;mp.reconnecting=false;mp.awaitSnap=false;
  mp.active=false;mp.role=null;mp.localId=0;mp.viewCar=0;mp.roomCode=null;mp.players=[];mp.names={};
  mp.spectating=false;mp.paused=false;mp.wasActiveLocal=false;mp.ended=false;mp.endSent=false;mp.standings=null;
- mp.hostLeft=false;mp.lost=null;mp.mismatch=false;mp.lobbyOpen=false;mp.ready=false;mp.savedArena=null;
+ mp.hostLeft=false;mp.lost=null;mp.mismatch=false;mp.lobbyOpen=false;mp.ready=false;mp.savedArena=null;mp.rounds=0;mp.waits=0;
  mp.evBuf=[];mp.impBuf=[];mp.snapAcc=0;mp.tick=0;mp.wantWeapon=null;mp.weaponRev=0;mp.lastWeaponRev={};
  if($('roomLobby'))$('roomLobby').hidden=true;
  if($('roomPanel'))$('roomPanel').hidden=true;
@@ -5320,10 +5412,11 @@ function leaveMpRoom(){
  if($('mpBackRoom'))$('mpBackRoom').hidden=true;
  if(prevArena!==null)selectArena(prevArena);
  state=newBoard();cx=770;cy=470;show('garage');clearInput();$('friends')?.focus?.({preventScroll:true});
+ saveOffline();
 }
 // The room is gone, because the host left or this player's own line dropped.
 function loseRoom(title,text,status){
- mp.hostLeft=true;mp.lost=[title,text];
+ mp.hostLeft=true;mp.lost=[title,text];mp.reconnecting=false;
  if(mp.session){try{mp.session.close();}catch(_){}mp.session=null;}
  if(mp.active&&!mp.ended){
   finishMpMatch({winner:null,standings:computeMpStandings(state)});
@@ -5332,7 +5425,10 @@ function loseRoom(title,text,status){
  if($('roomLobby'))$('roomLobby').hidden=true;
  if($('mpBackRoom'))$('mpBackRoom').hidden=true;
  hudText('roomStatus',status);
+ // The room panel is out of sight behind the results.
+ if(mp.ended&&$('endNote')){$('endNote').hidden=false;hudText('endNote',[status,mpScore()].filter(Boolean).join(' '));}
 }
+const roomNote=()=>mp.reconnecting?'Reconnecting.':mp.role==='host'?'Share the room code or invite link.':'Waiting for the host to start.';
 function makeMpCallbacks(){
  return {
   onLobby({code,role,localId,players,settings}){
@@ -5347,26 +5443,36 @@ function makeMpCallbacks(){
    if($('roomCodeDisplay')&&mp.roomCode)hudText('roomCodeDisplay',mp.roomCode);
    if($('roomLobby'))$('roomLobby').hidden=false;
    syncRoomRoster();
-   if(!mp.active)hudText('roomStatus',mp.role==='host'?'Share the room code or invite link.':'Waiting for the host to start.');
+   if(!mp.active)hudText('roomStatus',roomNote());
   },
   onReconnecting(){
-   mp.reconnecting=true;mp.wasActiveLocal=false;mp.lostAt=last;
+   mp.reconnecting=true;mp.wasActiveLocal=false;mp.lostAt=last;mp.lineAt=0;
    clearInput();acc=0;
    updateSpectatePlate();
+   if(mp.role==='host')mp.players=mp.session.getPlayers();
+   if(!mp.active){hudText('roomStatus',roomNote());syncRoomRoster();}
+   else if(mp.ended)showMpScore();
   },
   onReconnected({inMatch}){
-   mp.reconnecting=false;mp.quiet=0;mp.waiting=false;
-   if(!inMatch){backToMpRoom();return;}
+   mp.reconnecting=false;mp.quiet=0;mp.waiting=false;mp.lineAt=0;
+   if(!inMatch){
+    // The round ended while this page was offline. Results stay up until Back to room.
+    if(mp.active&&!mp.ended)backToMpRoom();
+    else if(!mp.active){hudText('roomStatus',roomNote());syncRoomRoster();}
+    else showMpScore();
+    return;
+   }
    if(mp.goAt)mp.goAt+=last-mp.lostAt;
    updateSpectatePlate();
   },
   onMatchInit(msg){
    if(document.hidden)mp.session.sendAway();
-   if(msg.reconnected&&mp.active&&!mp.ended){
+   if(msg.reconnected&&mp.active&&!mp.ended&&msg.roundId===mp.roundId){
     // Keep the same car and camera until the first full update catches us up.
     mp.awaitSnap=true;
     return;
    }
+   mp.roundId=msg.roundId;
    const players=(Array.isArray(msg.players)?msg.players:[]).filter(p=>[0,1,2,3].includes(p?.seatId));
    const {s,cfg}=buildMpBoard(msg.settings,players,msg.seed,msg.showSeed);
    mp.session?.attachState?.(s);
@@ -5412,7 +5518,7 @@ function makeMpCallbacks(){
    const joined=mp.active||!$('roomLobby')?.hidden;
    loseRoom('Connection lost',
     info?.code===4001?'Room is full.':mp.role==='host'?'Your connection dropped, so the room closed.':'Could not reconnect to the match.',
-    info?.code===4004?'No room has that code.':info?.code===4001?'Room is full.':joined?'Your connection dropped.':'Could not connect to room.');
+    info?.code===4004?'No room has that code.':info?.code===4001?'Room is full.':joined?'Could not reconnect to the room.':'Could not connect to room.');
   },
   onPeerStatus({seatId,status,players,player}){
    if(Array.isArray(players))mp.players=players;
@@ -5425,6 +5531,7 @@ function makeMpCallbacks(){
     else if(status==='expired')pushFeed(player.name+' slot closed. Bot driving.','warn',3.5);
    }
   },
+  onHorn:hornFrom,
   onQueued(){
    $('roomLobby').hidden=true;
    hudText('roomStatus',"Match in progress. You're in the next round.");
@@ -5440,7 +5547,7 @@ async function createMpRoom(){
  if(mp.session){try{mp.session.close();}catch(_){}mp.session=null;}
  const name=saveMpName($('roomName')?.value||'Host')||'Host';
  const cfg=readRoomControls();
- mp.role='host';mp.settings=cfg;mp.hostLeft=false;mp.lost=null;mp.mismatch=false;
+ mp.role='host';mp.settings=cfg;mp.hostLeft=false;mp.lost=null;mp.mismatch=false;mp.rounds=mp.waits=0;
  if($('roomRefresh'))$('roomRefresh').hidden=true;
  mp.session=window.LCRNet.createSession({build:BUILD_NUM,role:'host',name,car:choice,looks:{...look},settings:cfg,...makeMpCallbacks()});
  hudText('roomStatus','Creating room...');
@@ -5466,7 +5573,7 @@ async function joinMpRoom(){
  if(mp.session){try{mp.session.close();}catch(_){}mp.session=null;}
  const name=saveMpName($('roomName')?.value||'Driver')||'Driver';
  const savedToken=loadMpToken(code);
- mp.role='guest';mp.roomCode=code;mp.hostLeft=false;mp.lost=null;mp.mismatch=false;mp.ready=false;
+ mp.role='guest';mp.roomCode=code;mp.hostLeft=false;mp.lost=null;mp.mismatch=false;mp.ready=false;mp.rounds=mp.waits=0;
  if($('roomRefresh'))$('roomRefresh').hidden=true;
  if($('roomReady'))$('roomReady').setAttribute('aria-pressed','false');
  mp.session=window.LCRNet.createSession({build:BUILD_NUM,role:'guest',code,token:savedToken||undefined,name,car:choice,looks:{...look},...makeMpCallbacks()});
@@ -5480,7 +5587,7 @@ async function joinMpRoom(){
  }
 }
 function startMpHost(){
- if(mp.role!=='host'||!mp.session||mp.active)return;
+ if(mp.role!=='host'||!mp.session||mp.active||mp.reconnecting)return;
  const unready=mp.session.getPlayers().find(p=>p.seatId&&p.connected&&!p.ready);
  if(unready&&!mp.confirmStart){
   mp.confirmStart=true;
@@ -5519,13 +5626,14 @@ function holdMpGrid(dt,first=false){
 }
 function stepMpMatch(dt,rawActions){
  mp.session?.tick?.();
+ if(mp.paused&&!mp.ended&&last>=mp.lineAt)showLine();
  if(mp.reconnecting||mp.ended||!mp.active)return;
  const meCar=myCar();
  // The host's page stops when its tab is hidden, and so must everybody else's
  // match. Driving on alone would only end in a jump back.
  mp.quiet+=dt;
  const waiting=mp.role==='guest'&&mp.quiet>.6;
- if(waiting!==mp.waiting){mp.waiting=waiting;updateSpectatePlate();}
+ if(waiting!==mp.waiting){mp.waiting=waiting;if(waiting)mp.waits++;updateSpectatePlate();}
  if(mp.awaitSnap)return;
  if(mp.gridWait){
   holdMpGrid(dt);
@@ -5662,10 +5770,15 @@ for(const id of ['roomArena','roomSize','roomGrid','roomLives','roomSkill','room
  if(el?.addEventListener)el.addEventListener('change',()=>{
   const cfg=readRoomControls();
   mp.settings=cfg;
+  try{window.localStorage?.setItem(MP_ROOM_KEY,JSON.stringify(cfg));}catch(_){}
   if(mp.role==='host')mp.session?.updateSettings?.(cfg);
   syncRoomRoster();
  });
 }
+try{
+ const saved=JSON.parse(window.localStorage?.getItem(MP_ROOM_KEY)||'null');
+ if(saved)writeRoomControls(clampMpSettings(saved));
+}catch(_){}
 try{
  const bootRoom=typeof URLSearchParams==='function'&&typeof location==='object'&&location.search?
   String(new URLSearchParams(location.search).get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4):'';
