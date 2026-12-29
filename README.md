@@ -4,6 +4,14 @@ Take on up to eleven opponents across seven arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 106 · Sunlit streets
+
+- **Buildings have daytime paint.** Under **Daylight** each arena wears its own colors: timber in Fossil Falls, red brick at the Ironworks, adobe and turquoise at the Drive-In, terracotta at the Mall, cream and pastel houses in Hillcrest, seaside colors on the Pier and pale concrete at Redeye Airport. The bridges match. Nights look exactly as before.
+- **You can see the sun.** Drive toward it and light falls in from above, cut into shafts by the roofs in front of it. Turn away and it is gone.
+- **Glass flashes.** Shop windows throw the sun at you one after another as you pass, and it catches on paint and chrome.
+- **Hot roads shimmer** in the distance, most of all at the Drive-In, the Ironworks and the airport. With **Visual effects** set to **Calm** in Settings, or reduced motion on, the air stands still and the glare softens.
+- Everybody in a Friends room needs the same build, so refresh the page before you play.
+
 ## Build 105 · Daylight everywhere
 
 - **All seven arenas have Daylight now.** Click the sky switch under **Start match** until it says **Daylight**. Fossil Falls gets snowy peaks and a smoking volcano, the Ironworks a dry haze over the chimneys, Hillcrest a summer Saturday, the Mall a clear morning downtown, and Redeye Airport good flying weather.

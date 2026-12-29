@@ -22,6 +22,50 @@ const TILE=11,CONCRETE=12,BRICK=13,STEEL=14,ROCK=15,BOARDS=16,EARTH=17,DECK=18,T
 const walls={ferry:STEEL,lodge:BOARDS,camp:BOARDS,porch:BOARDS,suburb:BOARDS,midway:BOARDS,garage:STEEL,quarry:STEEL,depot:STEEL,foundry:STEEL,
  smelter:BRICK,shop:BRICK,record:BRICK,bowling:BRICK,arcade:BRICK,radio:BRICK,service:CONCRETE,station:CONCRETE,diner:TILE,rink:TILE,
  cinema:CONCRETE,food:CONCRETE,motel:CONCRETE,gas:CONCRETE,terrace:CONCRETE,hillroad:CONCRETE};
+// What each arena wears in the sun. The colours above were mixed for street
+// lamps, and under a sun most of them turn into the same navy and violet.
+// A row is walls, trim and, on a house, the roof. `coats` are blended into the
+// walls by `k`, so neighbours differ. `stone` is what plain concrete is there,
+// `span` a bridge's walls and coping, `door` the paint on roller doors and
+// `clad` what the fronts are made of, where the night's cladding is not it.
+const SUNLIT={
+ mall:{stone:'#9d978b',door:'#5f8f88',k:.34,coats:['#c9b48f','#b06f55','#76a19c','#c79e5c'],span:['#a59f90','#c6bfad'],
+  shop:['#b58a69','#e6dcc6'],record:['#4f938c','#ebe0c6'],bowling:['#b9584a','#ecdfc2'],station:['#a3aaa4','#55605e'],cinema:['#a8443a','#ecd9ae'],
+  arcade:['#cc9d49','#5d483a'],rink:['#5fa3b5','#ebe6d6'],food:['#cc7450','#f0e2c4'],depot:['#a0967f','#5a5347'],garage:['#8b9a97','#4d5753']},
+ fossil:{stone:'#8f8878',door:'#5c7444',k:.36,coats:['#a9764a','#7f6b45','#92593a','#9a8558'],span:['#8b8371','#a99d85'],clad:BOARDS,
+  lodge:['#8f5f3b','#54392a','#35503a'],camp:['#9c6d45','#5c412c','#3a5238'],midway:['#c4603f','#f0dcac'],quarry:['#9d7142','#5c422b']},
+ drivein:{stone:'#a88f79',door:'#4f9c92',k:.32,coats:['#dba877','#c9785a','#86b0a5','#e2c88f'],span:['#bd8d6d','#dbb390'],
+  diner:['#c9d6cb','#b5473b'],depot:['#c09a72','#74503b'],service:['#dfbb88','#9c4b35'],gas:['#e2d3b2','#b13f2f'],radio:['#bb5a40','#f0ddb6'],
+  motel:['#de8d70','#f1e4c9'],camp:['#a97a50','#6a4a33','#5d4030'],yard:['#a98968','#6a4c39']},
+ ironworks:{stone:'#8d8072',door:'#64705f',k:.40,coats:['#a3492f','#87594a','#b57049','#7d5648'],span:['#96523b','#b67d5e'],clad:BRICK,
+  foundry:['#9d4c34','#543c33'],smelter:['#ab5c3d','#5a4033'],depot:['#9e6c51','#59433b']},
+ suburbs:{stone:'#9d988c',door:'#ddd5c3',k:.78,coats:['#e2dccb','#a5c2c7','#e2d09b','#b3c6a1','#dfb398'],span:['#aaa495','#c9c3b3'],roofs:['#4d3c34','#3d4847','#6b3a2b','#434b39'],
+  suburb:['#dcd5c4','#f0ebdf'],porch:['#d9ceb6','#f0ebdf'],depot:['#b5674b','#ece4d3']},
+ pier:{stone:'#a59d8d',door:'#5a938d',k:.62,coats:['#e6d9ba','#8dbdaf','#dc9c80','#85aebd'],span:['#aba391','#cbc3b0'],
+  arcade:['#7ab3a6','#f1e8d5'],ferry:['#9dbab8','#ece6d7']},
+ airport:{stone:'#a7a59c',door:'#4d6972',k:.42,coats:['#d0cdc2','#b1b9b7','#cabd9f','#a6aeac'],span:['#b4b1a6','#cfccc0'],
+  station:['#c2bfb4','#5d6d71'],depot:['#c0b193','#6f624f'],service:['#cf9d5c','#5f5a4d'],garage:['#c6c9c5','#4e6c75'],shop:['#bdb5a4','#52666c'],
+  motel:['#d2a186','#ece4d3'],diner:['#d0d6cf','#a8473b'],gas:['#dcd6c5','#b13f2f'],food:['#d0885c','#efe5cf'],arcade:['#7ba9a4','#eee6d4'],
+  cinema:['#b05444','#ecdcb8'],record:['#6d9c97','#ece2cc'],radio:['#b9694c','#efe1c4']}
+};
+// A grey with a violet cast is a night colour. Give it back the plain tone of
+// the arena's stone, as light as it was. Real blues and pinks stay.
+const washed=new Map();
+function wash(c,stone){
+ if(typeof c!=='string'||c.length!==7)return c;
+ const key=c+stone;let out=washed.get(key);if(out)return out;
+ if(washed.size>4000)washed.clear();
+ const part=q=>[1,3,5].map(i=>parseInt(q.slice(i,i+2),16)/255),q=part(c),to=part(stone),lum=v=>v[0]*.30+v[1]*.59+v[2]*.11;
+ const [r,g,b]=q,top=Math.max(...q),low=Math.min(...q),ramp=(a,z,v)=>{const u=clamp((v-a)/(z-a),0,1);return u*u*(3-2*u);};
+ let k=0;
+ if(top>low&&b>g){
+  const hue=top===b?240+60*(r-g)/(top-low):360-60*(b-g)/(top-low);
+  k=ramp(206,217,hue)*(1-ramp(318,336,hue))*(1-ramp(.40,.62,(top-low)/top)*ramp(.27,.46,top));
+ }
+ const lift=1.1*lum(q)/lum(to);
+ out=k?'#'+q.map((v,i)=>Math.round(255*clamp(v+(to[i]*lift-v)*k,0,1)).toString(16).padStart(2,'0')).join(''):c;
+ washed.set(key,out);return out;
+}
 const heights={ferry:129,lodge:118,camp:78,midway:114,garage:143,shop:128,bowling:132,station:148,cinema:156,record:106,arcade:142,rink:131,food:113,radio:117,motel:128,service:101,depot:110,diner:87,gas:86,quarry:105,foundry:138,smelter:156,slag:22,scrap:90,suburb:112,porch:84,lawn:18,cliff:165};
 const extras=[
  ['REX GATE','#ffe396','#442627'],['DEAD AIR','#ffd482','#183053'],['ROUTE 87','#9cf6fa','#22314d'],
@@ -591,8 +635,15 @@ function pavement({s,terrain,face,visible,group}){
 const pieces=new WeakMap();
 // Yards, rock and woods that follow the slope they stand on.
 const leans=new Set(['stone','forest','pine','cliff','yard','scrap','containers']);
-function draw({s,terrain,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,skin=()=>{},quiet=false,obstructs=()=>false,item,shade,calm=false,fallenMesh,steam,lay,me=s.cars?.[0]}){
- const fixed=!!group;
+function draw({s,terrain,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,skin=()=>{},quiet=false,obstructs=()=>false,item,shade,calm=false,fallenMesh,steam,lay,sunny=false,me=s.cars?.[0]}){
+ const fixed=!!group,sun=sunny?SUNLIT[s.arena||'mall']:null;
+ if(sun){
+  const was=[face,box,ground,deckFace],dry=c=>wash(c,sun.stone);
+  face=(pts,c,light,now,opacity,bias,lit)=>was[0](pts,lit?c:dry(c),light,now,opacity,bias,lit);
+  box=(x,y,w,h,z,t,c)=>was[1](x,y,w,h,z,t,dry(c));
+  ground=(x,y,w,h,z,c,...look)=>was[2](x,y,w,h,z,dry(c),...look);
+  deckFace=(pts,c,...look)=>was[3](pts,dry(c),...look);
+ }
  const park=s.arena==='fossil',lot=s.arena==='drivein',iron=s.arena==='ironworks',sub=s.arena==='suburbs',pier=s.arena==='pier',air=s.arena==='airport',mall=!park&&!lot&&!iron&&!sub&&!pier&&!air;
  const rand=(n)=>((Math.imul(n,1664525)+1013904223)>>>0)/4294967296;
  // Draw something as if it stood at height 0, z higher up. Only for what is
@@ -826,7 +877,7 @@ function draw({s,terrain,cam,face,deckFace,box,ground,visible,sign,halo,panel,ti
   const {half:L,reach:R,r}=b;
   // A point by its own height above the road below, for walls and beams.
   const spot=(u,v,z)=>[b.x+(b.vertical?v:u),b.y+(b.vertical?u:v),z];
-  const stone=park?ROCK:iron?BRICK:CONCRETE,wall=park?'#676c60':iron?'#6b4c44':lot?'#6d5a5f':'#5f667b',cap=park?'#83877a':iron?'#84675c':lot?'#8a7276':'#7f879c';
+  const stone=park?ROCK:iron?BRICK:CONCRETE,wall=sun?sun.span[0]:park?'#676c60':iron?'#6b4c44':lot?'#6d5a5f':'#5f667b',cap=sun?sun.span[1]:park?'#83877a':iron?'#84675c':lot?'#8a7276':'#7f879c';
   // The long side of a ramp: piers, a kerb of darker stone and sunken panels.
   function flank(a,c,side,i){
    const top=u=>root.LCRArenas.elevation(b,u),A=top(a),C=top(c),v=side*r,out=k=>v+side*k,low=Math.min(A,C);
@@ -1279,13 +1330,16 @@ function draw({s,terrain,cam,face,deckFace,box,ground,visible,sign,halo,panel,ti
    for(let i=0;i<2;i++)tree(x+w*(.28+.44*i),y+h*.5,bz+16,105+((x+i*57)%60),Math.abs(x+y+i*31),true);
    return;
   }
-  const [plain,accent,base]=styles[style]||styles.depot;
+  const [mixed,accent,trim]=styles[style]||styles.depot;
+  const [plain,base,tiles=base]=sun?.[style]||[mixed,trim];
+  // Slates, tiles or shingles: a street of houses has more than one roof.
+  const roofing=sun?.roofs?sun.roofs[Math.floor(hash(y,x,5)*sun.roofs.length)]:tiles;
   // Neighbours of one trade no longer share one pot of paint.
-  const paint=fixed?blend(plain,(pier?['#8a6a5a','#4f7078','#7a5f7c','#6f7460']:mall?['#8a5a50','#4d6284','#75657e','#80705a']:iron?['#7a4c3a','#5a5054','#80603f','#4f4a50']:lot?['#a8604a','#6f6a80','#b08058','#7d5560']:['#7a6a58','#566878','#84705c','#5f6f62'])[Math.floor(hash(x,y)*4)],.42):plain;
+  const paint=sun?blend(plain,sun.coats[Math.floor(hash(x,y)*sun.coats.length)],sun.k):fixed?blend(plain,(pier?['#8a6a5a','#4f7078','#7a5f7c','#6f7460']:mall?['#8a5a50','#4d6284','#75657e','#80705a']:iron?['#7a4c3a','#5a5054','#80603f','#4f4a50']:lot?['#a8604a','#6f6a80','#b08058','#7d5560']:['#7a6a58','#566878','#84705c','#5f6f62'])[Math.floor(hash(x,y)*4)],.42):plain;
   const shop=['shop','record','bowling','station','diner','cinema','arcade','rink','food','midway'].includes(style);
   const cabin=style==='camp'||style==='lodge'||style==='suburb'||style==='porch',garage=['depot','garage','quarry','service','radio','gas','foundry','smelter'].includes(style);
   const motel=style==='motel';
-  const wall=walls[style]||CONCRETE,hall=air&&style==='station'; // A terminal is one glass front, not a row of shops.
+  const wall=sun?.clad||(walls[style]||CONCRETE),hall=air&&style==='station'; // A terminal is one glass front, not a row of shops.
   skin(wall);
   box(x,y,w,h,bz,height,paint);
   skin(CONCRETE);
@@ -1313,7 +1367,7 @@ function draw({s,terrain,cam,face,deckFace,box,ground,visible,sign,halo,panel,ti
    const roof=bz+height+Math.min(79,h*.28),a=[x,y+h/2,roof],b=[x+w,y+h/2,roof];
    for(const d of [-1,1]){
     const v=y+h*.5+d*(h*.5+10);
-    face([[x-7,v,bz+height],[x+w+7,v,bz+height],b,a],base,d<0?1:.85);
+    face([[x-7,v,bz+height],[x+w+7,v,bz+height],b,a],roofing,d<0?1:.85);
     const q=d===1?x+w:x;
     face([[q,y,bz+height],[q,y+h,bz+height],d===1?b:a],paint);
     stroke([x-6,v,bz+height],[x+w+6,v,bz+height],2.4,'#dfaf64');
@@ -1352,7 +1406,7 @@ function draw({s,terrain,cam,face,deckFace,box,ground,visible,sign,halo,panel,ti
     if(!visible(...at(a+b*.5,15).slice(0,2),b))continue;
     if(garage){
      // Starts above the skirting: two faces in one plane flicker as you drive.
-     skin(STEEL);rect(at,a,13,b,height-60,fixed?paint:base,1);skin(0);
+     skin(STEEL);rect(at,a,13,b,height-60,sun?sun.door:fixed?paint:base,1);skin(0);
      if(!fixed)for(let z=4;z<height-50;z+=10)rect(at,a+2,z,b-4,2,'#777381',1.5);
      rect(at,a+6,32,b-12,11,'#181e32',2);
      if(iron){
@@ -1474,7 +1528,7 @@ function draw({s,terrain,cam,face,deckFace,box,ground,visible,sign,halo,panel,ti
     stroke([cx,cy,top-35],[cx,cy,top],1.75,'#ad7941');
     face([[cx,cy,top-1],[cx,cy,top-23],[cx+39,cy-4,top-10]],'#ff7642',1.18);
    }else if(q.kind==='flats'){
-    const coat=blend(paint,['#a07a68','#6a7894','#8c7f70','#5c5570'][tone],.55),trimmed=blend(base,'#9a93a8',.35),stone=tone%2?CONCRETE:BRICK;
+    const coat=blend(paint,(sun?sun.coats:['#a07a68','#6a7894','#8c7f70','#5c5570'])[tone],.55),trimmed=blend(base,sun?sun.stone:'#9a93a8',.35),stone=tone%2?CONCRETE:BRICK;
     skin(stone);box(x,y,w,h,z,top-z,coat);skin(0);
     box(x-3,y-3,w+6,h+6,top-3,6,trimmed);box(x-1.5,y-1.5,w+3,h+3,z,4,trimmed);
     for(const [X,Y,u,v,width] of [[x,y+h/2,-1,0,h],[x+w,y+h/2,1,0,h],[x+w/2,y,0,-1,w],[x+w/2,y+h,0,1,w]]){
@@ -1516,7 +1570,7 @@ function draw({s,terrain,cam,face,deckFace,box,ground,visible,sign,halo,panel,ti
     }
     stroke(P(6,0,top+1),P(6,D,top+1),1.8,'#a86a48');
    }else{
-    const P=(a,b,e)=>q.along?[x+a,y+b,e]:[x+b,y+a,e],L=q.along?w:h,D=q.along?h:w,coat=blend(paint,pier?'#56707c':lot?'#8a7468':'#6a7284',.6);
+    const P=(a,b,e)=>q.along?[x+a,y+b,e]:[x+b,y+a,e],L=q.along?w:h,D=q.along?h:w,coat=blend(paint,sun?sun.stone:pier?'#56707c':lot?'#8a7468':'#6a7284',.6);
     skin(STEEL);
     face([P(0,0,z),P(L,0,z),P(L,D/2,top),P(0,D/2,top)],coat,.92);face([P(0,D,z),P(L,D,z),P(L,D/2,top),P(0,D/2,top)],coat,1.1);
     for(const a of [0,L])face([P(a,0,z),P(a,D,z),P(a,D/2,top)],paint,a?.95:.82);

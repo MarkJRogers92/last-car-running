@@ -775,6 +775,15 @@ void main(){
    // give back the sky.
    col*=mix(1.,attr.y==8.?.62:.16,day.x);
    col=mix(col*(.61+.39*rail),seen,.135+.52*edge+day.x*.20*(1.-edge))+bounce*.14;
+   // No pane hangs quite true. Each has its own angle, so they flash one after
+   // another as you pass: a bright bar that slides across the glass.
+   if(day.x>0.&&dot(n,keyWay())>.05){
+    vec3 h=keyWay()+viewDir;
+    float lean=dot(h.xy,vec2(-n.y,n.x))/max(.12,dot(h.xy,n.xy))-(noiseAt(vec2(attr.z*1.7+.5,3.5))-.5)*1.1;
+    float bar=uvLight.x-.5+(uvLight.y-.5)*.32-lean*6.5;
+    bar=exp(-bar*bar*120.)*smoothstep(.0,.2,uvLight.y)*(1.-smoothstep(.8,1.,uvLight.y));
+    if(bar>.004)col+=keyTint()*day.x*3.1*rail*bar*daylight(world+n*4.,rangeXY);
+   }
   }else if(attr.y==23.){
    // A lake at night: ripples break up the sky, and the shallows show at the rim.
    float far=smoothstep(180.,1400.,rangeXY);
@@ -867,6 +876,8 @@ void main(){
    // the nearest street lamps wash up the walls.
    vec3 fill=(venue==0||venue==4?vec3(1.02,1.02,1.16):vec3(.92,.92,.98))*skyFill*grime*(1.+.30*(bump.z-n.z))*(1.-dim*.75);
    fill*=.74+.26*sun;
+   // Sunlit ground throws warm light back up, so a wall in shade is not blue.
+   fill*=mix(vec3(1.),vec3(1.25,1.10,.83),day.x*(1.-.7*max(0.,n.z)));
    fill+=tone*(1.08*sun*max(0.,dot(bump,key))-.095)*(1.-dim*.75);
    if(wide)fill+=lampLight(street,(world.xy-limits.xy)/limits.zw)*1.35*(1.-smoothstep(70.,250.,world.z))*(1.+dot(bump-n,vec3(.4,.3,.9)))*(1.-dim*.75);
    col=base*(max(fill,.12)+bounce*(1.+1.2*dot(bump-n,viewDir)));
@@ -965,17 +976,111 @@ void main(){
  }
  frag=vec4(c/16.,1.);
 }`;
-const grade=`#version 300 es
+// Sunlight in the lens. The first pass reads how far away everything is: red is
+// open sky, green is hot air over distant ground. The second walks from each
+// pixel towards the sun and counts the open sky on the way, so a roof in
+// between throws a shaft of shade, and draws a star on every hard glint. The
+// third adds both to the glow. None of it runs at night.
+const farFS=`#version 300 es
+precision highp float;
+precision highp sampler2D; // Without it a phone may round the depth, and far roofs turn into sky.
+uniform sampler2D src;
+uniform vec2 px,tilt;
+uniform vec4 lens;
+uniform vec3 eye; // height of the lens, of the ground, and strength of the heat
+in vec2 uv;
+out vec4 frag;
+void main(){
+ float rise=(2.*uv.y-1.-lens.y)/lens.w,z=rise*tilt.y-tilt.x,ahead=rise*tilt.x+tilt.y;
+ vec2 sum=vec2(0.);
+ for(int i=0;i<4;i++){
+  float d=texture(src,uv+(vec2(i&1,i>>1)*2.-1.)*px).r;
+  bool open=d>.99995;
+  // The road and the sky have no depth of their own.
+  float away=open?z<0.?(eye.y-eye.x)/z:4000.:12./(1.0034-(2.*d-1.));
+  float high=eye.x+z*min(away,2600.)-eye.y;
+  sum+=vec2(open&&z>0.?1.:0.,smoothstep(420.,1250.,away*ahead)*(1.-smoothstep(24.,150.,high)));
+ }
+ frag=vec4(sum*vec2(.25,.25*eye.z),0.,1.);
+}`;
+const shaftFS=`#version 300 es
 precision highp float;
 uniform sampler2D src,glow;
+uniform vec2 px;
+uniform vec4 sun; // where it is on the screen, its strength, and the star
+in vec2 uv;
+out vec4 frag;
+void main(){
+ float open=0.,star=0.;
+ if(sun.z>0.){
+  vec2 way=(sun.xy-uv)/22.;
+  float at=fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+  for(int i=0;i<22;i++)open+=texture(src,uv+way*(float(i)+at)).r;
+  open/=22.;
+ }
+ if(sun.w>0.)for(int i=1;i<7;i++){
+  float r=float(i),k=1./(1.+r*r*.32);
+  for(int j=0;j<4;j++){
+   vec2 d=j==0?vec2(1.,.34):j==1?vec2(-1.,-.34):j==2?vec2(-.34,1.):vec2(.34,-1.);
+   vec3 c=texture(glow,uv+d*r*1.35*px).rgb;
+   star+=k*max(0.,min(c.r,min(c.g,c.b))-1.15);
+  }
+ }
+ frag=vec4(open,star*sun.w,0.,1.);
+}`;
+const dazzleFS=`#version 300 es
+precision highp float;
+uniform sampler2D src;
+uniform vec2 px;
+uniform vec4 sun;
+uniform vec3 keyCol; // the sun's colour, already divided by the glow's strength
+uniform float time;
+in vec2 uv;
+out vec4 frag;
+void main(){
+ vec4 c=texture(src,uv)*.36;
+ c+=.16*(texture(src,uv+px*vec2(1.,.4))+texture(src,uv-px*vec2(1.,.4))+texture(src,uv+px*vec2(-.4,1.))+texture(src,uv-px*vec2(-.4,1.)));
+ vec3 col=vec3(0.);
+ if(sun.z>0.){
+  float wide=px.y/px.x;
+  vec2 d=(uv-sun.xy)*vec2(wide,1.);
+  float far=length(d),turn=atan(d.x,-d.y);
+  // Dust gives the light a grain that turns very slowly.
+  float dust=.86+smoothstep(.02,.55,far)*(.10*sin(turn*11.+time*.09+1.3*sin(turn*3.))+.08*sin(turn*23.-time*.07+1.9*sin(turn*5.))+.05*sin(turn*47.+2.4*sin(turn*7.)));
+  col+=c.r*c.r*dust*(.74*exp(-far*1.6)+.9*exp(-far*7.));
+  // Two faint discs, the far side of the lens.
+  float seen=texture(src,vec2(clamp(sun.x,.02,.98),min(sun.y,.98))).r;
+  vec2 line=vec2(.5)-sun.xy;
+  for(int i=0;i<2;i++){
+   vec2 q=(uv-.5-line*(i==0?.22:.46))*vec2(wide,1.);
+   float r=length(q),size=i==0?.045:.085;
+   col+=seen*seen*(i==0?vec3(.050,.040,.020):vec3(.016,.030,.036))*(1.-smoothstep(size*.86,size,r))*(.55+.45*smoothstep(size*.4,size,r));
+  }
+  col*=sun.z;
+ }
+ frag=vec4((col+c.g*.055)*keyCol,1.);
+}`;
+const grade=`#version 300 es
+precision highp float;
+uniform sampler2D src,glow,air;
 uniform vec3 lift,gain;
-uniform float bloom,rush;
+uniform float bloom,rush,heat,time;
 uniform vec4 mood; // lowArmor pulse, cloak tint, overdrive warmth, impact flash
 in vec2 uv;
 out vec4 frag;
 void main(){
- vec2 c=uv-.5;
- vec3 col=texture(src,uv).rgb;
+ vec2 c=uv-.5,at=uv;
+ // Hot air bends the light: distant road and whatever stands on it wavers.
+ if(heat>0.){
+  float k=texture(air,uv).g;
+  if(k>.01){
+   // Two slow swells decide where the air is busy, so it never looks like a comb.
+   vec2 q=vec2(uv.x*31.+sin(uv.y*83.-time*2.1),uv.y*57.-time*1.9);
+   float busy=.35+.65*(.5+.5*sin(q.x+1.7*sin(q.y)))*(.5+.5*sin(q.y*1.31-q.x*.6));
+   at+=k*heat*busy*vec2(sin(uv.y*430.-time*7.3+3.1*sin(uv.x*61.+time*1.7))+.5*sin(uv.y*917.+uv.x*140.-time*11.),.6*sin(uv.x*170.+uv.y*260.-time*5.1));
+  }
+ }
+ vec3 col=texture(src,at).rgb;
  // Inside the sharp center all seven extra samples would read the same pixel.
  if(rush>0.&&dot(c,c)>.22*.22){
   float edge=smoothstep(.22,.72,length(c))*rush;
@@ -1374,6 +1479,8 @@ void main(){
   // horizon line reveals the change of curvature at a fender or door.
   float hot=pow(max(0.,dot(r,keyWay())),mix(114.,14.,rough))*sun;
   float hairline=(1.-smoothstep(.009+spread*.5,.038+rough*.09+spread,abs(r.z-.11)))/(1.+spread*9.);
+  // By day the sun itself shows in the clear coat, small and hard.
+  hot+=day.x*4.6*sun*(1.-smoothstep(.10,.45,rough))*pow(max(0.,dot(r,keyWay())),620.);
   vec3 rim=keyTint()*hot*1.16+warm*(.12+.33*fresnel)*hairline*(1.-rough);
   float flake=(grit-.5)*.046*(1.-rough)*(1.-smoothstep(90.,245.,range));
   lit=mix(lit,deep*(.93+flake)+seen*(.31+.69*fresnel)+warm*glint*1.12+rim,gloss);
@@ -1764,6 +1871,7 @@ void main(){
  float sun=daylight(world,rangeXY);
  vec3 fill=(venue==0||venue==4?vec3(1.02,1.02,1.16):vec3(.92,.92,.98))*skyFill*(.84+.26*n.z);
  fill*=.80+.20*sun;
+ fill*=mix(vec3(1.),vec3(1.17,1.06,.86),day.x*(1.-.7*max(0.,n.z)));
  fill+=tone*(1.08*sun*max(0.,dot(n,key))-.10);
  fill+=district(world.xy).rgb*.78*(1.-smoothstep(50.,180.,world.z));
  if(wide)fill+=lampLight(street,(world.xy-limits.xy)/limits.zw)*1.35*(1.-smoothstep(70.,250.,world.z))*(.75+.5*max(0.,n.z));
@@ -1804,7 +1912,7 @@ function pipeline(gl){
   gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
   const u={p};
-  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','optics','pose','carCount','flashPos','flashCol','storm','weather','roof','brokenLamps','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','hour','studio','day','airTo','airGlow','keyDir','keyCol','skyFill','groundTint','warmCol','sheenCol','cloudCol','snow','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','damage','paddle','state','door','coat','wrap','shade','grimeLevel','cabin','vents','seat','skin3','hair3','suit3','reflectionReach','finishKind','skin','bump','parts','glowMap','beamMap','films','wreck','struck','veil','unit','plan','smoothed','shadeMap','spillMap'])u[name]=gl.getUniformLocation(p,name);
+  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','optics','pose','carCount','flashPos','flashCol','storm','weather','roof','brokenLamps','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','hour','studio','day','airTo','airGlow','keyDir','keyCol','skyFill','groundTint','warmCol','sheenCol','cloudCol','snow','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','damage','paddle','state','door','coat','wrap','shade','grimeLevel','cabin','vents','seat','skin3','hair3','suit3','reflectionReach','finishKind','skin','bump','parts','glowMap','beamMap','films','wreck','struck','veil','unit','plan','smoothed','shadeMap','spillMap','sun','heat','air'])u[name]=gl.getUniformLocation(p,name);
   u.dents=gl.getUniformLocation(p,'dents[0]');
   gl.useProgram(p);gl.uniform1i(u.shadeMap,4);gl.uniform1i(u.spillMap,5);
   gl.uniform1i(u.grain,0);gl.uniform1i(u.mirror,1);gl.uniform1i(u.signs,2);gl.uniform1i(u.street,3);gl.uniform1i(u.plan,15);gl.uniform1i(u.dome,9);gl.uniform1i(u.detail,10);gl.uniform1i(u.glowMap,11);gl.uniform1i(u.beamMap,12);gl.uniform1i(u.films,13);gl.uniform1f(u.presence,1);
@@ -1857,12 +1965,16 @@ function pipeline(gl){
  }
  function glowPass(){
   const down=program(screenVS,glowDown),up=program(screenVS,glowUp),out=program(screenVS,grade);
-  gl.useProgram(out.p);gl.uniform1i(out.src,4);gl.uniform1i(out.glow,5);
-  for(const u of [down,up]){gl.useProgram(u.p);gl.uniform1i(u.src,4);}
+  const far=program(screenVS,farFS),shaft=program(screenVS,shaftFS),dazzle=program(screenVS,dazzleFS);
+  gl.useProgram(out.p);gl.uniform1i(out.src,4);gl.uniform1i(out.glow,5);gl.uniform1i(out.air,11);
+  gl.useProgram(shaft.p);gl.uniform1i(shaft.glow,5);
+  for(const u of [down,up,far,shaft,dazzle]){gl.useProgram(u.p);gl.uniform1i(u.src,4);}
   const most=Math.max(0,...gl.getInternalformatParameter(gl.RENDERBUFFER,gl.R11F_G11F_B10F,gl.SAMPLES));
   const draw=gl.createFramebuffer(),color=gl.createRenderbuffer(),deep=gl.createRenderbuffer();
   const target=()=>({tex:gl.createTexture(),fb:gl.createFramebuffer(),w:0,h:0});
-  const full=target(),chain=Array.from({length:5},target);
+  const full=target(),chain=Array.from({length:5},target),hot=target(),rays=target();
+  // How far away each pixel is. Only daylight asks, so only daylight pays for it.
+  let depth=null,sized=false,works=true;
   function allot(q,w,h,format,layout){
    q.w=w;q.h=h;
    gl.bindTexture(gl.TEXTURE_2D,q.tex);
@@ -1876,7 +1988,7 @@ function pipeline(gl){
   }
   function resize(w,h){
    gl.activeTexture(gl.TEXTURE4);
-   allot(full,w,h,gl.R11F_G11F_B10F,gl.RGB);
+   allot(full,w,h,gl.R11F_G11F_B10F,gl.RGB);sized=false;
    // Fine pixels need less smoothing. The glow is soft, so it starts at a
    // quarter of the size.
    const samples=Math.min(most,4);
@@ -1896,27 +2008,68 @@ function pipeline(gl){
    gl.bindTexture(gl.TEXTURE_2D,from.tex);gl.uniform2f(u.px,1/from.w,1/from.h);
    gl.drawArrays(gl.TRIANGLES,0,3);
   };
-  // `look` is the mood's shadow tint, highlight tint and glow strength.
-  function show(look,rush,mood=[0,0,0,0]){
+  function measure(){
+   if(!works)return false;
+   const fresh=!sized;
+   if(fresh){
+    sized=true;depth||=target();
+    gl.activeTexture(gl.TEXTURE4);
+    for(const q of [hot,rays])allot(q,chain[0].w,chain[0].h,gl.R11F_G11F_B10F,gl.RGB);
+    depth.w=full.w;depth.h=full.h;
+    gl.bindTexture(gl.TEXTURE_2D,depth.tex);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,full.w,full.h,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
+    for(const side of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,side,gl.NEAREST);
+    for(const side of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,side,gl.CLAMP_TO_EDGE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,depth.fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,depth.tex,0);
+    // A card that cannot hand its depth over keeps the plain picture.
+    works=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER,draw);
+    if(!works)return false;
+    gl.getError();
+   }
+   gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,depth.fb);
+   gl.blitFramebuffer(0,0,full.w,full.h,0,0,full.w,full.h,gl.DEPTH_BUFFER_BIT,gl.NEAREST);
+   if(fresh&&gl.getError())works=false;
+   return works;
+  }
+  // `look` is the mood's shadow tint, highlight tint and glow strength. `day`
+  // says where the sun stands on the screen, and is null at night.
+  function show(look,rush,mood=[0,0,0,0],day=null){
    gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.BLEND);gl.bindVertexArray(null);
    gl.bindFramebuffer(gl.READ_FRAMEBUFFER,draw);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,full.fb);
    gl.blitFramebuffer(0,0,full.w,full.h,0,0,full.w,full.h,gl.COLOR_BUFFER_BIT,gl.NEAREST);
+   if(day&&!measure())day=null;
    // The smoothed samples are spent. Saying so saves writing them to memory.
    gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER,[gl.COLOR_ATTACHMENT0,gl.DEPTH_ATTACHMENT]);
    gl.activeTexture(gl.TEXTURE4);
    gl.useProgram(down.p);
    chain.forEach((q,i)=>{gl.uniform1f(down.first,i?0:1);pass(down,i?chain[i-1]:full,q);});
+   if(day){
+    gl.useProgram(far.p);gl.uniform4fv(far.lens,day.lens);gl.uniform2f(far.tilt,day.sp,day.cp);gl.uniform3f(far.eye,day.z,day.floor,1);
+    pass(far,depth,hot);
+    gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,chain[0].tex);gl.activeTexture(gl.TEXTURE4);
+    gl.useProgram(shaft.p);gl.uniform4f(shaft.sun,day.x,day.y,day.power,day.star);pass(shaft,hot,rays);
+    gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE4);
+   }
    gl.useProgram(up.p);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
    for(let i=chain.length-1;i;i--)pass(up,chain[i],chain[i-1]);
-   gl.disable(gl.BLEND);
    const [lift,gain,bloom]=look;
+   if(day&&(day.power>0||day.star>0)){
+    gl.useProgram(dazzle.p);gl.uniform4f(dazzle.sun,day.x,day.y,day.power,day.star);gl.uniform1f(dazzle.time,day.time);
+    gl.uniform3fv(dazzle.keyCol,day.tint.map(v=>v/(bloom*1.12)));pass(dazzle,rays,chain[0]);
+   }
+   gl.disable(gl.BLEND);
    gl.useProgram(out.p);gl.uniform3fv(out.lift,lift);gl.uniform3fv(out.gain,gain);
    gl.uniform1f(out.bloom,bloom*1.12);gl.uniform1f(out.rush,rush);gl.uniform4fv(out.mood,mood);
+   gl.uniform1f(out.heat,day?.heat||0);gl.uniform1f(out.time,day?.time||0);
+   if(day?.heat){gl.activeTexture(gl.TEXTURE11);gl.bindTexture(gl.TEXTURE_2D,hot.tex);}
    gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,chain[0].tex);
    gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,full.tex);
    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,canvas.width,canvas.height);
    gl.drawArrays(gl.TRIANGLES,0,3);
    // Nothing stays bound that the next frame draws into.
+   if(day?.heat){gl.activeTexture(gl.TEXTURE11);gl.bindTexture(gl.TEXTURE_2D,null);}
    gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,null);
    gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,null);
    gl.activeTexture(gl.TEXTURE1);gl.depthMask(true);
@@ -2183,7 +2336,7 @@ function pipeline(gl){
  // One resident arena. Each range is a whole block or landmark. Keep the
  // original order in both passes and reuse GPU storage on a change of map.
  const blocks=batch(),glows=batch();
- let recording=false,laying=false,resident=null,shadowed=0,active=false,standing=[];
+ let recording=false,laying=false,resident=null,coated=0,shadowed=0,active=false,standing=[];
  const ranges=[],fading=[];
  // The land under a map with real hills, or null on flat ground.
  let land=null,hills=null;
@@ -2367,7 +2520,9 @@ function pipeline(gl){
  function prepare(s,build){
   stock?.warmSignal(s);
   const sunny=root.LCRSky.hour(s);
-  if(resident===s.mapName){
+  // Buildings wear other colours in the sun, so day and night are baked apart.
+  const paint=+!!moodOf(s).day;
+  if(resident===s.mapName&&coated===paint){
    // The shadows of the same streets fall another way under another sky.
    if(shadowed!==sunny){shadowed=sunny;lightField.bake(s);}
    printPoster(s);return;
@@ -2393,7 +2548,7 @@ function pipeline(gl){
    b.verts=null;
   }
   lightField.bake(s);shadowed=sunny;
-  resident=s.mapName;
+  resident=s.mapName;coated=paint;
  }
  // A block that comes between the lens and the driver fades out over a few
  // frames instead of vanishing at once, and fades back in once the line of
@@ -2675,6 +2830,7 @@ function pipeline(gl){
  function begin({ctx,w,h,f,cx,cy,F,sp,cp,cam,s,boosting,lights,storm,calm,pressure=0,photo=false,dt=0,time=0,dim=0,mode='',me=s.cars[0]}){
   view.pressure=photo?0:Math.max(0,Math.min(2,Number.isFinite(pressure)?pressure:0));
   view.reflectionReach=reflectionBudget(view.pressure,photo);
+  clock=time;still=!!calm;ashore=me?.roadZ||0;stage=mode;
   const output=ctx.canvas;
   // First, so that a new drawing size takes effect whole. A frame later the
   // mirror picture would be missing, and every reflection would blink.
@@ -3258,6 +3414,18 @@ function pipeline(gl){
   gl.useProgram(look.p);gl.uniform1f(look.flip,flip);
   drawHills(flip);
  }
+ // Where the sun stands on the screen, or beyond its edge, and how much of it
+ // comes in. It lies well above the road, so the driver meets it as light that
+ // falls in from the top. Nothing in the garage, and less for calm eyes.
+ let clock=0,still=false,ashore=0,stage='';
+ function sunlight(){
+  if(!air.day||!post||stage==='garage')return null;
+  const [a,b,c]=air.key,n=Math.hypot(a,b,c),along=(a*view.fx+b*view.fy)/n,side=(b*view.fx-a*view.fy)/n,z=c/n;
+  const up=along*view.sp+z*view.cp,depth=along*view.cp-z*view.sp,[l0,l1,l2,l3]=view.lens;
+  const u=Math.max(0,Math.min(1,(depth-.16)/.42)),big=Math.max(...air.tint),reach=Math.max(.08,depth);
+  return {x:.5+.5*(l0+side*l2/reach),y:.5+.5*(l1+up*l3/reach),power:u*u*(3-2*u)*(still?.45:1),star:still?0:1,tint:air.tint.map(v=>v/big),
+   heat:still?0:(air.heat||0)*.00105,time:clock,lens:view.lens,sp:view.sp,cp:view.cp,z:view.z,floor:ashore};
+ }
  let renderedFrames=0;
  function finish(){
   // Compact maps have pickups too, but no street scenery pass.
@@ -3307,7 +3475,7 @@ function pipeline(gl){
   if(veiled)garage?.sheer();
   fadePass();
   gl.depthMask(true);gl.disable(gl.BLEND);gl.bindVertexArray(null);
-  post?.show(air.look,rush,mood);
+  post?.show(air.look,rush,mood,sunlight());
   renderedFrames++;
  }
  function panel(pts,name,clip){
