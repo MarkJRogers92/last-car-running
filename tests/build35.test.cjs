@@ -6,9 +6,9 @@ const {setup,source,W,A}=require('./game-harness.cjs');
 test('Build 35 markup removes footer, moves controls into Settings, and uses Build 60 keys',()=>{
  const html=source('index.html');
  assert.doesNotMatch(html,/<footer[\s>]/i);
- assert.match(html,/BUILD 102/);
- assert.match(html,/style\.css\?v=102/);
- assert.match(html,/game\.js\?v=102/);
+ assert.match(html,/BUILD 103/);
+ assert.match(html,/style\.css\?v=103/);
+ assert.match(html,/game\.js\?v=103/);
  assert.match(html,/id="settingsOpen"/);
  assert.match(html,/id="settings"/);
  assert.match(html,/id="mirrorToggle"/);
@@ -126,7 +126,7 @@ test('hudScore hides outside Onslaught and tactics aria-label tracks effective B
 
 test('Loadout shows at 3+ selectable weapons, keeps armed Remote selectable, and works from Pause',()=>{
  const q=setup();
- q.go();q.id('circuit').onclick();q.key('Enter');q.go(2);
+ q.go();q.run("drawCircuit=()=>[{arena:1,chapter:'last-admission'}]");q.id('circuit').onclick();q.key('Enter');q.go(2);
  assert.equal(q.id('inventoryToggle').hidden,true,'1 weapon (Standard)');
  q.run("state.cars[0].seeker=2;");q.go(2);
  assert.equal(q.id('inventoryToggle').hidden,true,'2 weapons (Standard + Seeker)');

@@ -13,7 +13,7 @@ function field(type,size='full',perk=false){
 test('new cars append after the stable original IDs and retain the three proposed identities',()=>{
  assert.deepEqual(W.GARAGE.slice(0,8).map(c=>c.name),['Tape Deck','Repo Truck','Free Sample','Switchback','Flatliner','Ironclad','Undertow','Hotwire']);
  assert.deepEqual(W.GARAGE.slice(8).map(c=>[c.name,c.hp,c.max,c.special]),[
-  ['Last Fare',114,332,'Rush Hour'],['Tilt',94,352,'Kickback'],['Detention',146,285,'Crossing Guard']
+  ['Last Fare',114,332,'Rush Hour'],['Tilt',114,352,'Kickback'],['Detention',153,296,'Crossing Guard']
  ]);
  assert.ok(W.GARAGE[0].max>W.GARAGE[8].max&&W.GARAGE[5].hp>W.GARAGE[10].hp);
 });
@@ -47,7 +47,7 @@ test('Tilt arms a short rebound that redirects a single wall impact without taki
  step(s,{gas:0},4);
  assert.equal(p.tiltWindow,0);
  assert.ok(p.vy<0||p.vy>0);assert.ok(Math.hypot(p.vx,p.vy)>120);
- assert.equal(p.hp,94);
+ assert.equal(p.hp,94);assert.ok(p.ramBoost>1,'the rebound rams harder for a moment');
  const bounce=s.events.find(e=>e.type==='tiltRebound'&&e.car===0);
  assert.ok(bounce);assert.ok(Math.abs(bounce.nx)+Math.abs(bounce.ny)===1);
  assert.ok(Math.abs(bounce.tangent)===1&&Number.isFinite(bounce.angle));

@@ -13,7 +13,7 @@ test('all thirteen modes are on the same sign once, with a description and an in
   assert.equal(html.split('id="'+id+'"').length,2,id+' appears once');
   const line=bill.match(new RegExp('<button[^>]*id="'+id+'"[^]*?</button>'))?.[0];
   assert.ok(line,id+' is on the sign');
-  assert.match(line,/<strong>[^<]{5,}<\/strong>/,id);assert.match(line,/<small[^>]*>[^<]{10,}<\/small>/,id+' says what it is');
+  assert.match(line,/<strong[^>]*>[^<]{5,}<\/strong>/,id);assert.match(line,/<small[^>]*>[^<]{10,}<\/small>/,id+' says what it is');
  }
  assert.doesNotMatch(html,/More ways to play|modesOpen/);
  // Night Sprint's line waits for its script, so ask the running game which lines show.
@@ -25,7 +25,7 @@ test('all thirteen modes are on the same sign once, with a description and an in
 });
 
 test('every mode starts from the sign and comes back to its line',()=>{
- const started={start:'!state.onslaught&&!state.explore&&!state.daily&&!runList',onslaught:'state.onslaught&&!state.rush&&!state.daily',bossRush:'!!state.rush',shortFuse:'!!state.fuse',sprint:'!!state.sprint',explore:'state.explore&&!state.sprint',circuit:'runList===circuit',campaign:'runList===campaign',dailyRun:'!!state.daily',combatRace:'!!state.race&&state.cars.length===4',rivalRace:'!!state.race&&state.cars.length===2',convoy:'!!state.convoy&&!state.convoy.attack',raid:'!!state.convoy&&state.convoy.attack'};
+ const started={start:'!state.onslaught&&!state.explore&&!state.daily&&!runList',onslaught:'state.onslaught&&!state.rush&&!state.daily',bossRush:'!!state.rush',shortFuse:'!!state.fuse',sprint:'!!state.sprint',explore:'state.explore&&!state.sprint',circuit:'runList!==campaign&&runList.length===4',campaign:'runList===campaign',dailyRun:'!!state.daily',combatRace:'!!state.race&&state.cars.length===4',rivalRace:'!!state.race&&state.cars.length===2',convoy:'!!state.convoy&&!state.convoy.attack',raid:'!!state.convoy&&state.convoy.attack'};
  for(const id of modes){
   const q=setup({focus:true});q.go();if(extra.includes(id))q.id('moreModes').click();q.id(id).onclick();
   if(id==='friends'){

@@ -2,7 +2,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {setup,source}=require('./game-harness.cjs');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const characters=['The Surveyor','June Static','Calder Vale','Kiln','The Warden'];
+const characters=['The Surveyor','June Static','Calder Vale','Kiln','Riptide Rosie','Mona Miles','The Warden'],driven={2:'race',5:'convoy'};
 function story(options={}){
  const calls=[],audio={enabled:true,musicEnabled:false,engine(...args){this.engineData=args;},fire(){}};
  for(const k of ['effect','voice','warmNight','signalFx','nightFx','setBoss','setArena','setDuel','dialogue','cancelDialogue'])
@@ -19,11 +19,13 @@ function ready(q){
 function mine(q,id,owner){
  q.run('(()=>{const c=state.cars['+id+'];Object.assign(c,{hp:1,shield:0,safeUntil:0,juggernaut:0});state.mines.push({x:c.x,y:c.y,z:c.z,kind:"mine",life:.8,owner:'+owner+'})})()');
 }
-test('five chapter wins keep the story, add shared sound, armor guidance, final pair and report, and preserve separate records',async()=>{
+test('seven chapter wins keep the story, add shared sound, armor guidance, final pair and report, and preserve separate records',async()=>{
  const q=story(),saved=q.ledger();q.id('campaign').click();
  for(const [i,name] of characters.entries()){
-  const boss=i===4;
+  const boss=i===6;
   q.go();assert.equal(q.run('state.cars[1].rivalName'),name);
+  // A race and a convoy break up the fights (tests/build103.test.cjs).
+  if(driven[i]){assert.ok(q.run('state.campaign&&!!state.'+driven[i]));q.run('result("win")');assert.equal(q.ledger(),saved);q.calls.length=0;q.id('again').click();continue;}
   assert.ok(q.id('rivalGrid').hidden&&!q.id('radio').hidden);
   assert.equal(q.id('radioArt').attrs['aria-label'],name);
   assert.ok(q.run('state.campaign&&state.night.sites.length&&state.broadcast&&jury&&!state.air&&!state.grudgeArena&&!state.matchRules.rivals'));

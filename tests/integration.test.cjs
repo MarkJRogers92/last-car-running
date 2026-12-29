@@ -161,7 +161,9 @@ test('circuit wins advance, retry stays, pausing preserves the bout, and final r
  const endings=new Set();
  for(let i=0;i<6;i++){
   const q=setup(360,530);q.id('garage').children[i].onclick();q.id('circuit').onclick();q.go();
-  for(const [index,chapter] of ['last-admission','dead-air','lost-property','meltdown'].entries()){
+  const draw=JSON.parse(q.run('JSON.stringify(runList)'));assert.equal(new Set(draw.map(d=>d.arena)).size,4);
+  for(const [index,{arena,chapter}] of draw.entries()){
+   assert.equal(q.run('W.ARENAS.indexOf(arenaMeta())'),arena);
    assert.equal(q.run('state.chapter'),chapter);assert.equal(q.run('state.cars[0].type'),i);
    assert.ok(!q.id('radio').hidden);assert.match(q.id('speaker').textContent,new RegExp((index+1)+'/4'));
    q.id('radio').onclick();q.go();q.key('Escape');q.go();q.id('again').onclick();q.go();assert.equal(q.run('mode'),'playing');
@@ -180,9 +182,9 @@ test('controller can play the circuit, skip, pause and return to the previous so
  const q=setup(),pad={buttons:Array.from({length:17},()=>({pressed:false,value:0})),axes:[0]};
  q.pad(pad);q.id('driveArena').onclick();q.go();
  const press=i=>{pad.buttons[i].pressed=true;q.go(3);pad.buttons[i].pressed=false;q.go();};
- press(4);assert.equal(q.run('state.chapter'),'last-admission');assert.ok(!q.id('radio').hidden);
+ press(4);const draw=JSON.parse(q.run('JSON.stringify(runList)'));assert.equal(q.run('state.chapter'),draw[0].chapter);assert.ok(!q.id('radio').hidden);
  press(4);assert.ok(q.id('radio').hidden);
- q.run('state.cars.slice(1).forEach(c=>c.hp=0)');q.go(2);press(9);assert.equal(q.run('state.chapter'),'dead-air');
+ q.run('state.cars.slice(1).forEach(c=>c.hp=0)');q.go(2);press(9);assert.equal(q.run('state.chapter'),draw[1].chapter);
  press(9);assert.equal(q.run('mode'),'paused');press(8);assert.equal(q.run('mode'),'garage');
  press(9);assert.equal(q.run('bout'),-1);assert.equal(q.run('state.chapter'),'dead-air');
 });
@@ -198,7 +200,7 @@ test('a quick tap between frames fires or uses Special once, and pause clears pe
 });
 
 test('weapon button previews the real next pack for keyboard, touch and controller, even with a Breaker',()=>{
- const q=setup(360,700);q.go();q.id('circuit').onclick();q.key('Enter');q.go(2);
+ const q=setup(360,700);q.go();q.run("drawCircuit=()=>[{arena:1,chapter:'last-admission'}]");q.id('circuit').onclick();q.key('Enter');q.go(2);
  const ammo=q.id('ammo'),note=q.id('reserve'),rack=q.id('arsenal');
  assert.equal(rack.disabled,true);
  q.run("for(const key of ['seeker','scatter'])W.pickup(state.cars[0],key)");q.go();
@@ -221,7 +223,7 @@ test('weapon button previews the real next pack for keyboard, touch and controll
 });
 
 test('a nearby booth reports debris, a distant one stays quiet and neither hides a new weapon',()=>{
- const q=setup();q.go();q.id('circuit').onclick();q.key('Enter');q.go();
+ const q=setup();q.go();q.run("drawCircuit=()=>[{arena:1,chapter:'last-admission'}]");q.id('circuit').onclick();q.key('Enter');q.go();
  const booth=q.run("state.props.find(p=>p.feature==='ticket-booth')");
  const hit=()=>{booth.broken=false;booth.hp=1;q.run("W.hitProp(state,state.props.find(p=>p.feature==='ticket-booth'),3,10,0)");q.go()};
  hit();assert.doesNotMatch(q.id('toast').textContent,/DEBRIS/);

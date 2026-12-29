@@ -18,15 +18,15 @@ test('Riptide puts out fires in reach and pushes rivals away without crossing a 
  W.step(s,{special:true},1/60);
  assert.equal(p.burning,0);assert.equal(p.alt,7);
  assert.deepEqual(s.fires.map(f=>f.y),[-160,500]);
- assert.equal(l.hp,l.maxHp);assert.equal(r.hp,r.maxHp-12);
+ assert.equal(l.hp,l.maxHp);assert.equal(r.hp,r.maxHp-7);
  assert.ok(r.vy>80);assert.ok(f.vx>80);
 });
 test('Crossfire reaches both sides, leaves its owner safe, respects shields and misses straight ahead',()=>{
  const {s,p,l,r,f}=arrange(7);
  r.shield=2;
  W.step(s,{special:true},1/60);
- assert.equal(l.hp,l.maxHp-22);assert.ok(l.burning>0);
- assert.equal(r.hp,r.maxHp-5.5);assert.equal(r.burning,0);assert.equal(f.hp,f.maxHp);
+ assert.equal(l.hp,l.maxHp-17);assert.ok(l.burning>0);
+ assert.equal(r.hp,r.maxHp-4.25);assert.equal(r.burning,0);assert.equal(f.hp,f.maxHp);
  assert.equal(s.fires.length,6);assert.equal(s.arcs.length,2);
  p.y=80;W.step(s,{special:true},1/60);assert.equal(p.burning,0);
  assert.equal(s.fires.length,6);assert.equal(f.hp,f.maxHp);

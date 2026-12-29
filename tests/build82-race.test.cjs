@@ -73,6 +73,7 @@ test('integrated W.step drives all four racers and ends on the first finish',()=
   assert.notEqual(r.winner,null,`${id} ${reverse?'reverse':'forward'} had no finisher`);
   assert.equal(r.splits[r.winner].length,6,`${id} ${reverse?'reverse':'forward'} winner missed a gate`);
   assert.equal(r.ticks,r.splits[r.winner][5],`${id} ${reverse?'reverse':'forward'} continued after the finish`);
-  assert.ok(s.cars.every(car=>car.hp>0),`${id} ${reverse?'reverse':'forward'} lost an active racer`);
+  // Someone wrecked just before the finish is still waiting to rejoin.
+  assert.ok(s.cars.every(car=>car.hp>0||car.raceBackAt>r.matchTime),`${id} ${reverse?'reverse':'forward'} lost an active racer`);
  }
 });

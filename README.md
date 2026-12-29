@@ -4,6 +4,14 @@ Take on up to eleven opponents across seven arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 103 · The long night
+
+- **The campaign remembers your place.** The line on the sign becomes **Continue campaign** and shows your chapter. Each car keeps its own place. **Start over** goes back to chapter 1, and your saved place stays until you win it.
+- **Two new chapters.** Riptide Rosie waits at Blackwater Pier and Mona Miles at Redeye Airport. The Warden still has the last word.
+- **Not every chapter is a fight.** Lost Property is now a combat race through the mall, and the airport chapter is a convoy. Neither one counts toward your race times or convoy wins.
+- **After Hours Circuit draws four arenas at random** from all seven, so every run is different.
+- **The cars are closer to each other.** Undertow and Flatliner have a little less armor, and Riptide and EMP Pulse hurt less. Hotwire’s Crossfire hurts less too. Tape Deck, Tilt, Switchback and Detention have more armor. Tilt rams harder for a moment after a Kickback rebound. Detention pulls and steers a little better, and its stop line hits harder. Bosses are as tough as before.
+
 ## Build 102 · One more round
 
 Everyone needs Build 102 to share a room, so refresh the page before you play.
@@ -700,7 +708,7 @@ Full arenas have breakable scenery. Shoot or ram the ribs at Fossil Falls, the s
 
 In full battles, tap the gold crate on the street map to race for the incoming drop. Rivals contest the landing zone, set up crossfire and leave combat to seek repairs. Collect armor and spare rounds from their wrecks. See the [driver guide](docs/after-hours-circuit.md) for timings and controls.
 
-Choose one of six cars. **After Hours Circuit** takes you from Fossil Falls to Dead Air Drive-In, Mall After Midnight and finally Ironworks Scrapyard. You can retry the current bout after a loss. Your driver determines the ending.
+Choose one of six cars. **After Hours Circuit** draws four of the seven arenas at random. **Night Shift Campaign** tells the story in seven chapters and keeps your place. You can retry the current bout or chapter after a loss. Your driver determines the campaign’s ending.
 
 - **V** or a left-stick click pins a special route on the first three full maps. You can also tap ✦ on the map. Try a cooling run through the waterfall, an airborne pass under the saucer or a draft behind the mall tram.
 - Thirteen side gates lead to rewards. Ten have one-time drops marked by striped squares on the map. The three Ironworks bays have pickup stands. Hit the shutter head-on at 50 mph or shoot it open and collect the drop.

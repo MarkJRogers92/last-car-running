@@ -92,7 +92,7 @@ On a controller, move the right stick sideways in the garage. Use the D-pad left
 ## Three new specials
 
 - **Rush Hour** charges while Last Fare pursues a moving car in clear sight. Fill all three roof lights, then use Special for a straight burst. Four launches earn Midnight Cab.
-- **Kickback** arms Tilt for just over a second. Hit a wall during the window to turn along it and recover boost. Four rebounds earn High Score.
+- **Kickback** arms Tilt for just over a second. Hit a wall during the window to turn along it, recover boost and ram harder for 1.2 seconds. Four rebounds earn High Score.
 - **Crossing Guard** opens Detention's paddle and lays a stop line behind the bus. Rivals can jump it, drive around it or shield themselves. A line brakes each rival once and stays on its own road deck. Slow four rivals to earn Permanent Record.
 
 Mastery counts at the end of a fight. The three vehicles also have campaign conclusions. Previously earned High Tide stays unlocked at eight clears.

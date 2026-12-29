@@ -1,6 +1,6 @@
 # After Hours Circuit · Build 34
 
-Open the [game](https://markjrogers92.github.io/last-car-running/) or unzip the offline copy and open **index.html**. Choose a car and an arena first, then choose **More Modes → After Hours Circuit** for four bouts, or **Start match** for a single fight. The game runs locally with no sign-in or network services.
+Open the [game](https://markjrogers92.github.io/last-car-running/) or unzip the offline copy and open **index.html**. Choose a car and an arena first, then choose **Night Shift Campaign** for the seven-chapter story, **More Modes → After Hours Circuit** for four bouts in arenas drawn at random, or **Start match** for a single fight. The game runs locally with no sign-in or network services.
 
 **Set the Rivals level.** The button beside the map-size switch cycles Easy, Normal and Hard. It controls how many rivals may hunt you at once (one, two or three) and how hard their hits land (60%, 80% or full damage). Rivals who aren’t hunting you fight each other. Hit one and it is likely to come after you. On Easy and Normal, a full-map fight opens with 8 or 5 quiet seconds before anybody comes for you, then one rival at a time for a while. Hitting a rival ends the quiet for that car. Onslaught adds another hunter every three waves.
 
@@ -46,7 +46,7 @@ Press **M**, press View on a controller or tap the radar to pause and open the a
 - **Dead Air Drive-In** starts by Rocket Fuel. Take the Scatter in the main lane or the Ricochet on the right. The two fast bypasses run north of the transmitter and south of the freight yard. Look for a weak shutter at the tire shop.
 - **Mall After Midnight** starts between Star Lanes and the arcade. Take the north deck for a Seeker, or cut through Records toward the rink. The clock and fountain split the road at the old court. Enter the elevated loading ramp from either end to collect armor.
 - **Ironworks Scrapyard** starts west of the pipe bridge. Pass between the barrels and ram the blast door, then steer around either side of the furnace. The southern lanes hide three shortcuts. Shred Bay has a Railgun, Mill Bay has Overdrive and Slag Bay has a Mortar.
-- **Hillcrest Suburbs** is available outside the circuit. At Culvert Run, drive east or west through the Bus Barn for a Mortar. Take Midway Shed north or south for Overdrive, or Suburb Garage east or west for a Railgun. Mint lights mark an open lane. Watch for lightning on the upper roads.
+- **Hillcrest Suburbs** ends the campaign. At Culvert Run, drive east or west through the Bus Barn for a Mortar. Take Midway Shed north or south for Overdrive, or Suburb Garage east or west for a Railgun. Mint lights mark an open lane. Watch for lightning on the upper roads.
 
 The double lines on the map mark bridges. Drive straight up a ramp to get the pickup on top. The road beneath carries cross traffic. Purple transfer rings carry you to their partner at the other end of the arena.
 
@@ -82,12 +82,19 @@ Stay untouched for 200 points and a full boost. Rivals dodge too, but late when 
 
 ## The run
 
+Night Shift Campaign plays these seven chapters in order. After Hours Circuit draws four of the arenas at random, and every bout there is a fight.
+
 - **Last Admission** starts at Fossil Falls. Bait the Surveyor’s amber pivot. Smash the gift-shop shutter, collect the repair and hook left for breakable photo cover or right for the exposed shortcut.
 - **Dead Air** takes you to June Static’s drive-in. Dodge the violet decoy behind her relay van. Punch through the base of the movie screen to open a long firing lane and release a single boost refill.
-- **Lost Property** takes place in the mall. Calder Vale’s recovery truck marks one car for 0.75 seconds before pulling it. Break sight around a wall or outrun the cable. The clock and loading lanes give you cover.
-- **Meltdown** closes the circuit at Ironworks. Turn behind a building to break Kiln’s charge or use Flatliner’s EMP at close range. Stay clear of slag vents as they turn orange.
+- **Lost Property** takes place in the mall. In the campaign it is a combat race: six gates, and the first car through them all wins. In the Circuit, Calder Vale’s recovery truck marks one car for 0.75 seconds before pulling it. Break sight around a wall or outrun the cable. The clock and loading lanes give you cover.
+- **Meltdown** is at Ironworks. Turn behind a building to break Kiln’s charge or use Flatliner’s EMP at close range. Stay clear of slag vents as they turn orange.
+- **Three Knocks** is at Blackwater Pier. Riptide Rosie’s wave shoves you sideways, so fight Rosie away from the rail.
+- **Last Fare** is at Redeye Airport. In the campaign it is a convoy: stay close to the carrier and get it out while Mona Miles hunts it. In the Circuit it is a fight, and Mona needs a clear lane to charge Rush Hour.
+- **The Warden** guards the finish at Hillcrest.
 
-One car must survive. The same driver continues with a fresh vehicle and board each bout. A defeat or draw offers a retry at that bout. The final story depends on your car. Garage leaves the run and restores the previous single-match selection. Progress lasts only for this run.
+In a fight, one car must survive. The same driver continues with a fresh vehicle and board each time. A defeat or draw offers a retry. The campaign’s last page depends on your car. Garage leaves the run and restores the previous single-match selection.
+
+**The campaign keeps your place.** Each win saves the next chapter for the car you are driving, and the sign shows **Continue campaign**. **Start over** beside it plays from chapter 1. The Circuit lasts only for one run.
 
 ## Controls
 

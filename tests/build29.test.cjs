@@ -139,7 +139,7 @@ test('dist/landmark-meshes.js contains Build 29 Blender landmarks with valid hex
  }
 });
 
-test('Night Shift Campaign runs 5 chapters with Boss HUD, score/rank and career trophies',()=>{
+test('Night Shift Campaign runs 7 chapters with Boss HUD, score/rank and career trophies',()=>{
  const elements=new Map(),storage=new Map();
  const makeEl=id=>{
   const el={id,hidden:false,disabled:false,textContent:'',value:0,dataset:{},children:[],
@@ -163,11 +163,11 @@ test('Night Shift Campaign runs 5 chapters with Boss HUD, score/rank and career 
  makeEl('sizeButton').setAttribute('aria-pressed','false');
  vm.runInContext(fs.readFileSync(path.join(root,'dist/game.js'),'utf8'),ctx);
  elements.get('campaign').onclick();
- assert.match(elements.get('speaker').textContent,/1\/5/);
- for(let i=0;i<4;i++){
+ assert.match(elements.get('speaker').textContent,/1\/7/);
+ for(let i=0;i<6;i++){
   vm.runInContext("state.cars.slice(1).forEach(c=>c.hp=0);result('win');continueRun();",ctx);
  }
- assert.match(elements.get('speaker').textContent,/5\/5/);
+ assert.match(elements.get('speaker').textContent,/7\/7/);
  assert.equal(vm.runInContext('state.boss',ctx),true);
  vm.runInContext("skipIntro();markImpact({by:0,target:1,kind:'ram',credited:true,amount:200,ko:true,dx:1,dy:0});state.cars.slice(1).forEach(c=>c.hp=0);result('win');",ctx);
  assert.match(elements.get('endTitle').textContent,/Night Shift clear/);

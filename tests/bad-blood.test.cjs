@@ -105,7 +105,7 @@ test('Bruiser, Ambusher and Survivor change actual driving choices in the same s
  assert.equal(decision('Bruiser').boost,true);assert.ok(!decision('Survivor').boost);
  Object.assign(me,{x:300,vx:-100,vy:60});
  assert.equal(decision('Ambusher').gas,0);assert.equal(decision('Bruiser').gas,1);
- c.hp=c.maxHp*.56;s.pickups=[{x:60,y:60,kind:'repair',ready:0}];
+ c.hp=c.maxHp*.52;s.pickups=[{x:60,y:60,kind:'repair',ready:0}];
  decision('Bruiser');assert.equal(c.detour,null);
  decision('Survivor');assert.equal(c.detour,s.pickups[0]);
 });

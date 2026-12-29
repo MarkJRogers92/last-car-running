@@ -181,7 +181,7 @@ test('dist/game.js preserves Build 90 invariants, DOM discipline, modeIds order,
  const q=mpSetup();
  assert.equal(q.run('BUILD_NUM'),buildTag,'BUILD_NUM matches HTML build label');
  const ids=Array.from(q.run('modeIds'));
- assert.equal(ids.indexOf('friends'),ids.indexOf('campaign')+1,'friends right after campaign');
+ assert.equal(ids.indexOf('friends'),ids.indexOf('campaignOver')+1,'friends right after the campaign and its Start over');
  assert.equal(ids.indexOf('moreModes'),ids.indexOf('friends')+1,'moreModes right after friends');
 });
 

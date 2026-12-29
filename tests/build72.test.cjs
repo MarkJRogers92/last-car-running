@@ -16,7 +16,7 @@ function player(prefs={},controller=null){
 
 test('the sign highlights four modes and matches the keyboard and controller order',()=>{
  const html=source('index.html'),bill=html.slice(html.indexOf('id="bill"'),html.indexOf('<section id="looks"'));
- const rows=[...bill.matchAll(/<button [^>]*id="([^"]+)"[^>]*><strong>/g)];
+ const rows=[...bill.matchAll(/<button [^>]*id="([^"]+)"[^>]*><strong[^>]*>/g)];
  const order=[...modes.slice(0,5),'friends','moreModes',...modes.slice(5)];
  assert.deepEqual(rows.map(m=>m[1]),order);
  assert.deepEqual(rows.filter(m=>m[0].includes('featured')||m[1]==='start').map(m=>m[1]),['start','onslaught','shortFuse','campaign','friends']);
@@ -26,7 +26,7 @@ test('the sign highlights four modes and matches the keyboard and controller ord
  assert.match(tables[1],/Bus 13 archive<\/th><td><kbd>B<\/kbd> in garage<\/td><td>RB in garage/);
  assert.match(tables[1],/Pin Bus 13<\/th><td><kbd[^>]*>N<\/kbd> or <kbd>B<\/kbd> on map<\/td><td>RB on map/);
  assert.match(tables[1],/Rear-fire<\/th><td><kbd[^>]*>B<\/kbd>/);
- const q=setup();assert.deepEqual(Array.from(q.run('modeIds')),order);
+ const q=setup();assert.deepEqual(Array.from(q.run('modeIds')),order.flatMap(id=>id==='campaign'?[id,'campaignOver']:id));
 });
 
 test('first play requests music before effects synchronously, never when browsing cars or arenas',()=>{
