@@ -1,33 +1,31 @@
 'use strict';
-// Build 104: daylight over the Drive-In and the Pier, torn fire, real wreckage and hits that keep the paint.
+// Build 104: daylight, torn fire, real wreckage and hits that keep the paint. Build 105 took daylight to every arena.
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
 const {setup,source,W}=require('./game-harness.cjs');
-const PREFS='lcr-prefs-v31',ARENAS=['mall','fossil','drivein','ironworks','suburbs','pier','airport'],SUNNY=['drivein','pier'];
+const PREFS='lcr-prefs-v31',ARENAS=['mall','fossil','drivein','ironworks','suburbs','pier','airport'];
 const Sky=(()=>{const box={};box.globalThis=box;vm.runInNewContext(source('sky.js'),box);return box.LCRSky;})();
 const gl=source('roadgl.js'),sceneCode=source('scene3d.js');
 
 // ---------------------------------------------------------------- daylight
-test('two arenas have daylight, and a sky that was never painted cannot be asked for',()=>{
+test('every arena has daylight, and a sky that was never painted cannot be asked for',()=>{
  ARENAS.forEach((arena,i)=>{
-  const sunny=SUNNY.includes(arena),s={full:true,arena,hour:2,weather:{wet:.4,rain:.6,fog:.3,storm:.5,lightning:.8}};
-  assert.equal(Sky.skies(arena),sunny?3:2,arena);assert.equal(Sky.moods[i].length,sunny?3:2,arena);
-  assert.equal(Sky.hour(s),sunny?2:0,arena);
-  if(sunny){
-   const w=Sky.weather(s,i),m=Sky.mood(i,2);
-   assert.equal(m.day,1);assert.equal(m.name,'Daylight');
-   assert.deepEqual([w.rain,w.storm,w.lightning],[0,0,0],'no rain falls out of a blue sky');
-   assert.ok(w.wet>=.4,'a wet road still looks wet');
-   const flat=Math.hypot(m.key[0],m.key[1])/m.key[2];assert.ok(flat>1&&flat<2.2,'long shadows, not endless ones: '+flat);
-  }else assert.ok(Sky.moods[i].every(m=>!m.day),arena);
+  const s={full:true,arena,hour:2,weather:{wet:.4,rain:.6,fog:.3,storm:.5,lightning:.8}};
+  assert.equal(Sky.skies(arena),3,arena);assert.equal(Sky.moods[i].length,3,arena);
+  assert.equal(Sky.hour(s),2,arena);
+  const w=Sky.weather(s,i),m=Sky.mood(i,2);
+  assert.equal(m.day,1,arena);assert.equal(m.name,'Daylight',arena);
+  assert.deepEqual([w.rain,w.storm,w.lightning],[0,0,0],arena+': no rain falls out of a blue sky');
+  assert.ok(w.wet>=.4,arena+': a wet road still looks wet');
+  const flat=Math.hypot(m.key[0],m.key[1])/m.key[2];assert.ok(flat>1&&flat<2.2,arena+': long shadows, not endless ones: '+flat);
  });
  for(const s of [undefined,{},{hour:2},{arena:'pier',hour:2},{arena:'pier',full:true},{arena:'pier',full:true,hour:3},{arena:'pier',full:true,hour:-1},{arena:'pier',full:true,hour:'x'}])assert.equal(Sky.hour(s),0,JSON.stringify(s));
- assert.equal(Sky.hour({full:true,hour:2}),0,'the mall state has no name and no daylight');
+ assert.equal(Sky.hour({full:true,hour:2}),2,'the mall state has no name, and daylight all the same');
  // The two older skies keep their light: nothing of the sun reaches them.
  for(const pair of Sky.moods)for(const m of pair.slice(0,2))assert.ok(!m.day,m.name);
 });
 
 test('daylight is only a picture, like the other skies',()=>{
- for(const arena of SUNNY){
+ for(const arena of ARENAS){
   const run=hour=>{const s=W.create(0,arena,'classic','full');s.seed=7;if(hour)s.hour=hour;const real=Math.random;let n=1;Math.random=()=>{n=n*16807%2147483647;return n/2147483647;};try{for(let i=0;i<240;i++)W.step(s,{gas:true,fire:i%40===0,steer:i%90<20?1:0},1/60);}finally{Math.random=real;}return s.cars.map(c=>[c.x,c.y,c.a,c.hp]);};
   assert.deepEqual(run(2),run(0),arena);
  }
@@ -35,23 +33,24 @@ test('daylight is only a picture, like the other skies',()=>{
 
 test('with weather rules on, daylight brings a dry one',()=>{
  assert.equal(W.Weather.element('drivein',2),'heat');assert.equal(W.Weather.element('pier',2),'clear');
- for(const arena of SUNNY)assert.equal(W.Weather.ELEMENTS[W.Weather.element(arena,2)].dry,true,arena);
+ const rules={mall:'clear',fossil:'cold',drivein:'heat',ironworks:'heat',suburbs:'heat',pier:'clear',airport:'clear'};
+ for(const arena of ARENAS){assert.equal(W.Weather.element(arena,2),rules[arena],arena);assert.ok(['clear','cold','heat'].includes(rules[arena]),'nothing falls or blows');}
  // What the first two skies bring has not moved.
- assert.deepEqual(['drivein','pier'].flatMap(a=>[W.Weather.element(a),W.Weather.element(a,0),W.Weather.element(a,1)]),['heat','heat','clear','storm','storm','fog']);
- assert.equal(W.Weather.element('mall',2),null);
+ assert.deepEqual(ARENAS.map(a=>[W.Weather.element(a),W.Weather.element(a,0),W.Weather.element(a,1)].join()),['cold,cold,snow','cold,cold,fog','heat,heat,clear','heat,heat,rain','gusts,gusts,clear','storm,storm,fog','clear,clear,dust']);
+ assert.equal(W.Weather.element('mall',3),null);
 });
 
 test('the sky button goes round every sky an arena has and remembers daylight',()=>{
  const q=setup({render:true});q.go();const b=q.id('matchSky'),round=n=>{q.run(`setArena(${n})`);const seen=[];for(let i=0;i<4;i++){seen.push(b.textContent);b.onclick();}return seen;};
- assert.deepEqual(round(0),['Midnight','Snow','Midnight','Snow']);
+ assert.deepEqual(round(0),['Midnight','Snow','Daylight','Midnight']);
  assert.deepEqual(round(2),['Sunset','Stars','Daylight','Sunset']);
  assert.deepEqual(round(5),['Storm','Dawn','Daylight','Storm']);
  q.run('setArena(2);setHour(2)');assert.equal(q.run('state.hour'),2);
  assert.equal(JSON.parse(q.storage.get(PREFS)).skies.drivein,2);
  q.id('start').onclick();q.run('skipIntro()');q.go(3);assert.equal(q.run('state.hour'),2,'into the match');
  const again=setup({render:true,saved:Object.fromEntries(q.storage)});again.go();again.run('setArena(2)');assert.equal(again.id('matchSky').textContent,'Daylight','still there tomorrow');
- // A save that asks for daylight where there is none falls back to the first sky.
- for(const skies of [{mall:2},{fossil:2},{pier:3},{pier:-1},{pier:'2'}]){
+ // A save that asks for a sky that does not exist falls back to the first.
+ for(const skies of [{mall:3},{fossil:9},{pier:3},{pier:-1},{pier:'2'}]){
   const p=setup({render:true,saved:{[PREFS]:JSON.stringify({skies})}});p.go();const at=ARENAS.indexOf(Object.keys(skies)[0]);
   p.run(`setArena(${at})`);assert.equal(p.id('matchSky').textContent,Sky.mood(at,0).name,JSON.stringify(skies));
  }
@@ -65,34 +64,33 @@ test('a race and a replay keep the daylight they were given',()=>{
 });
 
 test('a chapter under daylight plays on when the garage is set to another arena',()=>{
- // The garage stands at the mall, which has two skies. The match is somewhere with three.
+ // The garage stands at the mall under snow. The match is somewhere else, by day.
  const chapters=JSON.parse(setup().run('JSON.stringify(campaign.map(c=>[c.chapter,c.arena]))'));
  let seen=0;
- for(const [chapter,at] of chapters)if(SUNNY.includes(ARENAS[at])){
-  const q=setup({render:true});q.go();q.run("prefs.skies={drivein:2,pier:2};career.story[0]='"+chapter+"';refreshCareer();setArena(0)");
+ for(const [chapter,at] of chapters)if(['drivein','pier'].includes(ARENAS[at])){
+  const q=setup({render:true});q.go();q.run("prefs.skies={mall:1,drivein:2,pier:2};career.story[0]='"+chapter+"';refreshCareer();setArena(0)");
   q.id('campaign').click();q.go();q.run('skipIntro()');q.go(3);
   assert.equal(q.run('state.arena'),ARENAS[at]);assert.equal(q.run('arena'),0);assert.equal(q.run('state.hour'),2,chapter);
   // Thunder reads the sky every frame, and Settings names it.
   q.run('state.weather??={wet:.2,rain:.3,fog:.1,storm:.2,lightning:.5}');q.go(5);
   q.run('refreshMatchRules()');assert.equal(q.id('matchSky').textContent,'Daylight',chapter);seen++;
  }
- assert.ok(seen>=2,'a chapter at each sunny arena');
+ assert.ok(seen>=2,'a chapter at each of the two');
 });
 
-test('Friends rooms can pick daylight where it exists and nowhere else',()=>{
+test('Friends rooms can pick daylight on any full map',()=>{
  const q=setup({render:true});q.go();
  for(const arena of ARENAS){
-  const sunny=SUNNY.includes(arena),cfg=q.run(`JSON.stringify(clampMpSettings({arena:'${arena}',size:'full',grid:4,sky:2,weather:true}))`);
-  assert.equal(JSON.parse(cfg).sky,sunny?2:0,arena);
+  const cfg=q.run(`JSON.stringify(clampMpSettings({arena:'${arena}',size:'full',grid:4,sky:2,weather:true}))`);
+  assert.equal(JSON.parse(cfg).sky,2,arena);
   const s=q.run(`buildMpBoard({arena:'${arena}',size:'full',grid:4,sky:'2'},[{seatId:0,name:'A',car:0},{seatId:1,name:'B',car:1}],7,8).s`);
-  assert.equal(s.hour||0,sunny?2:0,arena);
+  assert.equal(s.hour,2,arena);
  }
  assert.equal(JSON.parse(q.run("JSON.stringify(clampMpSettings({arena:'pier',size:'compact',sky:2}))")).sky,0,'compact maps are indoors');
- // The third line in the list comes and goes with the arena.
  q.id('roomSize').value='full';
- for(const [arena,hidden,value] of [['pier',false,'2'],['mall',true,'0'],['drivein',false,'2']]){
+ for(const arena of ARENAS){
   q.id('roomArena').value=arena;q.id('roomSky').value='2';q.run('clampRoomGrid()');
-  assert.equal(q.id('roomSkyThird').hidden,hidden,arena);assert.equal(q.id('roomSky').value,value,arena);
+  assert.equal(q.id('roomSkyThird').hidden,false,arena);assert.equal(q.id('roomSkyThird').textContent,'Daylight',arena);assert.equal(q.id('roomSky').value,'2',arena);
  }
  assert.match(source('index.html'),/<option value="2" id="roomSkyThird" hidden disabled>/);
 });

@@ -28,6 +28,8 @@ uniform vec3 day; // 1 while the sun is up, and how far a shadow falls each way 
 uniform sampler2D grain;
 // Clean daylight lets you see further before the air closes in.
 float airy(float fog){return mix(fog,fog*fog,day.x);}
+// Paint mixed to show up at night is too white for the sun. Hold back the palest.
+vec3 sunlit(vec3 c){return c*(1.-.40*day.x*smoothstep(.36,.90,dot(c,vec3(.30,.59,.11))));}
 // The street behind the turntable keeps its colours but gives up the stage.
 float houseLights(vec2 p){return studio>0.?mix(1.,mix(1.,.66,smoothstep(74.,250.,distance(p,car[0].xy))),studio):1.;}
 // Bring strong light down as one colour. Squeezing red, green and blue on their
@@ -246,12 +248,13 @@ void main(){}
 // Plain colors of each venue's ground: road, verge, bare earth, steep rock and
 // paving. The hills and their reflections share them.
 const inks=`
-// The Drive-In's asphalt is rosy because its sunset is. By day it is only sun-bleached.
-vec3 roadInk(){if(day.x>0.)return venue==2?vec3(.196,.180,.176):vec3(.158,.158,.166);return venue==0?vec3(.150,.140,.190):venue==1?vec3(.112,.160,.196):venue==3?vec3(.142,.118,.118):venue==6?vec3(.128,.136,.158):venue==4?vec3(.118,.128,.166):venue==5?vec3(.135,.125,.158):vec3(.235,.148,.172);}
-vec3 vergeInk(){return venue==0?vec3(.118,.104,.158):venue==1?vec3(.096,.190,.150):venue==3?vec3(.185,.120,.098):venue==6?vec3(.128,.158,.108):venue==4?vec3(.088,.150,.118):venue==5?vec3(.176,.142,.153):vec3(.330,.176,.130);}
+// These are mixed for lamps and moonlight. By day asphalt is only sun-bleached,
+// grass is a warmer green, and the mall's paving loses most of its violet.
+vec3 roadInk(){if(day.x>0.)return venue==2?vec3(.196,.180,.176):venue==3?vec3(.146,.141,.140):vec3(.158,.158,.166);return venue==0?vec3(.150,.140,.190):venue==1?vec3(.112,.160,.196):venue==3?vec3(.142,.118,.118):venue==6?vec3(.128,.136,.158):venue==4?vec3(.118,.128,.166):venue==5?vec3(.135,.125,.158):vec3(.235,.148,.172);}
+vec3 vergeInk(){if(day.x>0.){if(venue==0)return vec3(.146,.138,.160);if(venue==1)return vec3(.122,.172,.084);if(venue==4)return vec3(.108,.164,.078);}return venue==0?vec3(.118,.104,.158):venue==1?vec3(.096,.190,.150):venue==3?vec3(.185,.120,.098):venue==6?vec3(.128,.158,.108):venue==4?vec3(.088,.150,.118):venue==5?vec3(.176,.142,.153):vec3(.330,.176,.130);}
 vec3 earthInk(){return venue==1?vec3(.225,.205,.165):venue==2?vec3(.40,.235,.17):venue==3?vec3(.125,.088,.078):venue==4?vec3(.165,.150,.135):venue==6?vec3(.190,.165,.125):vec3(.16,.14,.15);}
 vec3 rockInk(){return venue==2?vec3(.455,.235,.165):venue==3?vec3(.172,.128,.120):venue==4?vec3(.215,.210,.222):vec3(.262,.250,.232);}
-vec3 slabInk(){return venue==0?vec3(.232,.205,.268):venue==1?vec3(.225,.235,.212):venue==2?vec3(.420,.285,.235):venue==3?vec3(.255,.190,.168):venue==4?vec3(.245,.252,.285):venue==6?vec3(.262,.258,.252):vec3(.238,.226,.250);}
+vec3 slabInk(){if(day.x>0.&&venue==0)return vec3(.248,.236,.262);return venue==0?vec3(.232,.205,.268):venue==1?vec3(.225,.235,.212):venue==2?vec3(.420,.285,.235):venue==3?vec3(.255,.190,.168):venue==4?vec3(.245,.252,.285):venue==6?vec3(.262,.258,.252):vec3(.238,.226,.250);}
 `;
 const skyline=inks+root.LCRSky.air+lightSpace+`
 uniform vec3 keyCol,skyFill,groundTint,warmCol,sheenCol;
@@ -470,7 +473,7 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  vec3 color=mix(base*(.76+.24*sun)*(1.-dim*.58),reflected,gloss);
  vec3 key=keyWay();
  vec3 bump=normalize(vec3(slope*(1.3-.75*day.x)${hill?'-lean*1.5':''},1.));
- ${hill?'// Turned to the sky or away from it, so a bank reads at night.\n float turned=dot(lean,-normalize(key.xy+1e-4));color*=clamp(1.+turned*(turned<0.?.72:1.35),.68,1.65);':''}
+ ${hill?'// Turned to the sky or away from it, so a bank reads at night.\n float turned=dot(lean,-normalize(key.xy+1e-4));color*=clamp(1.+turned*(turned<0.?.72:1.35-.65*day.x),.68,1.65);':''}
  color+=base*keyTint()*max(0.,dot(bump,key))*.62*sun*(1.-dim*.78);
  float relief=clamp(1.+dot(slope,vec2(.6,-.5)),.55,1.6);
  vec4 glow,beam;
@@ -820,7 +823,8 @@ void main(){
    bool turned=layer==9;
    if(layer>7)layer=6;
    float mottling=noiseAt(plane*.094);
-   vec3 base=col,bump=n;
+   // Paint on the road stays white.
+   vec3 base=n.z>.9?col:sunlit(col),bump=n;
    float grime=.82+.12*mottling+(layer<0||fine==0.?.14*noiseAt(plane*.87):.07);
    if(layer>=0){
     vec4 skin=wallAt(turned?plane.yx:plane,layer);
@@ -841,13 +845,17 @@ void main(){
       vec2 rim=(.5-abs(fract(q)-.5))*34.;
       float near=clamp(1.25-rangeXY/950.,0.,1.);
       vec3 slab=vec3(.345,.355,.40)*(1.+(noiseAt(floor(q)*3.7+.5)-.5)*.3*near)*(1.-.5*near*(1.-smoothstep(.45,.9+rangeXY*.0024,min(rim.x,rim.y))));
-      base=mix(mix(mix(vec3(.150,.262,.190),vec3(.215,.205,.175),smoothstep(.2,.6,plot.b+.4*(mottling-.5))),slab,pave),base,lane);
+      base=mix(mix(mix(day.x>0.?vec3(.170,.250,.112):vec3(.150,.262,.190),vec3(.215,.205,.175),smoothstep(.2,.6,plot.b+.4*(mottling-.5))),slab,pave),base,lane);
      }
     }
     base*=.30+1.40*skin.a;
    }
    // Raised asphalt fades in the sun like the road it joins.
-   if(day.x>0.&&(terrace||layer==0))base=mix(base,dot(base,vec3(.30,.59,.11))*vec3(1.05,1.,.95),.82*day.x);
+   // Raised grass takes the same warm green as the ground at its foot.
+   if(day.x>0.&&(terrace||layer==0||layer==7)){
+    float grass=smoothstep(1.05,1.25,base.g/max(max(base.r,base.b),.001));
+    base=mix(mix(base,dot(base,vec3(.30,.59,.11))*vec3(1.05,1.,.95),layer==7?0.:.82*day.x),vec3(max(base.r,base.g*.69),base.g,min(base.b,base.g*.48)),grass);
+   }
    // Snow settles on roofs, kerbs and ledges. Paint on the road stays clear.
    if(snow>0.&&n.z>.5&&(terrace||world.z>1.2)){
     float cap=snow*smoothstep(.55,.86,n.z)*(terrace||layer==0||layer==6?smoothstep(.44,.66,mottling*.5+.5*noiseAt(plane*.031))*.72:.62+.34*smoothstep(.25,.55,mottling));
@@ -1736,6 +1744,9 @@ void main(){
   }
  }
  vec3 base=mix(c.rgb,c.rgb*tint.rgb,coat),n=normalize(normal),viewDir=normalize(eye-world);
+ base=sunlit(base);
+ // Leaves are painted blue-green for the night.
+ if(day.x>0.&&finishKind>2.5)base*=vec3(1.16,1.,.70);
  // Grass is darkest where it meets the soil, so a clump sits in the ground.
  if(finishKind==3.)base*=mix(.30,1.18,smoothstep(0.,11.,rise));
  if(finishKind==2.){

@@ -20,7 +20,7 @@ const ELEMENTS={
  dust:{name:'Dust storm',rule:'Dust storm. Rivals lose you at a distance, and gusts shove every car.',call:'DUST STORM. IT HIDES YOU TOO',sight:480,gust:.85,brief:'Dust hides cars. Gusts.'}
 };
 // The skies of each arena, in the order they are offered.
-const SKIES={mall:['cold','snow'],fossil:['cold','fog'],drivein:['heat','clear','heat'],ironworks:['heat','rain'],suburbs:['gusts','clear'],pier:['storm','fog','clear'],airport:['clear','dust']};
+const SKIES={mall:['cold','snow','clear'],fossil:['cold','fog','cold'],drivein:['heat','clear','heat'],ironworks:['heat','rain','heat'],suburbs:['gusts','clear','heat'],pier:['storm','fog','clear'],airport:['clear','dust','clear']};
 const CALM=Object.freeze({});
 const element=(arena,sky)=>SKIES[arena]?.[sky||0]||null;
 const rules=s=>ELEMENTS[s.element]||CALM;

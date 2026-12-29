@@ -10,7 +10,7 @@ const plain=v=>JSON.parse(JSON.stringify(v));
 const gl=source('roadgl.js');
 
 // ------------------------------------------------------------------- skies
-test('the six skies everybody knows keep their numbers, all seven arenas have a second one, and two have daylight',()=>{
+test('the six skies everybody knows keep their numbers, and all seven arenas have a second one and daylight',()=>{
  assert.equal(Sky.moods.length,7);assert.equal(Sky.paint.length,3);
  // Air, key direction, key colour and grade of the first sky, as Build 92 drew them.
  const was=[
@@ -24,8 +24,8 @@ test('the six skies everybody knows keep their numbers, all seven arenas have a 
  ];
  const names=new Set();
  Sky.moods.forEach((pair,i)=>{
-  // Build 104 gave the Drive-In and the Pier a third sky, daylight.
-  assert.equal(pair.length,i===2||i===5?3:2);
+  // Builds 104 and 105 gave every arena a third sky, daylight.
+  assert.equal(pair.length,3);
   const m=pair[0];if(was[i])assert.deepEqual(plain([m.air,m.key,m.tint,m.look]),was[i],m.name);
   assert.deepEqual(plain([m.snow,m.weather??null]),[0,null],m.name+' leaves the weather alone');
   if(was[i]&&i!==3)assert.deepEqual(plain([m.fill,m.ground]),[[1,1,1],[1,1,1]],m.name+' leaves the ground alone');
@@ -79,7 +79,7 @@ test('sprints, races, convoys and the replay stay under the chosen sky',()=>{
 });
 
 test('a damaged save cannot pick a sky that does not exist',()=>{
- for(const skies of [null,7,'x',[],{mall:2},{mall:'1'},{nowhere:1}]){
+ for(const skies of [null,7,'x',[],{mall:3},{mall:'1'},{nowhere:1}]){
   const q=setup({render:true,saved:{[PREFS]:JSON.stringify({skies})}});q.go();
   assert.equal(q.id('matchSky').textContent,'Midnight',JSON.stringify(skies));assert.equal(q.run('state.hour'),undefined);
  }
