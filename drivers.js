@@ -71,7 +71,7 @@ const cast=[
 ];
 function create($,garage,career,pick,save){
  const files=$('driverFiles'),tiles=$('fileTiles'),list=$('rivalGrid'),count=Math.min(cast.length,garage.length);
- let invite,preview=null,at=0,chapter=0,player=0,until=0,roll=false,lastRadio=-10,bulletin=false;
+ let invite,preview=null,at=0,chapter=0,player=0,until=0,roll=false,lastRadio=-10,ticked=0,bulletin=false;
  const wins=i=>career.driverWins[i]||0;
  const alt=i=>wins(i)>0&&career.driverOutfits[i]===1;
  function portrait(el,i,second=alt(i)){
@@ -242,11 +242,14 @@ function create($,garage,career,pick,save){
  function endBulletin(){
   if(bulletin){until=0;bulletin=false;$('driverCall').hidden=true;}
  }
- function tick(s,driving,intro,finale){
+ function tick(s,driving,intro,finale,busy){
   if(!s.matchRules)return;
+  // A line that waits for a notice still gets its full time.
+  const step=Math.max(0,s.time-ticked);ticked=s.time;
+  if(busy&&s.time<until&&s.time<lastRadio+4)until+=step;
   if(driving||s.time>=3||finale)roll=false;
   if(list.hidden!==(!roll||!!intro))list.hidden=!roll||!!intro;
-  const hide=!!(intro||s.time>=until||!bulletin&&(finale||s.cars[0].backAt)||bulletin&&!career.signal?.tuned);
+  const hide=!!(busy||intro||s.time>=until||!bulletin&&(finale||s.cars[0].backAt)||bulletin&&!career.signal?.tuned);
   if($('driverCall').hidden!==hide)$('driverCall').hidden=hide;
  }
  function finish(i){

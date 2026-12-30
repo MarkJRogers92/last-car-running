@@ -10,7 +10,7 @@ const clips=window.LCRHighlight?.create($,audio);
 const keys=new Set(),mouse=new Set(),held=new Map(),touch=$('touch'),garage=$('garage'),desc=document.createElement('p');
 desc.id='carDesc';garage.after(desc);
 const limit=(x,a,b)=>Math.max(a,Math.min(b,x));
-const BUILD_NUM=Number(($('buildLabel')?.textContent||'').match(/\d+/)?.[0]||110);
+const BUILD_NUM=Number(($('buildLabel')?.textContent||'').match(/\d+/)?.[0]||111);
 const MP_NAME_KEY='lcr_mp_name',MP_ROOM_KEY='lcr_mp_room',MP_CODE_RE=/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/,MP_BUF_CAP=64;
 const mpTokenKey=code=>'lcr_mp_token_'+String(code||'').toUpperCase();
 const mp={
@@ -373,11 +373,14 @@ function nextUnlock(record){
  for(const [kind,items] of Object.entries(LOOKS))for(const q of items){
   if(!q.feat)continue;
   const feat=feats[q.feat],have=feat.have(record),ratio=have/q.goal;
-  if(!(ratio<1)||best&&ratio<=best.ratio)continue;
+  // A score starts from nothing every match, so a low best is no progress.
+  // On a tie the first look in the list wins, and that is the easiest one.
+  const near=q.feat==='score'&&ratio<.5?0:ratio;
+  if(!(ratio<1)||best&&near<=best.near)continue;
   const left=q.goal-have;
   const task=q.feat==='wrecks'?'Wreck '+left+' more '+(left===1?'rival':'rivals'):
    q.feat==='crown'?'Win '+left+' more crown '+(left===1?'bounty':'bounties'):feat.text(q.goal).replace(' · ',' — ');
-  best={name:lookName(q,kind),have,goal:q.goal,ratio,task};
+  best={name:lookName(q,kind),have,goal:q.goal,ratio,near,task};
  }
  return best;
 }
@@ -536,7 +539,7 @@ const PREFS_KEY='lcr-prefs-v31',skillNames=['easy','normal','hard'];
 const mutKeys=['mayhem','glass','heavy','blackout','bumper','lowgrav','vampire','hardcore'];
 const mutButtons=[['mutMayhem','mayhem','Mayhem'],['mutGlass','glass','Glass'],['mutHeavy','heavy','Heavy'],['mutBlackout','blackout','Blackout'],['mutBumper','bumper','Bumper'],['mutLowgrav','lowgrav','Gravity'],['mutVampire','vampire','Vampire'],['mutHardcore','hardcore','Hardcore']];
 const gridSizes=[4,6,8,10,12];
-let prefs={volume:{music:100,effects:100,voices:100},look:{on:false,speed:50},highBeam:false,grid:6,returns:0,bounties:true,elements:false,skill:'normal',sound:null,music:null,energyHud:'essential',camera:'chase',mirror:false,shake:true,fx:'full',steer:'buttons',sprintDir:'forward',sprintGhost:'best',sprintHazards:false,mutators:{mayhem:false,glass:false,heavy:false,blackout:false,bumper:false,lowgrav:false,vampire:false,hardcore:false}},audioRestored=false,settingsReturn='garage',overlayAt=0;
+let prefs={volume:{music:100,effects:100,voices:100},look:{on:false,speed:50},highBeam:false,grid:6,returns:null,bounties:true,elements:false,skill:'normal',sound:null,music:null,energyHud:'essential',camera:'chase',mirror:false,shake:true,fx:'full',steer:'buttons',sprintDir:'forward',sprintGhost:'best',sprintHazards:false,mutators:{mayhem:false,glass:false,heavy:false,blackout:false,bumper:false,lowgrav:false,vampire:false,hardcore:false}},audioRestored=false,settingsReturn='garage',overlayAt=0;
 const fmTracks=window.LCRAudio?.station||[];
 const padLock=new Set();
 try{
@@ -548,7 +551,7 @@ try{
   for(const k in prefs.volume)if(Number.isInteger(d.volume?.[k])&&d.volume[k]>=0&&d.volume[k]<=100)prefs.volume[k]=d.volume[k];
   if(d.look?.on===true)prefs.look.on=true;
   if(Number.isInteger(d.look?.speed)&&d.look.speed>=10&&d.look.speed<=100)prefs.look.speed=d.look.speed;
-  if(d.returns===2)prefs.returns=2;
+  if(d.returns===2||d.returns===0)prefs.returns=d.returns;
   if(d.bounties===false)prefs.bounties=false;
   if(skillNames.includes(d.skill))prefs.skill=d.skill;
   if(typeof d.sound==='boolean')prefs.sound=d.sound;
@@ -576,6 +579,10 @@ function syncSteerMode(){
  if($('steerRight'))$('steerRight').hidden=padMode;
  if($('steerPad'))$('steerPad').hidden=!padMode;
 }
+// Until a driver has won, they get three lives against rivals with one. Picking
+// a rule in the garage settles it, and so does a save that already has one.
+const hasWon=()=>career.driverWins.some(Boolean)||career.clearedCars.length>0||career.mutWins>0||Object.values(career.arenaRanks).some(r=>r==='S'||r==='A');
+const rookie=()=>prefs.returns===null&&!hasWon();
 function savePrefs(){try{window.localStorage?.setItem(PREFS_KEY,JSON.stringify(prefs));}catch(_){}}
 // Every move with a key of its own: its name, the keys the rest of this file
 // listens for, and any second key it starts with. Only keyOf() knows what the
@@ -670,7 +677,8 @@ function refreshSettings(){
 function refreshMatchRules(){
  const editable=isGarageEditable();
  const count=editable?(full&&!rivalMatch?prefs.grid:4):state.cars.length;
- const extra=editable?!rivalMatch&&prefs.returns===2:!!state.matchRules?.returns;
+ const eased=editable?!rivalMatch&&rookie():!!state.matchRules?.rookie;
+ const extra=!eased&&(editable?!rivalMatch&&prefs.returns===2:!!state.matchRules?.returns);
  const toggle=$('bountyToggle');
  if(toggle){
   const on=editable?!rivalMatch&&prefs.bounties:!!state.matchRules?.bounties;
@@ -685,7 +693,7 @@ function refreshMatchRules(){
   hudAttr(b,'aria-label','Weather that matters: '+(windy?'on. '+skyRule.rule:'off'));
  }
  hudText('weatherRule',(windy?'':'Off. With it on, this sky brings: ')+skyRule.rule+' For Start match, Onslaught and Explore.');
- const description=({4:'Four',6:'Six',8:'Eight',10:'Ten',12:'Twelve'}[count]||count)+' cars, '+(extra?'two respawns':'one life')+' each. '+(windy?skyRule.brief:'Last one running wins.');
+ const description=({4:'Four',6:'Six',8:'Eight',10:'Ten',12:'Twelve'}[count]||count)+' cars, '+(eased?'one life each and three for you. ':(extra?'two respawns':'one life')+' each. ')+(windy?skyRule.brief:'Last one running wins.');
  for(const id of ['matchBrief','signBrief'])hudText(id,description);
  if(Night)hudAttr($('start'),'data-night',String(!rivalMatch));
  for(const id of ['matchCars','gridToggle']){
@@ -705,8 +713,8 @@ function refreshMatchRules(){
  for(const id of ['matchLives','returnToggle']){
   if(!$(id))continue;
   $(id).disabled=!isGarageEditable()||rivalMatch;
-  hudText(id,id==='returnToggle'?(extra?'2':'Off'):(extra?'2 respawns':'1 life'));
-  hudAttr($(id),'aria-pressed',String(extra));
+  hudText(id,id==='returnToggle'?(eased?'Only you':extra?'2':'Off'):(eased?'3 lives':extra?'2 respawns':'1 life'));
+  hudAttr($(id),'aria-pressed',String(eased||extra));
  }
 }
 if($('bountyToggle'))$('bountyToggle').onclick=()=>{
@@ -720,7 +728,7 @@ for(const id of ['matchWeather','weatherToggle'])if($(id))$(id).onclick=()=>{
 function changeMatchRules(grid,all=false){
  if(!isGarageEditable()||rivalMatch||grid&&!full)return;
  if(grid)prefs.grid=all?gridSizes[(gridSizes.indexOf(prefs.grid)+1)%gridSizes.length]:prefs.grid===4?6:4;
- else prefs.returns=prefs.returns?0:2;
+ else prefs.returns=prefs.returns===2?0:prefs.returns===0&&!hasWon()?null:2;
  savePrefs();refreshMatchRules();
 }
 for(const id of ['matchCars','gridToggle'])if($(id))$(id).onclick=()=>changeMatchRules(true,id==='gridToggle');
@@ -932,7 +940,9 @@ function newBoard(racing=false,exploring=false,onslaught=false,fuse=false){
  if(!exploring)s.skill=activeDaily?.skill??prefs.skill;
  applyLook(s);
  if(single){
-  W.setupMatch(s,prefs.grid,prefs.returns,prefs.bounties,career.rivals,career.rematches[id],Signal?.guest(career.signal,choice));
+  const eased=rookie();
+  W.setupMatch(s,prefs.grid,eased?2:prefs.returns||0,prefs.bounties,career.rivals,career.rematches[id],Signal?.guest(career.signal,choice));
+  if(eased){s.matchRules.rookie=true;for(const c of s.cars)if(c.id)c.returns=0;}
   if(Signal){
    Signal.begin(s,career.signal,round);
    Signal.elevate(s,(s,x,y)=>s.hills?.length?window.LCRArenas.terrainAt(s,x,y).z:0);
@@ -1098,14 +1108,28 @@ const radio=$('radio'),tell=$('tell'),arsenal=$('arsenal'),toastEl=$('toast'),he
 const tactics=$('tactics'),killfeed=$('killfeed'),kfSlots=[$('kf0'),$('kf1'),$('kf2')];
 let feed=[],shake=0,hitStop=0,tapFreeze=false,tapShield=false,tapMine=false,tapHop=false,tapRear=false,lastKoTime=-99,streak=0;
 function pushFeed(text,tone='ko',seconds=3.8){
- feed.unshift({text,tone,until:state.time+seconds});
+ feed.unshift({text,tone,at:state.time,until:state.time+seconds});
  if(feed.length>2)feed.length=2;
  renderFeed();
+}
+// In a solo match one message shows at a time: a notice to the driver, then a
+// voice on the radio, then the news. Whatever waits keeps its time on screen.
+// Warnings never wait, and the objective stays up once it is there.
+const solo=()=>mode==='playing'&&!mp.active&&!!state.matchRules;
+const noticed=()=>solo()&&state.time<=toastUntil&&!!$('toast').textContent;
+const voiced=()=>solo()&&!!drivers&&!$('driverCall').hidden;
+let turnAt=0;
+function takeTurns(){
+ const step=Math.max(0,state.time-turnAt);turnAt=state.time;
+ if(!feed.length)return;
+ const wait=noticed()||voiced();
+ if(wait)for(const e of feed)if(state.time<e.at+12)e.until+=step;
+ if(killfeed&&killfeed.hidden!==wait)renderFeed();
 }
 function renderFeed(){
  if(!killfeed)return;
  feed=feed.filter(e=>e.until>state.time);
- killfeed.hidden=mode!=='playing'&&!watching()||!feed.length;
+ killfeed.hidden=mode!=='playing'&&!watching()||!feed.length||noticed()||voiced();
  for(let i=0;i<3;i++){
   const el=kfSlots[i];if(!el)continue;
   const item=i<2?feed[i]:null;el.hidden=!item;
@@ -2645,7 +2669,7 @@ function start(explore=false,onslaught=false,daily=null,rush=false,sprint=false,
  restoreAudio();audio?.effect?.('signPress');
  fmRemaining=3;
  tell.textContent='';$('toast').textContent='';protectedUntil=0;toastUntil=0;match=blankMatch();impact={out:null,in:null};incomingSectors.length=0;flashes=[];clearTape();if(state.night)jury=Night.judge();feed=[];shake=0;lastKoTime=-99;streak=0;renderFeed();cx=state.cars[0].x;cy=state.cars[0].y;holdUntil=stillLoading()?last+60000:0;nameLoading();show('playing');clearInput();$('view').focus();if(lesson)openStep(0);else if(state.eventId)meetReady();
- else if(!intro&&!sprint&&!fuse)toast(rush?'BOSS RUSH. THE WARDEN':state.daily?'DAILY RUN. NORMAL RIVALS, FULL MAP':state.onslaught?'ONSLAUGHT. SURVIVE THE WAVES':state.explore?'FREE DRIVE. OPEN THE MAP TO MAKE A RUN':'LAST CAR RUNNING WINS',2.8);
+ else if(!intro&&!sprint&&!fuse)toast(rush?'BOSS RUSH. THE WARDEN':state.daily?'DAILY RUN. NORMAL RIVALS, FULL MAP':state.onslaught?'ONSLAUGHT. SURVIVE THE WAVES':state.explore?'FREE DRIVE. OPEN THE MAP TO MAKE A RUN':(state.matchRules?.rookie?'THREE LIVES. ':'')+'LAST CAR RUNNING WINS',2.8);
  if(skyRule){pushFeed(skyRule.name.toUpperCase()+' • '+skyRule.brief.slice(0,-1).toUpperCase(),'warn',9);if(!intro)toast(skyRule.call,3.4);}
  if(state.night)audio?.warmNight?.(['engine'+choice,'fx-camera','fx-head','fx-side','fx-wall','fx-glass','fx-'+arenaMeta().id,'vo-pa7']);
  if(!holdUntil)greet();
@@ -2980,7 +3004,9 @@ function result(which){
  career.mastery[choice]=Math.min(m.goal,old+(match.mastery||0));
  const progress=career.mastery[choice]>old&&career.mastery[choice]<m.goal?m.name+' mastery '+career.mastery[choice]+'/'+m.goal+'.':'';
  if(state.rush)career.rushBest=Math.max(career.rushBest,won?3:state.wave-1);
- const bestWave=state.onslaught&&!state.rush&&state.wave>career.bestWave,bestScore=Math.round(match.score)>career.bestScore;
+ // The first best score takes a wreck or a win. Jump points in a lost match
+ // are nothing to beat, and they would end the gentle opening too soon.
+ const bestWave=state.onslaught&&!state.rush&&state.wave>career.bestWave,bestScore=Math.round(match.score)>career.bestScore&&!!(career.bestScore||career.totalWrecks||won);
  if(bestWave)career.bestWave=state.wave;
  if(bestScore)career.bestScore=Math.round(match.score);
  if(state.daily){
@@ -3032,7 +3058,7 @@ function result(which){
  $('endText').textContent=text;
  const radioWin=state.broadcast?.winner;
  const radioNote=radioWin!=null?(radioWin===0?'You took 87.3 FM.':carLabel(radioWin)+' took 87.3 FM.'):'';
- const note=[stored?kept:kept&&'Storage is unavailable. Your place lasts until you reload.',grudgeNote,progress,signature,radioNote,bestWave?'★ New best wave.':'',bestScore?'★ New best score.':'',unlockNote(had),won||draw?'':lossNote()].filter(Boolean).join(' ');
+ const note=[stored?kept:kept&&'Storage is unavailable. Your place lasts until you reload.',grudgeNote,progress,signature,radioNote,bestWave?'★ New best wave.':'',bestScore?'★ New best score.':'',won&&state.matchRules?.rookie?'That was your first win, so you get one life from now on.':'',unlockNote(had),won||draw?'':lossNote()].filter(Boolean).join(' ');
  if($('endNote')){$('endNote').textContent=note;$('endNote').hidden=!note;}
  if(stage)runButtons(stage);
  else{$('again').textContent='Run it back';$('back').textContent='Garage';}
@@ -3174,7 +3200,7 @@ if($('photoTools')){
 }
 function matchFormat(){
  const q=state.matchRules;
- return q.count+' cars, '+(q.returns?'two respawns':'one life')+' each';
+ return q.count+' cars, '+(q.rookie?'one life each and three for you':(q.returns?'two respawns':'one life')+' each');
 }
 function pause(){if(photoOn){togglePhoto(false);return;}if(mode==='map'){toggleMap();return;}if(mode==='settings'){if(keysOpen)openKeys(false);else toggleSettings(false);return;}if(mode==='help'){toggleHelp();return;}if(mp.active&&!mp.ended&&mode==='playing'){mp.paused=!mp.paused;if(mp.paused){$('endTag').textContent=arenaMeta().name.toUpperCase()+' / PAUSE';$('endTitle').textContent='Pit Stop';$('endText').textContent='The match continues while this menu is open.';showLine();$('back').textContent='Leave room';$('again').textContent='Resume match';if($('standings'))$('standings').hidden=true;if($('runAgain'))$('runAgain').hidden=false;show('playing');clearInput();overlayAt=0;$('again').focus();}else{show('playing');lockHeldPad(activePad);$('view').focus();}dirty=true;return;}if(mode==='paused'){if(inventoryOpen){closeInventory();return;}lockHeldPad(activePad);show('playing');$('view').focus();return;}if(mode!=='playing')return;const isCamp=runList===campaign;$('endTag').textContent=arenaMeta().name.toUpperCase()+' / PAUSE';$('endTitle').textContent='Pit Stop';$('endText').textContent=state.eventId?eventPause():state.fuse?'Pass the charge by contact. You have unlimited boost while carrying it. Stay clear at zero.':state.sprint?sprintPause():lesson?'The lesson is paused. Leave any time and restart it from the garage.':state.explore?'You’ve visited '+visited.size+' of '+state.districts.length+' districts. Open the map to plan your next route.':state.rush?'Boss Rush · '+state.wave+' of 3 · '+W.BOSSES[state.cars[1].bossKind].name:bout<0?(state.matchRules?matchFormat()+'. Last one running wins.':'The match is paused.'):(isCamp?'Chapter '+(bout+1)+' of '+campaign.length+'. Leave now and you '+(storyAt()===bout?'start this chapter again.':'continue from chapter '+(storyAt()+1)+'.'):'Bout '+(bout+1)+' of '+activeRun().length+'. Returning to the garage ends this run.');if($('endNote')){$('endNote').hidden=!state.perks;if(state.perks)$('endNote').textContent='Upgrades: '+perkSummary();}$('back').textContent=bout<0||isCamp?'Garage':'Leave circuit';$('again').textContent=state.explore?'Keep driving':'Resume match';show('paused');clearInput();overlayAt=0;$('again').focus();}
 $('start').onclick=()=>start();
@@ -3665,7 +3691,7 @@ function coverNotice(e){
  const p=viewCar();
  if(!p||Math.hypot(p.x-e.x,p.y-e.y)>390)return;
  const prop=state.props.find(q=>q.broken&&q.x+q.w/2===e.x&&q.y+q.h/2===e.y);
- if(prop)toast(coverName(prop)+' DOWN. DEBRIS',1.2,true);
+ if(prop&&!voiced())toast(coverName(prop)+' DOWN. DEBRIS',1.2,true);
 }
 const EMPTY_SET=new Set();
 const control=new Set(['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d',' ','shift','x','e','q','f','r','g','j','b','z','escape','p']);
@@ -5035,7 +5061,7 @@ function battleHud(){
   kind='find';label='FIND THE FIGHT';value=locate(action);frac=0;
   line=action===state.drop?'SUPPLY DROP':W.BOSSES[action.bossKind]?.name.toUpperCase()||carLabel(action.id);
  }
- box.hidden=false;hudAttr(box,'data-kind',kind);
+ box.hidden=box.hidden&&kind!=='return'&&kind!=='duel'&&noticed();hudAttr(box,'data-kind',kind);
  hudText('battleLabel',label);hudText('battleValue',value);hudText('battleLine',line);
  const level=Math.round(frac*100)+'%';
  if(level!==battleLevel)$('battleBar').style.setProperty('--level',battleLevel=level);
@@ -5378,7 +5404,8 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
    battleHud();
    if(state.night)nightTalk();
    tickStation();
-   drivers?.tick(state,actions.gas||actions.steer||actions.fire||actions.special||actions.boost,intro,finale);
+   drivers?.tick(state,actions.gas||actions.steer||actions.fire||actions.special||actions.boost,intro,finale,noticed());
+   takeTurns();
   }else battleHud();
   songCard(dt);
  }

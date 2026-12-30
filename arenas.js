@@ -497,7 +497,9 @@ function pier({wall,marker,road,landmark,shortcut,bridge,supply,caches,barrels,p
  setpiece(1080,850,'arcBurst','MIDWAY GENERATOR','cloak');
  start([-1935,465,0],[-250,465,Math.PI],[3180,-1450,Math.PI],[1700,2490,-1.57]);
  start([4020,465,Math.PI],[1600,465,0],[-1300,-1450,0],[3450,2210,1.57]);
- start([-1300,2400,-1.57],[-1300,1210,1.57],[3340,2640,Math.PI],[1700,-1450,0]);
+ // Only one car starts on the west pier. A second one there met it head-on, and
+ // the deck is so narrow that somebody was in the sea within four seconds.
+ start([-1300,2400,-1.57],[-1100,-550,0],[3340,2640,Math.PI],[1700,-1450,0]);
 }
 // Redeye Airport. Everything north of the terminal is for passengers, and all
 // that lies south of it belongs to the planes.
