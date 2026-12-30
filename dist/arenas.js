@@ -826,13 +826,20 @@ function landSlope(q,f,x,y){
  const u=(x-q.x)/q.cell,v=(y-q.y)/q.cell,i=Math.min(q.nx-2,Math.floor(u)),j=Math.min(q.ny-2,Math.floor(v)),a=u-i,b=v-j,k=j*q.nx+i;
  return (f[k]*(1-a)+f[k+1]*a)*(1-b)+(f[k+q.nx]*(1-a)+f[k+q.nx+1]*a)*b;
 }
-function terrainAt(s,x,y){
- if(!s.hills?.length)return {z:0,gx:0,gy:0,hill:null};
+// Collision checks need the height many times per step. Only the suspension
+// needs the slope and the hill record.
+function terrainAt(s,x,y){return sampleGround(s,x,y,true);}
+function groundZ(s,x,y){return sampleGround(s,x,y,false);}
+function sampleGround(s,x,y,full){
+ if(!s.hills?.length)return full?{z:0,gx:0,gy:0,hill:null}:0;
  let bestZ=0,bestGx=0,bestGy=0,bestHill=null;
  for(const h of s.hills){
   if(x<h.x||x>h.x+h.w||y<h.y||y>h.y+h.h)continue;
   let z=0,gx=0,gy=0;
-  if(h.kind==='land'){z=landHeight(h.land,x,y);gx=landSlope(h.land,h.land.gx,x,y);gy=landSlope(h.land,h.land.gy,x,y);}
+  if(h.kind==='land'){
+   z=landHeight(h.land,x,y);
+   if(full){gx=landSlope(h.land,h.land.gx,x,y);gy=landSlope(h.land,h.land.gy,x,y);}
+  }
   else if(h.kind==='plateau'){z=h.z;}
   else if(h.kind==='slope'){
    const t=clamp(h.axis==='x'?(x-h.x)/h.w:(y-h.y)/h.h,0,1);
@@ -844,7 +851,7 @@ function terrainAt(s,x,y){
    bestZ=z;bestGx=gx;bestGy=gy;bestHill=h;
   }
  }
- return {z:bestZ,gx:bestGx,gy:bestGy,hill:bestHill};
+ return full?{z:bestZ,gx:bestGx,gy:bestGy,hill:bestHill}:bestZ;
 }
 function roadHeight(s,c,ox,oy,dt=1/60){
  if(c.flight)return;
@@ -944,12 +951,12 @@ function rideLand(s,c,prev,curr,dt){
 function crest(s,x,y,z,u,v,w,lift=20){
  if(!rolling(s))return false;
  const n=Math.ceil(Math.hypot(u-x,v-y)/40);
- for(let i=1;i<n;i++){const t=i/n;if(terrainAt(s,x+(u-x)*t,y+(v-y)*t).z>z+(w-z)*t+lift)return true;}
+ for(let i=1;i<n;i++){const t=i/n;if(groundZ(s,x+(u-x)*t,y+(v-y)*t)>z+(w-z)*t+lift)return true;}
  return false;
 }
 // How far something sits above the ground right under it, so that two cars on
 // one slope count as level with each other.
-const above=(s,q)=>(q.z||0)-(q.deck>=0?0:terrainAt(s,q.x,q.y).z);
+const above=(s,q)=>(q.z||0)-(q.deck>=0?0:groundZ(s,q.x,q.y));
 const apart=(s,a,b)=>rolling(s)?Math.abs(above(s,a)-above(s,b)):Math.abs((a.z||0)-(b.z||0));
 // Rounds fired along a grade follow the deck. A round fired sideways
 // can leave the railing and descend, without hitting a car underneath it.
@@ -967,7 +974,7 @@ function trackShot(s,q,ox,oy){
   return;
  }
  if(!s.hills?.length)return;
- const tz=terrainAt(s,q.x,q.y).z,oz=terrainAt(s,ox,oy).z,qz=q.z||0;
+ const tz=groundZ(s,q.x,q.y),oz=groundZ(s,ox,oy),qz=q.z||0;
  if(rolling(s)){if(q.lob)q.z=tz;else if(tz>qz+18){q.z=tz;q.life=0;q.dug=true;}return;}
  if(tz>qz+24){q.life=0;return;}
  if(Math.abs(tz-oz)<=22&&Math.abs(qz-oz)<=18)q.z=tz;

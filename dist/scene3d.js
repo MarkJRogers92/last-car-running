@@ -37,8 +37,11 @@ function rolls(x,y,z){
  return land&&Math.abs(H.height(land,x,y)-z)<9?land:null;
 }
 function pressed(pts,x,y,z){
- const land=rolls(x,y,z),out=[];
+ return cutToLand(pts,rolls(x,y,z),z);
+}
+function cutToLand(pts,land,z){
  if(!land)return [pts];
+ const out=[];
  root.LCRHills.drape(land,pts.map(p=>[p[0],p[1],p[2]-z]),q=>out.push(Object.freeze(q)));
  return out;
 }
@@ -62,12 +65,24 @@ function glowOn(land,p,r,...look){
  const x=cam.x-p[0],y=cam.y-p[1],z=cam.z-p[2],k=Math.min(.5,2*r/Math.max(1,Math.hypot(x,y,z)));
  return gpu?.halo([p[0]+x*k,p[1]+y*k,p[2]+z*k],r*(1-k),...look);
 }
+const fixedCuts=new WeakMap();
 function bend(pts,draw){
  const q=hug;hug=null;
- try{root.LCRHills.drape(q.land,pts.map(p=>[p[0],p[1],p[2]-q.z]),draw);}finally{hug=q;}
+ try{
+  if(!Object.isFrozen(pts))return root.LCRHills.drape(q.land,pts.map(p=>[p[0],p[1],p[2]-q.z]),draw);
+  let cut=fixedCuts.get(pts);
+  if(!cut||cut.land!==q.land||cut.z!==q.z){
+   cut={land:q.land,z:q.z,parts:cutToLand(pts,q.land,q.z)};fixedCuts.set(pts,cut);
+  }
+  for(const part of cut.parts)draw(part);
+ }finally{hug=q;}
+}
+// Only faces that touch rolling ground need a callback per resulting piece.
+function groundFace(pts,c,light,instant,opacity,bias,emissive){
+ bend(pts,p=>face(p,c,light,instant,opacity,bias,emissive));
 }
 function face(pts,c,light=1,instant=false,opacity=1,bias=0,emissive=false){
- if(hug)return bend(pts,p=>face(p,c,light,instant,opacity,bias,emissive));
+ if(hug)return groundFace(pts,c,light,instant,opacity,bias,emissive);
  if(gpu)return gpu.face(pts,c,light,opacity,bias,emissive,NEAR);
  let vs=pts.map(view);if(vs.every(x=>x[2]<NEAR)||vs.every(x=>x[2]>horizon+20))return;if(vs.some(x=>x[2]<NEAR))vs=clip(vs);if(vs.length<3)return;const d=vs.reduce((sum,v)=>sum+v[2],0)/vs.length;const a=vs.map(screen);if(a.every(p=>p[0]<-6)||a.every(p=>p[0]>w+6)||a.every(p=>p[1]<-6)||a.every(p=>p[1]>h+6))return;
  if(fullMap){
@@ -858,11 +873,11 @@ function drawDamageDebris(s,time,quiet){
  }
 }
 // Simulated fire and smoke. `soft` is true once their films are on the card.
-let soft=false;
+let soft=false,windNow={x:.86,y:-.50,k:.65};
 // Let a missed frame pass. Persistent pressure sheds secondary fragments
 // and smoke before dropping resolution. Gameplay and hazard cues never
 // depend on this budget. Photo mode always uses the full detail setting.
-let fxLevel=0;
+let fxLevel=0,lampMist=0;
 const pacing=new WeakMap();
 const blastRadius=d=>74*(d.wreck?1:.76)*d.power;
 function effectLevel(s,o){
@@ -896,6 +911,7 @@ const BLAST=0,SMOKE=1,FLAME=2;
 // Smoke that stays where it was made while the car drives on.
 function trail(c,at,n,life,o){
  const now=scene?.time??0,m=chassis.get(c),floor=c.roadZ||0;
+ const ws=16*windNow.k,wx=windNow.x*ws,wy=windNow.y*ws;
  for(let i=0;i<n;i++){
   const beat=now/life+i/n,ph=beat%1,age=ph*life,seed=Math.floor(beat)*7+i+c.id*31,past=m?.past;
   let dx=-(c.vx||0)*age*.8,dy=-(c.vy||0)*age*.8;
@@ -905,7 +921,7 @@ function trail(c,at,n,life,o){
    dx=q.x-c.x;dy=q.y-c.y;
   }
   const drift=(chance(seed)-.5)*o.spread*(.4+ph);
-  gpu.puff(SMOKE,5+ph*40,at[0]+dx+drift+age*9,at[1]+dy+(chance(seed+.5)-.5)*o.spread*(.4+ph)-age*5,at[2]+age*o.rise,
+  gpu.puff(SMOKE,5+ph*40,at[0]+dx+drift+age*wx,at[1]+dy+(chance(seed+.5)-.5)*o.spread*(.4+ph)+age*wy,at[2]+age*o.rise,
    ease(o.from,o.to,Math.sqrt(ph)),chance(seed+.3)*TAU,o.tint[0],o.tint[1],o.tint[2],o.alpha*Math.min(1,ph*7)*(1-ph*ph)*(1-ph*.4),0,floor);
  }
 }
@@ -1275,18 +1291,18 @@ function fireball(d,time,calm){
   }});
  }
  // The pressure wave drives dust outward along the ground.
- const ring=calm?4:10-fxLevel*3;
+ const ring=calm?4:10-fxLevel*3,bd=blastDustTint(scene),dw=7*windNow.k,dwx=windNow.x*dw,dwy=windNow.y*dw;
  if(age<1.9)for(let i=0;i<ring;i++){
   const a=i*TAU/ring+seed+chance(seed+i)*.5,ph=age/1.9,out=size*(.35+(.9+.5*chance(i*5+seed))*(1-Math.exp(-3.4*age))),r=size*(.15+(.28+.18*chance(i+seed))*Math.sqrt(ph));
-  gpu.puff(SMOKE,6+ph*54,d.x+Math.cos(a)*out,d.y+Math.sin(a)*out,floor+r*.62,r,a*3,.42,.37,.35,.42*smoke*(1-ph)*Math.min(1,age*14),0,floor);
+  gpu.puff(SMOKE,6+ph*54,d.x+Math.cos(a)*out+age*dwx,d.y+Math.sin(a)*out+age*dwy,floor+r*.62,r,a*3,bd[0],bd[1],bd[2],.42*smoke*(1-ph)*Math.min(1,age*14),0,floor);
  }
  // The dark cloud climbs fast, slows, leans with the wind and thins out.
- const column=calm?4:8-fxLevel*2;
+ const column=calm?4:8-fxLevel*2,colW=22*windNow.k,colX=windNow.x*colW,colY=windNow.y*colW;
  for(let i=0;i<column;i++){
   const t=age-.16-i*.11,life=3.4+1.1*chance(seed+i*2);
   if(t<0||t>life)continue;
   const ph=t/life,a=seed+i*2.4,wide=size*(.18+.22*chance(i+seed)),r=size*(.34+.62*Math.sqrt(ph))*(.8+.4*chance(i*9+seed));
-  gpu.puff(SMOKE,6+ph*44,d.x+Math.cos(a)*wide+t*13,d.y+Math.sin(a)*wide-t*7,floor+size*.42+(58+i*11)*(1-Math.exp(-.85*t))*k,r,a+t*.18,.23,.205,.215,.80*smoke*Math.min(1,t*4)*(1-ph*ph)*(1-ph*.45)*k,0,floor);
+  gpu.puff(SMOKE,6+ph*44,d.x+Math.cos(a)*wide+t*colX,d.y+Math.sin(a)*wide+t*colY,floor+size*.42+(58+i*11)*(1-Math.exp(-.85*t))*k,r,a+t*.18,.23,.205,.215,.80*smoke*Math.min(1,t*4)*(1-ph*ph)*(1-ph*.45)*k,0,floor);
  }
  // One white moment, with ragged spikes of light in place of a round glow.
  if(age<.14){
@@ -1300,13 +1316,13 @@ function fireball(d,time,calm){
   }
  }
  // Burning pieces fly off and draw lines of smoke behind them.
- const lumps=calm?2:(d.wreck?7:4)-fxLevel*2;
+ const lumps=calm?2:(d.wreck?7:4)-fxLevel*2,tw=16*windNow.k,twX=windNow.x*tw,twY=windNow.y*tw;
  if(age<2.4)for(let i=0;i<lumps;i++){
   const a=i*2.399+seed*1.3+chance(seed+i),v=(80+150*chance(i*5+seed))*k,up=95+120*chance(seed+i*7),life=.8+.6*chance(seed+i*3),step=fxLevel?.16:.10;
   const path=t=>{const m=v*(1-Math.exp(-.8*t))/.8;return [d.x+Math.cos(a)*(8+m),d.y+Math.sin(a)*(8+m),floor+3+toss(t,up,16)];};
   for(let b=step*Math.floor(Math.min(age,life)/step);b>0&&age-b<1;b-=step){
    const q=age-b,fade=1-b/life*.6,at=path(b),r=(3.2+10*Math.sqrt(q))*(.7+.5*chance(i+b*40));
-   gpu.puff(SMOKE,8+q*46,at[0]+q*9,at[1]-q*5,at[2]+q*9,r,b*40+i,.24,.21,.22,.62*smoke*fade*(1-q),0,-99);
+   gpu.puff(SMOKE,8+q*46,at[0]+q*twX,at[1]+q*twY,at[2]+q*9,r,b*40+i,.24,.21,.22,.62*smoke*fade*(1-q),0,-99);
    if(q<.22)gpu.puff(BLAST,8+q*70,at[0],at[1],at[2],(8.5-q*14)*fade,b*50,.2,.16,.15,.3*(1-q/.22),1.35*heat*fade*(1-q/.22),-99);
   }
   if(age<life){const at=path(age),fade=1-age/life*.6;gpu.halo(at,8*fade,'#ff9a3c',.75*heat*fade,true);gpu.puff(BLAST,6,at[0],at[1],at[2],8*fade,age*9+i,.2,.16,.15,.2,1.5*heat*fade,-99);}
@@ -1322,6 +1338,20 @@ function fireball(d,time,calm){
   additiveFace([[end[0],end[1],end[2]],[tip[0]+R[0]*w,tip[1]+R[1]*w,tip[2]],[tip[0]+F[0],tip[1]+F[1],tip[2]+w],[tip[0]-R[0]*w,tip[1]-R[1]*w,tip[2]]],q<.3?'#fff0c4':q<.65?'#ffb04a':'#ff6a22',.98*(1-q*.65)*(q>.6&&chance(i+Math.floor(age*24))<.35?.3:1)*heat);
  }
 }
+// One terrain-hugging decal carries the soot, rim and heat in WebGL.
+// Replays reuse object slots, so a new location or size needs a fresh patch.
+const burnPatches=new WeakMap();
+function burnPatch(mark,fade,heat){
+ const {x,y,z=0,r}=mark;
+ if(!(r>0&&fade>0))return;
+ let patch=burnPatches.get(mark);
+ if(!patch||patch.x!==x||patch.y!==y||patch.z!==z||patch.r!==r){
+  const rim=UNIT[12].map(([u,v])=>[x+1.45*r*u,y+1.45*r*v,z+.22]);
+  patch={x,y,z,r,parts:pressed(Object.freeze(rim),x,y,z)};
+  burnPatches.set(mark,patch);
+ }
+ gpu.burn(patch,fade,heat);
+}
 function drawScorch(s,flashes,time){
  const store=scorchMap.get(s),list=store?.list||recordScorch(s,flashes);
  tornBolts(s,time,flashes===null);
@@ -1333,6 +1363,7 @@ function drawScorch(s,flashes,time){
   // The mark stays planted for up to 18 seconds. Cache its contour
   // once, and let a fresh explosion cover the old soot beneath it.
   if(d.covered)continue;
+  if(gpu?.burn){burnPatch(d,fade,-Math.max(0,1-(time-d.t)/2.6));continue;}
   if(!d.contours){
    const seed=Math.round(d.x+d.y*3)%991;
    d.contours=Array.from({length:8},(_,k)=>pressed(Object.freeze(Array.from({length:22},(_,i)=>{
@@ -1439,7 +1470,7 @@ function gatherLights(s,flashes,time,quiet,calm){
  }
  for(const q of s.shots){
   if(!q.kind&&!q.breaker&&!q.power)continue;
-  const col=gunInk(shotType(q));
+  const col=shotInk(q);
   push(q.x,q.y,16+(q.z||0),q.kind==='mortar'||q.kind==='napalm'||q.kind==='rail'?108:84,col,(q.kind==='scatter'?.14:.44)*fx,5);
  }
  for(const c of s.cars){
@@ -1580,11 +1611,12 @@ function stackSteam(x,y,top,time,calm){
  const d=Math.hypot(cam.x-x,cam.y-y);
  if(d>1700-fxLevel*310)return;
  const n=calm||d>1180?4:7-fxLevel,seed=chance(x+y*3);
+ const scale=windNow.k>0?Math.max(.35,windNow.k/.6):0,ux=windNow.x||.85,uy=windNow.y||-.52;
  for(let i=0;i<n;i++){
   const age=(time*(.126+.035*seed)+i/n+seed)%1;
-  const plume=20+Math.sqrt(age)*76,drift=age*age*141;
+  const plume=20+Math.sqrt(age)*76,drift=age*age*150*scale,wob=age*Math.sin(time*1.84+seed*11-age*3)*17;
   const fade=Math.min(1,age*11)*(1-age)**1.4;
-  gpu.puff(SMOKE,5+age*52,x+drift,y-drift*.29+age*Math.sin(time*1.84+seed*11-age*3)*17,
+  gpu.puff(SMOKE,5+age*52,x+ux*drift-uy*wob,y+uy*drift+ux*wob,
    top+age*220,plume,seed*16+age*1.1,.19+.14*(1-age),.15,.145,(calm?.29:.49)*fade,0,top-9);
  }
 }
@@ -1696,9 +1728,12 @@ function firePools(s,time,quiet,calm){
  for(const f of s.fires){
   if(!visible(f.x,f.y,f.r+45))continue;
   const fade=limit(f.life/1.1,0,1),z=f.z||0;
-  const {char,glow}=spillContours(f,z);
-  for(let i=0;i<char.length;i++)for(const part of char[i])face(part,'#1b0e0d',1,true,sootLayers[i][2]*fade);
-  for(let i=0;i<glow.length;i++)for(const part of glow[i])additiveFace(part,flameLayers[i][2],flameLayers[i][3]*fade*mul);
+  if(gpu?.burn)burnPatch(f,fade,mul);
+  else{
+   const {char,glow}=spillContours(f,z);
+   for(let i=0;i<char.length;i++)for(const part of char[i])face(part,'#1b0e0d',1,true,sootLayers[i][2]*fade);
+   for(let i=0;i<glow.length;i++)for(const part of glow[i])additiveFace(part,flameLayers[i][2],flameLayers[i][3]*fade*mul);
+  }
   gpu?.halo([f.x,f.y,z+14],f.r*.95,'#ff6628',.28*fade*mul,true);
   if(soft){
    blaze([f.x,f.y,z],calm?4:7,f.r*.62,1.05*fade*mul,{wide:f.r*.72,quiet,seed:Math.round(f.x)%97,floor:z-3});
@@ -1723,6 +1758,8 @@ function firePools(s,time,quiet,calm){
   }
  }
 }
+const shotZ=(q,t)=>root.Wreck?.shotHeight?.(scene,q,t)??q.z??0;
+const shotInk=q=>q.returned?'#87ffe9':gunInk(shotType(q));
 const shotType=q=>root.Wreck?.shotGun?.(q)??(q.kind||(q.breaker?'breaker':q.power?'weapon':'standard'));
 // Sample the projectile, not the vehicle. Steering, hills and a real bank
 // leave short, fading paths. Never put render history in the replay tape.
@@ -1740,9 +1777,9 @@ function drawTracers(s,calm){
   let trail=paths.get(q);
   const life=(key==='rail'?.25:key==='scatter'?.105:key==='seeker'?.19:.15)*(calm?.6:1);
   const z=13+(q.z||0);
-  if(!trail||trail.bank!==q.bankLife){
+  if(!trail||trail.bank!==q.bankLife||trail.returned!==q.returned){
    const t=Math.min(root.Wreck?.shotAge?.(q)||0,replay?life:.048);
-   trail={key,life,color:gunInk(key),bank:q.bankLife,pts:[[q.x-q.vx*t,q.y-q.vy*t,z,now-t]]};
+   trail={key,life,color:shotInk(q),returned:q.returned,bank:q.bankLife,pts:[[q.x-q.vx*t,q.y-q.vy*t,13+shotZ(q,-t),now-t]]};
    paths.set(q,trail);
   }
   const last=trail.pts.at(-1);
@@ -1778,22 +1815,49 @@ function drawTracers(s,calm){
 function projectile(q,calm,quiet){
  if(!visible(q.x,q.y,105))return;
  const angle=Math.atan2(q.vy,q.vx),dx=Math.cos(angle),dy=Math.sin(angle),z=13+(q.z||0);
- const at=(d,side=0,h=0)=>[q.x+dx*d-dy*side,q.y+dy*d+dx*side,z+h];
- const key=shotType(q),color=gunInk(key);
+ const key=shotType(q),color=shotInk(q);
  const small=key==='standard'||key==='scatter',rocket=key==='seeker',shell=key==='mortar',hot=key==='napalm';
+ const slope=rocket?(shotZ(q,1/60)-shotZ(q,-1/60))*30/(Math.hypot(q.vx,q.vy)||1):0;
+ const ct=slope?1/Math.sqrt(1+slope*slope):1,st=slope*ct;
+ const at=(d,side=0,h=0)=>{
+  const along=d*ct-h*st;
+  return [q.x+dx*along-dy*side,q.y+dy*along+dx*side,z+d*st+h*ct];
+ };
  const l=small?13:key==='rail'?28:key==='weapon'?17:20,r=key==='standard'?1.4:key==='scatter'?2:key==='weapon'?2.7:3.9;
  if(rocket||shell){
   // A tapered casing, band and tail fins give the missile and shell
   // a silhouette on bright roads, even without bloom or smoke.
   const tip=rocket?11:7,base=rocket?-11:-5,rad=rocket?3.9:5.2;
-  const ring=(d,i)=>at(d,rad*Math.cos(i*TAU/8),rad*Math.sin(i*TAU/8));
-  for(let i=0;i<8;i++){
-   face([ring(base,i),ring(1,i),ring(1,i+1),ring(base,i+1)],i%4===1?'#ffefd7':color,.8,false,1,0,true);
-   face([ring(1,i),at(tip),ring(1,i+1)],'#fffae1',1,false,1,0,true);
-   if(rocket&&!(i%2))face([ring(-5,i),at(-13,8*Math.cos(i*TAU/8),8*Math.sin(i*TAU/8)),ring(-11,i)],'#c43212',.71,false,1,0,true);
+  const ring=(d,r)=>UNIT[8].map(([u,v])=>at(d,r*u,r*v));
+  const close=rocket&&(cam.x-q.x)**2+(cam.y-q.y)**2<435*435;
+  const fin=q.returned?'#167085':'#b33c23',end=at(tip);
+  let rim=ring(base,rad);
+  if(close){
+   // Share the eight corners of each ring. Bright bands stay visible between dark shoulders.
+   const wrap=(d,r,ink,add=0)=>{
+    const next=ring(d,r);
+    for(let i=0;i<8;i++){
+     const j=(i+1)&7,lit=.62+UNIT[8][i][1]*.30+UNIT[8][i][0]*.14;
+     face([rim[i],next[i],next[j],rim[j]],ink,lit+add,false,1,0,true);
+    }
+    rim=next;
+   };
+   wrap(-5,rad,'#3b4050');wrap(-2,rad,color,.1);wrap(-1,rad,'#1d202c');
+   wrap(3.5,3.68,'#ede7d7');wrap(7.8,2.63,'#2a2d39');wrap(9.7,1.6,fin);
   }
-  face(UNIT[8].map(([u,v])=>at(base,rad*u,rad*v)),'#201421',.82,false,1,0,true);
-  face(UNIT[8].map(([u,v])=>at(base-.22,rad*.63*u,rad*.63*v)),shell?'#dcff38':'#ff6019',.87,false,1,0,true);
+  const nose=close?rim:ring(1,rad);
+  for(let i=0;i<8;i++){
+   const j=(i+1)&7;
+   if(!close)face([rim[i],nose[i],nose[j],rim[j]],i%4===1?'#ffefd7':color,.8,false,1,0,true);
+   face([nose[i],end,nose[j]],close?color:'#fffae1',close?.9:1,false,1,0,true);
+   if(rocket&&!(i%2)){
+    const [u,v]=UNIT[8][i],point=(d,r)=>at(d,u*r,v*r);
+    face([point(-3,rad),point(-9,7.8),point(-13,7.8),point(base,rad)],fin,.7,false,1,0,true);
+    if(close)face([point(-9,7.8),point(-10,8.35),point(-13.4,8.35),point(-13,7.8)],color,.88,false,1,0,true);
+   }
+  }
+  face(ring(base,rad),'#201421',.82,false,1,0,true);
+  face(ring(base-.22,rad*.63),shell?'#dcff38':q.returned?color:'#ff6019',.87,false,1,0,true);
   gpu?.halo(at(base),shell?14:12,color,.25,true);
  }
  if(hot||rocket){
@@ -1802,8 +1866,8 @@ function projectile(q,calm,quiet){
   // on the first frame after firing and between smoke particles.
   if(rocket&&!quiet){
    const tip=at(calm?-23:-32);
-   additiveFace([at(-11,-2.5),at(-16,-3),tip,at(-11,2.5)],'#ff8b3b',.82);
-   additiveFace([at(-11,0,-2.5),at(-16,0,-3),tip,at(-11,0,2.5)],'#ff8b3b',.72);
+   additiveFace([at(-11,-2.5),at(-16,-3),tip,at(-11,2.5)],q.returned?color:'#ff8b3b',.82);
+   additiveFace([at(-11,0,-2.5),at(-16,0,-3),tip,at(-11,0,2.5)],q.returned?color:'#ff8b3b',.72);
   }
   if(soft&&!quiet){
    const pos=at(hot?-3:-16);
@@ -2303,9 +2367,25 @@ function pose(c,m,stage,tr,axle,hinged){
 // Render-only suspension and contact patches. Keep samples in simulation time
 // so a pause, menu frame or camera switch never advances the wheels.
 const chassis=new WeakMap();
+// Arena-matched wake palettes: loose ground dust, dry-road kick-up, wet/salt
+// spray, and rubber slide smoke. All visual only; never alters simulation.
+const WAKE_LOOK={
+ mall:{dirt:[[.66,.60,.52],[.38,.35,.32],'#a89a88','#605850'],road:[0,[.60,.57,.54],[.34,.32,.32]],wet:[.78,.88,.98],slide:[[.80,.82,.87],[.68,.72,.78]]},
+ fossil:{dirt:[[.42,.40,.30],[.25,.24,.19],'#6e7d44','#4a3b2c'],road:[.16,[.48,.44,.34],[.29,.27,.21]],wet:[.76,.86,.95],slide:[[.78,.80,.82],[.64,.67,.70]]},
+ drivein:{dirt:[[.86,.58,.38],[.54,.36,.25],'#d99362','#8f5434'],road:[.34,[.82,.58,.40],[.50,.35,.26]],wet:[.80,.88,.96],slide:[[.82,.78,.74],[.68,.64,.62]]},
+ ironworks:{dirt:[[.58,.50,.44],[.36,.30,.28],'#9e7e67','#524a46'],road:[.22,[.60,.52,.46],[.36,.31,.29]],wet:[.78,.85,.92],slide:[[.78,.78,.80],[.64,.64,.68]]},
+ suburbs:{dirt:[[.52,.58,.36],[.30,.34,.22],'#6f8c43','#5a4a38'],road:[0,[.62,.62,.60],[.36,.36,.36]],wet:[.78,.88,.98],slide:[[.80,.82,.87],[.68,.72,.78]]},
+ pier:{dirt:[[.74,.73,.68],[.45,.46,.46],'#b8b2a2','#6c6860'],road:[0,[.74,.76,.78],[.46,.48,.50]],wet:[.84,.93,.98],slide:[[.82,.85,.88],[.68,.73,.78]]},
+ airport:{dirt:[[.76,.73,.66],[.45,.44,.42],'#b8b0a0','#6e6a62'],road:[.18,[.74,.71,.64],[.44,.42,.39]],wet:[.80,.88,.96],slide:[[.80,.82,.86],[.66,.69,.74]]}
+};
+const GRASS_WAKE=[[.46,.56,.30],[.26,.34,.18],'#789c45','#4d692c'];
+function blastDustTint(s){
+ const id=s?.arena||'mall',look=WAKE_LOOK[id]||WAKE_LOOK.mall,sunny=s?sunUp(s):false;
+ return look.road[0]>0?look.road[sunny?1:2]:look.dirt[sunny?0:1];
+}
 function tireSurface(s,c,m,x,y){
- if(['grass','sand','gravel'].includes(c.surface))return m.surface='dirt';
- if(c.surface)return m.surface=s.weather?.wet>.32&&c.surface!=='asphalt'?'wet':'dry';
+ if(['grass','sand','gravel'].includes(c.surface)){m.kind=c.surface==='grass'?'grass':'dirt';return m.surface='dirt';}
+ if(c.surface){const surf=s.weather?.wet>.32&&c.surface!=='asphalt'?'wet':'dry';m.kind=surf==='wet'?'wet':'road';return m.surface=surf;}
  const P=root.LCRProps;
  if(!m.surface||m.deck!==c.deck||Math.hypot(x-m.sx,y-m.sy)>12){
   m.sx=x;m.sy=y;m.deck=c.deck;
@@ -2314,6 +2394,7 @@ function tireSurface(s,c,m,x,y){
    &&![...root.LCRStreets?.bays?.(s)||[],...s.aprons||[]].some(b=>x>=b.x&&y>=b.y&&x<b.x+b.w&&y<b.y+b.h);
   m.surface=loose?'dirt':wet?'wet':'dry';
  }
+ m.kind=m.surface==='dirt'?'dirt':m.surface==='wet'?'wet':'road';
  return m.surface;
 }
 // The simulation supplies the grade along the nose. When a car crosses
@@ -2339,9 +2420,10 @@ function tireContact(s,c,m,dt,ca,sa,v,slide,marks){
  const surface=tireSurface(s,c,m,x,y),loose=surface==='dirt',wet=surface==='wet';
  const sliding=Math.abs(slide)>62||m.brakes&&v>114;
  m.dirt=limit(m.dirt+speed*dt*(loose?.00095:wet?-.00028:0),0,1);
- if(!sliding&&(speed<74||!loose&&!wet)){m.axle=null;m.wake=null;return;}
+ const roadDust=c.deck<0&&!wet&&!loose&&!sliding&&speed>135&&((WAKE_LOOK[s.arena||'mall']?.road?.[0]||0)>0);
+ if(!sliding&&(speed<74||!loose&&!wet)&&!roadDust){m.axle=null;m.wake=null;return;}
  const axle={x,y,ca,sa,W,surface:c.surface,bank:m.bank,t:s.time,deck:c.deck,z:(c.roadZ||0)+back*(c.grade||0)+.29};
- m.wake={axle,speed,sliding};
+ m.wake=roadDust?{axle,speed,sliding,roadDust:true}:{axle,speed,sliding};
  if(!sliding&&!loose){m.axle=null;return;}
  const a=m.axle;
  if(a&&a.deck===c.deck&&s.time-a.t<.11){
@@ -2354,30 +2436,50 @@ function tireContact(s,c,m,dt,ca,sa,v,slide,marks){
 // Derive these short-lived droplets and chips from wheel velocity and the
 // simulation clock. Pausing freezes the wake without storing particle trails.
 function tireWake(c,m,time){
- const {axle:p,speed,sliding}=m.wake;
+ const {axle:p,speed,sliding,roadDust}=m.wake;
  const dist=Math.hypot(p.x-cam.x,p.y-cam.y);
- if(dist>560-fxLevel*130)return;
- const wet=m.surface==='wet',dust=m.surface==='dirt',force=limit((speed-60)/220,0,1);
+ if(dist>(roadDust?340:560-fxLevel*130)||roadDust&&fxLevel>0)return;
+ const arenaId=scene?.arena||'mall',look=WAKE_LOOK[arenaId]||WAKE_LOOK.mall,sunny=scene?sunUp(scene):false;
+ const wet=m.surface==='wet',dust=m.surface==='dirt',grass=m.kind==='grass';
+ const wdx=windNow.x*26*windNow.k,wdy=windNow.y*26*windNow.k,cdx=windNow.x*18*windNow.k,cdy=windNow.y*18*windNow.k;
+ if(roadDust){
+  if(!soft)return;
+  const force=limit((speed-135)/210,0,1),tint=look.road[sunny?1:2],count=c.id===viewId?2:1;
+  for(const side of [-1,1]){
+   const x=p.x-side*p.W*p.sa,y=p.y+side*p.W*p.ca,floor=p.z+side*p.W*p.bank;
+   for(let i=0;i<count;i++){
+    const phase=(time*2.6+c.id*.21+side*.17+i/count+1)%1;
+    const r=7+15*phase,trail=phase*.20,spread=side*(1+phase*(7+force*6));
+    const alpha=look.road[0]*Math.min(1,phase*6)*(1-phase*phase)*(.25+force*.75);
+    gpu.puff(SMOKE,8+phase*24,x-c.vx*trail-p.sa*spread+phase*wdx,y-c.vy*trail+p.ca*spread+phase*wdy,floor+r*.42,r,side*(i+phase*.6),
+     tint[0],tint[1],tint[2],alpha,0,floor);
+   }
+  }
+  return;
+ }
+ const force=limit((speed-60)/220,0,1),pal=grass?GRASS_WAKE:look.dirt;
+ const tint=dust?pal[sunny?0:1]:wet?look.wet:look.slide[sunny?0:1];
+ const chipA=wet?'#c7eaff':pal[2],chipB=wet?'#c7eaff':pal[3];
  const n=(wet?7:dust?5:0)-fxLevel*2;
  for(const side of [-1,1]){
   const x=p.x-side*p.W*p.sa,y=p.y+side*p.W*p.ca,floor=p.z+side*p.W*p.bank;
   if(soft&&(sliding||dust||wet&&force>.2)){
-   const count=c.id===0?4-fxLevel:dist<290?2:1;
+   const count=c.id===viewId?4-fxLevel:dist<290?2:1;
    for(let i=0;i<count;i++){
     const phase=(time*(dust?3:4)+c.id*.21+side*.17+i/count+1)%1;
     const r=(dust?10:8)+(dust?22:14)*phase,trail=phase*(dust?.22:.16);
     const spread=side*(1+phase*(9+force*8));
     const alpha=(dust?.74:sliding?.62:.34)*Math.min(1,phase*8)*(1-phase*phase)*(.24+force*.76);
-    gpu.puff(SMOKE,8+phase*28,x-c.vx*trail-p.sa*spread,y-c.vy*trail+p.ca*spread,floor+r*(wet&&!sliding?.36:.5),r,side*(i+phase*.6),
-     dust?.85:.81,dust?.62:.9,dust?.4:.99,alpha,0,floor);
+    gpu.puff(SMOKE,8+phase*28,x-c.vx*trail-p.sa*spread+phase*wdx,y-c.vy*trail+p.ca*spread+phase*wdy,floor+r*(wet&&!sliding?.36:.5),r,side*(i+phase*.6),
+     tint[0],tint[1],tint[2],alpha,0,floor);
    }
   }
   for(let i=0;i<n&&force>0;i++){
    const t=(time*(wet?6:4)+i/n+c.id*.37+side*.13+1)%1,spread=side*t*(6+(i*9%17));
-   const trail=t*(wet?.14:.21),u=x-c.vx*trail-p.sa*spread,v=y-c.vy*trail+p.ca*spread;
+   const trail=t*(wet?.14:.21),u=x-c.vx*trail-p.sa*spread+t*cdx,v=y-c.vy*trail+p.ca*spread+t*cdy;
    const z=floor+1+(24+(i*17%39))*force*t*(1-t),r=wet?.32:.84,len=wet?.021:.008;
    const pts=[[u-R[0]*r,v-R[1]*r,z],[u+R[0]*r,v+R[1]*r,z+.25],[u+c.vx*len,v+c.vy*len,z+(t-.48)*3]];
-   face(pts,wet?'#c7eaff':i%2?'#dfae79':'#80644e',1,false,(wet?.74:.91)*(1-t)*force);
+   face(pts,i%2?chipA:chipB,1,false,(wet?.74:.91)*(1-t)*force);
   }
  }
 }
@@ -2574,23 +2676,24 @@ function supplyStand(q,s,reduce){
  const item=root.Wreck?.supplies[kind],color=item?.color||(kind==='repair'?'#63ffc1':'#ffd16a');
  const t=reduce?0:time,phase=t*3.8+x;
  const point=(i,r,z)=>[x+Math.cos(i*TAU/12)*r,y+Math.sin(i*TAU/12)*r,z+rise];
+ const land=rolls(x,y,rise);
  let pad=supplyPads.get(q);
- if(!pad||pad.x!==x||pad.y!==y||pad.z!==rise){
-  pad={x,y,z:rise,plate:[],rim:[]};
+ if(!pad||pad.land!==land||pad.x!==x||pad.y!==y||pad.z!==rise){
+  // A refill animates the twelve lights, never the shape of the road.
+  const plate=Object.freeze(Array.from({length:12},(_,i)=>point(i,21,.33)));
+  pad={x,y,z:rise,land,plate:cutToLand(plate,land,rise),rim:[]};
   for(let i=0;i<12;i++){
-   pad.plate.push(point(i,21,.33));
-   pad.rim.push([point(i,18,.47),point(i+.83,18,.47),point(i+.83,22,.47),point(i,22,.47)]);
+   const strip=[point(i,18,.47),point(i+.83,18,.47),point(i+.83,22,.47),point(i,22,.47)];
+   pad.rim.push(cutToLand(strip,land,rise));
   }
   supplyPads.set(q,pad);
  }
- lay(x,y,rise,()=>{
- face(pad.plate,'#091627',1,!rise,.74);
+ for(const part of pad.plate)face(part,'#091627',1,!rise,.74);
  const count=active?12:Math.max(0,Math.floor(12*(1-(q.ready-time)/(root.Wreck?.refillTime(s,kind)||19))));
  for(let i=0;i<12;i++){
   const lit=i<count;
-  face(pad.rim[i],lit?color:'#53626b',1,!rise,lit?1:.56,0,true);
+  for(const part of pad.rim[i])face(part,lit?color:'#53626b',1,!rise,lit?1:.56,0,true);
  }
- });
  if(!active){
   if(q.ready-time<=5)sign(Math.ceil(q.ready-time)+'s',x,y,8+rise,'#b7d5de',.64,props,255);
   return;
@@ -3248,6 +3351,20 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
   else patch(0,0,L+13,W+10,.11,c.glow,.34);
  }
  if(c.hp>0){
+  // A thin, camera-facing slice of lit mist, aligned with the car's
+  // grade. Shorten it at a wall and leave broken lamps dark.
+  let beam=0;
+  if(gpu?.shaft&&lampMist>.04&&!roll&&!(c.cloak>0)&&Math.hypot(eyeX,eyeY)<520-fxLevel*110){
+   beam=c.highBeam?168:107;
+   if(root.Wreck?.coverBetween){
+    const wall=d=>root.Wreck.coverBetween(scene,c,{x:c.x+ca*(L+d),y:c.y+sa*(L+d),z:lift+(L+d)*rise});
+    if(wall(beam)){
+     let lo=0,hi=beam;
+     for(let i=0;i<4;i++){const mid=(lo+hi)/2;if(wall(mid))hi=mid;else lo=mid;}
+     beam=lo;
+    }
+   }
+  }
   if(!gpu&&!lift)for(const y of [-W*.63,W*.63])for(let j=0;j<3;j++){
    if(brokenLamps(c)&(y<0?1:2))continue;
    const reach=(admission?181:135)*(c.highBeam?1.4:1)-j*23,spread=(admission?19:31)-j*6;
@@ -3265,9 +3382,17 @@ function model(c,time,props,admission,chapter,boosting,quiet,calm){
    const bulb=clear(ride?tr(ride.head[0]+1,side*ride.head[1],ride.head[2]):tr(L+1.2,y,13),1);
    if(!(brokenLamps(c)&(side<0?1:2))&&(!scene?.night||!(c.cloak>0))){
     gpu?.halo(bulb,c.highBeam?17:13,'#ffe2a6',c.highBeam?.86:.64);
+    if(beam>15){
+     const [x,w,h]=ride?.head||[L,W-5,13],u=eyeZ-h,v=side*w-eyeY;
+     const radius=(4+beam*.185)/Math.max(1,Math.hypot(u,v));
+     const edge=(t,k)=>tr(x+1+beam*t,side*(w+3*t)+k*u*radius,h-2*t+k*v*radius);
+     const density=lampMist*(c.highBeam?.33:.23)*(calm?.65:1)*Math.min(1,beam/60);
+     gpu.shaft([edge(0,-.12),edge(1,-1),edge(1,1),edge(0,.12)],density);
+    }
     if(scene?.night&&!roll&&eyeX>L+26&&Math.abs(eyeY)<eyeX*.58)gpu?.halo(bulb,25,'#fff5df',.22);
    }
-   if(boosting)boostPlume(tr,c,ride,L,W,side,col,time,quiet||calm);
+   if(boosting&&(c.id===viewId||fxLevel<2&&Math.hypot(c.x-cam.x,c.y-cam.y)<480))
+    boostPlume(tr,c,ride,L,W,side,col,time,quiet||calm||c.id!==viewId&&fxLevel>0);
   }
  }else if(near)patch(0,0,L+15,W+11,.23,'#140f12',.49);
  gpu?.body(true,7);
@@ -4291,7 +4416,7 @@ function sight(s,p,x,y,gun,target,blocked){
 function linedUp(s,info){
  const id=s.cars?.[viewId]?viewId:0,p=s.cars[id];
  const gun=triggerGun(p);
- if(gun==='remote'||s.mutators?.bumper||s.race&&!root.LCRRace?.weaponsOpen(s))return null;
+ if(gun==='remote'||s.mutators?.bumper||root.Wreck?.attackLock?.(s,p))return null;
  if(gun==='seeker')return root.Wreck.lockOn(s,p);
  if(gun==='scatter'){
   for(const i of [0,-1,1,-2,2]){
@@ -4482,14 +4607,14 @@ function sprintGate(s,g){
  }
  if(!finish)for(const d of [-2,2])for(let i=-2;i<=2;i++){
   const dir=d<0?g.turn:-g.turn;
-  const mark=(u,v)=>g.turn?at(i*24+u*dir,3+v,d):at(i*24+v,3+u,d);
+  const mark=(u,v)=>g.turn?at(i*24+u*dir,3+v,d):at(i*24+v,3+(g.cue==='Turn'?-u:u),d);
   for(const side of [-1,1])face([mark(7,0),mark(1,side*6),mark(-6,side*6),mark(0,0)],light,1,false,1,0,true);
  }
  sign(finish?'FINISH':g.checkpoint+'  /  '+g.cue.toUpperCase(),x,y,top+19,light,1.25,s.props,1260);
 }
 // An open, translucent shell makes the replay distinct from solid cars.
 // The two runs can overlap without the ghost hiding the driver's view.
-const GHOST_SCALE=[[1,1,1],[1.14,1.1,1.12],[1.06,1.12,1.25],[.95,1.02,1.1],[1.12,1.05,1.12],[1.18,1.18,1.25],[1.12,1.08,1.15],[1.04,1.02,.96]];
+const GHOST_SCALE=[[1,1,1],[1.14,1.1,1.12],[1.06,1.12,1.25],[.95,1.02,1.1],[1.12,1.05,1.12],[1.18,1.18,1.25],[1.12,1.08,1.15],[1.04,1.02,.96],[1.07,1.07,1.2],[1.16,1.14,1.14],[1.22,1.22,1.52]];
 function sprintGhost(s,q,calm){
  if(!visible(q.x,q.y,120))return;
  const p=s.cars[viewId]??s.cars.at(0),fade=limit((Math.hypot(p.x-q.x,p.y-q.y)-36)/65,0,1);
@@ -4522,6 +4647,25 @@ function sprintGhost(s,q,calm){
  sign('BEST',q.x,q.y,q.z+36*sh,light,.8,s.props,660);
 }
 // Place guidance on the actual street or bridge. Never join the two portal ends.
+// The stream opens around the following car. Use the two cars' positions
+// and the simulation clock, so the ribbons need no particle history.
+function slipstream(s,p){
+ const lead=s.cars[s.race.drafting?.[p.id]];
+ if(!lead||lead.cloak>0||!lead.hp)return;
+ const dx=lead.x-p.x,dy=lead.y-p.y,d=Math.hypot(dx,dy);
+ if(d<58||d>280)return;
+ for(const side of [-1,1]){
+  const point=(t,w)=>{
+   const r=side*(16+t*11+5*Math.sin(t*Math.PI)+w)/d,u=1-t;
+   return [p.x+dx*u-dy*r,p.y+dy*u+dx*r,ease(lead.z||0,p.z||0,t)+10+3*Math.sin(5*t)];
+  };
+  for(let i=0;i<3;i++){
+   const t=(s.time*1.87+i/3+(side>0?.18:0))%1,alpha=Math.sin(t*Math.PI);
+   const start=.18+t*.88,end=start-.17;
+   additiveFace([point(start,0),point(start-.07,1.18),point(end,0),point(start-.07,-.53)],'#77f7ec',alpha*.64);
+  }
+ }
+}
 function routeArrows(s){
  if(!root.LCRAtlas||!s.sprint&&!s.race&&!s.convoy&&!root.LCRAtlas.view(s).target)return;
  const v=root.LCRAtlas.navigate(s,viewId),p=s.cars[viewId]??s.cars.at(0);
@@ -4956,9 +5100,9 @@ function draw(g,s,o){
  if(o.mode==='playing'&&!o.reduce&&o.boosting)f*=.928;
  const clearance=isGarage?0:[0,14,24,5,9,18,12,9,7,5,19][p.type]||0;
  const pullback=s.night?speedLead:0;
- const z=isGarage?38:hood?HOOD[1]+clearance*.3:o.photo?48+(o.photoTilt||0):(narrow?67:58)+clearance+rush*(narrow?4:6)+(wide?9:0)+pullback*(narrow?4:7);
+ const z=o.photo?48+(o.photoTilt||0):isGarage?38:hood?HOOD[1]+clearance*.3:(narrow?67:58)+clearance+rush*(narrow?4:6)+(wide?9:0)+pullback*(narrow?4:7);
  const back=hood?-HOOD[0]:isGarage||o.photo?(p.type===1||p.type===2||p.type===4||p.type===5||p.type===10?124:108):(narrow?120:116)+clearance*1.25+rush*(narrow?13:22)+(wide?15:0)+pullback*9;
- if(isGarage){
+ if(isGarage&&!o.photo){
   // Frame the car between the driver files and the nameplate. The portrait
   // sign scrolls, but the showroom stays put when a new car is selected.
   cx=w*.738;cy=h*.374+Math.max(h-w,0)*.16;
@@ -5047,6 +5191,9 @@ function draw(g,s,o){
  pitch+=tilt;
  // Aim the lens at the body, even at the extremes of a photo orbit.
  if(o.photo){
+  // A still can jump backwards or be redrawn indefinitely with the same clock.
+  // Derive trails from shot age instead of appending each scrub to the live cache.
+  cam.replay=true;
   f*=o.photoZoom||1;cy=h*.52;
   pitch=Math.atan2(cam.z-(p.z||0)-12,cam.back);
   prev=null;
@@ -5076,8 +5223,11 @@ function draw(g,s,o){
  cam.burstLoad=Math.max(0,close-1)*.13;
  const lights=o.mode==='garage'?[]:gatherLights(s,o.flashes,s.time,o.reduce,calm);
  const dim=s.mutators?.blackout?.75:Math.max((s.air?.dim||0)*(calm?.38:.86),faceLights(s,calm)*.39);
- const breeze=o.reduce||!root.LCRWild?null:root.LCRWild.wind(s,skyOf(s).wx,calm);
- gpu=root.LCRRoad?.begin({ctx,w,h,cx,cy,f,F,sp,cp,cam,s,breeze,boosting:o.boosting,lights,storm,calm:calm||o.reduce,dt:o.dt,time:o.reduce?0:s.time||0,dim,mode:o.mode,pressure:fxLevel,photo:o.photo,me:s.cars[viewId],outline},bake);
+ const {wx,second}=skyOf(s);
+ lampMist=isGarage||second?.day||!wx?0:limit(((wx.rain||0)*.65+(wx.fog||0)*.78-.22)*1.16,0,1);
+ const breeze=o.reduce||!root.LCRWild?null:root.LCRWild.wind(s,wx,calm);
+ windNow=o.reduce?{x:0,y:0,k:0}:(breeze||{x:.86,y:-.50,k:.65});
+ gpu=root.LCRRoad?.begin({ctx,w,h,cx,cy,f,F,sp,cp,cam,s,breeze,boosting:o.boosting,lights,storm,calm:calm||o.reduce,dt:o.dt,time:o.reduce?0:s.time||0,dim,mode:o.mode,pressure:fxLevel,photo:o.photo,capture:o.capture,focus:o.focus,me:s.cars[viewId],outline},bake);
  soft=!!gpu?.films?.()&&!isGarage;scene=s;if(!isGarage)watchBolts(s);
  // WebGL blends completely into the horizon at 2,820 units. Keep the
  // bounds check outside that band, even on the broadest streets.
@@ -5214,6 +5364,7 @@ function draw(g,s,o){
   routeArrows(s);
   if(s.sprint?.gate||s.race?.gate)sprintGate(s,(s.sprint||s.race).gate);
   if(s.sprint?.echo)sprintGhost(s,s.sprint.echo,calm);
+  if(s.race&&!behind&&!calm&&!o.reduce)slipstream(s,p);
  }
  if(!isGarage&&(s.broadcast||s.convoy))root.LCRTrafficFX?.draw(s,{face,halo,sign,visible,item:gpu?.item,veil:gpu?.veil,quiet:o.reduce||calm});
  if(!isGarage&&!o.photo&&!cam.replay)for(const q of s.pickups)if(!s.full||visible(q.x,q.y,45))supplyStand(q,s,o.reduce||calm);
@@ -5223,7 +5374,10 @@ function draw(g,s,o){
   if(c.sunk){if(!isGarage&&visible(c.x,c.y,160))sunkSplash(c,s.time,o.reduce||calm);continue;}
   if(c.hp<=0&&hulks.some(q=>q&&q.id===c.id&&q.born<=s.time))continue;
   gpu?.veil?.(c.id!==viewId&&!o.photo&&!cam.replay?sheerness(c,o.dt):1);
-  if(c.id===viewId?!hood:!isGarage&&(!s.full||visible(c.x,c.y,105)))model(c,s.time,s.props,admission,s.chapter||s.full,c.id===viewId&&o.boosting,o.reduce,calm);
+  if(c.id===viewId?!hood:!isGarage&&(!s.full||visible(c.x,c.y,105))){
+   const thrust=c.id===viewId&&!o.photo&&!cam.replay?o.boosting:c.boosting&&!(c.cloak>0);
+   model(c,s.time,s.props,admission,s.chapter||s.full,thrust,o.reduce,calm);
+  }
  }
  gpu?.veil?.(1);
  for(const hulk of hulks){
@@ -5281,7 +5435,7 @@ function draw(g,s,o){
  drawArcs(s,s.time,o.reduce);
  combatEffects(o.flashes||[],s.time,o.reduce,calm);
  if(breeze&&!isGarage){
-  const {wx,second}=skyOf(s),sky=root.LCRSky?.mood(skyNumber[s.arena]||0,root.LCRSky.hour(s));
+  const sky=root.LCRSky?.mood(skyNumber[s.arena]||0,root.LCRSky.hour(s));
   root.LCRWild.draw({...showKit(s,o.reduce,calm),plain:!gpu},{air:breeze,wx,sunny:!!second?.day,light:sky?.tint[0]>1.1,flashes:o.flashes});
  }
  if((o.mode==='playing'||o.photo)&&!o.reduce&&(s.full||s.arena))weather(s,p,storm,calm,o.photo||cam.replay);
@@ -5291,7 +5445,7 @@ function draw(g,s,o){
  if(gpu&&s.full)gpu.scenery(visible,obstructs,o.dt,fallenMesh);
  if(gpu)gpu.finish();
  else faces.sort((a,b)=>b.d-a.d).forEach(paint);
- if(isGarage){
+ if(isGarage&&!o.photo){
   // Keep the location's neon lit behind the featured vehicle.
   for(const t of labels)if(t.s>12&&t.x+t.s*t.text.length*.35<w&&/^(NORTH ARCADE|MOONLIGHT 6|FOSSIL FALLS|87.3 FM)$/.test(t.text))drawLabel(t);
  }
@@ -5320,7 +5474,7 @@ function draw(g,s,o){
   if(!gpu&&dim>0){
    ctx.fillStyle='rgba(5,6,11,'+dim*.68+')';ctx.fillRect(0,0,w,h);
   }
-  if(!gpu&&!calm&&o.boosting&&Math.hypot(p.vx,p.vy)>300){
+  if(!o.photo&&!gpu&&!calm&&o.boosting&&Math.hypot(p.vx,p.vy)>300){
    ctx.strokeStyle='#85f3ff55';ctx.lineWidth=1.5;ctx.beginPath();
    for(let i=0;i<14;i++){
     const a=i*TAU/14+s.time*.4,r0=Math.min(w,h)*.36,r1=Math.hypot(w,h)*.55;
@@ -5329,7 +5483,7 @@ function draw(g,s,o){
    }
    ctx.stroke();
   }
-  if(p.frozen>0||p.burning>0||p.shield>0){
+  if(!o.photo&&(p.frozen>0||p.burning>0||p.shield>0)){
    const edge=p.frozen>0?'#65efff':p.burning>0?'#ff5b24':'#78f7ff';
    const alpha=(p.frozen>0?.28:p.burning>0?.2+.1*Math.sin(s.time*18):.16)*(calm?.6:1);
    const glow=ctx.createRadialGradient(w*.5,h*.5,Math.min(w,h)*.32,w*.5,h*.5,Math.hypot(w,h)*.56);
@@ -5340,7 +5494,7 @@ function draw(g,s,o){
  }
  if(aim){
    const {x,y,gun}=aim;
-   const closed=s.race&&!root.LCRRace?.weaponsOpen(s);
+   const closed=root.Wreck?.attackLock?.(s,p);
    if(!closed){
     if(!s.mutators?.bumper&&!(p.panels?.jamUntil>s.time))leadCue(s,gun,locked);
     sight(s,p,x,y,gun,locked,!locked&&lane.blocked);
@@ -5373,4 +5527,5 @@ function draw(g,s,o){
 }
 root.LCR3D={draw};
 root.LCR3D.prepare=prepare;
+root.LCR3D.release=()=>{prev=scene=null;gpu?.release?.();};
 })(window);

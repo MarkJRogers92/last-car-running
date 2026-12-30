@@ -11,7 +11,7 @@ test('composed explosions, wrecks and fire are clean, stereo and end in silence'
   for(let i=0;i<L.length;i++){assert.ok(Number.isFinite(L[i])&&Number.isFinite(R[i]),kind);peak=Math.max(peak,Math.abs(L[i]),Math.abs(R[i]));if(L[i]!==R[i])differ++;}
   assert.ok(peak>.4&&peak<=1,kind+' '+peak);assert.ok(differ>L.length/3,kind+' is stereo');
   // Everything ends in silence; the explosions also hit hard and then fade.
-  if(kind!=='blaze')assert.ok(Math.abs(L[L.length-1])<1e-3,kind);
+  if(kind!=='blaze'&&!kind.endsWith('Bed'))assert.ok(Math.abs(L[L.length-1])<1e-3,kind);
   if(/^(boom|wreck|crunch|pins)/.test(kind)){const end=L.length/Sound.RATE;assert.ok(power(L,0,.1)>5*power(L,end*.75,end),kind+' hits, then fades');}
  }
 });

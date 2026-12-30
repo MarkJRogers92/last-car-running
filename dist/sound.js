@@ -77,12 +77,13 @@ const cues={
  showWarn:[330,520,.8,'triangle',.16],showStart:[70,30,.9,'triangle',.2],quake:[52,34,.9,'triangle',.12],hum:[150,190,.8,'sine',.1],
  napalm:[250,470,.18,'triangle',.11],mortar:[205,400,.2,'triangle',.11],bank:[620,1150,.12,'triangle',.11],surge:[90,240,.2,'triangle',.08],collect:[660,1320,.24,'sine',.12],revive:[330,880,.4,'sine',.14],draft:[130,545,.2,'triangle',.1],
  container:[110,30,.6,'triangle',.25],bowled:[190,48,.4,'triangle',.24],beamed:[240,900,.5,'sine',.14],twisted:[420,90,.5,'triangle',.18],
- gateAhead:[580,1040,.22,'sine',.12],gateBehind:[360,210,.22,'triangle',.11],
+ returnSeeker:[320,1850,.19,'triangle',.14],gateAhead:[580,1040,.22,'sine',.12],gateBehind:[360,210,.22,'triangle',.11],
  countFlip:[1150,780,.04,'triangle',.05],signOn:[120,120,.16,'sawtooth',.02],signLine:[1500,1200,.02,'triangle',.025],signPress:[210,95,.07,'triangle',.08],
  blowoff:[2800,620,.26,'triangle',.08],whoosh:[480,190,.34,'sine',.11],lowArmor:[260,180,.18,'sine',.09],
  medalGold:[523,1046,.42,'sine',.14],sprintGo:[440,880,.26,'triangle',.13],
  shatter:[1620,240,.34,'triangle',.17],tide:[190,52,.58,'sine',.21],
- hornAir:[392,392,.44,'sawtooth',.14],hornKlaxon:[620,420,.36,'square',.11],hornMuscle:[330,330,.42,'sawtooth',.13],hornOrgan:[220,220,.55,'triangle',.13],hornSurf:[587,784,.36,'sine',.12]
+ hornAir:[392,392,.44,'sawtooth',.14],hornKlaxon:[620,420,.36,'square',.11],hornMuscle:[330,330,.42,'sawtooth',.13],hornOrgan:[220,220,.55,'triangle',.13],hornSurf:[587,784,.36,'sine',.12],
+ wings:[420,180,.32,'triangle',.045],gull:[1380,920,.38,'sine',.045],crow:[540,410,.28,'sawtooth',.04],bird:[2150,2650,.18,'sine',.04],hawk:[2200,1520,.42,'sine',.04]
 };
 const texture={
  tear:[5700,340,.52,.29],scrape:[4800,1600,.26,.18],
@@ -105,7 +106,7 @@ const sampleMap={blast:'sfx-explode',wreck:'sfx-explode',ram:'sfx-ram',railFire:
 const RATE=32000;
 // Browsers turn a limited signal back up; this undoes it for ordinary sounds.
 const TRIM=.6;
-const sheets=[['boom',1],['wreck',5],['crunch',9],['boom2',3],['crunch2',14],['blaze',21],['shot',41],['shot2',43],...'surge tick thwack grab mend spool drop rocket spread flamer tube zap pierce bank frost crack guard clink arm plant pulse jet ramp jetburn power veil armor crate splinter shutter chime ping tap fall fanfare clear horn sizzle gush thunder grind shear whistle flap buzz letter switch'.split(' ').map((k,i)=>[k,45+2*i]),['siren',31],['quake',33],['hum',35],['pins',37],['blowoff',161],['whoosh',163],['lowwarn',165],['medal',167],['sgo',169],['shatter',171],['tidal',173],['hornAir',175],['hornKlaxon',177],['hornMuscle',179],['hornOrgan',181],['hornSurf',183],['skip',185],['acquire',187],['trigger',189]];
+const sheets=[['boom',1],['wreck',5],['crunch',9],['boom2',3],['crunch2',14],['blaze',21],['shot',41],['shot2',43],...'surge tick thwack grab mend spool drop rocket spread flamer tube zap pierce bank frost crack guard clink arm plant pulse jet ramp jetburn power veil armor crate splinter shutter chime ping tap fall fanfare clear horn sizzle gush thunder grind shear whistle flap buzz letter switch'.split(' ').map((k,i)=>[k,45+2*i]),['siren',31],['quake',33],['hum',35],['pins',37],['blowoff',161],['whoosh',163],['lowwarn',165],['medal',167],['sgo',169],['shatter',171],['tidal',173],['hornAir',175],['hornKlaxon',177],['hornMuscle',179],['hornOrgan',181],['hornSurf',183],['skip',185],['acquire',187],['trigger',189],['windBed',191],['rainBed',193],['surfBed',195],['nightBed',197],['humBed',199],['wings',201],['gull',203],['crow',205],['bird',207],['hawk',209],['deflect',211]];
 const sheetPriority=['buzz','flap','switch','letter','shot','shot2','boom','boom2','crunch','crunch2','tick','thwack','surge','spool','guard','grab','mend','tap','wreck','blaze','bank','skip','rocket','spread','tube','zap','flamer','plant','acquire','pierce','trigger'];
 const coreSamples=['sfx-explode','sfx-ram','sfx-rail','sfx-emp','sfx-freeze','sfx-smash','sfx-drop','vo-start','vo-wreck','vo-double','vo-win'];
 const voicePriority=name=>/^(air-down|air-up|warden|surveyor|kiln|win|duel|double)/.test(name)?3:/^(grudge|crown|returning|wreck)/.test(name)?2:1;
@@ -128,12 +129,13 @@ const voices={
  hit:['tick',1,.65],incoming:['thwack',1,.66],finish:['fall',1.26,.36],ko:['fall',1,.52],doubleKill:['fanfare',1,.52],
  waveClear:['clear',1,.54],waveStart:['horn',1,.48],boss:['horn',.75,.55],bossRage:['horn',.89,.55],ambush:['horn',1.5,.36],
  bossMark:['ping',.63,.3],bossStoke:['jetburn',.7,.5],bossBroken:['crack',.8,.8],burn:['sizzle',1,.5],rewind:['veil',1.8,.2],
- gateAhead:['chime',1.15,.45],gateBehind:['ping',.68,.38],
+ returnSeeker:['deflect',1,.64],gateAhead:['chime',1.15,.45],gateBehind:['ping',.68,.38],
  countFlip:['flap',1,.5],signOn:['buzz',1,.21],signLine:['letter',1,.2],signPress:['switch',1,.38],
  blowoff:['blowoff',1,.32],whoosh:['whoosh',1,.46],lowArmor:['lowwarn',1,.24],
  medalGold:['medal',1,.5],sprintGo:['sgo',1,.46],
  shatter:['shatter',1,.62],tide:['tidal',1,.72],
- hornAir:['hornAir',1,.45],hornKlaxon:['hornKlaxon',1,.42],hornMuscle:['hornMuscle',1,.44],hornOrgan:['hornOrgan',1,.45],hornSurf:['hornSurf',1,.42]
+ hornAir:['hornAir',1,.45],hornKlaxon:['hornKlaxon',1,.42],hornMuscle:['hornMuscle',1,.44],hornOrgan:['hornOrgan',1,.45],hornSurf:['hornSurf',1,.42],
+ wings:['wings',1,.34],gull:['gull',1,.28],crow:['crow',1,.26],bird:['bird',1,.24],hawk:['hawk',1,.24]
 };
 // Old effects remain available before decoding and on audio-limited devices.
 for(const [name,[,fallback]] of Object.entries(cuts)){
@@ -159,7 +161,7 @@ for(const [name,backup] of Object.entries(nightBackup)){
 // Notes stay in tune; every other sound is a little different each time.
 const tuned=new Set(['grab','mend','chime','ping','power','veil','armor','fanfare','clear','fall','horn','buzz','acquire','trigger','plant']);
 // How far off each can still be heard; everything else fades out by 790.
-const reach={jetblast:1000,touchdown:3000,blast:2100,remoteDet:570,furnace:1700,wreck:2400,setpiece:2400,slam:1300,ram:900,quake:2600,showStart:4000,hum:1500,container:1900,bowled:1300,beamed:900,twisted:900,fire:560,bank:760,bankHit:900,rearFire:560,lightning:1500};
+const reach={jetblast:1000,touchdown:3000,blast:2100,remoteDet:570,furnace:1700,wreck:2400,setpiece:2400,slam:1300,ram:900,quake:2600,showStart:4000,hum:1500,container:1900,bowled:1300,beamed:900,twisted:900,fire:560,bank:760,bankHit:900,rearFire:560,lightning:1500,wings:720,gull:1100,crow:950,bird:720,hawk:1400};
 // Everything shorter is written down as layers: [length, drive, ...layers].
 // n noise   start, rise, fade, from Hz, to Hz, level, ring (0 = soft), glide, flutter Hz
 // t tone    start, rise, fade, from Hz, to Hz, level, grit, glide, flutter Hz
@@ -181,6 +183,9 @@ const recipes={
  // Energy
  frost:[.85,1.2,['n',0,.01,.16,5200,2600,.9,3],['t',0,.004,.2,1760,1320,.26,0,.16],['t',.01,.004,.16,2640,1980,.2,0,.16,11],['t',.02,.004,.14,3960,2970,.1],['n',0,.002,.05,2500,800,.5],['t',0,.001,.05,170,75,.7,1,.03]],
  crack:[1,1.3,['n',0,.0004,.01,12000,7000,1],['k',0,.001,.16,150,5200,.9],['c',0,.25,.34],['c',.04,.2,.26,-.5],['c',.09,.22,.22,.5],['c',.17,.18,.12],['t',.01,.002,.3,2093,2093,.1],['t',.01,.002,.26,3136,3136,.07],['t',0,.001,.06,140,58,.9,1,.03]],
+ // A short metal catch, then a burst of exhaust moving away.
+ deflect:[.55,1.24,['c',0,.24,.46],['t',0,.001,.056,320,87,.85,.85,.018],['n',.002,.001,.043,7300,1200,.72],
+  ['t',.013,.002,.125,870,2490,.35,.35,.072],['n',.018,.025,.18,490,4550,.76,1.7,.104],['t',.046,.015,.15,388,83,.42,1,.115]],
  guard:[1.05,1.2,['t',0,.1,.28,180,360,.55,1.2,.12],['t',0,.1,.28,270,540,.38,1,.12],['t',.03,.12,.32,720,1080,.16,0,.14,9],['n',0,.12,.2,800,3800,.6,1.5,.15],['t',0,.002,.06,95,60,.7,1]],
  clink:[.65,1.2,['n',0,.0004,.018,7000,2500,.8],['t',0,.001,.15,1180,1180,.5],['t',0,.001,.11,1874,1874,.36],['t',0,.001,.07,2790,2790,.24],['t',0,.001,.05,250,115,.8,1,.03]],
  arm:[.55,1.3,['c',0,.5,.4],['t',0,.001,.04,165,70,1,1,.02],['t',.17,.002,.03,1900,1900,.34],['t',.29,.002,.045,1900,1900,.36]],
@@ -236,10 +241,16 @@ const recipes={
  hornKlaxon:[.68,1.35,['t',0,.008,.12,587,440,.5,4],['t',.14,.008,.16,587,415,.5,4],['n',0,.006,.14,2200,1400,.22,1.5]],
  hornMuscle:[.78,1.4,['t',0,.01,.28,277.2,277.2,.48,2.8],['t',0,.01,.28,349.2,349.2,.42,2.8],['t',0,.01,.28,138.6,138.6,.3,.8]],
  hornOrgan:[.95,1.25,['t',0,.03,.42,220,220,.38,1.5],['t',0,.03,.42,261.6,261.6,.34,1.5],['t',0,.03,.42,311.1,311.1,.3,1.5],['t',0,.03,.42,110,110,.32,1.2]],
- hornSurf:[.65,1.15,['t',0,.006,.12,523.3,523.3,.4,.8],['t',.08,.006,.12,659.3,659.3,.4,.8],['t',.16,.006,.24,784,784,.44,.8]]
+ hornSurf:[.65,1.15,['t',0,.006,.12,523.3,523.3,.4,.8],['t',.08,.006,.12,659.3,659.3,.4,.8],['t',.16,.006,.24,784,784,.44,.8]],
+ // Wildlife one-shots. Kept airy and short so they sit cleanly behind the engine.
+ wings:[.82,1.15,['n',0,.01,.05,920,340,.52,1.1,.06,24],['n',.06,.01,.055,840,310,.62,1.1,.065,22],['n',.13,.01,.06,760,290,.66,1,.07,20],['n',.21,.012,.065,700,270,.56,1,.08,18],['n',.31,.015,.075,640,250,.44,.9,.09,16],['n',.43,.02,.09,560,240,.30,.8,.11,14]],
+ gull:[.78,1.1,['t',0,.025,.14,1180,1520,.38,.7,.18],['t',.14,.02,.18,1520,920,.34,.8,.22],['n',.02,.02,.2,1900,1150,.18,1.8,.22],['t',.38,.025,.16,1320,980,.28,.6,.18]],
+ crow:[.62,1.25,['t',0,.015,.11,540,420,.42,2.1,.14,38],['n',0,.012,.11,1350,760,.40,2.2,.14,42],['t',.24,.015,.12,510,390,.38,2.1,.15,36],['n',.24,.012,.12,1280,720,.36,2.2,.15,40]],
+ bird:[.42,1.1,['t',0,.008,.045,2200,2900,.42,.3,.05],['t',.11,.008,.055,2520,1950,.38,.3,.06],['n',.005,.006,.03,4200,2800,.14,2]],
+ hawk:[.95,1.08,['t',0,.04,.34,2350,1580,.42,.5,.42],['n',.02,.05,.32,2900,1750,.18,2.4,.38],['t',.42,.04,.22,2050,1480,.22,.4,.26]]
 };
 function paint(kind,seed){
- const base=kind.replace(/\d$/,''),recipe=recipes[base],length=recipe?recipe[0]:{boom:2.5,wreck:3.3,crunch:.8,blaze:4.4,siren:2.9,quake:3.4,hum:2.7,pins:1.5}[base],n=Math.round(length*RATE);
+ const base=kind.replace(/\d$/,''),recipe=recipes[base],length=recipe?recipe[0]:{boom:2.5,wreck:3.3,crunch:.8,blaze:4.4,windBed:4.4,rainBed:4.4,surfBed:4.4,nightBed:4.4,humBed:4.4,siren:2.9,quake:3.4,hum:2.7,pins:1.5}[base],n=Math.round(length*RATE);
  const L=new Float32Array(n),R=new Float32Array(n),TAU=2*Math.PI;
  let q=(seed*2654435761)>>>0;
  const rnd=()=>{q=(Math.imul(1664525,q)+1013904223)>>>0;return q/4294967296;},hiss=()=>rnd()*2-1;
@@ -360,6 +371,61 @@ function paint(kind,seed){
    }
   }
  }
+ // Ambient world loops: wind, rain, ocean surf, night insects and industrial hum.
+ if(base==='windBed'){
+  for(const [out,side] of [[L,0],[R,1]]){
+   let a=0,b=0,sway=0;const k1=low(460),k2=low(1.6);
+   for(let i=0;i<n;i++){
+    const t=i/RATE,w=hiss();a+=(w-a)*k1;b+=(a-b)*k1;sway+=(w-sway)*k2;
+    const swell=.62+.38*Math.sin(TAU*t/4.0+side*.9)+Math.max(-.35,.45*sway*24);
+    out[i]=Math.tanh(b*2.6*Math.max(.18,swell))*.72;
+   }
+  }
+ }
+ if(base==='rainBed'){
+  for(const out of [L,R]){
+   let hi=0,lo=0,pop=0,drop=0;const kh=low(4200),kl=low(500),kd=low(5200);
+   for(let i=0;i<n;i++){
+    const w=hiss();hi+=(w-hi)*kh;lo+=(hi-lo)*kl;
+    if(rnd()<120/RATE)pop=.3+rnd()*.7;
+    pop*=.986;drop+=(w*pop-drop)*kd;
+    out[i]=Math.tanh((hi-lo)*1.15+drop*.55)*.62;
+   }
+  }
+ }
+ if(base==='surfBed'){
+  for(const [out,side] of [[L,0],[R,1]]){
+   let a=0,b=0,foam=0;const kw=low(340),kf=low(2400);
+   for(let i=0;i<n;i++){
+    const t=i/RATE,w=hiss(),wave=Math.pow(.5+.5*Math.sin(TAU*t/4.0+side*.25),1.7);
+    a+=(w-a)*kw;b+=(a-b)*kw;foam+=(w-foam)*kf;
+    const wash=b*2.8*(.25+.75*wave)+(foam-a)*.38*Math.pow(wave,1.8);
+    out[i]=Math.tanh(wash)*.75;
+   }
+  }
+ }
+ if(base==='nightBed'){
+  for(const [out,side] of [[L,0],[R,1]]){
+   const f1=side?4340:4180,f2=side?4680:4520,r1=side?3.8:3.5,r2=side?4.4:4.2;
+   for(let i=0;i<n;i++){
+    const t=i/RATE;
+    const g1=Math.pow(Math.max(0,Math.sin(TAU*r1*t+side*1.1)),4)*(.55+.45*Math.sin(TAU*26*t));
+    const g2=Math.pow(Math.max(0,Math.sin(TAU*r2*t+2.1-side*.8)),4)*(.55+.45*Math.sin(TAU*31*t));
+    const c1=Math.sin(TAU*f1*t)*g1*.58,c2=Math.sin(TAU*f2*t)*g2*.42;
+    out[i]=Math.tanh((c1+c2)*(.75+.25*Math.sin(TAU*.5*t+side)))*.68;
+   }
+  }
+ }
+ if(base==='humBed'){
+  for(const [out,side] of [[L,0],[R,1]]){
+   let a=0,b=0;const kr=low(140);
+   for(let i=0;i<n;i++){
+    const t=i/RATE,w=hiss();a+=(w-a)*kr;b+=(a-b)*kr;
+    const tone=Math.sin(TAU*60*t+side*.08)*.32+Math.sin(TAU*120*t+side*.14)*.14;
+    out[i]=Math.tanh((tone+b*1.6)*(.88+.12*Math.sin(TAU*.75*t+side)))*.62;
+   }
+  }
+ }
  // Two horns a fifth apart wind up and down, with an echo off the buildings.
  if(base==='siren'){
   let p1=0,p2=0;const echo=Math.round(.19*RATE);
@@ -398,8 +464,9 @@ function paint(kind,seed){
   for(let i=0;i<n;i++){L[i]=Math.tanh(L[i]*1.2)*.88;R[i]=Math.tanh(R[i]*1.2)*.88;}
  }
  // Loops join up; everything else ends in silence.
- const join=Math.round((base==='blaze'?.4:.12)*RATE);
- if(base==='blaze'){
+ const isLoop=base==='blaze'||base.endsWith('Bed');
+ const join=Math.round((isLoop?.4:.12)*RATE);
+ if(isLoop){
   const keep=n-join,out=[L,R].map(x=>{for(let i=0;i<join;i++){const u=i/join;x[i]=x[i]*Math.sqrt(u)+x[keep+i]*Math.sqrt(1-u);}return x.subarray(0,keep);});
   return out;
  }
@@ -487,10 +554,11 @@ function paintTrack(kind){
 }
 function create(Context){
  let bed,flame,flameSide,lastFlame=-1,whine,whineSide,whineLoop,lastWhine=-1,busy=[],light=[],boosted=false,painted=Object.create(null),synthBufs=Object.create(null),synthNode=null;
+ let ambLp,ambWindFilter,ambWindGain,ambRainGain,ambSurfGain,ambSurfPan,ambNightGain,ambHumGain,lastAmb=-1;
  let ac,mix,bgmGain,vox,gain,motor,tread,filter,noise,on=false,ticket=0,last=Object.create(null),lastEngine=-1;
  // Where the sliders in Settings stand. Full is the mix the game was balanced at.
  const mixer={music:1,effects:1,voices:1};
- let spaceIn,spaceDelay,spaceFb,spaceLp,spaceWet,arenaSpace='mall';
+ let spaceIn,spaceDelay,spaceFb,spaceLp,spaceWet,roofSend,coverMix=0,arenaSpace='mall';
  const SPACE={
   mall:[.095,.28,2100,.22],ironworks:[.135,.34,3200,.24],fossil:[.21,.26,1800,.18],
   suburbs:[.11,.16,1700,.11],drivein:[.16,.12,1500,.08],pier:[.18,.20,2400,.14],airport:[.23,.18,2300,.12]
@@ -501,7 +569,15 @@ function create(Context){
   spaceDelay.delayTime.setTargetAtTime(dt,t,.1);
   spaceFb.gain.setTargetAtTime(fb,t,.1);
   spaceLp.frequency.setTargetAtTime(hz,t,.1);
-  spaceWet.gain.setTargetAtTime(wet,t,.1);
+  spaceWet.gain.setTargetAtTime(wet+.12*coverMix,t,.1);
+ }
+ // Only the car feeds the extra reflection under cover. The changing
+ // delay of a moving listener would bend the pitch, so ease the level.
+ function setCover(value){
+  if(!roofSend||coverMix===value)return;
+  coverMix=value;
+  roofSend.gain.setTargetAtTime(.44*value,ac.currentTime,.065);
+  tuneSpace();
  }
  let buffers=Object.create(null),requested=new Map(),samplesRequested=false,lastVoice=-10,queuedVoice=null,voiceTimer=null;
  let bgm=null,mediaKey=null,mediaPlaying=false,mediaTicket=0,musicOn=false,bgmTrack='bgm',home='bgm',battle=null,bossOn=false,hiddenNow=false,musicContextFailed=false;
@@ -566,10 +642,9 @@ function create(Context){
   const play=()=>{
    if(!on||hiddenNow||ticket!==id||ac.currentTime-t>.44)return;
    if(!buffers[key])return effect(name,pan,level);
-   let out=mix;
+   let out=spaceIn||mix;
    if(pan&&ac.createStereoPanner){
-    out=ac.createStereoPanner();out.pan.value=Math.min(1,Math.max(-1,pan));out.connect(mix);
-    if(spaceIn)out.connect(spaceIn);
+    out=ac.createStereoPanner();out.pan.value=Math.min(1,Math.max(-1,pan));out.connect(spaceIn||mix);
    }
    playBuffer(key,out,level);
   };
@@ -675,11 +750,11 @@ function create(Context){
  }
  function flush(){
   if(!gain)return;
-  for(const channel of [gain,tread,flame,whine,exhaustLevel])if(channel){
+  for(const channel of [gain,tread,flame,whine,exhaustLevel,ambWindGain,ambRainGain,ambSurfGain,ambNightGain,ambHumGain])if(channel){
    channel.gain.cancelScheduledValues(ac.currentTime);
    channel.gain.setTargetAtTime(0,ac.currentTime,.029);
   }
-  lastEngine=lastFlame=lastWhine=-1;
+  lastEngine=lastFlame=lastWhine=lastAmb=-1;setCover(0);
   if(exhaust){
    try{exhaust.stop(ac.currentTime+.15);}catch(_){}
    exhaust=exhaustLevel=null;engineType=fetchMotor=-1;
@@ -689,6 +764,9 @@ function create(Context){
   // Engine and tires share a channel that dips under a nearby explosion.
   bed=ac.createGain();bed.gain.value=1;bed.connect(mix);
   gain=ac.createGain();gain.gain.value=0;gain.connect(bed);
+  if(spaceDelay){
+   roofSend=ac.createGain();roofSend.gain.value=0;roofSend.connect(spaceDelay);gain.connect(roofSend);
+  }
   motor=ac.createOscillator();motor.type='triangle';motor.frequency.value=35;
   if(ac.createPeriodicWave){
    const harmonics=Float32Array.from([0,.82,.32,.14,.36,.06,.125,.07,.08,.036,.061,.022,.037]);
@@ -706,7 +784,7 @@ function create(Context){
   const loop=ac.createBufferSource();loop.buffer=noise;loop.loop=true;
   filter=ac.createBiquadFilter();filter.type='bandpass';filter.Q.value=2.4;
   tread=ac.createGain();tread.gain.value=0;
-  loop.connect(filter);filter.connect(tread);tread.connect(bed);loop.start();
+  loop.connect(filter);filter.connect(tread);tread.connect(bed);if(roofSend)tread.connect(roofSend);loop.start();
  }
  // The effects and music buses have separate gains. Muting the engine must
  // leave a music-only session audible, including tracks routed through Web Audio.
@@ -729,7 +807,9 @@ function create(Context){
     spaceDelay=ac.createDelay(1);spaceFb=ac.createGain();
     spaceLp=ac.createBiquadFilter();spaceLp.type='lowpass';spaceLp.Q.value=.5;
     spaceWet=ac.createGain();
-    spaceIn.connect(spaceDelay);spaceDelay.connect(spaceLp);
+    // Split individual effects before the dry mix. Sending the master
+    // here also echoes warnings and feeds the delay back into itself.
+    spaceIn.connect(mix);spaceIn.connect(spaceDelay);spaceDelay.connect(spaceLp);
     spaceLp.connect(spaceFb);spaceFb.connect(spaceDelay);
     spaceLp.connect(spaceWet);spaceWet.connect(mix);
     tuneSpace();
@@ -798,7 +878,7 @@ function create(Context){
    // Both ends have 120 ms of the adjacent turn of the same recording.
    exhaust.loopStart=.12;exhaust.loopEnd=Math.max(.14,buffers[key].duration-.12);
    exhaustLevel=ac.createGain();exhaustLevel.gain.value=0;
-   exhaust.connect(exhaustLevel);exhaustLevel.connect(bed);exhaust.start(t,.12);engineType=type;
+   exhaust.connect(exhaustLevel);exhaustLevel.connect(bed);if(roofSend)exhaustLevel.connect(roofSend);exhaust.start(t,.12);engineType=type;
   }
   const pitch=[.60,.59,.72,.63,.67,.66,.61,.51,.59,.57,.65][type]||.6;
   const rpm=pitch+v*1.24-gear*.185+(boost?.18:air?.12:0)-strain*.16;
@@ -837,11 +917,11 @@ function create(Context){
   const channel=level>=1?name:name+'-field',before=last[channel];
   if(before&&t-before[0]<.058&&level<=before[1]*1.5)return;
   last[channel]=[t,level];
-  let output=mix;
+  const bus=spaceIn&&!/^(?:sign|countFlip|lowArmor|lock|acquired|gateAhead)/.test(name)?spaceIn:mix;
+  let output=bus;
   if(pan&&ac.createStereoPanner){
-   output=ac.createStereoPanner();output.pan.value=Math.max(-1,Math.min(1,pan));output.connect(mix);
+   output=ac.createStereoPanner();output.pan.value=Math.max(-1,Math.min(1,pan));output.connect(bus);
   }
-  if(spaceIn&&!/^sign|^countFlip|^lowArmor/.test(name))try{output.connect(spaceIn);}catch(_){}
   if(far>.02&&ac.createBiquadFilter){
    const air=ac.createBiquadFilter();air.type='lowpass';air.Q.value=.4;
    air.frequency.value=260+15000*Math.pow(1-Math.min(1,far),3);air.connect(output);output=air;
@@ -939,6 +1019,49 @@ function create(Context){
   whine.gain.setTargetAtTime(.5*Math.min(1,Math.max(0,level)),t,.12);
   whineSide?.pan.setTargetAtTime(Math.max(-1,Math.min(1,pan)),t,.12);
   whineLoop.playbackRate?.setTargetAtTime?.(.82+.36*Math.min(1,Math.max(0,power)),t,.4);
+ }
+ // Continuous living-world ambient bed (wind, rain, surf, insects, hum),
+ // built lazily and muffled under bridges, tunnels and roofs.
+ function ambient(opts={}){
+  if(!on||ac?.state!=='running'||!ac.createBiquadFilter||!ac.createBufferSource||!bed)return;
+  const t=ac.currentTime;
+  if(t-lastAmb<.06)return;
+  lastAmb=t;
+  const unit=v=>Number.isFinite(v)?Math.min(1,Math.max(0,v)):0;
+  const wind=unit(opts.wind),rain=unit(opts.rain),surf=unit(opts.surf),night=unit(opts.night),hum=unit(opts.hum),cover=unit(opts.shelter);
+  setCover(cover);
+  const surfPan=Number.isFinite(opts.surfPan)?Math.min(1,Math.max(-1,opts.surfPan)):0;
+  if(!ambLp){
+   if(!painted.windBed)return;
+   ambLp=ac.createBiquadFilter();ambLp.type='lowpass';ambLp.Q.value=.6;ambLp.frequency.value=6200;
+   ambLp.connect(bed);
+   ambWindFilter=ac.createBiquadFilter();ambWindFilter.type='lowpass';ambWindFilter.Q.value=.9;ambWindFilter.frequency.value=420;
+   ambWindGain=ac.createGain();ambWindGain.gain.value=0;
+   const src=ac.createBufferSource();src.buffer=painted.windBed;src.loop=true;
+   src.connect(ambWindFilter);ambWindFilter.connect(ambWindGain);ambWindGain.connect(ambLp);src.start();
+  }
+  const startBed=(name,gainRef,pan=false)=>{
+   if(!painted[name])return gainRef;
+   const g=ac.createGain();g.gain.value=0;
+   const src=ac.createBufferSource();src.buffer=painted[name];src.loop=true;
+   src.connect(g);
+   if(pan&&ac.createStereoPanner){
+    ambSurfPan=ac.createStereoPanner();g.connect(ambSurfPan);ambSurfPan.connect(ambLp);
+   }else g.connect(ambLp);
+   src.start();return g;
+  };
+  if(rain>.01&&!ambRainGain)ambRainGain=startBed('rainBed',ambRainGain);
+  if(surf>.01&&!ambSurfGain)ambSurfGain=startBed('surfBed',ambSurfGain,true);
+  if(night>.01&&!ambNightGain)ambNightGain=startBed('nightBed',ambNightGain);
+  if(hum>.01&&!ambHumGain)ambHumGain=startBed('humBed',ambHumGain);
+  ambLp.frequency.setTargetAtTime(6200-cover*5620,t,.14);
+  ambWindFilter.frequency.setTargetAtTime(260+wind*440,t,.16);
+  ambWindGain.gain.setTargetAtTime(wind>.01?(.035+.145*wind)*(1-cover*.55):0,t,.14);
+  ambRainGain?.gain.setTargetAtTime(rain>.01?.15*rain*(1-cover*.50):0,t,.14);
+  ambSurfGain?.gain.setTargetAtTime(surf>.01?.13*surf*(1-cover*.40):0,t,.16);
+  ambSurfPan?.pan.setTargetAtTime(surfPan,t,.2);
+  ambNightGain?.gain.setTargetAtTime(night>.01?.03*night*(1-cover*.65):0,t,.18);
+  ambHumGain?.gain.setTargetAtTime(hum>.01?.085*hum*(1+cover*.25):0,t,.16);
  }
  function duckMusic(t,duration){
   if(bgmGain&&ac&&(synthNode||bgm&&bgm===wiredPlayer)){
@@ -1155,7 +1278,7 @@ function create(Context){
   else{stopSynthBgm();pauseMedia();}
   return musicOn;
  }
- return {toggle,toggleMusic,setVolume,setStation,preview,signalFx,nightFx,warmNight,highlight,recordBus,get skipping(){return !!skip;},get trackKey(){return bgmTrack;},set onTrack(fn){onTrack=fn;},setArena,setDuel,setBoss,setHidden,voice,dialogue,cancelDialogue,engine,effect,fire,turbine,get enabled(){return on;},get musicEnabled(){return musicOn;}};
+ return {toggle,toggleMusic,setVolume,setStation,preview,signalFx,nightFx,warmNight,highlight,recordBus,get skipping(){return !!skip;},get trackKey(){return bgmTrack;},set onTrack(fn){onTrack=fn;},setArena,setDuel,setBoss,setHidden,voice,dialogue,cancelDialogue,engine,effect,fire,turbine,ambient,get enabled(){return on;},get musicEnabled(){return musicOn;}};
 }
 if(typeof DedicatedWorkerGlobalScope!=='undefined'&&root instanceof DedicatedWorkerGlobalScope){
  root.onmessage=({data})=>{

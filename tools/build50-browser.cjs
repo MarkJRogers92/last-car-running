@@ -3,12 +3,13 @@
 const {chromium,webkit}=require('playwright-core');
 const path=require('node:path'),http=require('node:http'),fs=require('node:fs'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'../dist');
-const types={js:'application/javascript',html:'text/html',webp:'image/webp',png:'image/png',css:'text/css',mp3:'audio/mpeg',webmanifest:'application/manifest+json'};
+const types={js:'application/javascript',html:'text/html',webp:'image/webp',png:'image/png',css:'text/css',mp3:'audio/mpeg',woff2:'font/woff2',webmanifest:'application/manifest+json'};
 const server=http.createServer((req,res)=>{
  let file=req.url.split('?')[0];
  if(file==='/seed'){res.setHeader('Content-Type','text/html');return res.end('<title>Other game</title>');}
  if(file==='/game/')file+='index.html';
- if(!/^\/game\/(audio\/)?[\w.-]+\.[a-z0-9]+$/.test(file)){res.writeHead(404);return res.end();}
+ // The installed shell also includes driver portraits, radio, Signal and Night Shift.
+ if(!/^\/game\/(?:[\w-]+\/)*[\w-]+\.[a-z0-9]+$/.test(file)){res.writeHead(404);return res.end();}
  const data=path.join(root,file.slice(6));
  if(!fs.existsSync(data)){res.writeHead(404);return res.end();}
  res.setHeader('Content-Type',types[file.split('.').pop()]||'application/octet-stream');
@@ -17,7 +18,7 @@ const server=http.createServer((req,res)=>{
 });
 const errors=[];
 async function open(browser,origin,touch=false){
- const ctx=await browser.newContext({viewport:touch?{width:390,height:844}:{width:1366,height:768},hasTouch:touch,isMobile:touch,reducedMotion:'reduce'});
+ const ctx=await browser.newContext({viewport:touch?{width:390,height:844}:{width:1366,height:768},hasTouch:touch,isMobile:touch,deviceScaleFactor:touch?2:1,reducedMotion:'reduce'});
  const page=await ctx.newPage();
  page.on('pageerror',e=>errors.push(e.message));
  page.setDefaultTimeout(15000);
@@ -69,6 +70,10 @@ async function desktop(browser,origin){
    for(const path of ['','index.html?from=home']){
     const r=await offline.goto(origin+'/game/'+path,{timeout:20000});
     assert.equal(r.fromServiceWorker(),true);
+    assert.deepEqual(await offline.evaluate(async()=>{
+     const art=await Promise.all(['drivers/frankie.webp?v=73','night/wheel.webp?v=77','signal/bus.webp?v=76'].map(url=>fetch(url)));
+     return Promise.all(art.map(async r=>r.ok&&r.headers.get('Content-Type')==='image/webp'&&(await r.blob()).size>0));
+    }),[true,true,true]);
     await offline.waitForFunction(()=>typeof mode==='string'&&mode==='garage',null,{timeout:15000});
     assert.deepEqual(await offline.evaluate(async()=>{
      const track=await fetch('audio/bgm.mp3?v=34',{headers:{Range:'bytes=0-1'}});
@@ -91,8 +96,30 @@ async function mobile(browser,origin){
    await send('touchEnd',[]);
    assert.ok(Math.abs(await p.evaluate(()=>garageOrbit))>1);
   }
+  await p.tap('#prevRide');
+  assert.equal(await p.evaluate(()=>state.cars[0].type===W.GARAGE.length-1&&$('turnName').textContent===state.cars[0].spec.name),true);
+  await p.tap('#fitHere');await p.tap('#looksPhoto');
+  // On a fine display the preview is usually downsampled. Check the actual
+  // scene pixels during the PNG repaint, then return to the preview budget.
+  const photo=await p.evaluate(()=>{
+   function size(capture){
+    draw(0,capture);const q=window.LCRRoad?.quality();
+    return [cv.width,cv.height,q?.width??cv.width,q?.height??cv.height];
+   }
+   return [size(false),size(true),size(false)];
+  });
+  assert.deepEqual(photo[1],[887,1920,887,1920]);assert.deepEqual(photo[0],photo[2]);
+  await p.tap('#photoExit');await p.tap('#looksClose');await p.tap('#nextRide');
+  assert.deepEqual(await p.evaluate(()=>[choice,$('menu').scrollTop]),[0,0]);
+  await p.setViewportSize({width:568,height:320});
+  await p.evaluate(()=>drivers.ticket(0));
+  assert.ok(await p.evaluate(()=>{
+   const list=$('garage').getBoundingClientRect(),ticket=$('rematchTicket').getBoundingClientRect(),driver=$('meetDriver').getBoundingClientRect();
+   return list.bottom<=innerHeight&&ticket.right<driver.left&&ticket.top<driver.bottom&&ticket.width>0;
+  }),'short landscape screens leave the roster in view and the ticket beside the driver');
   await p.tap('#settingsOpen');await p.tap('#steerToggle');await p.tap('#settingsClose');await p.tap('#start');
-  for(const [width,height] of [[390,844],[360,740],[667,375],[740,360],[844,390]]){
+  await p.waitForFunction(()=>mode==='playing'&&!holdUntil);
+  for(const [width,height] of [[390,844],[360,740],[568,320],[667,375],[740,360],[844,390]]){
    await p.setViewportSize({width,height});
    await p.waitForFunction(w=>window.innerWidth===w,width);
    const pts=await p.evaluate(()=>{
@@ -113,7 +140,43 @@ async function mobile(browser,origin){
     await send('touchEnd',[]);assert.equal(await p.evaluate(()=>input().steer),0);
    }
   }
-  console.log('PASS mobile controls across five viewports'+(session?', touch rotation and simultaneous steering + drift + fire':''));
+  // Simulate the reserved display edges missing from headless phone screens.
+  await p.evaluate(()=>{
+   const style=document.documentElement.style;
+   style.setProperty('--edge-l','47px');style.setProperty('--edge-r','47px');style.setProperty('--edge-b','21px');
+  });
+  await p.waitForFunction(()=>radarInset===47);
+  assert.ok(await p.evaluate(()=>{
+   const radar=$('openMap').getBoundingClientRect();
+   return cv.clientWidth===innerWidth&&radar.right===innerWidth-47-9&&
+    [...document.querySelectorAll('#pause,#tactics button,#arsenal,#touch button')].every(b=>{
+     const r=b.getBoundingClientRect();
+     return !r.width||r.left>=47&&r.right<=innerWidth-47&&r.bottom<=innerHeight-21;
+    });
+  }),'landscape controls clear both cutouts and the home indicator while the road fills the width');
+  await p.tap('#openMap');await p.waitForFunction(()=>mode==='map');
+  assert.ok(await p.evaluate(()=>{
+   const chart=$('chart'),r=chart.getBoundingClientRect(),dpi=Math.min(devicePixelRatio,2);
+   const head=document.querySelector('.mapHead').getBoundingClientRect(),foot=document.querySelector('.mapFoot').getBoundingClientRect();
+   return Math.abs(chart.height-r.height*dpi)<=1&&Math.abs(chart.width-r.width*dpi)<=1&&
+    r.top>=head.bottom-.5&&r.bottom<=foot.top+.5&&
+    [...document.querySelectorAll('#mapKey button:enabled,#mapClose')].every(b=>{
+     const box=b.getBoundingClientRect();
+     return b.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2));
+    });
+  }),'the map fits between its controls and the pickup list leaves Resume clear');
+  const pickup=p.locator('#mapKey button:visible:enabled').first();
+  await pickup.tap();assert.equal(await pickup.getAttribute('aria-pressed'),'true');
+  await p.tap('#mapClose');await p.waitForFunction(()=>mode==='playing');
+  await p.tap('#pause');await p.waitForFunction(()=>mode==='paused');
+  await p.evaluate(()=>{for(const edge of ['l','r','b'])document.documentElement.style.removeProperty('--edge-'+edge);});
+  await p.setViewportSize({width:568,height:320});await p.waitForFunction(()=>innerWidth===568);
+  assert.ok(await p.evaluate(()=>[...document.querySelectorAll('#pauseTools button:not([hidden]),#again,#back')].every(b=>{
+   const r=b.getBoundingClientRect();
+   return r.top>=0&&r.bottom<=innerHeight&&b.scrollWidth<=b.clientWidth+1&&b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+  })),'the pause actions and both exits fit the shortest landscape phone');
+  await p.tap('#again');await p.waitForFunction(()=>mode==='playing');
+  console.log('PASS garage picker, native photo, ticket, safe areas, map, pause and mobile controls across six viewports'+(session?', touch rotation and simultaneous steering + drift + fire':''));
  }finally{await p.context().close();}
 }
 (async()=>{

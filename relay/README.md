@@ -6,7 +6,7 @@
 
 ## 1. Local 3-Tab Testing (Mac / Dev)
 
-Start the local WebSocket relay (`ws://127.0.0.1:4190`) and static file server (`http://127.0.0.1:4189`) in two terminals from the repository root:
+Start the local WebSocket relay (`ws://127.0.0.1:4191`) and static file server (`http://127.0.0.1:4189`) in two terminals from the repository root:
 
 ```bash
 node relay/dev-relay.cjs
@@ -20,7 +20,7 @@ Then test with 3 browser tabs:
 1. Open `http://127.0.0.1:4189` in Tab 1, click **Friends** → **Create room**, and note the 4-character room code (or click **Copy Invite Link**).
 2. Open `http://127.0.0.1:4189?room=XXXX` in Tab 2 and Tab 3, click **Join room**, mark **Ready**, and click **Start match** on Tab 1.
 
-`dist/net.js` automatically connects to `ws://127.0.0.1:4190` whenever the page is loaded on `localhost` or `127.0.0.1`.
+`dist/net.js` automatically connects to `ws://127.0.0.1:4191` whenever the page is loaded on `localhost` or `127.0.0.1`.
 
 ---
 

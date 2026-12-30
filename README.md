@@ -4,6 +4,23 @@ Take on up to eleven opponents across seven arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 110 · Return fire
+
+- **Send a Seeker back.** Tap Shield (R or D-pad up) when the warning turns green. In the last third of a second, one locked missile turns on the driver who fired it. Shield still costs 40 boost and takes 12 seconds to recharge. A knockout can make Wreck of the Night.
+- **Draft, then pass.** In Combat Race and Rival Duel, hold a close line behind a fast rival until you see the mint trails. Spend the boost you earn to pull ahead. Close finishes now use the point where each car crosses the last gate. Miss a ramp and the route points back to its entrance. Night Sprint compares your pace with your ghost on the same stretch of road.
+- **Pick the frame.** Press O in solo play, choose Photo mode from Pause or tap Photo during a replay (X on a controller). The same Photo button in Customize puts your fitted car on the turntable. Drag the time slider or step with [ and ] or the bumpers. Choose Impact to jump to the hit. Even a cone you sent flying follows the replay. Orbit, tilt, pinch to zoom and try Focus (Y) on supported devices. Save a clean PNG without the grid or interface. A 1080p shot still gets the full 1080p render when the game has lowered the driving resolution. Escape or B resumes where you stopped. Rewinding the picture never changes the race or your save.
+- **Look and listen.** The garage has a lit turntable. Hold a phone upright to switch cars with the arrows under the preview. Tap its name to customize it. Tactical view has a turntable too, and cars stay on the ground when they climb hills. Rain beads on paint, headlamps catch the mist and spilled fuel burns down to embers. The optional mirror shows the shape and paint of the car behind you, its boost flames and any locked missile. Listen for which side the driver passes on. Under a bridge, engines and tires pick up a short echo.
+- **Play on a phone.** The road fills the screen while controls stay clear of the camera cutout. The landscape map puts all 12 pickup buttons beside the route. In Pause, scroll the driver list without losing Resume or Garage.
+- Everyone in a Friends room needs the same build. The local relay now uses port 4191 so WebKit can join. Photo mode stays in solo play. This update reuses the existing models, textures and audio.
+
+## Build 109 · Sound of the streets
+
+- **Smoke follows the wind.** Car and wreck trails, explosion columns, burning debris smoke and Ironworks steam now drift with each arena's wind and storm gusts instead of blowing one fixed way. Reduced motion holds them still.
+- **Every road kicks up its own wake.** Tire spray and blast dust now match the ground under you: warm sand at the Drive-In, dark mud and moss in Fossil Falls, slag grit at the Ironworks, grass and loam in Hillcrest, pale tarmac grit at the airport and bright salt mist at the Pier. Fast cars raise light dust even on dry stretches of the desert, quarry, scrapyard and airfield. All wakes drift downwind and ease back under **Calm** or heavy scenes.
+- **The world has a sound.** Wind rises with gusts, rain and surf follow the weather and the sea, crickets hum on quiet nights at Hillcrest, the Drive-In and Fossil Falls, and the Ironworks and Mall carry a low hum. Drive under a bridge, tunnel or roof and the outside muffles overhead.
+- **Birds sound when they scatter.** Startling a flock plays wings and a call from where they lifted, and hawks, gulls and crows call now and then in the distance. Everything is made inside `sound.js` with no extra downloads.
+- It changes the picture and sound only. Everybody in a Friends room needs the same build, so refresh the page before you play.
+
 ## Build 108 · Dusk to dawn
 
 - **The campaign is one long night.** It starts at 7:40 PM with the sun going down over Fossil Falls and ends at 6:20 AM with the sun coming up over Hillcrest. Those two skies are new, and only the campaign has them. The loading sign tells you the time. The sky you pick in the garage still counts everywhere else, and small maps have no sky to change.

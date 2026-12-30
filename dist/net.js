@@ -9,9 +9,10 @@ else root.LCRNet = api;
 // Update once after deploying relay/ via `wrangler deploy`.
 const PROD_RELAY_URL = 'wss://lcr-relay.lastcar.workers.dev';
 const isLocalHost = !!(root && root.location && (root.location.hostname === 'localhost' || root.location.hostname === '127.0.0.1'));
-const RELAY_URL = isLocalHost ? 'ws://127.0.0.1:4190' : PROD_RELAY_URL;
+// WebKit blocks WebSockets on 4190. Use the same loopback port as dev-relay.cjs.
+const RELAY_URL = isLocalHost ? 'ws://127.0.0.1:4191' : PROD_RELAY_URL;
 
-const DEFAULT_BUILD = 108;
+const DEFAULT_BUILD = 110;
 const ROUND_KEYS = new Set(['x', 'y', 'z', 'vx', 'vy', 'vz', 'a', 'av', 'boost', 'energy', 'hp']);
 const DISCRETE_KEYS = ['fire', 'special', 'freeze', 'shield', 'mine', 'hop', 'rear', 'cycle', 'weaponCycle'];
 const STEADY_INTERVAL_MS = 49.5; // ~20 Hz steady (tolerates 3 * 16.666 ms float rounding)

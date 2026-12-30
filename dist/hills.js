@@ -25,38 +25,53 @@ function level(s){
 }
 // Is the ground one flat sheet over these grid cells?
 function sheet(q,i0,i1,j0,j1){
- const at=(i,j)=>q.z[j*q.nx+i],a=at(i0,j0),u=at(i0+1,j0)-a,v=at(i0,j0+1)-a;
- for(let j=j0;j<=j1+1;j++)for(let i=i0;i<=i1+1;i++)if(Math.abs(a+u*(i-i0)+v*(j-j0)-at(i,j))>.03)return false;
+ const {z,nx}=q,k=j0*nx+i0,a=z[k],u=z[k+1]-a,v=z[k+nx]-a;
+ for(let j=j0;j<=j1+1;j++)for(let i=i0;i<=i1+1;i++)if(Math.abs(a+u*(i-i0)+v*(j-j0)-z[j*nx+i])>.03)return false;
  return true;
 }
-// Keep the part of a face where d(p) is not negative.
-function side(pts,d){
- const out=[];
+// Split both sides in one walk. They share the exact same seam until lifted.
+function split(pts,d){
+ const positive=[],negative=[];
+ let p=d(pts[0]);
  for(let k=0;k<pts.length;k++){
-  const a=pts[k],b=pts[(k+1)%pts.length],p=d(a),q=d(b);
-  if(p>=0)out.push(a);
-  if(p>0&&q<0||p<0&&q>0){const t=p/(p-q);out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]);}
+  const a=pts[k],b=pts[(k+1)%pts.length],q=d(b);
+  if(p>=0)positive.push(a);
+  if(p<=0)negative.push(a);
+  if(p>0&&q<0||p<0&&q>0){
+   const t=p/(p-q),edge=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+   positive.push(edge);negative.push(edge);
+  }
+  p=q;
  }
- return out;
+ return [positive,negative];
+}
+function lift(q,pts,emit){
+ const raised=new Array(pts.length);
+ for(let i=0;i<pts.length;i++){
+  const p=pts[i];raised[i]=[p[0],p[1],p[2]+height(q,p[0],p[1])];
+ }
+ emit(raised);
 }
 // Cut a face along the grid until each piece lies over one flat triangle, and
 // lift it there. A face on level ground stays whole.
+const cellIndex=(v,o,n,size)=>Math.max(0,Math.min(n-2,Math.floor((v-o)/size)));
 function drape(q,pts,emit){
  if(pts.length<3)return;
  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
  for(const p of pts){x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);}
- const e=1e-4,cell=(v,o,n)=>Math.max(0,Math.min(n-2,Math.floor((v-o)/q.cell)));
- const i0=cell(x0+e,q.x,q.nx),i1=Math.max(i0,cell(x1-e,q.x,q.nx)),j0=cell(y0+e,q.y,q.ny),j1=Math.max(j0,cell(y1-e,q.y,q.ny));
- if(sheet(q,i0,i1,j0,j1)){emit(pts.map(p=>[p[0],p[1],p[2]+height(q,p[0],p[1])]));return;}
+ const e=1e-4;
+ const i0=cellIndex(x0+e,q.x,q.nx,q.cell),i1=Math.max(i0,cellIndex(x1-e,q.x,q.nx,q.cell));
+ const j0=cellIndex(y0+e,q.y,q.ny,q.cell),j1=Math.max(j0,cellIndex(y1-e,q.y,q.ny,q.cell));
+ if(sheet(q,i0,i1,j0,j1))return lift(q,pts,emit);
  let d;
  if(i1-i0>=j1-j0&&i1>i0){const x=q.x+(i0+i1+1>>1)*q.cell;d=p=>p[0]-x;}
  else if(j1>j0){const y=q.y+(j0+j1+1>>1)*q.cell;d=p=>p[1]-y;}
  else{
   const x=q.x+i0*q.cell,y=q.y+j0*q.cell;d=p=>p[0]-x-(p[1]-y);
-  for(const half of [side(pts,d),side(pts,p=>-d(p))])if(half.length>2)emit(half.map(p=>[p[0],p[1],p[2]+height(q,p[0],p[1])]));
+  for(const half of split(pts,d))if(half.length>2)lift(q,half,emit);
   return;
  }
- for(const half of [side(pts,d),side(pts,p=>-d(p))])if(half.length>2)drape(q,half,emit);
+ for(const half of split(pts,d))if(half.length>2)drape(q,half,emit);
 }
 // The ground as triangles, wherever it leaves the old flat level.
 function mesh(q){

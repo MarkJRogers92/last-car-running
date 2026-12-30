@@ -136,7 +136,7 @@ function judge(){
   const own=!!(q.credited&&a&&a!==v);
   const id=own?a.id:-1;
   pending.push({
-   by:id,target:v.id,hit:s.time,kind:q.kind,group:q.group,
+   by:id,target:v.id,hit:s.time,kind:q.kind,group:q.group,returnedAt:q.returnedAt,
    speed:Math.max(q.speed||0,Math.hypot(v.vx,v.vy)),
    air:!!(air(v)||q.kind==='slam'||own&&air(a)),
    roll:v.metal?.rollUntil>s.time,
@@ -184,6 +184,7 @@ function judge(){
   const long=k.distance>470&&['shot','rearFire','rail','weapon','seeker','mortar','scatter'].includes(k.kind);
   const [title,detail,bonus]=multi?['Chain Reaction',chain.length+' cars in one blast',180]:
    bus>=0?['Back to School','Detention in a three-car pileup',170]:
+   Number.isFinite(k.returnedAt)?['Perfect Return','A knockout with a reflected Seeker',144]:
    combo?['Pinball Wizard',involved.length+' impacts in one run',140]:
    airborne?['Air Mail',k.kind==='slam'?'A knockout on landing':'An airborne knockout',120]:
    k.kind==='wall'?['Roadkill',speedLine,104]:
@@ -207,7 +208,9 @@ function judge(){
   // follow the approach and play each hit at its actual time.
   const path=bus>=0?recent.filter(e=>striker(e,bus)):combo?involved:[];
   const lead=path.filter(e=>k.hit-e.at>.24&&k.hit-e.at<1.86).slice(-3).map(e=>({at:e.at,sound:crashSounds[e.kind]}));
-  return {by:k.by,target:k.target,kind:k.kind,hit:k.hit,score,title,detail,impact,victims,lead,
+  if(Number.isFinite(k.returnedAt)&&k.hit-k.returnedAt>.24)lead.push({at:k.returnedAt,sound:'returnSeeker'});
+  return {by:k.by,target:k.target,kind:k.kind,hit:k.hit,score,title,detail,impact,victims,
+   lead:lead.sort((a,b)=>a.at-b.at),returnedAt:k.returnedAt,
    sound:multi?'chain':collapse?(s.arena||'mall'):k.roll?'roll':crashSounds[impact],speed};
  }
  function finish(s,first=0){

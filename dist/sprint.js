@@ -71,6 +71,29 @@ function pose(line,t,end){
  const a=line[i+3]/1000,d=line[i+7]/1000-a;
  return {x:lerp(0),y:lerp(1),z:lerp(2),a:a+Math.atan2(Math.sin(d),Math.cos(d))*f};
 }
+// Compare like distance with like distance, only on this leg. Decline
+// a live estimate on detours, at portals, or under an elevated ghost.
+function paceGap(r,p){
+ const line=r.ghost,n=r.splits.length,last=r.best?.splits,begin=last?.[n-1]||0,end=last?.[n];
+ if(!line||!end||r.ticks-(r.splits[n-1]||0)<54)return null;
+ const speed=Math.hypot(p.vx,p.vy);
+ if(speed<55)return null;
+ let best=64*64,when=null,other=Infinity;
+ for(let t=begin-begin%interval;t<end;t+=interval){
+  const i=t/interval*4,dx=line[i+4]-line[i],dy=line[i+5]-line[i+1],d=dx*dx+dy*dy;
+  if(d<25||d>150*150||dx*p.vx+dy*p.vy<.62*speed*Math.sqrt(d))continue;
+  const x=p.x-line[i],y=p.y-line[i+1],k=(x*dx+y*dy)/d;
+  if(k<0||k>1)continue;
+  const at=t+k*Math.min(interval,last.at(-1)-t);
+  if(at<begin||at>end||Math.abs((p.z||0)-line[i+2]-k*(line[i+6]-line[i+2]))>18)continue;
+  const error=(x-k*dx)**2+(y-k*dy)**2;
+  if(error<best){
+   if(when!==null&&Math.abs(at-when)>60)other=Math.min(other,best);
+   best=error;when=at;
+  }else if(when!==null&&Math.abs(at-when)>60)other=Math.min(other,error);
+ }
+ return when===null||other<best+225?null:Math.round(r.ticks-when);
+}
 function courseGrid(s,id,opts){
  const course=courses[id],p=s.cars[0],reverse=!!opts?.reverse;
  const pts=opts?.custom?.points||(reverse?course.points.slice().reverse():course.points);
@@ -103,6 +126,11 @@ function start(s,id,best,ghost,opts){
  if(!hazards)for(const prop of s.props)if(prop.feature==='barrel'||prop.feature==='pump')prop.broken=true;
  return run;
 }
+// A car must pass the ramp foot from outside before it can climb.
+function missedRamp(s,p,g){
+ const b=s.bridges?.[g?.deck];
+ return !!b&&p.deck!==g.deck&&(p.deck>=0||Math.abs(A.bridgeUV(p,b)[0])<b.reach+19);
+}
 // A checkpoint can lie well past a narrow breakable shutter. Tell the
 // driver how to enter the opening before a low-speed strike strands them.
 function approach(s,p,g){
@@ -134,5 +162,5 @@ function tick(s){
  r.splits.push(t);p.boost=100;r.gate=r.gates[r.splits.length]||null;
  return true;
 }
-return {courses,goals,medal,radius,clock,records,courseGrid,start,tick,approach,readLine,limit};
+return {courses,goals,medal,radius,clock,records,courseGrid,start,tick,approach,missedRamp,paceGap,readLine,limit};
 });

@@ -324,7 +324,8 @@ function createMemoryRelay() {
   };
 }
 
-function startDevRelay(port = 4190) {
+const DEFAULT_PORT = 4191;
+function startDevRelay(port = DEFAULT_PORT) {
   const engine = createRoomEngine();
   const activeSockets = new Set();
 
@@ -610,10 +611,10 @@ function startDevRelay(port = 4190) {
 }
 
 if (require.main === module) {
-  const port = process.env.PORT ? Number(process.env.PORT) : 4190;
+  const port = process.env.PORT ? Number(process.env.PORT) : DEFAULT_PORT;
   startDevRelay(port).then((r) => {
     console.log(`LCR dev relay listening on ${r.wsUrl}`);
   });
 }
 
-module.exports = { startDevRelay, createMemoryRelay };
+module.exports = { startDevRelay, createMemoryRelay, DEFAULT_PORT };

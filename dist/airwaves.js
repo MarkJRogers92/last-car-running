@@ -1,9 +1,9 @@
 // Eleven optional two-beat tricks. Only a verified second action pays out.
 // This book lives on the board, never on a car that can respawn.
 (function(root,factory){
- const api=factory();
+ const api=factory(typeof module==='object'?require('./dynamics.js'):root.LCRDynamics||root.Wreck?.Dynamics);
  if(typeof module==='object')module.exports=api;else root.LCRAirwaves=api;
-})(globalThis,function(){
+})(globalThis,function(Dynamics){
 'use strict';
 const tricks=[
  ['Return to Sender','Sidecut, then land a shot within 2 seconds.','FIRE AFTER SIDECUT'],
@@ -90,17 +90,27 @@ function lead(p,t,speed,life){
  if(!(dt>0&&dt<=life))return null;
  return {x:t.x+vx*dt,y:t.y+vy*dt,z:t.z||0,dt};
 }
-function incoming(s){
- const p=s.cars[0];let nearest=null,distance=Infinity;
+function incoming(s,id=0,blocked,ready){
+ const p=s.cars[id];let threat=null,urgent=false,first=Infinity;
  for(const b of s.shots){
-  if(b.lock!==0||b.life<=0)continue;
+  if(b.lock!==id||b.life<=0)continue;
   const dx=b.x-p.x,dy=b.y-p.y,d=Math.hypot(dx,dy);
-  if(d>=distance)continue;
   const a=Math.atan2(dy,dx)-p.a,side=Math.sin(a);
   const direction=Math.abs(side)>.58?(side>0?'RIGHT':'LEFT'):Math.cos(a)>0?'AHEAD':'BEHIND';
-  nearest={direction,angle:a,distance:d,kind:b.kind};distance=d;
+  // Use relative speed: a car meeting the shot head on has far less time.
+  const closing=-(dx*(b.vx-p.vx)+dy*(b.vy-p.vy))/Math.max(1,d);
+  // A nose-on bus catches a seeker earlier than a side-on coupe.
+  const [length,width]=Dynamics?.dimensions(p.type)||[22,22];
+  const edge=1/Math.max(Math.abs(Math.cos(a))/length,Math.abs(side)/width);
+  const eta=closing>0?Math.max(0,d-edge)/closing:Infinity;
+  const candidate={direction,angle:a,distance:d,kind:b.kind,returned:!!b.returned,eta,life:b.life};
+  // A shield can stop both. Show the brief return window even behind a nearer bolt.
+  const can=!!ready?.(p,candidate),time=eta<b.life?eta:Infinity;
+  if(threat&&(can!==urgent?!can:time>first||time===first&&d>=threat.distance))continue;
+  if(blocked?.(s,b,p))continue;
+  threat=candidate;urgent=can;first=time;
  }
- return nearest;
+ return threat;
 }
 return {tricks,begin,special,slide,rebound,drive,hit,lead,incoming};
 });
