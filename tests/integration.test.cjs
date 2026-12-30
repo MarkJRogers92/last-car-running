@@ -242,7 +242,7 @@ test('driving updates speed without rebuilding unchanged HUD text and expires sh
  let writes=0,text=initial;
  Object.defineProperty(ammo,'textContent',{get(){return text},set(t){writes++;text=t}});
  const speed=q.id('mph').textContent;
- q.run("pushFeed('LONG','ko',2);pushFeed('SHORT','ko',.1)");
+ q.run("$('toast').textContent='';pushFeed('LONG','ko',2);pushFeed('SHORT','ko',.1)");
  q.key('w');q.go(12);
  assert.notEqual(q.id('mph').textContent,speed);
  assert.equal(writes,0);

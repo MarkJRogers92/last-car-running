@@ -4,6 +4,15 @@ Take on up to eleven opponents across seven arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 111 · First minutes
+
+- **Three lives until your first win.** A new driver gets two respawns in **Start match** while each rival has one life. After your first win, everybody has one. Press the lives switch in the garage to choose a rule yourself. If you have already won, or your settings are saved, nothing changes.
+- **A fair start on Blackwater Pier.** Two rivals used to meet head-on on the narrow west pier, and one was in the sea within four seconds. Only one car starts there now.
+- **One message at a time.** In a solo match, notices to you come first, then drivers on the radio, then the knockout list. Whatever waits still gets its full time on screen. Warnings, the final two and your own wreck never wait, and the objective stays up while it counts down.
+- **A best score you earned.** The first one takes a wreck or a win, so a jump in a lost match no longer sets it. The crown hunt, pacts and radio contest also hold off for the first 30 seconds of each match until then.
+- **A first unlock within reach.** The results screen starts with Bone paint for five wrecks. A score goal only appears once you are halfway there.
+- Everybody in a Friends room needs the same build, so refresh the page before you play.
+
 ## Build 110 · Return fire
 
 - **Send a Seeker back.** Tap Shield (R or D-pad up) when the warning turns green. In the last third of a second, one locked missile turns on the driver who fired it. Shield still costs 40 boost and takes 12 seconds to recharge. A knockout can make Wreck of the Night.

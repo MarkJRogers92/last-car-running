@@ -175,7 +175,7 @@ test('the camera swings round the car at once, comes home exactly, and never tou
 
 // Watch the finish.
 const beaten=(more={},prep='')=>{
- const q=setup({focus:true,render:true,...more});q.go();q.id('start').onclick();q.run('skipIntro()');q.go(3);
+ const q=setup({focus:true,render:true,...more});q.run('prefs.returns=0');q.go();q.id('start').onclick();q.run('skipIntro()');q.go(3);
  q.run(prep+";state.cars[0].hp=0;state.cars[0].returns=0;delete state.cars[0].backAt;W.step(state,{},1/60);state.events.length=0;result('loss')");return q;
 };
 const alive=q=>q.run('fighters().length');

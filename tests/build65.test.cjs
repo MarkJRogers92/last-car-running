@@ -2,7 +2,7 @@
 // Build 65: Lit Up — the match, loading, cards and map take the sign's look, and locked looks can be tried on.
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {setup,source}=require('./game-harness.cjs');
-const live=(id,more)=>{const q=setup({focus:true,...more});q.go();q.id(id).onclick();q.run('skipIntro()');q.go(3);return q;};
+const live=(id,more)=>{const q=setup({focus:true,...more});q.run('prefs.returns=0');q.go();q.id(id).onclick();q.run('skipIntro()');q.go(3);return q;};
 const flip=q=>q.id('tile').getAttribute('data-flip')||'';
 
 test('the count drops a flap for each wreck, and only then',()=>{

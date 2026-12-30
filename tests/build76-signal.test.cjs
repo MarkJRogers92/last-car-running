@@ -38,7 +38,7 @@ test('a three-match rivalry survives reload, calls out the tied rival, awards a 
  mine(q,0,2);q.run("result('loss')");
  assert.equal(q.run('career.signal.record['+id+'].you'),1);
  q=setup({saved:Object.fromEntries(q.storage)});
- q.run('career.signal.invite='+id+';start();skipIntro()');
+ q.run('prefs.returns=0;career.signal.invite='+id+';start();skipIntro()');
  const rival=q.run('state.invited');
  assert.equal(q.run('state.air.calls[1].key'),'behind'+id);
  assert.equal(q.run('state.cars[state.invited].counter'),'trap');

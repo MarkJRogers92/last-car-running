@@ -13,7 +13,7 @@ function wreck(q,owner,target){
 }
 
 test('a knockout books the actual driver on the next grid, a rematch pays once and both records survive reload',()=>{
- const q=setup();q.run('start()');
+ const q=setup();q.run('prefs.returns=0;start()');
  const opponent=q.run('state.cars[4].type');
  wreck(q,4,0);q.run("result('loss')");
  assert.equal(q.run('career.rematches.mall'),opponent);
@@ -74,7 +74,7 @@ test('first-life losses, quitting, other arenas and side modes preserve a rematc
 
 test('a new eliminator can follow a settled score, and final replay impacts cannot add wrecks',()=>{
  const q=setup({saved:save({rematches:{mall:10},records:[{settled:3},{settled:1}]})});
- q.run('start();skipIntro()');
+ q.run('prefs.returns=0;start();skipIntro()');
  const slot=q.run('state.rematch'),other=slot===1?2:1,next=q.run('state.cars['+other+'].type');
  assert.equal(q.run("earned(LOOKS.plate.find(p=>p.id==='EVEN'))"),false);
  wreck(q,0,slot);wreck(q,other,0);

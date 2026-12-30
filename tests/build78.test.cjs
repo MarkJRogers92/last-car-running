@@ -2,14 +2,15 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
 const {setup,source,W}=require('./game-harness.cjs');
 
-test('the first full match defers optional distractions across all seven arenas, with no change to progress or lives',()=>{
+test('the first full match defers optional distractions across all seven arenas, with no change to progress',()=>{
  for(const [i,{id}] of W.ARENAS.entries()){
   const q=setup();
   q.run('setArena('+i+');start();skipIntro()');
   const {air,matchRules,night}=q.run('state');
   assert.ok(air.first,id);assert.ok(air.darkAt>=44&&air.darkAt<=50);
   assert.deepEqual(Array.from(air.calls,c=>[c.key,c.at]),[['dial0',3.2],['dial5',16]]);
-  assert.equal(matchRules.returns,0);assert.equal(matchRules.count,6);
+  assert.equal(matchRules.count,6);
+  assert.deepEqual(Array.from(q.run('state.cars.map(c=>c.returns)')),[2,0,0,0,0,0],'three lives for a new driver, one for each rival');
   assert.ok(matchRules.bounties&&night.sites[0]&&air.bus&&air.trigger);
   assert.ok(q.run('!atlas.signalVisible(state,state.air.bus)&&!atlas.signalVisible(state,state.air.trigger)'));
   assert.ok(q.run('atlas.signalVisible(state,state.night.sites[0].pin)'));
