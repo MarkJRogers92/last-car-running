@@ -149,7 +149,7 @@ void range(inout vec3 col,vec2 d,float z,float seed,float freq,float base,float 
    float cap=(1.-smoothstep(.04,.30,below+.32*fold-.05))*snow;
    c=mix(c,vec3(.62,.76,.92)*(.40+.75*face),cap);
   }
-  col=mix(c,mist(d)*1.08,clamp(veil+.85*exp(-z*34.),0.,1.));
+  col=mix(c,mist(d)*1.08,clamp(veil+(hour>1?.42:.85)*exp(-z*34.),0.,1.));
  }
 }
 void conifers(inout vec3 col,float az,vec2 d,float z,float count,float base,float tall,float seed,vec3 tint){
@@ -157,7 +157,7 @@ void conifers(inout vec3 col,float az,vec2 d,float z,float count,float base,floa
   float a=az*count+float(i)*.5,id=floor(a),u=fract(a)-.5,r=hash(vec2(mod(id,count),seed+float(i)*9.));
   float h=tall*(.45+.75*r)*(.6+.8*soft(d*5.+seed)),y=(z-base)/h;
   float tier=fract(y*6.),w=(1.-y)*(.30+.16*tier*-1.+.12)*(.75+.5*r);
-  if(z<base||(y<1.&&abs(u+.1*(r-.5))<w))col=tint*(.75+.5*r);
+  if(z<base||(y<1.&&abs(u+.1*(r-.5))<w)){col=tint*(.75+.5*r);if(hour>1)col=mix(col,mist(d),.16+.62*exp(-max(z,0.)*52.));}
  }
 }
 // Seen below the skyline from high roads. Keep the lights broken up, with a
@@ -167,7 +167,12 @@ vec3 foothills(vec2 d,float az,float z){
  vec3 air=mist(d);
  float grade=fbm(d*5.+depth*vec2(1.,3.),3);
  float y=depth+.048*grade+.013*sin(az*TAU*4.);
- vec3 low=air*(hour>1?.86+.16*grade:.49+.42*grade);
+ vec3 low=air*(.49+.42*grade);
+ if(hour>1){
+  // By day it is land, and takes on the colour of the air as it goes away.
+  vec3 land=venue==1?vec3(.24,.38,.20):venue==2?vec3(.62,.35,.21):venue==3?vec3(.37,.31,.27):venue==4?vec3(.27,.43,.19):venue==6?vec3(.38,.46,.28):vec3(.42,.42,.45);
+  low=mix(air,land*(.72+.56*grade),.66*smoothstep(0.,.045,depth));
+ }
  float vapor=.14+.36*fbm(vec2(d.x*8.+d.y*6.,y*35.),3);
  if(venue==1&&hour==1)return air*(.93+.10*grade);
  if(venue==1){
@@ -429,15 +434,34 @@ void hamlet(inout vec3 col,vec2 d,float az,float z,vec3 air,vec3 town,vec3 wood,
   vec3 tint=mix(wood,wood2,k);
   if(z<h+crowns){
    col=tint*(.8+.5*fbm(vec2(az*260.,z*150.),3));
+   if(hour>1){
+    // By day the trees have crowns with a bright side, and the houses gather
+    // in villages. Each column is set off from the next, so no two line up.
+    vec2 leaf=vec2(az*(1500.-420.*k),z*(330.-70.*k));
+    col*=.86+.42*smoothstep(.26,.76,soft(leaf)+.30*(soft(leaf+vec2(-.5,.6))-soft(leaf)));
+    vec2 g=vec2(az*(420.-150.*k),z*(64.-12.*k));
+    float row=floor(g.x);g.y+=hash(vec2(row,k+9.));
+    vec2 id=vec2(row,floor(g.y)),f=fract(g)-.5;
+    float e=hash(id+k*51.),village=smoothstep(.46,.60,soft(d*(8.+3.*k)+k*17.+3.));
+    f.x+=(hash(id+3.1)-.5)*.24;
+    float half_=.24+.10*fract(e*13.),wall=-.02+.05*fract(e*29.),roof=wall+.30*(1.-abs(f.x)/(half_+.06));
+    if(e>1.-.52*village&&z<h-.010&&f.y>-.24&&f.y<max(wall,roof)&&abs(f.x)<half_+.05){
+     vec3 paint=mix(mix(vec3(.93,.90,.83),vec3(.72,.78,.82),step(.55,fract(e*17.))),vec3(.86,.70,.58),step(.8,fract(e*23.)));
+     vec3 slate=mix(vec3(.40,.24,.19),vec3(.27,.30,.35),step(.5,fract(e*41.)));
+     col=f.y>wall?slate*(f.x>0.?1.18:.86):abs(f.x)<half_?paint*(f.x>0.?1.04:.80):col;
+    }
+    col=mix(col,air,clamp((.40-.22*k)+.62*exp(-z*42.),0.,1.));
+    continue;
+   }
    vec2 g=vec2(az*(330.-120.*k),z*(120.-26.*k)),id=floor(g),f=fract(g)-.5;
    float e=hash(id+k*51.);
    f+=(vec2(hash(id+3.1),hash(id+7.7))-.5)*vec2(.30,.34);
    if(e>.62&&z<h-.006){
     float gable=.34-abs(f.x)*.85;
     if(abs(f.x)<.34&&f.y<gable&&f.y>-.36){
-     col=hour>1?mix(mix(vec3(.80,.76,.69),vec3(.58,.67,.74),step(.5,fract(e*17.))),vec3(.74,.55,.48),step(.75,fract(e*23.)))*(1.02-.14*k):vec3(.082,.082,.140)*(1.2-.5*k);
+     col=vec3(.082,.082,.140)*(1.2-.5*k);
      if(f.y>gable-.17)col*=.5;
-     if(abs(abs(f.x)-.15)<.062&&abs(f.y+.10)<.10)col=hour>1?vec3(.17,.23,.32):mix(vec3(1.35,.80,.32),vec3(.7,.95,1.35),step(.88,fract(e*31.)))*(e>.74?1.:.10);
+     if(abs(abs(f.x)-.15)<.062&&abs(f.y+.10)<.10)col=mix(vec3(1.35,.80,.32),vec3(.7,.95,1.35),step(.88,fract(e*31.)))*(e>.74?1.:.10);
     }
    }
    col=mix(col,air*1.05,(.36-.26*k)+.6*exp(-z*46.));
@@ -815,7 +839,7 @@ vec3 shoot(vec3 r){
   if(z<min(cone,mouth)){
    vec3 rock=mix(vec3(.25,.24,.27),vec3(.58,.50,.45),clamp(.5+a*5.,0.,1.)*ridged(vec2(a*60.,z*9.),4));
    rock+=vec3(.75,.20,.04)*exp(-(mouth-z)*190.);
-   col=mix(rock,air*1.02,.18+.8*exp(-z*36.));
+   col=mix(rock,air*1.02,.18+.44*exp(-z*36.));
   }
   range(col,d,z,17.7,4.4,.026,.110,vec3(.17,.28,.23),vec3(.38,.50,.28),.05,.20,-1.);
   conifers(col,az,d,z,340.,.020,.050,5.,vec3(.140,.240,.160));
@@ -873,8 +897,8 @@ vec3 shoot(vec3 r){
   cumulus(col,d,z,.050,.150,17.,vec3(1.10,1.09,1.05),vec3(.55,.65,.77),air);
   shoreline(col,d,az,z,air,vec3(.40,.50,.60),vec3(.30,.40,.50),vec3(.42,.53,.63),vec3(.86,.85,.82));
  }
- if(venue==1)return mix(air,col,smoothstep(-.004,.044,z));
- return mix(air,col,smoothstep(-.004,.030,z)*.55+.45*smoothstep(-.004,.004,z));
+ // Whatever stands on the skyline stands on the land. Only its foot is hazy.
+ return mix(air,col,smoothstep(-.004,.040,z)*.50+.50*smoothstep(-.004,.008,z));
 }
 `;
 const main=`
@@ -908,17 +932,17 @@ const moods=[
   {name:'Snow',air:[.262,.282,.392],to:[.92,-.39],glow:[.085,.025,.065],key:[.62,-.42,.66],tint:[.52,.58,.86],cloud:[.32,.33,.46,.10],warm:[.92,.96,1],sheen:[.74,.90,1],
    fill:[1.08,1.16,1.32],ground:[.92,1.02,1.12],snow:1,look:[[.006,.012,.030],[1.00,1.01,1.03],.66],
    weather:{wet:.0,rain:0,fog:.42,storm:0},falls:'snow'},
-  day([.68,.75,.81],[.92,-.39],[.09,.07,.03],[.72,-.33,.60],[2.80,2.58,2.20],[1.40,1.35,1.25],[1.24,1.40,1.72],[1.42,1.42,1.50],.7)],
+  day([.60,.67,.74],[.92,-.39],[.09,.07,.03],[.72,-.33,.60],[2.80,2.58,2.20],[1.40,1.35,1.25],[1.24,1.40,1.72],[1.42,1.42,1.50],.7)],
  [night('Aurora',[.149,.255,.347],[.95,.30],[.05,.10,.12],[.94,.31,.40],[.40,.62,.78],[0,0,0,0],[.86,.94,1],[.70,.88,1],[[0,.014,.026],[1.05,1.01,.95],.76]),
   {name:'Fog',air:[.335,.405,.405],to:[.95,.30],glow:[.13,.14,.105],key:[.88,.29,.62],tint:[.30,.33,.29],cloud:[.40,.47,.47,.16],warm:[.95,1,.94],sheen:[.80,.92,.92],
    fill:[1.06,1.16,1.14],ground:[1.02,1.06,.98],snow:0,look:[[.004,.012,.014],[1.03,1.01,.97],.80],
    weather:{wet:.30,rain:0,fog:1.12,storm:0},falls:'mist'},
-  day([.66,.78,.85],[.95,.30],[.08,.07,.03],[.72,.28,.62],[2.80,2.58,2.18],[1.40,1.35,1.24],[1.24,1.42,1.72],[1.40,1.42,1.48],.35)],
+  day([.46,.59,.59],[.95,.30],[.08,.07,.03],[.72,.28,.62],[2.80,2.58,2.18],[1.40,1.35,1.24],[1.24,1.42,1.72],[1.40,1.42,1.48],.35)],
  [night('Sunset',[.317,.15,.215],[.77,-.64],[.44,.15,-.02],[.76,-.63,.24],[1.25,.52,.24],[.83,.29,.20,.127],[1,.74,.60],[1,.66,.46],[[.020,.002,.022],[1.06,.99,.96],.82]),
   {name:'Stars',air:[.084,.112,.205],to:[.77,-.64],glow:[.10,.035,.005],key:[-.52,.66,.52],tint:[.40,.56,.88],cloud:[.12,.16,.28,.06],warm:[.80,.90,1],sheen:[.66,.84,1],
    fill:[.86,.96,1.18],ground:[.50,.72,1.12],snow:0,look:[[.004,.008,.028],[1.03,1.00,.99],.90],
    weather:{wet:0,rain:0,fog:0,storm:0},falls:'dust'},
-  {name:'Daylight',air:[.68,.74,.79],to:[.77,-.64],glow:[.10,.06,0],key:[.66,-.55,.60],tint:[2.90,2.55,2.05],cloud:[.98,.98,1,.055],warm:[1.42,1.34,1.20],sheen:[.86,.94,1],
+  {name:'Daylight',air:[.72,.62,.56],to:[.77,-.64],glow:[.10,.06,0],key:[.66,-.55,.60],tint:[2.90,2.55,2.05],cloud:[.98,.98,1,.055],warm:[1.42,1.34,1.20],sheen:[.86,.94,1],
    fill:[1.22,1.38,1.72],ground:[1.46,1.46,1.50],snow:0,look:[[0,0,0],[1,1,1],.14],
    weather:{wet:0,rain:0,fog:0,storm:0},falls:'',day:1,heat:1}],
  // The sun is down but its light is still in the west. What faces away from it
@@ -928,24 +952,24 @@ const moods=[
   {name:'Rain',air:[.172,.216,.262],to:[.96,.28],glow:[.10,.045,.010],key:[.58,.30,.72],tint:[.34,.46,.58],cloud:[.22,.27,.32,.16],warm:[.84,.93,1],sheen:[.72,.88,1],
    fill:[.96,1.10,1.22],ground:[.80,1.00,1.14],snow:0,look:[[.004,.010,.020],[1.03,1.00,.98],.86],
    weather:{wet:.62,rain:.82,fog:.34,storm:1},falls:'rain'},
-  day([.72,.74,.74],[.96,.28],[.10,.07,.01],[.66,.22,.63],[2.58,2.30,1.90],[1.40,1.32,1.18],[1.24,1.38,1.66],[1.44,1.44,1.48],.9)],
+  day([.63,.62,.61],[.96,.28],[.10,.07,.01],[.66,.22,.63],[2.58,2.30,1.90],[1.40,1.32,1.18],[1.24,1.38,1.66],[1.44,1.44,1.48],.9)],
  [night('Overcast',[.114,.129,.212],[.86,.51],[.055,.07,.13],[.83,.50,.48],[.46,.56,.90],[.28,.37,.55,.127],[.86,.94,1],[.70,.88,1],[[.002,.008,.030],[1.05,1,.95],.76]),
   {name:'Full moon',air:[.150,.205,.320],to:[.86,.51],glow:[.13,.15,.19],key:[.83,.50,.62],tint:[.80,.92,1.16],cloud:[.40,.50,.68,.07],warm:[.94,.98,1],sheen:[.76,.90,1],
    fill:[.98,1.08,1.24],ground:[1.06,1.18,1.26],snow:0,look:[[.002,.010,.032],[1.03,1.01,.99],.80],
    weather:{wet:.0,rain:0,fog:0,storm:0},falls:'bugs'},
-  day([.67,.79,.86],[.86,.51],[.08,.07,.03],[.66,.42,.62],[2.82,2.60,2.20],[1.41,1.36,1.25],[1.24,1.42,1.72],[1.40,1.42,1.49],.4)],
+  day([.45,.58,.54],[.86,.51],[.08,.07,.03],[.66,.42,.62],[2.82,2.60,2.20],[1.41,1.36,1.25],[1.24,1.42,1.72],[1.40,1.42,1.49],.4)],
  [night('Storm',[.090,.179,.223],[.54,.84],[.16,.095,.09],[.63,.72,.38],[.55,.94,.93],[.28,.37,.55,.127],[.86,.94,1],[.70,.88,1],[[.002,.014,.020],[1.02,1.01,1.04],.84]),
   {name:'Dawn',air:[.470,.360,.440],to:[.587,.81],glow:[.52,.26,.02],key:[.60,.78,.30],tint:[1.34,.86,.54],cloud:[.92,.52,.46,.12],warm:[1,.86,.70],sheen:[1,.82,.66],
    fill:[1.18,1.10,1.30],ground:[1.12,1.10,1.28],snow:0,look:[[.014,.006,.016],[1.05,1.00,.95],.74],
    weather:{wet:0,rain:0,fog:.10,storm:0},falls:'dust'},
-  {name:'Daylight',air:[.64,.77,.86],to:[.587,.81],glow:[.09,.07,.03],key:[.50,.70,.60],tint:[2.80,2.60,2.25],cloud:[.98,.99,1,.055],warm:[1.40,1.36,1.26],sheen:[.84,.95,1],
+  {name:'Daylight',air:[.54,.70,.80],to:[.587,.81],glow:[.09,.07,.03],key:[.50,.70,.60],tint:[2.80,2.60,2.25],cloud:[.98,.99,1,.055],warm:[1.40,1.36,1.26],sheen:[.84,.95,1],
    fill:[1.26,1.42,1.72],ground:[1.40,1.42,1.50],snow:0,look:[[0,0,0],[1,1,1],.14],
    weather:{wet:0,rain:0,fog:0,storm:0},falls:'',day:1,heat:.4}],
  [night('Last call',[.112,.140,.232],[-.52,-.854],[.24,.105,.02],[.72,-.46,.50],[.52,.68,1.02],[.30,.36,.62,.06],[.92,.95,1],[.74,.88,1],[[.004,.008,.030],[1.05,1.00,.97],.84]),
   {name:'Dust storm',air:[.470,.318,.205],to:[.72,-.46],glow:[.26,.15,.05],key:[.72,-.46,.50],tint:[1.12,.70,.36],cloud:[.62,.42,.27,.15],warm:[1,.84,.64],sheen:[1,.80,.58],
    fill:[1.20,1.04,.86],ground:[1.30,1.10,.86],snow:0,look:[[.016,.008,.004],[1.05,1.00,.92],.72],
    weather:{wet:0,rain:0,fog:.74,storm:0},falls:'dust'},
-  day([.71,.78,.83],[.83,-.55],[.09,.07,.03],[.66,-.44,.60],[2.82,2.58,2.18],[1.40,1.35,1.24],[1.24,1.40,1.70],[1.42,1.43,1.49],.9)]
+  day([.60,.68,.70],[.83,-.55],[.09,.07,.03],[.66,-.44,.60],[2.82,2.58,2.18],[1.40,1.35,1.24],[1.24,1.40,1.70],[1.42,1.43,1.49],.9)]
 ];
 // How many skies an arena has, by its name. The mall's state has none.
 const order=['mall','fossil','drivein','ironworks','suburbs','pier','airport'];

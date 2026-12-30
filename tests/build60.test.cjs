@@ -8,7 +8,7 @@ const {source}=require('./game-harness.cjs');
 // record it here. Without a new number, returning players keep the old file.
 const RECORD={
  'signal-models.js?v=76':'6d97d22dd30a4cff',
- 'materials.js?v=59':'12dc8fb00ba5b8df',
+ 'materials.js?v=107':'9018a78317ee3772',
  'effects.js?v=93':'22b3ec695d244c47',
  'combat-models.js?v=71.1':'7394da4d9f086732',
  'prop-models.js?v=92':'958d8ef1976a12f4',

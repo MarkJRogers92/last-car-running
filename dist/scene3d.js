@@ -4890,6 +4890,24 @@ function bake(s,renderer,group){
    hardware:true,halo:renderer.halo,skin:kind=>renderer.body(kind>0,kind),panel:(pts,name)=>renderer.panel(pts,name,NEAR),time:0});
  }finally{gpu=previous;}
 }
+// What the sun sees of a gate, a crate or a pump that still stands: the corners
+// of its triangles, without the lamps and the words that hang on it.
+const outlines=new WeakMap();
+function outline(s,p){
+ const kept=outlines.get(p);
+ if(kept)return kept;
+ const corners=[],was=gpu,said=labels.length,no=()=>{};
+ gpu={halo:no,panel:no,body:no,shade:no,item:no,add:no,puff:no,part:no,wheel:no,face(pts,c,light,opacity=1){
+  if(opacity>.6)for(let i=2;i<pts.length;i++)corners.push(...pts[0],...pts[i-1],...pts[i]);
+ }};
+ try{
+  if(p.feature==='shutter'||p.feature==='breakable'||p.feature==='pump')root.LCRStreets.draw({s,only:p,cam:{x:1e7,y:1e7,z:0},face,deckFace,box,ground:no,sign:no,visible:()=>true,halo:no,panel:no,time:0,quiet:true,hardware:true});
+  else if(p.feature==='screen-door')movieScreen(p,0);
+  else drawProp(p,s.props,s.arena==='fossil',0,true);
+ }finally{gpu=was;labels.length=said;}
+ const out=new Float32Array(corners);
+ outlines.set(p,out);return out;
+}
 function prepare(s){
  if(!s.full)return;
  root.LCRStreets.prepare(s);
@@ -5058,7 +5076,7 @@ function draw(g,s,o){
  cam.burstLoad=Math.max(0,close-1)*.13;
  const lights=o.mode==='garage'?[]:gatherLights(s,o.flashes,s.time,o.reduce,calm);
  const dim=s.mutators?.blackout?.75:Math.max((s.air?.dim||0)*(calm?.38:.86),faceLights(s,calm)*.39);
- gpu=root.LCRRoad?.begin({ctx,w,h,cx,cy,f,F,sp,cp,cam,s,boosting:o.boosting,lights,storm,calm:calm||o.reduce,dt:o.dt,time:o.reduce?0:s.time||0,dim,mode:o.mode,pressure:fxLevel,photo:o.photo,me:s.cars[viewId]},bake);
+ gpu=root.LCRRoad?.begin({ctx,w,h,cx,cy,f,F,sp,cp,cam,s,boosting:o.boosting,lights,storm,calm:calm||o.reduce,dt:o.dt,time:o.reduce?0:s.time||0,dim,mode:o.mode,pressure:fxLevel,photo:o.photo,me:s.cars[viewId],outline},bake);
  soft=!!gpu?.films?.()&&!isGarage;scene=s;if(!isGarage)watchBolts(s);
  // WebGL blends completely into the horizon at 2,820 units. Keep the
  // bounds check outside that band, even on the broadest streets.

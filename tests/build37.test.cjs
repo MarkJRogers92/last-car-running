@@ -21,7 +21,7 @@ function modelRunner(){
 
 test('sky, surfaces, dressing and car models load before the scene that draws them',()=>{
  const html=source('index.html'),at=f=>html.indexOf('src="'+f+'.js?v=');
- assert.match(html,/BUILD 106/);
+ assert.match(html,/BUILD 107/);
  const order=['arenas','world','sky','materials','effects','roadgl','landmarks','landmark-meshes','streets','dressing','scene3d','sound','atlas','sprint','game'].map(at);
  assert.ok(order.every(i=>i>0));
  assert.deepEqual(order,[...order].sort((a,b)=>a-b));
@@ -123,7 +123,7 @@ test('every arena is dressed the same way each time and stays inside its triangl
 
 test('surface pictures are complete, embedded and small enough to download',()=>{
  const ctx={window:{}};vm.runInNewContext(source('materials.js'),ctx);const m=ctx.window.LCRMaterials;
- assert.equal(m.names.length,8);assert.equal(m.span.length,8);assert.ok(m.span.every(v=>v>20&&v<300));
+ assert.equal(m.names.length,12);assert.equal(m.span.length,12);assert.ok(m.span.every(v=>v>20&&v<300));
  const pictures=Object.values(m).filter(v=>typeof v==='string');
  assert.ok(pictures.length);
  for(const p of pictures)assert.match(p.slice(0,40),/^data:image\/(webp|jpeg|png);base64,/);

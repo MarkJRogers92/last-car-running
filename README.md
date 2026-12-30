@@ -4,6 +4,14 @@ Take on up to eleven opponents across seven arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 107 · Every road its own
+
+- **Everything by the road has a shadow.** Under **Daylight**, barrels, pumps, crates, cactuses, trees, rocks, signs and benches now throw one, and it goes when they are knocked away or blown up.
+- **Each arena has its own road.** Sand drifts over bleached chippings at the Drive-In. The Ironworks runs on oil-stained concrete plates, and Redeye Airport on pale slabs black with tire marks. Fossil Falls has mud and moss, Hillcrest smooth blacktop full of patches, and the Pier salty paving stones. The Mall keeps its tiles. You see them at night too.
+- **The land runs up to the horizon.** By day a pale band used to cut the arenas off from the hills behind them. Now the distance takes the color of the ground, and the hills behind Hillcrest have woods and small villages.
+- The thin line some junctions had across them is gone.
+- It changes the picture only. Everybody in a Friends room needs the same build, so refresh the page before you play.
+
 ## Build 106 · Sunlit streets
 
 - **Buildings have daytime paint.** Under **Daylight** each arena wears its own colors: timber in Fossil Falls, red brick at the Ironworks, adobe and turquoise at the Drive-In, terracotta at the Mall, cream and pastel houses in Hillcrest, seaside colors on the Pier and pale concrete at Redeye Airport. The bridges match. Nights look exactly as before.

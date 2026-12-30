@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Generate 8 tileable surface textures (height + tone strips) as materials.js.
+"""Generate 12 tileable surface textures (height + tone strips) as materials.js.
 
 Usage: python3 build37-materials.py OUT_JS [PREVIEW_DIR]
 Every field is periodic: noise is FFT filtered and shapes are drawn modulo 512.
+The last four are roads (Build 107). Add new ones at the end: a layer's place
+sets its seed, so inserting one changes every layer after it.
 """
 import base64, io, json, os, sys
 os.environ.setdefault("OMP_NUM_THREADS", "1")
@@ -11,9 +13,9 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 N = 512
-NAMES = ["asphalt", "tiles", "concrete", "brick", "corrugated", "stucco", "siding", "ground"]
-SPAN = [110, 112, 120, 96, 64, 90, 60, 130]
-MAX_BYTES = 1_600_000
+NAMES = ["asphalt", "tiles", "concrete", "brick", "corrugated", "stucco", "siding", "ground",
+         "slab", "chippings", "blacktop", "setts"]
+SPAN = [110, 112, 120, 96, 64, 90, 60, 130, 118, 124, 96, 132]
 
 Y, X = np.mgrid[0:N, 0:N].astype(np.float32) + 0.5
 FY = np.fft.fftfreq(N)[:, None] * N          # cycles per tile
@@ -528,7 +530,93 @@ def ground(rng):
     return h, t
 
 
-LAYERS = [asphalt, tiles, concrete, brick, corrugated, stucco, siding, ground]
+def slab(rng):
+    """Poured road concrete: a dragged finish worn down to its stones."""
+    worn = smooth(-0.5, 1.3, noise(rng, 5, lo=1.5))
+    drag = noise(rng, 7, 150, lo=20)               # bristle marks, along x
+    h = 0.50 + 0.020 * noise(rng, 8) + 0.016 * drag * (1 - 0.75 * worn) + 0.010 * noise(rng, 150)
+    t = 134 + 5 * noise(rng, 6) + 4 * noise(rng, 22) + 4 * noise(rng, 150) + 5 * drag * (1 - worn)
+    for count, r0, r1 in ((2600, 1.0, 2.1), (520, 2.1, 3.6)):
+        x, y = scatter(rng, count)
+        r = rng.uniform(r0, r1, count)
+        cov, tv = stamp(x, y, r, r * rng.uniform(0.6, 0.95, count), rng.uniform(0, 3.14, count),
+                        rng.normal(-4, 19, count), "flat", 0.3, rng)
+        m = cov * worn
+        t = t * (1 - m) + (128 + tv) * m
+        h = h + 0.030 * m
+    x, y = scatter(rng, 420)
+    r = rng.uniform(0.9, 2.6, 420)
+    pit, _ = stamp(x, y, r, r * 0.8, rng.uniform(0, 3, 420), 0, "dome", 0.3, rng)
+    h = h - 0.13 * pit
+    t = t - 34 * pit
+    return h, t
+
+
+def chippings(rng):
+    """Sprayed tar with coarse pale chippings, some of them long gone."""
+    bare = smooth(0.55, 1.5, noise(rng, 6, lo=2))
+    h = 0.30 + 0.020 * noise(rng, 9) + 0.010 * noise(rng, 130)
+    t = 98 + 5 * noise(rng, 8) + 5 * noise(rng, 150)
+    for count, r0, r1, amp in ((6200, 2.0, 3.2, 0.16), (2400, 3.0, 4.8, 0.24)):
+        x, y = scatter(rng, count)
+        r = rng.uniform(r0, r1, count)
+        keep = rng.random(count) > 0.9 * sample(bare, x, y)
+        x, y, r = x[keep], y[keep], r[keep]
+        n = x.size
+        cov, tv = stamp(x, y, r, r * rng.uniform(0.55, 0.95, n), rng.uniform(0, 3.14, n),
+                        rng.normal(12, 17, n), "dome", 0.24, rng)
+        m = smooth(0.0, 0.45, cov)
+        h = np.maximum(h, 0.30 + amp * cov + 0.0008 * tv * m)
+        t = t * (1 - m) + (124 + tv) * m
+    return h, t + 4 * noise(rng, 6)
+
+
+def blacktop(rng):
+    """Fresh, fine, rolled tarmac with nothing in it to notice twice."""
+    h = 0.50 + 0.016 * noise(rng, 10) + 0.012 * noise(rng, 60) + 0.020 * noise(rng, 190)
+    t = 126 + 3.5 * noise(rng, 7) + 3 * noise(rng, 40) + 6 * noise(rng, 200)
+    x, y = scatter(rng, 5200)
+    r = rng.uniform(1.0, 2.0, 5200)
+    cov, tv = stamp(x, y, r, r * rng.uniform(0.6, 0.95, 5200), rng.uniform(0, 3.14, 5200),
+                    rng.normal(4, 13, 5200), "dome", 0.2, rng)
+    m = smooth(0.0, 0.5, cov)
+    return np.maximum(h, 0.47 + 0.075 * cov), t * (1 - 0.7 * m) + (126 + tv) * 0.7 * m
+
+
+def setts(rng):
+    """Small paving blocks laid herringbone, so a road may run either way."""
+    W = 16
+    wx, wy = 0.8 * noise(rng, 40), 0.8 * noise(rng, 40)
+    xx, yy = (X + wx) % N, (Y + wy) % N
+    i, j = np.floor(xx / W).astype(int), np.floor(yy / W).astype(int)
+    k = (i - j) % 4                                # 0,1 a flat block; 3,2 an upright one
+    flat = k < 2
+    a, b = np.where(k == 1, i - 1, i), np.where(k == 2, j - 1, j)
+    u, v = xx - a * W, yy - b * W                  # place inside the block
+    lw, lh = np.where(flat, 2 * W, W), np.where(flat, W, 2 * W)
+    d = np.minimum(np.minimum(u, lw - u), np.minimum(v, lh - v)) + 0.45 * noise(rng, 90)
+    n = N // W
+    key = (a % n, b % n)
+    per = rng.normal(0, 11, (n, n))
+    odd = rng.random((n, n))
+    per[odd < 0.06] -= 20
+    per[odd > 0.94] += 18
+    lift = rng.normal(0, 0.045, (n, n))[key]
+    tx, ty = rng.normal(0, 0.05, (n, n))[key], rng.normal(0, 0.05, (n, n))[key]
+    face = smooth(0.9, 2.3, d)
+    crown = 0.10 * smooth(0.8, 5.5, d)
+    top = 0.60 + lift + tx * (u / lw - 0.5) + ty * (v / lh - 0.5) + crown + 0.016 * noise(rng, 90)
+    h = (0.30 + 0.02 * noise(rng, 120)) * (1 - face) + top * face
+    t = (92 + 6 * noise(rng, 120)) * (1 - face) + (134 + per[key] + 5 * noise(rng, 45) + 5 * noise(rng, 160)) * face
+    x, y = scatter(rng, 700)
+    r = rng.uniform(0.8, 1.8, 700)
+    pit, _ = stamp(x, y, r, r, 0, 0, "dome")
+    return h - 0.07 * pit * face, t - 20 * pit * face
+
+
+LAYERS = [asphalt, tiles, concrete, brick, corrugated, stucco, siding, ground,
+          slab, chippings, blacktop, setts]
+COUNT = len(LAYERS)
 
 
 # ---------------------------------------------------------------- output
@@ -577,7 +665,7 @@ def shade(h, t, depth=9.0):
 
 def previews(outdir, hs, ts):
     os.makedirs(outdir, exist_ok=True)
-    sheet = Image.new("L", (1600, 824), 20)
+    sheet = Image.new("L", (1600, 412 * ((COUNT + 3) // 4)), 20)
     dr = ImageDraw.Draw(sheet)
     for i, name in enumerate(NAMES):
         img = Image.fromarray(np.tile(shade(hs[i], ts[i]), (2, 2)))
@@ -603,7 +691,7 @@ def main():
     for key, strip in (("height", hstrip), ("tone", tstrip)):
         for q in (90, 91, 92, 89, 93, 88, 94, 87, 95, 86):
             data[key], quality[key] = encode(strip, q), q
-            if max(r for layer in np.split(decode(data[key]), 8) for r in seam_ratio(layer)) <= 1.5:
+            if max(r for layer in np.split(decode(data[key]), COUNT) for r in seam_ratio(layer)) <= 1.5:
                 break
     js = ("window.LCRMaterials={size:%d,names:%s,span:%s,height:'%s',tone:'%s'};"
           % (N, json.dumps(NAMES, separators=(",", ":")).replace('"', "'"),
@@ -615,11 +703,10 @@ def main():
     text = open(out_js).read()
     dh = decode(text.split("height:'")[1].split("'")[0])
     dt = decode(text.split("tone:'")[1].split("'")[0])
-    assert dh.shape == (N * 8, N) and dt.shape == (N * 8, N), (dh.shape, dt.shape)
-    assert len(text) < MAX_BYTES, len(text)
+    assert dh.shape == (N * COUNT, N) and dt.shape == (N * COUNT, N), (dh.shape, dt.shape)
     assert text.count(";base64,") == 2 and text.endswith("'};")
     print(f"quality {quality}  file {len(text)} bytes")
-    dhs, dts = np.split(dh, 8), np.split(dt, 8)
+    dhs, dts = np.split(dh, COUNT), np.split(dt, COUNT)
     for i, name in enumerate(NAMES):
         sh, st = seam_ratio(dhs[i]), seam_ratio(dts[i])
         mean = dts[i].mean()

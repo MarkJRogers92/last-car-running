@@ -176,11 +176,11 @@ function surface(s){
  g.scale(cv.width/b.width,cv.height/b.height);g.translate(-b.left,-b.top);
  g.fillStyle='#420000';g.fillRect(b.left,b.top,b.width,b.height);
  g.lineJoin='round';g.lineCap='round';
- for(const {width,pts} of s.roads){
+ // Every edge first, then every road, or an edge cuts across a junction.
+ for(const [extra,ink] of [[14,'#9e0000'],[0,'#ff0000']])for(const {width,pts} of s.roads){
   g.beginPath();g.moveTo(pts[0],pts[1]);
   for(let i=2;i<pts.length;i+=2)g.lineTo(pts[i],pts[i+1]);
-  g.lineWidth=width+14;g.strokeStyle='#9e0000';g.stroke();
-  g.lineWidth=width;g.strokeStyle='#ff0000';g.stroke();
+  g.lineWidth=width+extra;g.strokeStyle=ink;g.stroke();
  }
  for(const p of s.props){
   if(p.kind!=='wall'||p.style==='ramp'||p.style==='foot'||p.style==='jet'||p.style==='water')continue;
@@ -202,6 +202,22 @@ function surface(s){
  // The strip lights and wall lamps under each bridge.
  for(const b of s.bridges)for(const d of [-1,1])pool(b.x+(b.vertical?0:d*112),b.y+(b.vertical?d*112:0),190,true);
  return cv;
+}
+// How far across its road each point lies: 0 at the kerb, 255 on the centre
+// line. Sand, tyre marks and mud follow it. The nearer road wins at a junction.
+function across(s,size){
+ const b=s.bounds,dx=b.width/size,dy=b.height/size,out=new Uint8Array(size*size);
+ for(const {width,pts} of s.roads)for(let i=0;i<pts.length-2;i+=2){
+  const r=width/2,[x,y,p,q]=pts.slice(i,i+4),u=p-x,v=q-y,l=u*u+v*v||1;
+  const i0=Math.max(0,Math.floor((Math.min(x,p)-r-b.left)/dx)),i1=Math.min(size,Math.ceil((Math.max(x,p)+r-b.left)/dx));
+  const j0=Math.max(0,Math.floor((Math.min(y,q)-r-b.top)/dy)),j1=Math.min(size,Math.ceil((Math.max(y,q)+r-b.top)/dy));
+  for(let j=j0;j<j1;j++)for(let k=i0;k<i1;k++){
+   const e=b.left+(k+.5)*dx-x,f=b.top+(j+.5)*dy-y,t=Math.max(0,Math.min(1,(e*u+f*v)/l));
+   const near=255*(1-Math.sqrt((e-u*t)**2+(f-v*t)**2)/r);
+   if(near>out[j*size+k])out[j*size+k]=near;
+  }
+ }
+ return out;
 }
 // Indirect light from shop fronts, windows and the big illuminated landmarks.
 // This is in world coordinates so a doorway lights the same patch of sidewalk,
@@ -470,7 +486,8 @@ function markings(s,terrain=s){
   if(where!=='mall')for(let k=70;k<p.len-60;k+=210){
    const [x,y]=at(k,0,0),n=chance(x,y),m=chance(y,x),j=(n-.5)*p.r*1.1,z=height(x,y);
    if(z===null||covered(k,0)||where==='pier'&&y>1050)continue;
-   const quads=[{pts:quad(k,j,34+60*m,18+26*n,z+.10),c:n>.5?'#0b0c12':'#3a3c48',k:.26}];
+   // Concrete, paving and blacktop get theirs from the road shader.
+   const quads=where==='fossil'||where==='drivein'?[{pts:quad(k,j,34+60*m,18+26*n,z+.10),c:n>.5?'#0b0c12':'#3a3c48',k:.26}]:[];
    if(m>.55&&where!=='fossil'&&where!=='drivein'){
     const ring=r=>Array.from({length:8},(_,i)=>at(k+130+r*Math.cos(i*TAU/8),-j+r*Math.sin(i*TAU/8),z+.12+(r<9?.03:0)));
     if(!covered(k+130,-j))quads.push({pts:ring(9.5),c:'#14151c',k:.8},{pts:ring(7),c:'#3d404c',k:.75});
@@ -635,7 +652,7 @@ function pavement({s,terrain,face,visible,group}){
 const pieces=new WeakMap();
 // Yards, rock and woods that follow the slope they stand on.
 const leans=new Set(['stone','forest','pine','cliff','yard','scrap','containers']);
-function draw({s,terrain,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,skin=()=>{},quiet=false,obstructs=()=>false,item,shade,calm=false,fallenMesh,steam,lay,sunny=false,me=s.cars?.[0]}){
+function draw({s,terrain,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,skin=()=>{},quiet=false,obstructs=()=>false,item,shade,calm=false,fallenMesh,steam,lay,sunny=false,only,me=s.cars?.[0]}){
  const fixed=!!group,sun=sunny?SUNLIT[s.arena||'mall']:null;
  if(sun){
   const was=[face,box,ground,deckFace],dry=c=>wash(c,sun.stone);
@@ -2381,6 +2398,8 @@ function draw({s,terrain,cam,face,deckFace,box,ground,visible,sign,halo,panel,ti
    }
   }
  }
+ // One breakable piece on its own, for the shadow it throws.
+ if(only){if(only.feature==='shutter')raised(only.baseZ,()=>shutter(only));else breakable(only);return;}
  // Compile immutable blocks once. Canvas draws those same silhouettes in
  // view. Water, animated lights and destructible shutters stay live.
  if(fixed){
@@ -2466,5 +2485,5 @@ function overhang(arena,p){
  if(arena==='fossil'||arena==='suburbs')return ['lodge','camp','midway','suburb','porch'].includes(p.style)?[23,z-3]:null;
  return ['ferry','shop','record','bowling','station','diner','cinema','arcade','rink','food'].includes(p.style)?[19,z-10]:null;
 }
-root.LCRStreets={prepare,pavement,placed,draw,signs,surface,spill,plan,bays,markings,storeys,overhang};
+root.LCRStreets={prepare,pavement,placed,draw,signs,surface,across,spill,plan,bays,markings,storeys,overhang};
 })(globalThis);
