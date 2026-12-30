@@ -69,7 +69,7 @@ float rippleAt(vec2 p){vec2 i=floor(p),f=p-i;return texture(grain,(i+f*f*(3.-2.*
 // Surface textures: slope, relief and tone of one material per layer. World
 // up is the top of each picture. The fine flag stays 0 until they have loaded.
 uniform sampler2DArray detail;
-uniform float fine,span[8];
+uniform float fine,span[12];
 vec4 detailAt(vec2 p,int layer){return fine>0.?texture(detail,vec3(p.x,-p.y,0.)/span[layer]+vec3(0.,0.,layer)):vec4(.5);}
 
 vec2 vehicleSpace(vec2 p,int i){
@@ -245,12 +245,44 @@ const castFS=`#version 300 es
 precision highp float;
 void main(){}
 `;
+// What the models throw into the close picture. Leaves let the sun through
+// where their sheet is open, with the same correction for distance as on screen.
+const sowVS=`#version 300 es
+precision highp float;
+precision highp int;
+layout(location=0) in vec3 pos;
+layout(location=1) in vec2 corner;
+layout(location=3) in vec4 place;
+layout(location=4) in vec4 turn;
+uniform float unit;
+out vec2 uv;
+`+lightSpace+`
+void main(){
+ vec3 v=pos*(unit*place.w);
+ uv=corner;
+ gl_Position=vec4(projected(place.xyz+v+2.*cross(turn.xyz,cross(turn.xyz,v)+turn.w*v))*2.-1.,1.);
+}
+`;
+const sowFS=`#version 300 es
+precision highp float;
+uniform sampler2D skin;
+uniform float finishKind;
+in vec2 uv;
+void main(){
+ if(finishKind<2.5)return;
+ vec2 texel=uv*vec2(textureSize(skin,0)),du=dFdx(texel),dv=dFdy(texel);
+ if((texture(skin,uv).a-.1)/.9*(1.+.17*clamp(.5*log2(max(dot(du,du),dot(dv,dv))),0.,5.))<.5)discard;
+}
+`;
+// The close picture is a square this wide, its middle held to a grid so it is
+// only drawn again after a stretch of road. It reaches further ahead than behind.
+const SPAN=2560,STEP=160,AHEAD=520;
 // Plain colors of each venue's ground: road, verge, bare earth, steep rock and
 // paving. The hills and their reflections share them.
 const inks=`
 // These are mixed for lamps and moonlight. By day asphalt is only sun-bleached,
 // grass is a warmer green, and the mall's paving loses most of its violet.
-vec3 roadInk(){if(day.x>0.)return venue==2?vec3(.196,.180,.176):venue==3?vec3(.146,.141,.140):vec3(.158,.158,.166);return venue==0?vec3(.150,.140,.190):venue==1?vec3(.112,.160,.196):venue==3?vec3(.142,.118,.118):venue==6?vec3(.128,.136,.158):venue==4?vec3(.118,.128,.166):venue==5?vec3(.135,.125,.158):vec3(.235,.148,.172);}
+vec3 roadInk(){if(day.x>0.)return venue==2?vec3(.196,.180,.176):venue==3?vec3(.158,.152,.150):venue==6?vec3(.214,.212,.212):vec3(.158,.158,.166);return venue==0?vec3(.150,.140,.190):venue==1?vec3(.112,.160,.196):venue==3?vec3(.142,.118,.118):venue==6?vec3(.128,.136,.158):venue==4?vec3(.118,.128,.166):venue==5?vec3(.135,.125,.158):vec3(.235,.148,.172);}
 vec3 vergeInk(){if(day.x>0.){if(venue==0)return vec3(.146,.138,.160);if(venue==1)return vec3(.122,.172,.084);if(venue==4)return vec3(.108,.164,.078);}return venue==0?vec3(.118,.104,.158):venue==1?vec3(.096,.190,.150):venue==3?vec3(.185,.120,.098):venue==6?vec3(.128,.158,.108):venue==4?vec3(.088,.150,.118):venue==5?vec3(.176,.142,.153):vec3(.330,.176,.130);}
 vec3 earthInk(){return venue==1?vec3(.225,.205,.165):venue==2?vec3(.40,.235,.17):venue==3?vec3(.125,.088,.078):venue==4?vec3(.165,.150,.135):venue==6?vec3(.190,.165,.125):vec3(.16,.14,.15);}
 vec3 rockInk(){return venue==2?vec3(.455,.235,.165):venue==3?vec3(.172,.128,.120):venue==4?vec3(.215,.210,.222):vec3(.262,.250,.232);}
@@ -269,16 +301,31 @@ vec4 district(vec2 p){
  vec2 uv=(p-limits.xy)/limits.zw;
  return textureLod(spillMap,uv,0.)*vec4(vec3(1.-day.x),1.);
 }
-float daylight(vec3 p,float dist){
+// By day the picture is two squares, one above the other: the whole arena, then
+// what stands near the lens. umbra holds the middle of the second, as it was
+// drawn and as it would be now, and umbraOn is 1 while there is one.
+uniform vec4 umbra;
+uniform float umbraOn;
+float sunThrough(vec3 uv,vec2 px){
+ return .25*(texture(shadeMap,uv+vec3(px.x,px.y,0.))+texture(shadeMap,uv+vec3(-px.x,px.y,0.))
+            +texture(shadeMap,uv+vec3(px.x,-px.y,0.))+texture(shadeMap,uv-vec3(px,0.)));
+}
+// slack is how much higher than p a nearby thing must be to shade it.
+float daylight(vec3 p,float dist,float slack){
  if(!wide||dist>1740.)return 1.;
  vec3 uv=projected(p);
- if(min(uv.x,uv.y)<0.||max(uv.x,uv.y)>1.)return 1.;
- // Offset toward the light, enough to leave the casting wall free of acne.
- uv.z-=.0068;
+ float sun=1.;
  vec2 px=.73/vec2(textureSize(shadeMap,0));
- float sun=texture(shadeMap,uv+vec3(px.x,px.y,0.))+texture(shadeMap,uv+vec3(-px.x,px.y,0.))
-          +texture(shadeMap,uv+vec3(px.x,-px.y,0.))+texture(shadeMap,uv-vec3(px,0.));
- return mix(sun*.25,1.,smoothstep(850.,1740.,dist));
+ if(min(uv.x,uv.y)>=0.&&max(uv.x,uv.y)<=1.){
+  // Offset toward the light, enough to leave the casting wall free of acne.
+  sun=sunThrough(vec3(uv.x,umbraOn>0.?min(uv.y*.5,.5-2.*px.y):uv.y,uv.z-.0068),px);
+ }
+ if(umbraOn>0.){
+  vec2 q=uv.xy*limits.zw+limits.xy,far=abs(q-umbra.zw),at=(q-umbra.xy)/${SPAN}.+.5;
+  float rim=smoothstep(900.,1180.,max(far.x,far.y));
+  if(rim<1.)sun=min(sun,mix(sunThrough(vec3(at.x,at.y*.5+.5,uv.z-slack/1024.),px),1.,rim));
+ }
+ return mix(sun,1.,smoothstep(850.,1740.,dist));
 }
 uniform sampler2D dome;
 vec3 skyAt(vec3 ray,float blur){
@@ -325,10 +372,105 @@ vec3 keyTint(){return keyCol;}
 // Warm and cool lamp light, from the same map that paints it on the road.
 vec3 lampLight(sampler2D map,vec2 at){if(day.x>0.)return vec3(0.);vec2 q=texture(map,at).gb;return q.x*vec3(.95,.52,.20)+q.y*vec3(.14,.62,.95);}
 `;
+// Roads, for the ground and for everything raised above it.
+const roadwork=`
+// What the road is made of: tiles in the mall, old tarmac in the forest and a
+// surface of its own in every other arena. The numbers are texture layers.
+int roadSkin(){return venue==0?1:venue==1?0:venue==2?9:venue==4?10:venue==5?11:8;}
+// The same material without its repeat: two looks at it from places picked by
+// slow noise, one fading into the other.
+vec4 looseAt(vec2 p,int layer){
+ if(fine==0.)return vec4(.5);
+ float k=noiseAt(p*.0067+3.)*9.,i=floor(k),f=k-i;vec2 q=vec2(p.x,-p.y)/span[layer],a=dFdx(q),b=dFdy(q);
+ vec4 one=textureGrad(detail,vec3(q+vec2(.37,.71)*i,layer),a,b),two=textureGrad(detail,vec3(q+vec2(.37,.71)*(i+1.),layer),a,b);
+ return mix(one,two,smoothstep(.25,.75,f));
+}
+vec4 roadAt(vec2 p,int layer){return layer==0||layer==9?looseAt(p,layer):detailAt(p,layer);}
+// Distance to a crack, in world units. It wanders, and heals over in places.
+float broken(vec2 p,float pitch){return noiseAt(p*pitch)*.80+noiseAt(p*pitch*4.7+19.)*.20;}
+float seamAt(vec2 p,float pitch){
+ float n=broken(p,pitch),e=2.;
+ vec2 g=vec2(broken(p+vec2(e,0.),pitch),broken(p+vec2(0.,e),pitch))-n;
+ return abs(n-.5)/max(length(g)/e,pitch*.45)+2.6*smoothstep(.42,.55,noiseAt(p*.0105+61.));
+}
+// How each arena wears its road. The run is 0 at the kerb and 1 on the centre
+// line. The coat comes back as x, loose cover that hides the grain and soaks
+// up water, and y, oil or tar that shines.
+vec3 roadWear(vec3 base,vec2 p,float run,vec4 skin,float wear,float grit,float depth,out vec2 coat){
+ coat=vec2(0.);
+ if(venue==0)return base;
+ float near=clamp(1.3-depth/1100.,0.,1.),soft=.35+depth*.0024,edge=1.-smoothstep(0.,.46,run);
+ vec2 lines=vec2(run-.40,run-.68)/.085;
+ float tread=(exp(-lines.x*lines.x)+exp(-lines.y*lines.y))*(.45+1.1*wear);
+ if(venue==1){
+  // Mud washes in from the verge, and moss takes the edges, the crown and
+  // the low places where no tyre goes.
+  float mud=smoothstep(.40,.74,edge*.66+.52*wear+.20*(grit-.5)-.16*tread);
+  float moss=smoothstep(.50,.74,noiseAt(p*.031+50.)*.56+.34*edge+.20*smoothstep(.80,1.,run)+.36*(.5-skin.b)*fine-.22*tread);
+  base*=1.-.10*tread;
+  base=mix(base,vec3(.150,.112,.076)*(.80+.5*grit),mud*.86);
+  base=mix(base,vec3(.098,.142,.052)*(.7+.7*grit),moss*.72*(1.-.4*mud));
+  coat.x=max(mud*.55,moss*.6);
+ }else if(venue==2){
+  // Sand blows over from one side. Tyres sweep it off their own two lines.
+  vec2 w=vec2(dot(p,vec2(.94,.34)),dot(p,vec2(-.34,.94)));
+  float drift=noiseAt(w*vec2(.0058,.027))*.62+noiseAt(w*vec2(.019,.083))*.38;
+  float sand=smoothstep(.50,.80,drift*.80+.44*edge-.17*tread+.24*(.5-skin.b)*fine);
+  float crack=(1.-smoothstep(.35,.55+soft,seamAt(p,.0125)))*near;
+  base*=1.-.13*tread;base*=1.-.50*crack;
+  base=mix(base,earthInk()*(.94+.18*noiseAt(w*vec2(.045,.42))),sand*.84);
+  coat.x=sand;
+ }else if(venue==3||venue==6){
+  // Poured plates. Each has its own shade, and tar in the joint round it.
+  float size=venue==3?112.:150.;
+  vec2 q=p/size,cell=floor(q),side=(.5-abs(fract(q)-.5))*size;
+  float own=noiseAt(cell*5.3+.5),odd=noiseAt(cell*3.1+17.5);
+  float joint=min(side.x,side.y)+(grit-.5)*(venue==3?1.1:.5);
+  base*=1.+(own-.5)*(venue==3?.50:.26)*near;
+  base*=1.-(venue==3?.54:.46)*near*(1.-smoothstep(.75,.75+soft,joint));
+  if(venue==3){
+   if(odd>.52){
+    float turn=own*19.,line=abs(dot(fract(q)-.5,vec2(cos(turn),sin(turn)))*size+(noiseAt(p*.075)-.5)*30.);
+    base*=1.-.52*near*(1.-smoothstep(.4,.6+soft,line));
+   }
+   float oil=smoothstep(.60,.72,noiseAt(p*.034+31.)*.84+.12*noiseAt(p*.19)+.05*tread);
+   base=mix(base,vec3(.176,.098,.064),.34*smoothstep(.58,.82,noiseAt(p*.0125+77.)));
+   base*=1.-.16*tread;base*=1.-.52*oil;
+   coat.y=oil;
+  }else{
+   // Rubber, laid down in thin lines the way the traffic runs.
+   float d=run*104.,line=noiseAt(vec2(d*.36,3.5))*.62+noiseAt(vec2(d*1.05,9.5))*.38;
+   float laid=smoothstep(.10,.34,run)*smoothstep(.38,.74,noiseAt(p*.0046+5.)+.10*(wear-.5));
+   base*=1.-.54*laid*smoothstep(.47,.74,line+.12*(grit-.5));
+  }
+ }else if(venue==4){
+  // Dug up and filled again, piece by piece, and the cracks run with tar.
+  vec2 room=vec2(214.,168.),q=p/room,cell=floor(q);
+  float a=noiseAt(cell*7.1+.5),b=noiseAt(cell*4.3+23.5),c=noiseAt(cell*9.7+51.5);
+  if(a>.44){
+   vec2 at=abs((fract(q)-.5)*room-(vec2(b,c)-.5)*76.)-vec2(26.+44.*c,17.+36.*b);
+   float rim=max(at.x,at.y)+(grit-.5)*1.4,fill=1.-smoothstep(-.3,.3+soft,rim);
+   base*=mix(1.,b>.5?.70:1.27,fill);
+   float tar=(1.-smoothstep(.7,.8+soft,abs(rim)))*near;
+   base*=1.-.48*tar;coat.y=tar*.6;
+  }
+  float tar=(1.-smoothstep(.55,.70+soft,seamAt(p,.0088)))*near;
+  base*=1.-.07*tread;base*=1.-.46*tar;coat.y=max(coat.y,tar);
+ }else{
+  // Sea air leaves salt on the stones, except where they are driven clean.
+  float salt=smoothstep(.50,.80,noiseAt(p*.0135+9.)*.62+noiseAt(p*.071)*.30+.26*edge-.10*tread);
+  base*=mix(vec3(1.09,1.,.90),vec3(.92,1.,1.07),smoothstep(.3,.7,noiseAt(p*.024+40.)));
+  base*=1.-.20*tread;
+  base=mix(base,base*.5+vec3(.215,.212,.206),salt*.58);
+  coat.x=salt*.45;
+ }
+ return base;
+}
+`;
 // The ground, written once. `baked` is the flat sheet behind everything, with
 // its light worked out beforehand. `hill` is the surface of real hills: `spot`
 // is the point on it and `lean` how steeply it climbs each way.
-const background=(baked,hill=false)=>common+skyline+(baked?'uniform sampler2D glowMap,beamMap;':groundLight)+`
+const background=(baked,hill=false)=>common+skyline+roadwork+(baked?'uniform sampler2D glowMap,beamMap;':groundLight)+`
 uniform sampler2D mirror,street,plan;
 ${hill?'uniform float flip;in vec3 spot;in vec2 lean;in vec4 clip;vec2 uv;':'in vec2 uv;'}
 out vec4 frag;
@@ -337,7 +479,7 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  // Roads and verges are real materials. Broad noise breaks up the repeat and
  // decides where rain has collected; low stones flood first.
  float grit=noiseAt(p*.62),wear=noiseAt(p*.094)*.50+noiseAt(p*.031)*.28+noiseAt(p*.0117)*.22;
- vec3 mark=wide?texture(street,(p-limits.xy)/limits.zw).rgb:vec3(1.,0.,0.);
+ vec4 mark=wide?texture(street,(p-limits.xy)/limits.zw):vec4(1.,0.,0.,.55);
  float lane=smoothstep(.32,.82,mark.r+.09*(wear-.5));
  // Paving, car parks and worn earth, cut to a clean edge from a small map.
  vec4 pavement=wide?texture(plan,(p-limits.xy)/limits.zw):vec4(0.,0.,0.,1.);
@@ -345,8 +487,10 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  float blur=clamp(depth*.0004,.06,.4),yard=smoothstep(.5-blur,.5+blur,plot.g);
  float pave=smoothstep(.5-blur,.5+blur,plot.r)*(1.-yard),dirt=smoothstep(.16,.62,plot.b+.42*(wear-.5)+.16*(grit-.5))*(1.-max(pave,yard));
  if(wide)lane=max(lane*(1.-pave),yard);
- int road=venue==0&&yard<.5?1:0,verge=pave>.5||venue==0||venue==3?2:7;
- vec4 skin=detailAt(p,road);
+ // Timber and open water have a grain of their own further down.
+ bool planks=venue==5&&(p.y>=1060.||(p.y>=618.&&lane<.5));
+ int road=venue==0&&yard>=.5||planks?0:roadSkin(),verge=pave>.5||venue==0||venue==3?2:7;
+ vec4 skin=roadAt(p,road);
  if(wide&&lane<1.)skin=mix(detailAt(p,verge),skin,lane);
  float soak=venue==0?.10:venue==2?-.05:.02;
  float water=smoothstep(.44-weather.x*.22,.62-weather.x*.22,wear+soak+(.5-skin.b)*.22*fine);
@@ -365,7 +509,8 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  // Under a dry sun nothing stands on the road unless it has really rained.
  float damp=mix(1.,smoothstep(.18,.66,weather.x),day.x);
  water*=damp;
- vec3 base=roadInk();
+ vec3 base=roadInk();vec2 coat=vec2(0.);
+ if(!wide)base=roadWear(base,p,mark.a,skin,wear,grit,depth,coat);
  if(wide){
   vec3 apron=vergeInk();
   apron=mix(apron,earthInk(),dirt*.72*(1.-lane));
@@ -374,6 +519,8 @@ vec3 surface(vec2 p,float depth,vec3 ray){
   float layer=noiseAt(vec2(spot.z*.30+wear*2.4,dot(p,vec2(.013,-.011))));
   apron=mix(apron,rockInk()*(.60+.72*layer),crag*.88);`:''}
   if(yard>0.)base=mix(base,venue==2?(day.x>0.?vec3(.205,.182,.170):vec3(.250,.165,.180)):venue==6?vec3(.205,.208,.214):vec3(.128,.126,.150),yard);
+  if(lane>0.&&!planks)base=roadWear(base,p,max(mark.a,.55*yard),skin,wear,grit,depth,coat);
+  coat*=lane;
   if(pave>0.){
    // Slabs laid in courses, with a band of darker stone every sixth row.
    float size=venue==0?30.:venue==4?34.:26.;
@@ -391,6 +538,8 @@ vec3 surface(vec2 p,float depth,vec3 ray){
   }
   base=mix(apron,base,lane)*mix(.50,1.,smoothstep(.06,.26,mark.r));
  }
+ // Sand, mud and moss drink the water up. Oil and tar shine without any.
+ water*=1.-.75*coat.x;
  // Blackwater's timber promenade. The piers stand on pilings, so past the
  // seawall the ground is deep water all the way out.
  bool sea=false;
@@ -435,7 +584,7 @@ vec3 surface(vec2 p,float depth,vec3 ray){
   base*=1.-.6*max(seam,studio*(1.-smoothstep(.9,.9+px,abs(far-58.3))));
   water*=1.-disc;lie*=1.-disc;
  }
- vec2 slope=(skin.rg*2.-1.)*fine*(1.-water)*(1.-.75*lie)*(1.-disc);
+ vec2 slope=(skin.rg*2.-1.)*fine*(1.-water)*(1.-.75*lie)*(1.-disc)*(1.-.6*coat.x);
  vec2 swell=vec2(rippleAt(p*.31+vec2(time*.18,time*.09)),rippleAt(p*vec2(.35,.07)+61.5+vec2(-time*.12,time*.15)))*.8+vec2(grit,noiseAt(p*vec2(.63,.11)))*.2-.5;
  if(water>.08&&!sea&&(hour>0?weather.y>.3:venue!=2&&venue!=3)&&time>0.){
   vec2 cell=floor(p/42.),local=fract(p/42.)-.5;
@@ -450,7 +599,7 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  vec2 warp=slope*.9+swell;
  if(sea)warp=vec2(sin(p.y*.23+p.x*.028-time*1.6),cos(p.y*.14-time*1.1+noiseAt(p*.031+vec2(time*.06,0.))*6.))*.7;
  float wet=sea?.91:mix((venue==0?.62:venue==1?.56:venue==3?.48:venue==4?.56:.36),.91,weather.x)*mix(.42,1.,lane)*(1.-.86*lie);
- if(!sea)wet*=.22+.78*damp;
+ if(!sea)wet=max(wet*(.22+.78*damp)*(1.-.6*coat.x),.46*coat.y);
  wet=mix(wet,.80,disc);
  // Three looks along the ripple blur a thin neon line instead of folding it.
  vec2 bend=warp*vec2(.008,.041)*(1.24-.80*water);
@@ -469,7 +618,7 @@ vec3 surface(vec2 p,float depth,vec3 ray){
  float gloss=clamp(wet*(.12+water*.52+.52*fresnel),0.,.92);
  if(optics[0].x>0.&&!sea)gloss=min(.89,gloss+.085*reflection.a*fresnel*water);
  vec4 shop=district(p);
- float sun=daylight(${hill?'spot':'vec3(p,0.)'},depth);
+ float sun=daylight(${hill?'spot':'vec3(p,0.)'},depth,1.5);
  vec3 color=mix(base*(.76+.24*sun)*(1.-dim*.58),reflected,gloss);
  vec3 key=keyWay();
  vec3 bump=normalize(vec3(slope*(1.3-.75*day.x)${hill?'-lean*1.5':''},1.));
@@ -533,7 +682,7 @@ void main(){
  vec3 key=keyWay();float turned=dot(lean,-normalize(key.xy+1e-4));
  vec3 color=base*(1.-dim*.58)*clamp(1.+turned*(turned<0.?.72:1.35),.68,1.65);
  color+=base*keyTint()*max(0.,dot(normalize(vec3(-lean*1.5,1.)),key))*.62*(1.-dim*.78);
- color*=max(.53,plot.a);
+ color*=max(.53,mix(plot.a,1.,umbraOn));
  vec3 air=mist(normalize(ray.xy));
  if(t>1350.)air=mix(air,horizonColor(ray),smoothstep(1350.,2760.,t));
  frag=vec4(mix(color,air,airy(smoothstep(mix(560.,270.,weather.z),mix(2700.,910.,weather.z),t))),1.);
@@ -584,7 +733,7 @@ void main(){
  // A soft shadow lying on the ground.
  if(info.z==20.)uvLight=vec2(floor(info.y)*.5-1.,fract(info.y)*4.-1.);
 }`;
-const geomFS=common+skyline+beneath+`
+const geomFS=common+skyline+beneath+roadwork+`
 uniform float flip,presence,hdr,reflectionReach;
 uniform sampler2D signs,street,plan;
 in vec3 world;
@@ -782,7 +931,7 @@ void main(){
     float lean=dot(h.xy,vec2(-n.y,n.x))/max(.12,dot(h.xy,n.xy))-(noiseAt(vec2(attr.z*1.7+.5,3.5))-.5)*1.1;
     float bar=uvLight.x-.5+(uvLight.y-.5)*.32-lean*6.5;
     bar=exp(-bar*bar*120.)*smoothstep(.0,.2,uvLight.y)*(1.-smoothstep(.8,1.,uvLight.y));
-    if(bar>.004)col+=keyTint()*day.x*3.1*rail*bar*daylight(world+n*4.,rangeXY);
+    if(bar>.004)col+=keyTint()*day.x*3.1*rail*bar*daylight(world+n*4.,rangeXY,2.);
    }
   }else if(attr.y==23.){
    // A lake at night: ripples break up the sky, and the shallows show at the rim.
@@ -825,12 +974,13 @@ void main(){
   }else{
    // A hilltop reads the same map of roads and pavements as the ground below.
    bool terrace=attr.y==21.;
-   int layer=terrace?0:int(attr.y)-10;
+   int layer=terrace?0:int(attr.y)-10;bool road=layer==0;
    // Flat roofs are poured, whatever the walls below them are made of.
    if(side.z>.98&&layer>2&&layer<7)layer=2;
    // Timber decks keep their boards, laid across the way the pier runs.
    bool turned=layer==9;
    if(layer>7)layer=6;
+   if(road&&venue>0)layer=roadSkin();
    float mottling=noiseAt(plane*.094);
    // Paint on the road stays white.
    vec3 base=n.z>.9?col:sunlit(col),bump=n;
@@ -846,7 +996,9 @@ void main(){
      vec4 pavement=texture(plan,spot);
      base*=max(.53,pavement.a);
      vec3 plot=pavement.rgb;
-     float lane=max(smoothstep(.32,.82,texture(street,spot).r+.09*(mottling-.5)),smoothstep(.4,.6,plot.g)),pave=smoothstep(.4,.6,plot.r)*(1.-lane);
+     vec4 mark=texture(street,spot);vec2 coat;
+     float lane=max(smoothstep(.32,.82,mark.r+.09*(mottling-.5)),smoothstep(.4,.6,plot.g)),pave=smoothstep(.4,.6,plot.r)*(1.-lane);
+     if(lane>0.)base=roadWear(base,world.xy,max(mark.a,.55*plot.g),skin,mottling,noiseAt(world.xy*.62),rangeXY,coat);
      if(lane<1.){
       vec4 turf=detailAt(plane,pave>.5?2:7);
       skin=mix(turf,skin,lane);bump=normalize(n+vec3((skin.rg*2.-1.)*fine*1.25,0.));
@@ -861,17 +1013,17 @@ void main(){
    }
    // Raised asphalt fades in the sun like the road it joins.
    // Raised grass takes the same warm green as the ground at its foot.
-   if(day.x>0.&&(terrace||layer==0||layer==7)){
+   if(day.x>0.&&(road||layer==7)){
     float grass=smoothstep(1.05,1.25,base.g/max(max(base.r,base.b),.001));
     base=mix(mix(base,dot(base,vec3(.30,.59,.11))*vec3(1.05,1.,.95),layer==7?0.:.82*day.x),vec3(max(base.r,base.g*.69),base.g,min(base.b,base.g*.48)),grass);
    }
    // Snow settles on roofs, kerbs and ledges. Paint on the road stays clear.
    if(snow>0.&&n.z>.5&&(terrace||world.z>1.2)){
-    float cap=snow*smoothstep(.55,.86,n.z)*(terrace||layer==0||layer==6?smoothstep(.44,.66,mottling*.5+.5*noiseAt(plane*.031))*.72:.62+.34*smoothstep(.25,.55,mottling));
+    float cap=snow*smoothstep(.55,.86,n.z)*(road||layer==6?smoothstep(.44,.66,mottling*.5+.5*noiseAt(plane*.031))*.72:.62+.34*smoothstep(.25,.55,mottling));
     base=mix(base,fresh*(.90+.20*mottling),cap);bump=normalize(mix(bump,n,cap*.8));
    }
    vec3 key=keyWay(),tone=keyTint();
-   float sun=daylight(world+n*4.,rangeXY);
+   float sun=daylight(world+n*4.,rangeXY,2.);
    // The moon or sun rakes across the relief, the sky fills from above, and
    // the nearest street lamps wash up the walls.
    vec3 fill=(venue==0||venue==4?vec3(1.02,1.02,1.16):vec3(.92,.92,.98))*skyFill*grime*(1.+.30*(bump.z-n.z))*(1.-dim*.75);
@@ -1415,7 +1567,7 @@ void main(){
   metal=own||st.x>.6?0.:bolt?step(.1,st.x):smoothstep(.34,.55,bright);
   gloss=own?1.:bolt&&st.x<.1?.30:0.;
  }
- float sun=daylight(world,range);
+ float sun=daylight(world,range,2.);
  vec3 windowLight=district(world.xy).rgb*(1.-dim*.87);
  vec3 pools=localLight(world.xy)*(1.-dim*.65)+windowLight*.46;
  // Sample the same street lamps that illuminate the road. Let a moving
@@ -1868,7 +2020,7 @@ void main(){
  light*=ceiling(light,1.14,.3);
  vec3 pools=localLight(world.xy)*(1.-dim*.75),bounce=vec3(.65,.56,.41)*light+pools+combatLit(world,n);
  vec3 key=keyWay(),tone=keyTint();
- float sun=daylight(world,rangeXY);
+ float sun=daylight(world,rangeXY,6.);
  vec3 fill=(venue==0||venue==4?vec3(1.02,1.02,1.16):vec3(.92,.92,.98))*skyFill*(.84+.26*n.z);
  fill*=.80+.20*sun;
  fill*=mix(vec3(1.),vec3(1.17,1.06,.86),day.x*(1.-.7*max(0.,n.z)));
@@ -1912,7 +2064,7 @@ function pipeline(gl){
   gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
   const u={p};
-  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','optics','pose','carCount','flashPos','flashCol','storm','weather','roof','brokenLamps','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','hour','studio','day','airTo','airGlow','keyDir','keyCol','skyFill','groundTint','warmCol','sheenCol','cloudCol','snow','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','damage','paddle','state','door','coat','wrap','shade','grimeLevel','cabin','vents','seat','skin3','hair3','suit3','reflectionReach','finishKind','skin','bump','parts','glowMap','beamMap','films','wreck','struck','veil','unit','plan','smoothed','shadeMap','spillMap','sun','heat','air'])u[name]=gl.getUniformLocation(p,name);
+  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','optics','pose','carCount','flashPos','flashCol','storm','weather','roof','brokenLamps','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','hour','studio','day','airTo','airGlow','keyDir','keyCol','skyFill','groundTint','warmCol','sheenCol','cloudCol','snow','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','damage','paddle','state','door','coat','wrap','shade','grimeLevel','cabin','vents','seat','skin3','hair3','suit3','reflectionReach','finishKind','skin','bump','parts','glowMap','beamMap','films','wreck','struck','veil','unit','plan','smoothed','shadeMap','spillMap','sun','heat','air','umbra','umbraOn'])u[name]=gl.getUniformLocation(p,name);
   u.dents=gl.getUniformLocation(p,'dents[0]');
   gl.useProgram(p);gl.uniform1i(u.shadeMap,4);gl.uniform1i(u.spillMap,5);
   gl.uniform1i(u.grain,0);gl.uniform1i(u.mirror,1);gl.uniform1i(u.signs,2);gl.uniform1i(u.street,3);gl.uniform1i(u.plan,15);gl.uniform1i(u.dome,9);gl.uniform1i(u.detail,10);gl.uniform1i(u.glowMap,11);gl.uniform1i(u.beamMap,12);gl.uniform1i(u.films,13);gl.uniform1f(u.presence,1);
@@ -2274,7 +2426,10 @@ function pipeline(gl){
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sheet);
   gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE1);
   gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,street);
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,root.LCRStreets.surface(s));
+  // Painted roads and lamp pools, with the way across each road beside them.
+  const roads=root.LCRStreets.surface(s),{width:w,height:h}=roads,marks=roads.getContext('2d').getImageData(0,0,w,h).data;
+  root.LCRStreets.across(s,w).forEach((k,i)=>{marks[i*4+3]=k;});
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,marks);
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_2D,paving);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,root.LCRStreets.plan(s));
@@ -2361,7 +2516,7 @@ function pipeline(gl){
  const lightField=staticLighting();
  function staticLighting(){
   const shade=gl.createTexture(),spill=gl.createTexture(),fb=gl.createFramebuffer();
-  let cast=null,allocated=false;
+  let cast=null,sow=null,posts=null,drawn='',allocated=0;
   const edge=root.matchMedia?.('(pointer: coarse)').matches?1024:2048;
   function bind(){
    gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,shade);
@@ -2379,7 +2534,7 @@ function pipeline(gl){
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_FUNC,gl.LEQUAL);
   function neutralDepth(){
    // This replaces the storage itself. The next map must allocate it again.
-   allocated=false;
+   allocated=0;
    gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT16,1,1,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_SHORT,new Uint16Array([65535]));
   }
   neutralDepth();gl.activeTexture(gl.TEXTURE5);filter();
@@ -2387,18 +2542,20 @@ function pipeline(gl){
   gl.activeTexture(gl.TEXTURE1);
   function bake(s){
    cast??=program(castVS,castFS);
-   const b=s.bounds,n=edge/2;
+   // Only daylight needs room for the close picture as well.
+   const b=s.bounds,n=edge/2,rows=moodOf(s).day?2:1;
+   drawn='';
    bind();gl.activeTexture(gl.TEXTURE5);
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,n,n,0,gl.RGBA,gl.UNSIGNED_BYTE,root.LCRStreets.spill(s,n));
    gl.activeTexture(gl.TEXTURE4);
-   if(!allocated)gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT16,edge,edge,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_SHORT,null);
+   if(allocated!==rows)gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT16,edge,edge*rows,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_SHORT,null);
    gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,shade,0);
    gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
    if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);neutralDepth();gl.activeTexture(gl.TEXTURE1);return;
    }
-   allocated=true;
+   allocated=rows;
    gl.viewport(0,0,edge,edge);gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
    gl.clear(gl.DEPTH_BUFFER_BIT);
    gl.useProgram(cast.p);gl.uniform3fv(cast.keyDir,moodOf(s).key);
@@ -2417,7 +2574,65 @@ function pipeline(gl){
    if(count)gl.drawArrays(gl.TRIANGLES,start,count);
    gl.bindVertexArray(null);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE1);
   }
-  return {bake,bind};
+  // By day whatever stands near the lens throws a shadow too: trees, rocks,
+  // barrels, pumps and street furniture. Drawn again only when the lens has
+  // moved on, a model has arrived, or something near was knocked about.
+  function follow(s,key,outline,restless,arrived,fallen){
+   if(allocated!==2)return;
+   const list=knockables(s);
+   let state=0;
+   for(const p of list)state=state*31+(stands(p,s)?1:2)|0;
+   const stamp=[umbra[0],umbra[1],arrived,fallen,state,listings].join();
+   if(stamp===drawn&&!restless)return;
+   drawn=restless?'':stamp;
+   const half=SPAN/2,u=key[0]/key[2],v=key[1]/key[2];
+   gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+   gl.viewport(0,edge,edge,edge);gl.enable(gl.SCISSOR_TEST);gl.scissor(0,edge,edge,edge);
+   gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.clear(gl.DEPTH_BUFFER_BIT);gl.disable(gl.SCISSOR_TEST);
+   const aim=q=>{gl.useProgram(q.p);gl.uniform3fv(q.keyDir,key);gl.uniform4f(q.limits,umbra[0]-half,umbra[1]-half,SPAN,SPAN);};
+   if(outline){
+    const near=list.filter(p=>stands(p,s)&&Math.abs(p.x+p.w/2-(p.baseZ||0)*u-umbra[0])<half+400&&Math.abs(p.y+p.h/2-(p.baseZ||0)*v-umbra[1])<half+400).map(p=>outline(s,p));
+    const size=near.reduce((n,q)=>n+q.length,0);
+    if(size){
+     const all=new Float32Array(size);let at=0;
+     for(const q of near){all.set(q,at);at+=q.length;}
+     if(!posts){
+      posts={vao:gl.createVertexArray(),buffer:gl.createBuffer()};
+      gl.bindVertexArray(posts.vao);gl.bindBuffer(gl.ARRAY_BUFFER,posts.buffer);
+      gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+     }
+     aim(cast);gl.bindVertexArray(posts.vao);gl.bindBuffer(gl.ARRAY_BUFFER,posts.buffer);
+     gl.bufferData(gl.ARRAY_BUFFER,all,gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,size/3);
+    }
+   }
+   if(stock){
+    sow??=program(sowVS,sowFS);aim(sow);gl.uniform1i(sow.skin,14);
+    stock.cast(sow,umbra[0],umbra[1],half,u,v,fallen);
+   }
+   gl.bindVertexArray(null);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE1);
+  }
+  return {bake,bind,follow};
+ }
+ // What can be broken, and is therefore missing from the picture of the arena.
+ // A replay shares the match's map, so a piece may be broken only later on.
+ const umbra=new Float32Array(4),breakables=new WeakMap();
+ let umbraOn=0,listings=0;
+ const stands=(p,s)=>!p.broken||p.brokenAt>s.time;
+ function knockables(s){
+  // The driving lesson takes a crate away and sets another one down.
+  const last=s.props[s.props.length-1],kept=breakables.get(s.props);
+  if(kept&&kept.last===last&&kept.count===s.props.length)return kept.list;
+  const list=s.props.filter(p=>!p.style&&p.feature!=='signal'&&p.feature!=='container'&&p.feature!=='nightCollapse');
+  breakables.set(s.props,{list,last,count:s.props.length});listings++;
+  return list;
+ }
+ // Where the close picture belongs, on the ground the car is on.
+ function overcast(s){
+  umbraOn=air.day&&s.full?1:0;
+  if(!umbraOn)return;
+  const [a,b,c]=air.key,z=s.hills?.length?root.LCRArenas.terrainAt(s,view.x,view.y).z:0;
+  umbra[2]=view.x+view.fx*AHEAD-z*a/c;umbra[3]=view.y+view.fy*AHEAD-z*b/c;
+  umbra[0]=Math.round(umbra[2]/STEP)*STEP;umbra[1]=Math.round(umbra[3]/STEP)*STEP;
  }
  let lastBoard;
  // Project a conservative box for each baked block. Include billboard
@@ -2568,7 +2783,7 @@ function pipeline(gl){
    }
   }
   if(fading.length>1)fading.sort((a,b)=>b.distance-a.distance);
-  stock?.choose(obstructs,dt,fallenMesh);
+  stock?.choose(obstructs,dt,fallenMesh);gone=fallenMesh||'';
  }
  function sceneryPass(lights,reflected=false){
   if(!active)return;
@@ -2605,7 +2820,7 @@ function pipeline(gl){
   }
   gl.uniform1f(scene.presence,1);
  }
- let air=moodOf({});
+ let air=moodOf({}),silhouette=null,gone='';
  let material=0,rush=0,showroom=0,spare=0;
  // How solid the car being drawn is, with everything fixed to it.
  let veil=1,veiled=false;
@@ -2656,10 +2871,10 @@ function pipeline(gl){
   gl.bindTexture(gl.TEXTURE_2D,dome);gl.generateMipmap(gl.TEXTURE_2D);
   gl.activeTexture(gl.TEXTURE1);
  }
- // Surface textures arrive as two grey strips, eight pictures tall. Slope math
+ // Surface textures arrive as two grey strips, one picture for each layer. Slope math
  // runs with flat array indexing, sliced per layer so first load never hitches.
  let fine=0,matTex=null,matTexSize=0,matLoaded=false,matFailed=false;
- const spans=new Float32Array(8).fill(100);
+ const LAYERS=12,spans=new Float32Array(LAYERS).fill(100);
  function initMaterials(){
   if(matLoaded)return;
   const kit=root.LCRMaterials;
@@ -2668,19 +2883,19 @@ function pipeline(gl){
    if(matTex)gl.deleteTexture(matTex);
    matTex=gl.createTexture();matTexSize=wantSize;
    gl.activeTexture(gl.TEXTURE10);gl.bindTexture(gl.TEXTURE_2D_ARRAY,matTex);
-   gl.texStorage3D(gl.TEXTURE_2D_ARRAY,wantSize>1?Math.log2(wantSize)+1:1,gl.RGBA8,wantSize,wantSize,8);
+   gl.texStorage3D(gl.TEXTURE_2D_ARRAY,wantSize>1?Math.log2(wantSize)+1:1,gl.RGBA8,wantSize,wantSize,LAYERS);
    gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
    gl.activeTexture(gl.TEXTURE1);
   }
   if(!kit||typeof Image!=='function')return;
   matLoaded=true;
   spans.set(kit.span);
-  const n=kit.size,grey=[],steep=[.6,1.3,1.5,1.6,1.7,1,1.6,1.1],wrap=n-1;
+  const n=kit.size,grey=[],steep=[.6,1.3,1.5,1.6,1.7,1,1.6,1.1,.6,.7,.5,1.05],wrap=n-1;
   const bakeLayers=()=>{
    const [relief,tone]=grey,layer=new Uint8Array(n*n*4);
    const step=z=>{
     if(gl.isContextLost())return;
-    const stop=Math.min(8,z+2);
+    const stop=Math.min(LAYERS,z+2);
     gl.activeTexture(gl.TEXTURE10);gl.bindTexture(gl.TEXTURE_2D_ARRAY,matTex);
     for(;z<stop;z++){
      const g=steep[z],zOff=z*n;
@@ -2697,7 +2912,7 @@ function pipeline(gl){
      }
      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,z,n,n,1,gl.RGBA,gl.UNSIGNED_BYTE,layer);
     }
-    if(stop<8){gl.activeTexture(gl.TEXTURE1);setTimeout(()=>step(stop),0);return;}
+    if(stop<LAYERS){gl.activeTexture(gl.TEXTURE1);setTimeout(()=>step(stop),0);return;}
     gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
     const far=gl.getExtension('EXT_texture_filter_anisotropic');
     if(far)gl.texParameterf(gl.TEXTURE_2D_ARRAY,far.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(12,gl.getParameter(far.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
@@ -2711,11 +2926,11 @@ function pipeline(gl){
    picture.onerror=()=>{matFailed=true;redraw();};
    picture.onload=()=>{
     try{
-     const sheet=document.createElement('canvas');sheet.width=n;sheet.height=n*8;
+     const sheet=document.createElement('canvas');sheet.width=n;sheet.height=n*LAYERS;
      const g=sheet.getContext('2d',{willReadFrequently:true});
      if(!n||!g){matFailed=true;redraw();return;}
      g.drawImage(picture,0,0);
-     grey[i]=g.getImageData(0,0,n,n*8).data;
+     grey[i]=g.getImageData(0,0,n,n*LAYERS).data;
      if(!grey[0]||!grey[1]||gl.isContextLost())return;
      bakeLayers();
     }catch(_){matFailed=true;redraw();}
@@ -2827,7 +3042,7 @@ function pipeline(gl){
   activeReflectionReach=distance;reached=looks.length;
   for(const u of looks)if(u.reflectionReach){gl.useProgram(u.p);gl.uniform1f(u.reflectionReach,distance);}
  }
- function begin({ctx,w,h,f,cx,cy,F,sp,cp,cam,s,boosting,lights,storm,calm,pressure=0,photo=false,dt=0,time=0,dim=0,mode='',me=s.cars[0]}){
+ function begin({ctx,w,h,f,cx,cy,F,sp,cp,cam,s,boosting,lights,storm,calm,pressure=0,photo=false,dt=0,time=0,dim=0,mode='',me=s.cars[0],outline=null}){
   view.pressure=photo?0:Math.max(0,Math.min(2,Number.isFinite(pressure)?pressure:0));
   view.reflectionReach=reflectionBudget(view.pressure,photo);
   clock=time;still=!!calm;ashore=me?.roadZ||0;stage=mode;
@@ -2862,7 +3077,7 @@ function pipeline(gl){
   for(const h of s.hulks||[])if(Math.abs(h.x-cam.x)+Math.abs(h.y-cam.y)<1100)shade(h.x-5,h.y-3,h.roadZ||0,h.a,39,21,.53);
   const venue=venueIndex(s);
   const hour=root.LCRSky.hour(s),wx=root.LCRSky.weather(s,venue);
-  air=moodOf(s);paintSky(venue,hour);
+  air=moodOf(s);paintSky(venue,hour);overcast(s);silhouette=outline;
   rush=calm||mode==='photo'||mode==='garage'?0:rush+((boosting?1:0)-rush)*Math.min(1,dt*7);
   if(rush<.004)rush=0;
   const p0=me,hpFrac=p0&&p0.maxHp?p0.hp/p0.maxHp:1,lowA=!calm&&mode==='playing'&&p0?.hp>0&&hpFrac<.25?(1-hpFrac/.25)*(.65+.35*Math.sin(time*7)):0;
@@ -2904,6 +3119,7 @@ function pipeline(gl){
    gl.uniform1i(u.hour,hour);gl.uniform2fv(u.airTo,air.to);gl.uniform3fv(u.airGlow,air.glow);gl.uniform4fv(u.cloudCol,air.cloud);
    gl.uniform3fv(u.keyDir,air.key);gl.uniform3fv(u.keyCol,air.tint);gl.uniform3fv(u.skyFill,air.fill);gl.uniform3fv(u.groundTint,air.ground);
    gl.uniform3fv(u.warmCol,air.warm);gl.uniform3fv(u.sheenCol,air.sheen);gl.uniform1f(u.snow,air.snow);gl.uniform1f(u.studio,mode==='garage'?1:0);gl.uniform3f(u.day,air.day||0,air.key[0]/air.key[2],air.key[1]/air.key[2]);
+   gl.uniform4fv(u.umbra,umbra);gl.uniform1f(u.umbraOn,umbraOn);
    gl.uniform1i(u.carCount,carCount);gl.uniform4fv(u.car,cars);gl.uniform4fv(u.lamps,lamps);gl.uniform4fv(u.optics,optics);gl.uniform2fv(u.pose,pose);
    gl.uniform4fv(u.flashPos,flashPos);gl.uniform4fv(u.flashCol,flashCol);gl.uniform1f(u.storm,storm||0);
    gl.uniform1f(u.time,time||0);gl.uniform1f(u.dim,dim||0);gl.uniform3fv(u.boostCol,boostRgb);
@@ -3169,7 +3385,7 @@ function pipeline(gl){
   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data.byteLength,gl.DYNAMIC_DRAW);
   const bytes=s=>{const raw=atob(s),out=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);return out;};
   const models=new Map(),skins=new Map(),runs=[];
-  let fixed=[],used=0,sectors,requested;
+  let fixed=[],used=0,sectors,requested,about=[],sown=null,arrivals=0,moving=false,moved=false;
   function picture(key,source,flat){
    if(skins.has(key))return skins.get(key);
    const skin={map:null};skins.set(key,skin);
@@ -3186,7 +3402,7 @@ function pipeline(gl){
      gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
      if(far)gl.texParameteri(gl.TEXTURE_2D,far.TEXTURE_MAX_ANISOTROPY_EXT,4);
     }
-    gl.activeTexture(gl.TEXTURE1);redraw();
+    gl.activeTexture(gl.TEXTURE1);arrivals++;redraw();
    };
    image.src=source;
    return skin;
@@ -3216,7 +3432,7 @@ function pipeline(gl){
     // The simpler shapes share a smaller picture of their own.
     return {vao,count,skin:i?far:skin,list:[],part:[]};
    }),z:q.hi[2]/2,r:Math.hypot(Math.max(-q.lo[0],q.hi[0]),Math.max(-q.lo[1],q.hi[1]),q.hi[2]/2)};
-   models.set(name,m);return m;
+   models.set(name,m);arrivals++;return m;
   }
   const ready=m=>!!m&&m.skins.every(q=>q.map),has=name=>ready(get(name));
   // Pick what is in view, how detailed it needs to be, and how solid it is.
@@ -3321,6 +3537,43 @@ function pipeline(gl){
     for(const o of list){o.fade=o.lod=undefined;if(!sectors)get(o.m);}
    },
    loose(list){extra=list;},
+   arrived:()=>arrivals,
+   // Something near is on the move, or has just come to rest.
+   restless:()=>moving||moved,
+   // Everything that throws a shadow into the square around x, y. `u` and `v`
+   // say how far a shadow falls for each unit of height.
+   cast(look,x,y,half,u,v,fallen){
+    const sets=new Map();
+    let n=0;
+    for(const list of about)for(const o of list){
+     // Grass lies too low to matter, and a landmark's plain mesh already casts.
+     if(o.reach||o.mesh&&(o.mesh!=='ribcage'||o.mesh===fallen)||n>=MOST)continue;
+     const X=o.x-o.z*u-x,Y=o.y-o.z*v-y;
+     if(Math.abs(X)>half+700||Math.abs(Y)>half+700)continue;
+     const m=get(o.m);
+     if(!ready(m))continue;
+     const r=m.r*(o.k||1)*2.6;
+     if(Math.abs(X)>half+r||Math.abs(Y)>half+r)continue;
+     if(!sets.has(m))sets.set(m,[]);
+     sets.get(m).push(o);n++;
+    }
+    if(!n)return;
+    n=0;
+    for(const list of sets.values())for(const o of list)write(o,1,n++*SIZE);
+    if(!sown){sown=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,sown);gl.bufferData(gl.ARRAY_BUFFER,data.byteLength,gl.DYNAMIC_DRAW);}
+    gl.bindBuffer(gl.ARRAY_BUFFER,sown);gl.bufferSubData(gl.ARRAY_BUFFER,0,data,0,n*SIZE);
+    gl.activeTexture(gl.TEXTURE14);
+    n=0;
+    for(const [m,list] of sets){
+     const l=m.lod[Math.min(1,m.lod.length-1)];
+     gl.uniform1f(look.unit,m.unit);gl.uniform1f(look.finishKind,m.finish);
+     if(m.finish>2)gl.bindTexture(gl.TEXTURE_2D,l.skin.map);
+     gl.bindVertexArray(l.vao);gl.bindBuffer(gl.ARRAY_BUFFER,sown);
+     for(let i=0;i<3;i++)gl.vertexAttribPointer(3+i,4,gl.FLOAT,false,SIZE*4,(n*SIZE+i*4)*4);
+     gl.drawElementsInstanced(gl.TRIANGLES,l.count,gl.UNSIGNED_SHORT,0,list.length);
+     n+=list.length;
+    }
+   },
    choose(obstructs,dt,fallen){
     for(const m of models.values())if(m)for(const l of m.lod)l.list.length=l.part.length=0;
     if(active){
@@ -3331,7 +3584,12 @@ function pipeline(gl){
      }
      // A landmark that is coming down is drawn by whatever moves it.
      for(const o of local)if(fallen&&o.mesh===fallen)o.fade=undefined;else pick(o,obstructs,dt);
-     for(const o of extra)pick(o,obstructs,dt);
+     moved=moving;moving=false;
+     for(const o of extra){
+      if(o.live&&Math.abs(o.x-view.x)<1500&&Math.abs(o.y-view.y)<1500)moving=true;
+      pick(o,obstructs,dt);
+     }
+     about=[local,extra];
     }
     for(const o of combat)add(o.level,o,o.part);
     combat.length=0;
@@ -3435,6 +3693,7 @@ function pipeline(gl){
    if(b.n)gl.bufferData(gl.ARRAY_BUFFER,b.verts,gl.STREAM_DRAW,0,b.n);
   }
   if(active&&land&&hills?.n)survey();
+  if(active&&umbraOn)lightField.follow(lastBoard,air.key,silhouette,view.reset||stock?.restless(),stock?.arrived(),gone);
   ground?.draw();
   lightField.bind();
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
