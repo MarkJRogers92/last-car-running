@@ -1938,15 +1938,40 @@ layout(location=2) in vec2 fold;
 layout(location=3) in vec4 place;
 layout(location=4) in vec4 turn;
 layout(location=5) in vec4 dye;
-uniform float flip,unit;
+uniform float flip,unit,finishKind;
+uniform vec4 breeze; // which way the wind blows, how hard, and the match clock
 out vec3 world,normal;
 out vec2 uv;
 out float rise;
 flat out vec4 tint;
 vec3 spin(vec3 v){return v+2.*cross(turn.xyz,cross(turn.xyz,v)+turn.w*v);}
+// How far the wind moves a leaf that grows this high. The foot stays where it
+// is. A gust crosses the map as a slow wave, and each plant keeps its own beat.
+vec3 blown(vec3 off,float high){
+ float t=breeze.w,beat=fract(dot(place.xy,vec2(.0137,.0191)))*6.283;
+ float gust=.62+.38*sin(t*.62-dot(place.xy,vec2(.0033,-.0016)))*sin(t*.23+beat*.3);
+ float give=finishKind<3.5?high*.26:finishKind<4.5?high*high/(high+34.)*.20:finishKind<5.5?high*high*.00043:high*(.018+high*.00026);
+ float along=give*gust*(.62+.38*sin(t*(finishKind<4.5?2.9:1.55)+beat)),wide=give*gust*.34*sin(t*(finishKind<4.5?2.3:1.13)+beat*1.7);
+ vec3 move=vec3(breeze.xy*along+vec2(-breeze.y,breeze.x)*wide,0.);
+ // The leaves shiver on top of that, except on the trunk.
+ bool bark=finishKind>4.5&&finishKind<5.5&&corner.x>.875&&corner.y>.5;
+ if(!bark)move+=vec3(sin(t*6.1+off.y*.23+beat),cos(t*5.3+off.x*.27+beat),sin(t*7.3+(off.x+off.y)*.19))*gust*min(high,46.)*(finishKind<4.5?.012:.009);
+ move*=breeze.z;
+ // Grass lies down and away from a car that drives over it.
+ if(finishKind<3.5)for(int i=0;i<carCount;i++){
+  vec2 d=place.xy+off.xy-car[i].xy;
+  float m=dot(d,d);
+  if(m<3136.&&abs(lamps[i].y-place.z)<16.){
+   float k=1.-m/3136.;k*=k;
+   move.xy+=d/sqrt(m+9.)*high*.95*k;move.z-=high*.62*k;
+  }
+ }
+ return move;
+}
 void main(){
  rise=pos.z*unit;
  world=place.xyz+spin(pos*(unit*place.w));
+ if(finishKind>2.5&&breeze.z>0.)world+=blown(world-place.xyz,max(0.,rise*place.w));
  vec3 n=vec3(fold,1.-abs(fold.x)-abs(fold.y));
  float under=max(-n.z,0.);
  n.xy+=vec2(n.x<0.?under:-under,n.y<0.?under:-under);
@@ -2064,7 +2089,7 @@ function pipeline(gl){
   gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
   const u={p};
-  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','optics','pose','carCount','flashPos','flashCol','storm','weather','roof','brokenLamps','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','hour','studio','day','airTo','airGlow','keyDir','keyCol','skyFill','groundTint','warmCol','sheenCol','cloudCol','snow','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','damage','paddle','state','door','coat','wrap','shade','grimeLevel','cabin','vents','seat','skin3','hair3','suit3','reflectionReach','finishKind','skin','bump','parts','glowMap','beamMap','films','wreck','struck','veil','unit','plan','smoothed','shadeMap','spillMap','sun','heat','air','umbra','umbraOn'])u[name]=gl.getUniformLocation(p,name);
+  for(const name of ['eye','forward','tilt','lens','venue','haze','car','lamps','optics','pose','carCount','flashPos','flashCol','storm','weather','roof','brokenLamps','time','dim','boostCol','mood','grain','mirror','dome','detail','fine','span','flip','signs','wide','street','limits','hour','studio','day','airTo','airGlow','keyDir','keyCol','skyFill','groundTint','warmCol','sheenCol','cloudCol','snow','presence','hdr','src','px','first','glow','lift','gain','bloom','rush','at','axle','roll','dent','push','damage','paddle','state','door','coat','wrap','shade','grimeLevel','cabin','vents','seat','skin3','hair3','suit3','reflectionReach','finishKind','skin','bump','parts','glowMap','beamMap','films','wreck','struck','veil','unit','plan','smoothed','shadeMap','spillMap','sun','heat','air','umbra','umbraOn','breeze'])u[name]=gl.getUniformLocation(p,name);
   u.dents=gl.getUniformLocation(p,'dents[0]');
   gl.useProgram(p);gl.uniform1i(u.shadeMap,4);gl.uniform1i(u.spillMap,5);
   gl.uniform1i(u.grain,0);gl.uniform1i(u.mirror,1);gl.uniform1i(u.signs,2);gl.uniform1i(u.street,3);gl.uniform1i(u.plan,15);gl.uniform1i(u.dome,9);gl.uniform1i(u.detail,10);gl.uniform1i(u.glowMap,11);gl.uniform1i(u.beamMap,12);gl.uniform1i(u.films,13);gl.uniform1f(u.presence,1);
@@ -2851,7 +2876,7 @@ function pipeline(gl){
    const old=domeOrder.shift();
    if(domes[old]){gl.deleteTexture(domes[old]);domes[old]=null;}
   }
-  const painter=painters[hour]??=program(screenVS,root.LCRSky.paint[hour]);
+  const painter=painters[hour]??=program(screenVS,root.LCRSky.paint[hour]||root.LCRSky.storyPaint);
   const sharp=(root.screen?.width||1280)*(root.devicePixelRatio||1)>1500?8192:4096;
   const w=Math.min(sharp,gl.getParameter(gl.MAX_TEXTURE_SIZE)),h=w/8;
   const dome=gl.createTexture();domes[id]=dome;
@@ -2863,7 +2888,7 @@ function pipeline(gl){
   gl.bindFramebuffer(gl.FRAMEBUFFER,domeFb);
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,dome,0);
   gl.viewport(0,0,w,h);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.bindVertexArray(null);
-  gl.useProgram(painter.p);gl.uniform1i(painter.venue,venue);gl.uniform1i(painter.hour,hour);gl.uniform3fv(painter.haze,air.air);gl.uniform2fv(painter.airTo,air.to);gl.uniform3fv(painter.airGlow,air.glow);gl.uniform2f(painter.px,1/w,1/h);
+  gl.useProgram(painter.p);gl.uniform1i(painter.venue,venue);gl.uniform1i(painter.hour,hour>2?-1:hour);gl.uniform3fv(painter.haze,air.air);gl.uniform2fv(painter.airTo,air.to);gl.uniform3fv(painter.airGlow,air.glow);gl.uniform2f(painter.px,1/w,1/h);
   gl.enable(gl.SCISSOR_TEST);
   for(let i=0;i<8;i++){gl.scissor(0,i*h/8,w,h/8);gl.drawArrays(gl.TRIANGLES,0,3);gl.flush();}
   gl.disable(gl.SCISSOR_TEST);
@@ -3042,7 +3067,7 @@ function pipeline(gl){
   activeReflectionReach=distance;reached=looks.length;
   for(const u of looks)if(u.reflectionReach){gl.useProgram(u.p);gl.uniform1f(u.reflectionReach,distance);}
  }
- function begin({ctx,w,h,f,cx,cy,F,sp,cp,cam,s,boosting,lights,storm,calm,pressure=0,photo=false,dt=0,time=0,dim=0,mode='',me=s.cars[0],outline=null}){
+ function begin({ctx,w,h,f,cx,cy,F,sp,cp,cam,s,boosting,lights,storm,calm,pressure=0,photo=false,dt=0,time=0,dim=0,mode='',me=s.cars[0],outline=null,breeze=null}){
   view.pressure=photo?0:Math.max(0,Math.min(2,Number.isFinite(pressure)?pressure:0));
   view.reflectionReach=reflectionBudget(view.pressure,photo);
   clock=time;still=!!calm;ashore=me?.roadZ||0;stage=mode;
@@ -3116,10 +3141,11 @@ function pipeline(gl){
    gl.uniform4f(u.lens,2*cx/w-1,1-2*cy/h,2*f/w,2*f/h);
    if(s.full)gl.uniform4f(u.limits,s.bounds.left,s.bounds.top,s.bounds.width,s.bounds.height);
    gl.uniform1i(u.venue,venue);gl.uniform1i(u.wide,s.full?1:0);gl.uniform3fv(u.haze,air.air);
-   gl.uniform1i(u.hour,hour);gl.uniform2fv(u.airTo,air.to);gl.uniform3fv(u.airGlow,air.glow);gl.uniform4fv(u.cloudCol,air.cloud);
+   gl.uniform1i(u.hour,Math.min(hour,hour>2?1:2));gl.uniform2fv(u.airTo,air.to);gl.uniform3fv(u.airGlow,air.glow);gl.uniform4fv(u.cloudCol,air.cloud);
    gl.uniform3fv(u.keyDir,air.key);gl.uniform3fv(u.keyCol,air.tint);gl.uniform3fv(u.skyFill,air.fill);gl.uniform3fv(u.groundTint,air.ground);
    gl.uniform3fv(u.warmCol,air.warm);gl.uniform3fv(u.sheenCol,air.sheen);gl.uniform1f(u.snow,air.snow);gl.uniform1f(u.studio,mode==='garage'?1:0);gl.uniform3f(u.day,air.day||0,air.key[0]/air.key[2],air.key[1]/air.key[2]);
    gl.uniform4fv(u.umbra,umbra);gl.uniform1f(u.umbraOn,umbraOn);
+   gl.uniform4f(u.breeze,breeze?.x||0,breeze?.y||0,breeze?.k||0,time||0);
    gl.uniform1i(u.carCount,carCount);gl.uniform4fv(u.car,cars);gl.uniform4fv(u.lamps,lamps);gl.uniform4fv(u.optics,optics);gl.uniform2fv(u.pose,pose);
    gl.uniform4fv(u.flashPos,flashPos);gl.uniform4fv(u.flashCol,flashCol);gl.uniform1f(u.storm,storm||0);
    gl.uniform1f(u.time,time||0);gl.uniform1f(u.dim,dim||0);gl.uniform3fv(u.boostCol,boostRgb);

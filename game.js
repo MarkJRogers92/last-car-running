@@ -10,7 +10,7 @@ const clips=window.LCRHighlight?.create($,audio);
 const keys=new Set(),mouse=new Set(),held=new Map(),touch=$('touch'),garage=$('garage'),desc=document.createElement('p');
 desc.id='carDesc';garage.after(desc);
 const limit=(x,a,b)=>Math.max(a,Math.min(b,x));
-const BUILD_NUM=Number(($('buildLabel')?.textContent||'').match(/\d+/)?.[0]||107);
+const BUILD_NUM=Number(($('buildLabel')?.textContent||'').match(/\d+/)?.[0]||108);
 const MP_NAME_KEY='lcr_mp_name',MP_ROOM_KEY='lcr_mp_room',MP_CODE_RE=/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/,MP_BUF_CAP=64;
 const mpTokenKey=code=>'lcr_mp_token_'+String(code||'').toUpperCase();
 const mp={
@@ -57,23 +57,23 @@ function drawCircuit(){
 // The story in order. `clue` is what a win turns up, and it names the next
 // stop. A chapter with an `event` is a race or a convoy in place of a fight.
 const campaign=[
- {arena:1,chapter:'last-admission',next:'Dead Air Drive-In',
+ {arena:1,sky:3,time:'7:40 PM',chapter:'last-admission',next:'Dead Air Drive-In',
   clue:'Under the Surveyor’s last mark, a strip of film. A boy holds up a sign. TUNE TO 87.3.'},
- {arena:2,chapter:'dead-air',next:'Mall After Midnight',
+ {arena:2,sky:0,time:'8:30 PM',chapter:'dead-air',next:'Mall After Midnight',
   clue:'June freezes the film. Her son is knocking on a bus window. In the glass you see the mall clock.'},
- {arena:0,chapter:'lost-property',event:'combatRace',next:'Ironworks Scrapyard',
+ {arena:0,sky:0,time:'11:45 PM',chapter:'lost-property',event:'combatRace',next:'Ironworks Scrapyard',
   line:'“The cage locks when the mall clock strikes. Beat me through six gates and you can look inside.”',
   loss:'The clock strikes. Calder turns the key and tags your name under the boy’s.',
   clue:'Behind Calder’s tow log is a smelter receipt. Every missing car was hauled to the Ironworks.'},
- {arena:3,chapter:'meltdown',next:'Blackwater Pier',
+ {arena:3,sky:1,time:'1:50 AM',chapter:'meltdown',next:'Blackwater Pier',
   clue:'The foundry cools. Beneath the blast core sits a brass manifest with every missing driver’s name. The last stop reads BLACKWATER PIER.'},
- {arena:5,chapter:'three-knocks',next:'Redeye Airport',
+ {arena:5,sky:0,time:'3:30 AM',chapter:'three-knocks',next:'Redeye Airport',
   clue:'Rosie surfaces with a driver’s logbook, bone dry. The last page is stamped REDEYE AIRPORT. HOLD FOR PICKUP.'},
- {arena:6,chapter:'last-fare',event:'convoy',next:'Hillcrest Showdown',
+ {arena:6,sky:0,time:'5:10 AM',chapter:'last-fare',event:'convoy',next:'Hillcrest Showdown',
   line:'“That logbook has my old dispatch code on every page. My drivers can’t let your truck leave the field.”',
   loss:'Mona tears the page with her code on it out of the logbook. The meter keeps running.',
   clue:'The truck clears the field with the logbook aboard. Every page is signed by the Warden. His address is in Hillcrest.'},
- {arena:4,chapter:'boss'}
+ {arena:4,sky:3,time:'6:20 AM',chapter:'boss'}
 ];
 // Each car keeps its own place in the story, because each has its own ending.
 // The place is saved by name, so adding a chapter later moves nobody.
@@ -224,7 +224,7 @@ function refreshStory(){
  const at=storyAt(),stop=campaign[at];
  hudText('campaignName',at?'Continue campaign':'Night Shift Campaign');
  hudText('campaignTag',at?(at+1)+' of '+campaign.length:'Story');
- hudText('campaignBrief',at?'Chapter '+(at+1)+', '+W.ARENAS[stop.arena].name+'. Each car keeps its own place.':'Seven chapters: fights, a race, a convoy and a boss.');
+ hudText('campaignBrief',at?'Chapter '+(at+1)+', '+W.ARENAS[stop.arena].name+'. Each car keeps its own place.':'Seven chapters from sundown to sunrise: fights, a race, a convoy and a boss.');
  if($('campaignOver'))$('campaignOver').hidden=!at;
 }
 function refreshCareer(){
@@ -694,7 +694,8 @@ function refreshMatchRules(){
   hudAttr($(id),'aria-label',count+' cars. '+(id==='gridToggle'?'Change grid size':'Quick switch. Larger grids in Settings'));
  }
  if($('matchSky')&&Sky){
-  const hour=full?skyChoice(arenaMeta().id):0,name=Sky.mood(W.ARENAS.indexOf(arenaMeta()),hour).name;
+  // In a match, name the sky overhead: a chapter brings its own, and so does a host.
+  const hour=!editable?Sky.hour(state):full?skyChoice(arenaMeta().id):0,name=Sky.mood(W.ARENAS.indexOf(arenaMeta()),hour).name;
   $('matchSky').disabled=!isGarageEditable()||!full;
   // The simple picture knows one sky per arena, so it offers no other.
   $('matchSky').hidden=!!window.LCR3D&&(!window.LCRRoad||!!window.LCRRoad.plain?.());
@@ -911,6 +912,9 @@ let activeDaily=null;
 const arenaMeta=()=>W.ARENAS[activeDaily?.arena??activeRun()[bout]?.arena??arena];
 const Sky=window.LCRSky;
 const skyChoice=id=>{const n=prefs.skies?.[id];return Sky&&n>0&&n<Sky.skies(id)?n:0;};
+// The campaign is one long night, so each chapter keeps its own hour of it.
+// Everywhere else the sky is the one picked in the garage.
+const skyOver=(s,id)=>s.campaign?activeRun()[bout]?.sky||0:skyChoice(id);
 function newBoard(racing=false,exploring=false,onslaught=false,fuse=false){
  const stage=activeRun()[bout],id=arenaMeta().id;
  const match=fuse?'fuse':onslaught?'onslaught':exploring?'explore':stage?.chapter??(rivalMatch?'last-admission':'classic');
@@ -943,7 +947,7 @@ function newBoard(racing=false,exploring=false,onslaught=false,fuse=false){
  }
  s.cars[0].highBeam=prefs.highBeam;
  // Which of the arena's skies to draw. Only the picture reads it.
- if(large&&skyChoice(id))s.hour=skyChoice(id);
+ if(large&&skyOver(s,id))s.hour=skyOver(s,id);
  if(large)window.LCR3D?.prepare?.(s);
  if(full&&!racing){
   // Pose the selected car by the real entrance, before the countdown.
@@ -2427,7 +2431,7 @@ function nameLoading(){
  hudText('loadArena',arenaMeta().name);
  hudText('loadMode',lesson?'Driving lesson':state.campaign?'Night Shift, chapter '+(bout+1)+' of '+campaign.length:state.night?'Wreck of the Night':bout>=0?name+', bout '+(bout+1)+' of '+activeRun().length:billLine()!=='start'&&name||'');
  const skyRule=W.Weather.ELEMENTS[state.element];
- hudText('loadRule',lesson?'Learn to drive, shoot and shield in about a minute.':skyRule?skyRule.rule:bout<0&&line.lastElementChild?.textContent||'');
+ hudText('loadRule',lesson?'Learn to drive, shoot and shield in about a minute.':skyRule?skyRule.rule:state.campaign&&state.full&&activeRun()[bout]?.time?'It is '+activeRun()[bout].time+'.':bout<0&&line.lastElementChild?.textContent||'');
  loadingSign(0,state.full?4:3);
 }
 const stillLoading=()=>!tactical&&!!window.LCR3D&&!!window.LCRRoad?.waiting?.(state,viewCarId());
@@ -2456,7 +2460,7 @@ function eventBoard(eventId){
   delete s.matchRules;
   Traffic.beginConvoy(s,id,{attack:eventId==='raid'});
  }
- if(skyChoice(id))s.hour=skyChoice(id);
+ if(skyOver(s,id))s.hour=skyOver(s,id);
  window.LCR3D?.prepare?.(s);return s;
 }
 function startEvent(id){
