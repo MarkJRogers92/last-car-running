@@ -636,8 +636,8 @@ function sow(s){
  }
  return list;
 }
-// Knocked pieces belong to one match. A replay shares the match's props array,
-// so it finds the same pieces where they came to rest.
+// A replay has its own props array. Keep its drawing state separate from the
+// live yard, including while the player is scrubbing backwards.
 const yards=new WeakMap();
 function pieces(s){
  let list=yards.get(s.props);
@@ -656,25 +656,51 @@ function kick(o,vx,vy,vz,seed){
   o.cx=o.x+up[0]*h;o.cy=o.y+up[1]*h;o.cz=o.z+up[2]*h;
  }
  const k=1/Math.sqrt(o.heavy),speed=Math.hypot(vx,vy);
- o.vx=vx*k;o.vy=vy*k;o.vz=vz*k;o.live=true;o.home=false;o.calm=0;
+ o.vx=vx*k;o.vy=vy*k;o.vz=vz*k;o.live=true;o.calm=0;
  const n=mix(seed),spin=Math.min(11,speed/26)*k*(.6+.6*n)*Math.min(1,30/o.tall+.25);
  // Topple away from the blow, with a twist.
  o.spin=[-vy/Math.max(1,speed)*spin,vx/Math.max(1,speed)*spin,(n-.5)*spin*1.3];
+}
+// A cone that hasn't moved costs no space on the tape. Share a settled pose
+// until its next impact. Each spin step makes a new quaternion.
+function capture(s){
+ const list=yards.get(s.props);
+ if(!list?.moved)return null;
+ return list.frame??=list.moved.map(i=>{
+  const o=list[i];
+  return o.pose??={i,x:o.x,y:o.y,z:o.z,cx:o.cx,cy:o.cy,q:o.q,live:o.live,home:false};
+ });
+}
+function posePieces(s,list){
+ if(list.frame===s.looseFrame)return list;
+ const starts=layout(s);
+ // Seeking before a hit puts the piece back, even if it already landed.
+ if(list.frame)for(const {i} of list.frame){
+  const o=starts[i];
+  Object.assign(list[i],{x:o.x,y:o.y,z:o.z,cx:undefined,cy:undefined,q:null,live:false,home:true});
+ }
+ list.frame=s.looseFrame;
+ if(list.frame)for(const pose of list.frame)Object.assign(list[pose.i],pose);
+ return list;
 }
 const seen=new WeakSet();
 // Runs on the match clock, so a pause, a hit-stop or a replay holds still.
 function update(s,flashes){
  if(!s.full)return [];
- const list=pieces(s),dt=Math.min(.05,s.time-(list.time??s.time));
+ const list=pieces(s);
+ if(s.looseFrame!==undefined)return posePieces(s,list);
+ const dt=Math.min(.05,s.time-(list.time??s.time));
  list.time=Math.max(list.time??0,s.time);
  if(!(dt>0))return list;
  for(const c of s.cars){
   const speed=Math.hypot(c.vx||0,c.vy||0);
   if(c.hp<=0&&speed<30)continue;
-  const ca=Math.cos(c.a),sa=Math.sin(c.a);
-  for(const o of list){
-   const dx=o.x-c.x,dy=o.y-c.y;
-   if(dx>70||dx<-70||dy>70||dy<-70||o.live&&o.cool>0)continue;
+  const ca=Math.cos(c.a),sa=Math.sin(c.a),x=c.x,y=c.y;
+  for(let i=0;i<list.length;i++){
+   const o=list[i],dx=o.x-x;
+   if(dx>70||dx<-70)continue;
+   const dy=o.y-y;
+   if(dy>70||dy<-70||o.live&&o.cool>0)continue;
    if(Math.abs((c.z||0)-o.z)>o.tall*.7+8)continue;
    const u=dx*ca+dy*sa,v=dy*ca-dx*sa,r=o.r*.72;
    if(Math.abs(u)>34+r||Math.abs(v)>16+r)continue;
@@ -695,8 +721,11 @@ function update(s,flashes){
    if(d<reach)kick(o,dx/Math.max(12,d)*(reach-d)*3.2,dy/Math.max(12,d)*(reach-d)*3.2,90+(reach-d)*1.1,o.x+e.x);
   }
  }
- for(const o of list){
+ for(let index=0;index<list.length;index++){
+  const o=list[index];
   if(!o.live)continue;
+  if(o.home){o.home=false;(list.moved??=[]).push(index);}
+  list.frame=o.pose=null;
   o.cool=Math.max(0,o.cool-dt);
   o.vz-=560*dt;o.cx+=o.vx*dt;o.cy+=o.vy*dt;o.cz+=o.vz*dt;
   const w=Math.hypot(...o.spin);
@@ -746,6 +775,6 @@ function nearby(s,x,y){
  }
  return grid.get(Math.floor(x/256)*4096+Math.floor(y/256))||[];
 }
-root.LCRProps={FINE,fine,livery,LIVERIES,fixed,overhead,layout,cover,spots,update,standin,kindOf,roadGap,towardRoad,runs,apron,PAVED,open,nearby};
+root.LCRProps={FINE,fine,livery,LIVERIES,fixed,overhead,layout,cover,spots,update,capture,standin,kindOf,roadGap,towardRoad,runs,apron,PAVED,open,nearby};
 if(typeof module!=='undefined'&&module.exports)module.exports=root.LCRProps;
 })(typeof window!=='undefined'?window:globalThis);

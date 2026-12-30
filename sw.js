@@ -1,6 +1,7 @@
 'use strict';
-const CACHE='lcr-v108',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
+const CACHE='lcr-v110',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
 const version=CACHE.slice('lcr-v'.length),assetsVersion=ASSETS_CACHE.slice('lcr-assets-v'.length),audioVersion=AUDIO_CACHE.slice('lcr-audio-v'.length);
+// Keep the replay format, renderer, rear view, HUD and Friends client in the same update. Reuse cached art and audio.
 const shellAssets=[
  'drivers.css','drivers.js','signal.css','signal.js','tapes.js','night.css','night.js','collapse.js','collapse-fx.js','stunts.js','highlight.js','night/wheel.webp','night/sleeve.webp',
  'style.css','garage-lineup.webp','manifest.webmanifest','icon.png','bungee.woff2','barlow-condensed-600.woff2','barlow-condensed-800.woff2',

@@ -1,7 +1,6 @@
 /* The cassette rack uses the garage's cream stock, chrome yellow and ink. */
-#garageFiles{position:absolute;z-index:3;top:max(50px,calc(79*var(--u)));right:calc(44*var(--u));display:flex;gap:calc(19*var(--u));align-items:center}
+#garageFiles{position:absolute;z-index:3;top:max(50px,calc(79*var(--u)));right:calc(44*var(--u));display:flex;flex-direction:row-reverse;max-width:54vw;gap:max(10px,calc(19*var(--u)));align-items:center}
 #menu[data-view=looks] #garageFiles{display:none}
-#menu #garageFiles #meetDriver{position:relative;top:auto;right:auto;text-align:left}
 .airStrip i,.airFooter i,.trophyPlate i{display:block;background:center/contain no-repeat url("signal/cassette.webp?v=76")}
 #airDesk{
  --ivory:#fff2cf;--straw:#f9c337;--oxide:#b61b13;--ink:#171410;--teal:#76f7e5;
@@ -116,15 +115,20 @@
  #airHint{display:none}
 }
 @media(max-width:820px) and (orientation:portrait){
- #garageFiles{top:54px;left:4vw;right:4vw;justify-content:space-between;gap:8px}
- #menu #garageFiles #meetDriver{font-size:clamp(12px,3.4vw,15px)}
- #menu #rematchTicket{top:calc(59px + clamp(12px,3.4vw,15px)*4.12);left:4vw;right:auto}
+ #garageFiles{top:54px;left:4vw;right:4vw;max-width:none;flex-direction:row;justify-content:space-between;pointer-events:none}
+ #menu #garageFiles button{font-size:clamp(12px,3.4vw,15px);min-height:44px;pointer-events:auto}
  #driverCall:is([data-air=host],[data-air=rival],[data-air=leak]){max-width:85%}
+}
+@media(max-width:820px) and (orientation:portrait),(max-height:530px) and (orientation:landscape){
+ #garageFiles:has(#rematchTicket:not([hidden])) #tapeCount{display:block;margin:.15em 0 0}
+}
+@media(max-width:369px),(max-width:570px) and (orientation:landscape){
+ #menu #ticketArt{display:none}#menu #rematchTicket{grid-template-columns:1fr;padding-inline:.6em}
 }
 @media(max-height:530px) and (orientation:landscape){
  #garageFiles{top:43px;gap:10px}
  #menu #garageFiles #meetDriver{font-size:clamp(11px,1.75vw,14px)}
- #menu #rematchTicket{top:calc(47px + clamp(11px,1.75vw,14px)*4.3);right:calc(44*var(--u));font-size:12px}
+ #menu #rematchTicket{font-size:12px;min-height:44px}
  #airDesk{font-size:15px}
  .airBar{padding-block:.26em}
  #airDesk .airTabs button{padding-block:.37em}
@@ -258,21 +262,18 @@
  #result[data-rivals=true] .end:has(#airPause:not([hidden])) :is(.tag,.lead){margin:0}
  #result[data-rivals=true] .end:has(#airPause:not([hidden])) .pauseTools button{flex:1 1 0;padding-inline:3px;font-size:1.05rem}
 }
-@media(min-width:620px) and (max-height:500px){
- #result[data-rivals=true]:has(#airPause:not([hidden])){padding:5px 10px}
- #result[data-rivals=true] .end:has(#airPause:not([hidden])){border-width:5px;padding:6px 9px}
+@media(min-width:556px) and (max-height:500px){
  #result[data-rivals=true] .end:has(#airPause:not([hidden])) #endTitle{margin:0;font-size:1.95rem}
- #result[data-rivals=true] .end:has(#airPause:not([hidden])) #driverBoard{grid-row:1/10;grid-template-columns:repeat(3,minmax(0,1fr));margin-block:0}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])) #driverBoard{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));margin-block:0}
  #result[data-rivals=true] .end:has(#airPause:not([hidden])) :is(.tag,.lead){font-size:1rem;margin:0}
- #result[data-rivals=true] .end:has(#airPause:not([hidden])) .airStrip{margin:0;font-size:1rem}
- #result[data-rivals=true] .end:has(#airPause:not([hidden])) #again{min-height:42px;font-size:1.34rem;padding:.25em}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])) .airStrip{margin:0;font-size:clamp(14px,2vw,16px)}
  #airDesk #airCast{gap:.35em;grid-template-columns:repeat(11,minmax(0,10dvh))}
  #airDesk .airBar{padding-block:.1em}
  #airDesk .airTabs button{padding-block:.24em}
  #airDesk .airFooter{padding-block:.1em}
  #airDesk .rivalLayout{padding-block:.35em}
 }
-@media(max-width:719px) and (max-height:740px){
+@media(max-width:555px) and (max-height:740px),(max-width:719px) and (min-height:501px) and (max-height:740px){
  #result[data-rivals=true]:has(#airPause:not([hidden])){padding:7px}
  #result[data-rivals=true] .end:has(#airPause:not([hidden])){border-width:6px;padding:9px}
  #result[data-rivals=true] .end:has(#airPause:not([hidden])) :is(.tag,.lead){margin:0}
@@ -281,7 +282,9 @@
  #result[data-rivals=true] .end:has(#airPause:not([hidden])) #driverBoard i{max-width:46px}
  #result[data-rivals=true] .end:has(#airPause:not([hidden])) #driverBoard li{padding:4px}
  #result[data-rivals=true] .end:has(#airPause:not([hidden])) .airStrip{font-size:1rem}
- #result[data-rivals=true] .end:has(#airPause:not([hidden])) .pauseTools button{font-size:1rem;flex:1 1 0;padding-inline:3px}
+ #result[data-rivals=true] .end:has(#airPause:not([hidden])) .pauseTools button{font-size:clamp(13px,2vw,16px);flex:1 1 0;min-width:0;padding-inline:2px}
+}
+@media(max-width:719px) and (max-height:740px){
  .sleeve{width:min(58%,19dvh)}
 }
 #battle[data-kind=series]{--accent:#f4abff}

@@ -144,7 +144,7 @@ function navigate(s,viewCar=0){
  let routes=navCache.get(s);
  if(!routes){routes=new Map();navCache.set(s,routes);}
  let entry=routes.get(id);
- if(!entry||entry.target!==v.target){entry={path:[],updated:-1,target:v.target};routes.set(id,entry);}
+ if(!entry||entry.target!==v.target||entry.deck!==p.deck){entry={path:[],updated:-1,target:v.target,deck:p.deck};routes.set(id,entry);}
  if(s.time<entry.updated){
   v.path=entry.path;v.updated=entry.updated;
   return {...v,path:entry.path,updated:entry.updated};
@@ -673,9 +673,12 @@ function radar(g,s,w,h,device,tactical,aside=0,viewCar=0){
  g.strokeStyle='#17140f';g.lineWidth=6;g.strokeRect(0,-cap,width,height+cap);g.strokeStyle='#f2b21b';g.lineWidth=2;g.strokeRect(0,-cap,width,height+cap);
  g.font='800 '+(tiny?9:11)+'px '+TYPE;g.textAlign='left';g.textBaseline='middle';
  g.fillStyle=v.target?pin:'#f2b21b';
- const caption=v.target?name(s,v.target).toUpperCase():A.district(s,p.x,p.y);
+ // The gate can be directly overhead. Give the distance to the turn the arrow points to.
+ const next=v.path.find(q=>distance(p,q)>58);
+ const ramp=next&&v.target?.checkpoint&&root.LCRSprint?.missedRamp(s,p,v.target);
+ const caption=ramp?'TO RAMP':v.target?name(s,v.target).toUpperCase():A.district(s,p.x,p.y);
  g.fillText(caption,6,-cap*.5+.5,width-(tiny?(v.target?39:32):62));
- g.fillStyle='#e8e2d2';g.textAlign='right';g.fillText(v.target?Math.round(distance(p,v.target)/10)+'m':device,width-5,-cap*.5+.5);
+ g.fillStyle='#e8e2d2';g.textAlign='right';g.fillText(v.target?Math.round(distance(p,ramp?next:v.target)/10)+'m':device,width-5,-cap*.5+.5);
  g.restore();
  const hot=$('openMap');
  const dim=width+'×'+(height+cap);
@@ -683,7 +686,6 @@ function radar(g,s,w,h,device,tactical,aside=0,viewCar=0){
   hot.style.width=(width+2)+'px';hot.style.height=(height+cap+2)+'px';hot.dataset.dim=dim;
  }
  // Keep the next turn visible without painting guidance over the road.
- const next=v.path.find(q=>distance(p,q)>58);
  if(next){
   const a=Math.atan2(next.y-p.y,next.x-p.x);
   const rel=tactical?a:a-p.a-Math.PI/2;
@@ -728,22 +730,28 @@ function chart(s,viewCar=0){
   btn.style.setProperty('--route',s.attraction.color);
   btn.setAttribute('aria-pressed',String(view(s).target===s.attraction));
  }
+ const id=carId(s,viewCar),scale=Math.min(root.devicePixelRatio||1,2),sv=view(s),v=navigate(s,id);
+ const p=s.cars[id];
+ // Hints can wrap after a pin or a new gate. Lay them out before reading the
+ // canvas size so the drawing and tap coordinates use the same rectangle.
+ chartLabels(s,id,p,v,editing,racing);
  const canvas=$('chart'),r=canvas.getBoundingClientRect(),w=r.width,h=r.height;
  if(w<2||h<2)return;
- const id=carId(s,viewCar),scale=Math.min(root.devicePixelRatio||1,2),sv=view(s),v=navigate(s,id);
  canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
- const g=canvas.getContext('2d'),p=s.cars[id],b=s.bounds;
+ const g=canvas.getContext('2d'),b=s.bounds;
  g.setTransform(scale,0,0,scale,0,0);
  const k=Math.min((w-10)/b.width,(h-10)/b.height)*(v.zoom?2.3:1);
  const t=v.center||v.target||p;
  const offset=(extent,n,q)=>extent>n?(extent-n)/2:clamp(extent/2-q*k,extent-n-2,2);
  const a=offset(w,k*b.width,t.x-b.left),c=offset(h,k*b.height,t.y-b.top);
- $('mapZoom').setAttribute('aria-pressed',String(!!v.zoom));
- $('mapZoom').textContent=v.zoom?'Fit':'Zoom';
  Object.assign(sv,{k,ox:a-b.left*k,oy:c-b.top*k});
  g.translate(a,c);
  map(g,s,v,-b.left*k,-b.top*k,k,b.width*k,b.height*k,true,id);
  g.strokeStyle='#f2b21b';g.strokeRect(0,0,b.width*k,b.height*k);
+}
+function chartLabels(s,id,p,v,editing,racing){
+ $('mapZoom').setAttribute('aria-pressed',String(!!v.zoom));
+ $('mapZoom').textContent=v.zoom?'Fit':'Zoom';
  $('mapTitle').textContent=s.mapName;
  $('mapPlace').textContent='Paused in '+A.district(s,p.x,p.y);
  $('mapClear').disabled=!v.target;

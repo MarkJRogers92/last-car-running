@@ -649,7 +649,7 @@ function pavement({s,terrain,face,visible,group}){
   group(a,b,radius,()=>{for(let j=start;j<i;j++)paint(runs[j]);});
  }
 }
-const pieces=new WeakMap();
+const pieces=new WeakMap(),rings=new WeakMap();
 // Yards, rock and woods that follow the slope they stand on.
 const leans=new Set(['stone','forest','pine','cliff','yard','scrap','containers']);
 function draw({s,terrain,cam,face,deckFace,box,ground,visible,sign,halo,panel,time,hardware,group,skin=()=>{},quiet=false,obstructs=()=>false,item,shade,calm=false,fallenMesh,steam,lay,sunny=false,only,me=s.cars?.[0]}){
@@ -2012,14 +2012,27 @@ function draw({s,terrain,cam,face,deckFace,box,ground,visible,sign,halo,panel,ti
   if(!visible(x,y,110))return;
   const t=time*1.6,pt=(i,r,z)=>[x+r*Math.cos(i),y+r*Math.sin(i),bz+z];
   const pulse=.6+.37*Math.sin(t*2),lie=lay&&rolling?draw=>lay(x,y,bz,draw):draw=>draw();
-  lie(()=>{for(let i=0;i<24;i++){
-   const a=i*TAU/24,b=a+TAU/24;
-   face([pt(a,15,.52),pt(b,15,.52),pt(b,62,.52),pt(a,62,.52)],'#6642b5',1,false,.52);
-   face([pt(a,52,.63),pt(b-.04,52,.63),pt(b-.04,64,.63),pt(a,64,.63)],i%2?'#d29aff':'#7c68eb',1,false,1,0,true);
-   if(i%2)continue;
+  // The pulse and sparks move. The three bands keep the same cuts on the slope.
+  let ring=rings.get(p);
+  if(!ring||ring.x!==x||ring.y!==y||ring.z!==bz){
+   ring={x,y,z:bz,bands:[]};
+   for(let i=0;i<24;i++){
+    const a=i*TAU/24,b=a+TAU/24;
+    ring.bands.push({a,b,
+     floor:Object.freeze([pt(a,15,.52),pt(b,15,.52),pt(b,62,.52),pt(a,62,.52)]),
+     rim:Object.freeze([pt(a,52,.63),pt(b-.04,52,.63),pt(b-.04,64,.63),pt(a,64,.63)]),
+     wall:i%2?null:Object.freeze([pt(a,52,1),pt(b,52,1),pt(b,43,82),pt(a,43,82)])});
+   }
+   rings.set(p,ring);
+  }
+  lie(()=>{for(let i=0;i<ring.bands.length;i++){
+   const {a,b,floor,rim,wall}=ring.bands[i];
+   face(floor,'#6642b5',1,false,.52);
+   face(rim,i%2?'#d29aff':'#7c68eb',1,false,1,0,true);
+   if(!wall)continue;
    const z=(t*16+i*9)%112;
    stroke(pt(a+t*.44,41,z),pt(b+t*.44,39,z+24),1.45,'#b879ff',true);
-   face([pt(a,52,1),pt(b,52,1),pt(b,43,82),pt(a,43,82)],'#9762ff',1,false,.13*pulse);
+   face(wall,'#9762ff',1,false,.13*pulse);
   }});
   halo([x,y,bz+25],68,'#9e49ff',.55);
   sign('SHORTCUT',x,y,bz+118,'#dcacff',1.02,s.props,710);

@@ -4,7 +4,7 @@
 }
 .portrait[data-alt=true],#driverBoard i.portrait[data-alt=true],#fileTiles button[data-alt=true]{background-position:right center}
 #menu #meetDriver{
- position:absolute;right:calc(44*var(--u));top:max(50px,calc(79*var(--u)));transform:rotate(1.5deg);
+ transform:rotate(1.5deg);
  display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:.58em;
  padding:.2em .8em .2em .21em;background:var(--black);border:2px solid var(--steel);
  box-shadow:0 0 0 3px var(--black),0 7px 12px #0008;font:800 clamp(15px,calc(23*var(--u)),31px)/1 var(--sign);
@@ -72,7 +72,6 @@
 #victoryArt{grid-row:1/4;width:clamp(61px,8vw,97px)}
 #victoryUnlock{font-size:.9em}
 @media(max-width:820px) and (orientation:portrait){
- #menu #meetDriver{right:4vw;top:54px}
  #menu .vehicle{font-size:max(14px,calc(19*var(--u)))}
  #driverCall{top:26%;max-width:90%}
  #rivalGrid{top:27%;gap:2px;font-size:13px}
@@ -97,7 +96,6 @@
  #driverFiles .fileActions{padding:.4em .7em}
  #driverCall{top:25%;font-size:13px;max-width:46%}
  #rivalGrid{top:26%;font-size:13px;width:63%}
- #menu #meetDriver{font-size:14px;top:43px}
 }
 
 #fileTabs #fileVoice{margin-left:auto;color:var(--red);border:0;padding-inline:.3em;white-space:nowrap}
@@ -106,7 +104,6 @@
 
 /* A rematch stub is filed with the driver's portrait at the next start. */
 #menu #rematchTicket{
- position:absolute;right:calc(44*var(--u));top:calc(max(50px,79*var(--u)) + 4.5em);
  display:grid;grid-template-columns:auto 1fr;gap:.15em .6em;align-items:center;text-align:left;
  color:var(--black);background:#fff4d3;border:3px solid var(--black);border-radius:0;
  padding:.24em .65em .24em .24em;box-shadow:0 .22em .48em #0007;transform:rotate(-2deg);
@@ -129,16 +126,8 @@
 #slipNote{grid-column:1/-1;border-top:1px dashed;margin-top:.22em;padding-top:.26em;font-size:.95em;font-weight:600}
 #rivalGrid div[data-rematch=true]{border-color:#6efff4}
 #rivalGrid div[data-rematch=true] small,#battle[data-kind=rematch] #battleLabel{color:#6efff4}
-@media(max-width:820px) and (orientation:portrait){
- #menu #rematchTicket{left:4vw;right:auto;top:54px;font-size:clamp(12px,3.4vw,15px)}
- #menu:has(#rematchTicket:not([hidden])) #meetDriver{font-size:clamp(12px,3.4vw,15px)}
-}
 @media(max-height:530px) and (orientation:landscape){
- #menu #rematchTicket{top:43px;right:calc(44*var(--u) + 188px);font-size:13px}
  #fileRecord{margin-top:.36em}
-}
-@media(max-height:530px) and (max-width:680px) and (orientation:landscape){
- #menu #rematchTicket{top:104px;right:calc(44*var(--u))}
 }
 /* Leave the FM skip control clear while the opening portraits are up. */
 @media(orientation:landscape) and (max-width:1150px){

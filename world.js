@@ -14,6 +14,10 @@ const onDeck=(c,p)=>c.deck>=0&&c.deck===p.bridge;
 const sameStreet=(a,b)=>a.deck===b.deck||Math.abs((a.roadZ||0)-(b.roadZ||0))<18;
 const allies=(s,a,b)=>!!s.convoy&&ext.LCRTraffic.allied(s,a,b);
 const protectedCar=(s,c)=>(s.convoy||s.race)&&c.safeUntil>s.time;
+const inAir=c=>c.flight>0||c.airVz>0||(c.z||0)-(c.roadZ||0)>14;
+const hopGround=(c,air=inAir(c))=>!air&&!(c.deck>=0);
+// The same interlock drives the controls and the hints. Movement and hopping still work.
+const attackLock=(s,c)=>protectedCar(s,c)?'protected':s.race&&!ext.LCRRace.weaponsOpen(s)?'gate':'';
 const immune=(s,c,owner)=>allies(s,c.id,owner)||protectedCar(s,c);
 const isHuman=(s,id)=>s.humans?s.humans.includes(id):id===0;
 const nextEid=s=>(s.nextEventId=(s.nextEventId||0)+1);
@@ -148,8 +152,9 @@ const ENERGY={freeze:45,shield:40,mine:30,hop:25,rear:20};
 const energyCost=(s,c,move)=>Math.round(ENERGY[move]*Math.pow(.75,perk(s,c,'battery')));
 // A shield uses the shared energy lock once. Its longer recharge doesn't
 // take the driver's other moves away, even if EMP strips the shield early.
-const SHIELD_RECHARGE=12;
+const SHIELD_RECHARGE=12,RETURN_WINDOW=.34,SHOT_FALL=140;
 const shieldWait=c=>Math.max(c.shieldCool||0,c.shield||0,c.energyCool||0,c.empStall||0);
+const shieldReady=(s,c)=>advanced(s)&&!s.sprint&&c.hp>0&&!attackLock(s,c)&&!shieldWait(c)&&c.boost>=energyCost(s,c,'shield');
 const canPopShield=(s,c)=>!!(perk(s,c,'nova')&&c.shield>0&&!c.empStall&&c.shield<2.3+1.5*perk(s,c,'shell')-.35);
 const rect=(x,y,w,h,kind,drop)=>({x,y,w,h,kind,drop,hp:kind==='gate'?32:kind==='kiosk'?26:14,broken:false});
 const ARENAS=[
@@ -565,6 +570,12 @@ function shotAge(q){
  const elapsed=(q.bankLife??WEAPONS[shotGun(q)]?.life)-q.life;
  return Number.isFinite(elapsed)?Math.max(0,elapsed):0;
 }
+// Sample the same grade for the trail, missile nose and in-between frames of a replay.
+function shotHeight(s,q,t){
+ const b=s.bridges?.[q.deck];
+ if(!b)return (q.z||0)+(q.vz||0)*t;
+ return Arenas.elevation(b,b.vertical?q.y-b.y+q.vy*t:q.x-b.x+q.vx*t);
+}
 const gunColor=key=>supplies[key==='ricochet'?'weapon':key]?.color||(key==='breaker'||key==='freeze'?'#68f5ff':'#ffdc9f');
 function nextWeapon(c,step=1){
  if(c.seeker===undefined)return equipped(c);
@@ -684,7 +695,16 @@ function coverBetween(s,source,target){
    }
   }
   if(lo>hi)continue;
-  if((p.kind==='kiosk'||p.kind==='crate')&&source.z-(p.baseZ||0)-180*Math.max(0,hi*Math.hypot(dx,dy)-31)/445>20)continue;
+  if(p.kind==='kiosk'||p.kind==='crate'){
+   // Acquiring a lock starts at the muzzle. For a round in flight, use its own path.
+   const d=Math.hypot(dx,dy);
+   let low=z0-180*Math.max(0,hi*d-31)/445;
+   if(source.lock!==undefined){
+    const vz=source.deck>=0?0:source.vz??-SHOT_FALL;
+    low=z0+vz*(vz<0?hi:lo)*d/(Math.hypot(source.vx,source.vy)||1);
+   }
+   if(low-(p.baseZ||0)>20)continue;
+  }
   return true;
  }
  return false;
@@ -734,6 +754,21 @@ function firePack(s,c,key,angle=c.a){
  if(ambush)event(s,'ambush',c.x,c.y,c.id);
  event(s,key+'Fire',c.x,c.y,c.id);
  if(angle!==c.a)s.events.at(-1).rear=true;
+}
+// A clean catch turns this missile around in place. It still has to
+// travel back through traffic, over hills and past any intervening cover.
+function returnSeeker(s,c,shot){
+ const from=s.cars[shot.owner];
+ const lock=from?.hp>0&&!(from.cloak>0)&&!(from.safeUntil>s.time);
+ const a=lock?Math.atan2(from.y-shot.y,from.x-shot.x):Math.atan2(-shot.vy,-shot.vx);
+ const {speed,life}=WEAPONS.seeker;
+ delete c.returnUntil;
+ delete shot.aim;delete shot.vz;delete shot.ambush;delete shot.lock;
+ if(lock)shot.lock=from.id;
+ Object.assign(shot,{owner:c.id,returned:true,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,life,firedAt:s.time});
+ pitch(s,c,shot);
+ burst(s,shot.x,shot.y,'#b6fff6',10,shot.z||0);
+ event(s,'returnSeeker',shot.x,shot.y,c.id,shot.z||0);
 }
 function guide(s,shot,dt){
  const t=s.cars[shot.lock];
@@ -2293,7 +2328,8 @@ function step(s,inputs,dt,onImpact){
   if(!onImpact||victim.hp>=hp)return;
   // Keep the scoring method and the weapon distinct on ambush and rear hits.
   const gun=projectile&&(kind==='ambush'||kind==='rearFire')?shotGun(projectile):null;
-  onImpact({target:victim.id,by,kind,credited,x:victim.x,y:victim.y,dx:sx-victim.x,dy:sy-victim.y,amount:hp-victim.hp,ko:victim.hp===0,...(group?{group}:{}),...(gun?{gun}:{})});
+  onImpact({target:victim.id,by,kind,credited,x:victim.x,y:victim.y,dx:sx-victim.x,dy:sy-victim.y,amount:hp-victim.hp,ko:victim.hp===0,...(group?{group}:{}),...(gun?{gun}:{}),
+   ...(kind==='seeker'&&projectile?.returned?{returnedAt:projectile.firedAt}:{})});
  };
  const thermalShock=v=>{
   v.frozen=0;v.burning=0;v.burnTick=0;
@@ -2369,6 +2405,8 @@ function step(s,inputs,dt,onImpact){
  if(s.skill&&!s.humans&&!s.explore&&!s.fuse&&!s.convoy&&!s.race)assignHunters(s);
  if(s.night)nightField(s);
  for(const c of s.cars){
+  // Carry actual engine thrust through the existing replay and room snapshots.
+  if(c.boosting)c.boosting=undefined;
   if(c.hp<=0){
    c.turnHeld=c.flick=c.load=0;c.drifting=false;
    if(c.z){c.z=Math.max(c.roadZ||0,c.z-225*dt);c.flight=0;}
@@ -2385,7 +2423,7 @@ function step(s,inputs,dt,onImpact){
   // Only the host sends null for a bot takeover. Missing controls still mean idle.
   const human=isHuman(s,c.id)&&!(s.humans&&inputs?.[c.id]===null),carIn=s.humans?(inputs&&inputs[c.id]||{}):(c.id===0?(inputs||{}):{});
   let q=rolling?{gas:0,steer:0}:s.fuse?(human?{gas:carIn.gas,steer:carIn.steer,boost:carIn.boost,drift:carIn.drift}:fuseDriver(s,c)):human?carIn:(s.race||s.convoy?eventDriver(s,c):s.broadcast?ext.LCRTraffic.ai(s,c,ai(s,c)):ai(s,c));
-  if(protectedCar(s,c)||s.race&&!ext.LCRRace.weaponsOpen(s))q={gas:q.gas,steer:q.steer,boost:q.boost,drift:q.drift,hop:q.hop};
+  if(attackLock(s,c))q={gas:q.gas,steer:q.steer,boost:q.boost,drift:q.drift,hop:q.hop};
   else if(s.panels&&ext.LCRPanels.jammed(c))q={...q,fire:false,rear:false};
   if(c.safeUntil&&(s.time>=c.safeUntil||q.fire||q.special||q.mine||q.freeze||q.rear))delete c.safeUntil;
   const spec=c.spec,speed=Math.hypot(c.vx,c.vy);
@@ -2414,6 +2452,7 @@ function step(s,inputs,dt,onImpact){
   if(advanced(s)){
    const guarded=c.shield>0;
    c.shield=Math.max(0,(c.shield||0)-dt);
+   if(c.returnUntil!==undefined&&(!c.shield||c.returnUntil<s.time))delete c.returnUntil;
    if(guarded&&!c.shield&&perk(s,c,'nova')){
     blasts.push({x:c.x,y:c.y,z:c.z||0,r:175,maxDmg:32,owner:0,kind:'nova',ignite:false});event(s,'nova',c.x,c.y,0);
    }
@@ -2442,8 +2481,9 @@ function step(s,inputs,dt,onImpact){
   if(c.hp<=0)continue;
   const frozen=advanced(s)&&c.frozen>0,stalled=c.empStall>0,od=advanced(s)&&c.overdrive>0,ramb=c.ramBoost>0;
   const mq=frozen?{...q,gas:0,steer:0,boost:false,drift:false}:stalled?{...q,boost:false,special:false,freeze:false,shield:false,mine:false}:q;
-  const air=c.flight>0||c.airVz>0||(c.z||0)-(c.roadZ||0)>14;
+  const air=inAir(c);
   const boosting=!air&&mq.boost&&(od||c.boost>2)&&mq.gas>0;
+  if(boosting)c.boosting=true;
   if(boosting&&perk(s,c,'comet')&&!(c.deck>=0)){
    c.comet=(c.comet||0)-dt;
    if(c.comet<=0){c.comet=.24;spawnFire(s,c.x-Math.cos(c.a)*34,c.y-Math.sin(c.a)*34,c.z||0,0,{r:44,life:2.6,safe:true});}
@@ -2797,8 +2837,9 @@ function step(s,inputs,dt,onImpact){
     if(c.deck>=0)bolt.deck=c.deck;
     if(guideTarget){bolt.lock=guideTarget.id;bolt.freezeGuide=true;}
     s.shots.push(pitch(s,c,bolt));event(s,'freezeFire',c.x,c.y,c.id);
-   }else if(q.shield&&c.boost>=energyCost(s,c,'shield')&&!shieldWait(c)){
+   }else if(q.shield&&shieldReady(s,c)){
     c.boost=clamp(c.boost-energyCost(s,c,'shield'),0,100);c.shield=2.3+1.5*perk(s,c,'shell');c.energyCool=4.5;c.shieldCool=SHIELD_RECHARGE;c.burning=0;c.frozen=0;
+    c.returnUntil=s.time+RETURN_WINDOW;
     if(perk(s,c,'frost'))for(const r of s.cars){
      if(!r.id||!r.hp||r.shield>0||r.juggernaut>0||apart(s,r,c)>28||Math.hypot(r.x-c.x,r.y-c.y)>150)continue;
      if(r.burning>0&&perk(s,c,'thermal'))thermalShock(r);
@@ -2809,7 +2850,7 @@ function step(s,inputs,dt,onImpact){
     c.boost=clamp(c.boost-energyCost(s,c,'mine'),0,100);c.energyCool=2.8;
     layMine(s,c,ux,uy,46,12,'mine');
     event(s,'mineDrop',c.x,c.y,c.id);
-   }else if(!frozen&&!air&&!(c.deck>=0)&&q.hop&&c.boost>=energyCost(s,c,'hop')){
+   }else if(!frozen&&q.hop&&hopGround(c,air)&&c.boost>=energyCost(s,c,'hop')){
     c.boost=clamp(c.boost-energyCost(s,c,'hop'),0,100);c.energyCool=1.6;
     const hopMult=(1+.25*perk(s,c,'stunt'))*(s.mutators?.lowgrav?1.35:1);
     if(s.hills?.length){c.airVz=235*hopMult;}
@@ -2969,7 +3010,7 @@ function step(s,inputs,dt,onImpact){
   if(shot.lock!==undefined)guide(s,shot,dt);
   const floorZ=s.full&&Arenas.terrainAt?Arenas.terrainAt(s,shot.x,shot.y).z:0;
   if(shot.vz!==undefined&&!(shot.deck>=0))climbShot(s,shot,dt);
-  else if((shot.z||0)>floorZ&&!(shot.deck>=0)&&!shot.lob)shot.z=Math.max(floorZ,shot.z-140*dt);
+  else if((shot.z||0)>floorZ&&!(shot.deck>=0)&&!shot.lob)shot.z=Math.max(floorZ,shot.z-SHOT_FALL*dt);
   shot.life-=dt;const x=shot.x,y=shot.y;shot.x+=shot.vx*dt;shot.y+=shot.vy*dt;
   if(s.full)Arenas.trackShot(s,shot,x,y);
   if(shot.dug)burst(s,shot.x,shot.y,'#8d7a58',4,shot.z);
@@ -3002,6 +3043,9 @@ function step(s,inputs,dt,onImpact){
   if(shot.life>0)Impact.cover(s,shot,x,y,blasts);
   for(const c of s.cars){
    if(shot.life<=0||c.hp<=0||c.id===shot.owner||immune(s,c,shot.owner)||(shot.lob?apart(s,shot,c)>18:Math.abs((shot.z||0)-(c.z||0))>(shot.vz===undefined?18:23))||Math.abs(c.x-shot.x)>84||Math.abs(c.y-shot.y)>84||!Impact.through(c,x,y,shot.x,shot.y,shot.z||0))continue;
+   if(shot.kind==='seeker'&&!shot.returned&&shot.lock===c.id&&c.shield>0&&c.returnUntil>=s.time){
+    returnSeeker(s,c,shot);break;
+   }
    if(shot.kind==='rail'){
     if(shot.hitIds?.includes(c.id))continue;
     if(!shot.hitIds)shot.hitIds=[];
@@ -3198,7 +3242,7 @@ function step(s,inputs,dt,onImpact){
  settle(s,dt);
  if(s.time>300&&!s.onslaught){for(const c of s.cars)if(c.hp>0)environment(c,dt*4,'overtime',0);}
  if(s.fuse)tickFuse(s);
- if(s.race)ext.LCRRace.tick(s,dt);
+ if(s.race)ext.LCRRace.tick(s,dt,coverBetween);
  if(s.convoy||s.broadcast)ext.LCRTraffic.tick(s,dt);
  if(s.matchRules&&!s.convoy&&!s.race)advanceMatch(s);
  if(s.broadcast&&!s.broadcast.done&&s.matchRules.done)ext.LCRTraffic.finishRadio(s);
@@ -3206,5 +3250,5 @@ function step(s,inputs,dt,onImpact){
  // Number those too, or a friend's game never hears of them.
  if(s.humans)for(const e of s.events)if(e.eid===undefined)e.eid=nextEid(s);
 }
-return {WIDTH,HEIGHT,bounds,easeIn,GARAGE,ARENAS,SKILLS,MUTATORS,WEAPONS,PERKS,RARES,BOSSES,bossForWave,perkOffer,takePerk,energyCost,shieldWait,canPopShield,create,stockArena,startRush,startFuse,setupMatch,step,settle,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,triggerWeapon,remoteDanger,shotGun,shotAge,gunColor,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep,shotHeading,coverBetween,allies,ramForecast,Dynamics,Weather:Impact};
+return {WIDTH,HEIGHT,bounds,easeIn,GARAGE,ARENAS,SKILLS,MUTATORS,WEAPONS,PERKS,RARES,BOSSES,bossForWave,perkOffer,takePerk,energyCost,attackLock,hopGround,shieldWait,shieldReady,RETURN_WINDOW,canPopShield,create,stockArena,startRush,startFuse,setupMatch,step,settle,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,triggerWeapon,remoteDanger,shotGun,shotAge,shotHeight,gunColor,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep,shotHeading,coverBetween,allies,ramForecast,Dynamics,Weather:Impact};
 });

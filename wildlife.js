@@ -25,7 +25,7 @@ const steady=arena=>{const [x,y]=WIND[arena],n=Math.hypot(x,y);return [x/n,y/n];
 const memory=new WeakMap();
 function recall(s){
  let m=memory.get(s.props);
- if(!m){m={time:s.time,rolled:s.time,leaves:null,flocks:null,seen:new WeakSet(),weeds:null};memory.set(s.props,m);}
+ if(!m){m={time:s.time,rolled:s.time,leaves:null,flocks:null,seen:new WeakSet(),weeds:null,scatters:[]};memory.set(s.props,m);}
  return m;
 }
 // Is this spot inside a wall? The street furniture's own list leaves out the
@@ -218,13 +218,19 @@ function graze(b,time){
  const t=time*(.10+.07*b.n)+b.n*40,u=t*TAU*.35,pace=.5+.5*Math.sin(t*2.1);
  return {x:b.hx+7*Math.sin(u)+3*Math.sin(u*2.3+b.m*6),y:b.hy+7*Math.cos(u*.8+b.m*3),a:Math.atan2(-Math.sin(u*.8+b.m*3)*.8,Math.cos(u))+.5*Math.sin(t*5),peck:limit(Math.sin(time*(2.1+b.m)+b.n*30)*3-1.6*pace,0,1)};
 }
-function flee(f,b,x,y,time,vx=0,vy=0){
+function flee(f,b,x,y,time,vx=0,vy=0,m=null){
  let dx=b.x-x,dy=b.y-y;const n=Math.max(1,Math.hypot(dx,dy)),speed=Math.hypot(vx,vy);
  dx/=n;dy/=n;
  // Off to the side of a car, not along in front of it.
  if(speed>30){const side=(dy*vx-dx*vy)<0?1:-1;dx+=vy/speed*side*1.1;dy-=vx/speed*side*1.1;}
  const a=Math.atan2(dy,dx)+(b.m-.5)*1.1,go=f.b.k>1.4?130:150;
- if(!f.up){f.up=true;f.tx=f.x+Math.cos(a)*150;f.ty=f.y+Math.sin(a)*150;f.way=b.n>.5?1:-1;}
+ if(!f.up){
+  f.up=true;f.tx=f.x+Math.cos(a)*150;f.ty=f.y+Math.sin(a)*150;f.way=b.n>.5?1:-1;
+  if(m?.scatters&&time-(f.heardAt??-9)>2.5){
+   f.heardAt=time;
+   if(m.scatters.length<6)m.scatters.push({x:f.x,y:f.y,kind:f.kind});
+  }
+ }
  b.dx=Math.cos(a);b.dy=Math.sin(a);b.vx=b.dx*go*.55;b.vy=b.dy*go*.55;b.vz=62+42*b.n;b.air=1;b.t=0;b.wait=-1;
 }
 function fly(s,f,b,dt,floor,time){
@@ -310,7 +316,7 @@ function flocks(k,m,dt,flashes){
    // When one goes up, the rest are not far behind.
    const first=f.birds.find(b=>b.air===1&&b.t<.3);
    if(first)for(const b of f.birds)if(!b.air&&b.wait<0){b.wait=.06+.34*b.m;b.from=first.from;}
-   for(const b of f.birds)if(b.wait>=0){b.wait-=dt;if(b.wait<0)flee(f,b,b.from[0],b.from[1],time,b.from[2],b.from[3]);}
+   for(const b of f.birds)if(b.wait>=0){b.wait-=dt;if(b.wait<0)flee(f,b,b.from[0],b.from[1],time,b.from[2],b.from[3],m);}
    for(const b of f.birds)if(b.air)fly(s,f,b,dt,floor,time);
    if(f.up&&!f.birds.some(b=>b.air))f.up=false;
   }
@@ -363,6 +369,11 @@ function draw(k,{air,wx,sunny=false,light=false,flashes}={}){
  leaves(k,m,dt,air);dust(k,air,wx,sunny);flocks(k,m,dt,flashes);aloft(k,m,light);
  for(const e of flashes||[])m.seen.add(e);
 }
-root.LCRWild={wind,draw,weeds,homes,lanes,BIRDS,LOCALS,LITTER};
+function scatters(s){
+ const m=memory.get(s.props);
+ if(!m?.scatters?.length)return [];
+ return m.scatters.splice(0);
+}
+root.LCRWild={wind,draw,weeds,homes,lanes,scatters,BIRDS,LOCALS,LITTER};
 if(typeof module!=='undefined'&&module.exports)module.exports=root.LCRWild;
 })(typeof window!=='undefined'?window:globalThis);

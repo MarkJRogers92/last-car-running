@@ -58,6 +58,7 @@
       car.raceWrecked = false;
       delete car.raceBackAt;
       delete car.raceBackingUntil;
+      delete car.findRamp;
     }
 
     const count = s.cars.length;
@@ -75,8 +76,11 @@
       done: false,
       limit: course.gold * 2 + 65,
       finishAt: null,
+      lastStep: s.cars.map(() => ({x:0, y:0, time:-1, crossing:1})),
       reverse,
       respawns: Array(count).fill(0),
+      drafting: Array(count).fill(-1),
+      wakes: s.cars.map(() => ({leader:-1, held:0})),
       grid: s.cars.map(car => ({...car})),
       matchTime: 0
     };
@@ -88,12 +92,25 @@
     return (car.deck ?? -1) === (gate.deck ?? -1) && distance(car, gate) <= S.radius;
   }
 
+  // Two cars can finish during the same simulation step. Intersect each
+  // car's last short segment with the gate circle, keeping split times in ticks.
+  function crossing(from, to, gate) {
+    const dx = to.x-from.x, dy = to.y-from.y, d2 = dx*dx + dy*dy;
+    if (!d2 || d2 > 60*60) return 1; // a teleport or a fresh grid
+    const x = from.x-gate.x, y = from.y-gate.y, dot = x*dx + y*dy;
+    const disc = dot*dot - d2*(x*x + y*y - S.radius*S.radius);
+    return clamp((-dot - Math.sqrt(Math.max(0,disc))) / d2, 0, 1);
+  }
+
   function sortStandings(race, s) {
     return s.cars.map(car => car.id).sort((a, b) => {
       if (race.progress[a] !== race.progress[b]) return race.progress[b] - race.progress[a];
       const aSplit = race.splits[a].at(-1) ?? Infinity;
       const bSplit = race.splits[b].at(-1) ?? Infinity;
-      if (race.progress[a] === race.gates.length && aSplit !== bSplit) return aSplit - bSplit;
+      if (race.progress[a] === race.gates.length) {
+        const gap = aSplit - bSplit || race.lastStep[a].crossing - race.lastStep[b].crossing;
+        if (gap) return gap;
+      }
       const aGate = race.gates[Math.min(race.progress[a], race.gates.length - 1)];
       const bGate = race.gates[Math.min(race.progress[b], race.gates.length - 1)];
       return distance(s.cars[a], aGate) - distance(s.cars[b], bGate) || aSplit - bSplit || a - b;
@@ -114,6 +131,7 @@
     car.hp = Math.max(0, car.hp);
     race.respawns[car.id]++;
     car.raceBackAt = race.matchTime + 1.55;
+    race.drafting[car.id] = -1;
     if (Number.isInteger(by) && by >= 0 && by !== car.id && s.cars[by]?.hp > 0) {
       safelyReward(s, by);
     }
@@ -137,15 +155,53 @@
     Object.assign(car,grid,spot,{a:heading,z,roadZ:z,hp:grid.maxHp*.72,safeUntil:s.time+.9});
     s.remotes=s.remotes.filter(b=>b.owner!==car.id);
     if(s.stopLines)s.stopLines=s.stopLines.filter(line=>line.owner!==car.id);
+    race.drafting[car.id] = -1;
     s.events.push({type:'raceRespawn',car:car.id,x:spot.x,y:spot.y});
   }
 
-  function tick(s, dt = 1 / 60) {
+  // A clean line behind one fast car earns boost. Switch cars or lose
+  // contact and the short run-up starts again. No speed or grip changes.
+  function moving(s, c) {
+    if (!(c.hp>0) || c.raceWrecked || c.raceFinished || c.safeUntil > s.time || c.cloak > 0 ||
+        c.flight > 0 || c.leap || Math.abs(c.z - c.roadZ) > 1) return false;
+    const forward = c.vx * Math.cos(c.a) + c.vy * Math.sin(c.a);
+    return forward >= 140 && forward * forward >= .72 * (c.vx * c.vx + c.vy * c.vy);
+  }
+
+  function draft(s, car, dt, blocked) {
+    const race = s.race, wake = race.wakes[car.id];
+    let leader = -1, nearest = 260 * 260;
+    if (moving(s, car)) {
+      const fx = Math.cos(car.a), fy = Math.sin(car.a);
+      for (const other of s.cars) {
+        if (other === car || other.deck !== car.deck) continue;
+        const x = other.x - car.x, y = other.y - car.y, d2 = x*x + y*y;
+        const ahead = x*fx + y*fy;
+        if (d2 >= nearest || ahead < 55 || Math.abs(y*fx - x*fy) > Math.min(44, ahead*.42)) continue;
+        if (!moving(s, other)) continue;
+        const u = Math.cos(other.a), v = Math.sin(other.a);
+        if (fx*u + fy*v < .9 || Math.abs(y*u - x*v) > 38 || x*u + y*v < 55) continue;
+        if (A.apart(s, car, other) > 24 || blocked(s, car, other)) continue;
+        nearest = d2;
+        leader = other.id;
+      }
+    }
+    if (leader < 0 || leader !== wake.leader) wake.held = 0;
+    wake.leader = leader;
+    if (leader >= 0) wake.held += dt;
+    const earning = wake.held > .3 + 1e-9;
+    race.drafting[car.id] = earning ? leader : -1;
+    if (earning) car.boost = Math.min(100, car.boost + 18 * Math.min(dt, wake.held - .3));
+  }
+
+  const wall = (s, a, b) => !A.passable(s, a, b, 12);
+  function tick(s, dt = 1 / 60, blocked = wall) {
     const race = s.race;
     if (!race || race.done) return race;
-    const step = Math.max(0, Math.min(0.1, Number(dt) || 1 / 60));
+    const previous = race.matchTime;
+    const step = clamp(Number.isFinite(dt) ? dt : 1 / 60, 0, .1);
     race.matchTime += step;
-    race.ticks += Math.round(step * 60);
+    race.ticks = Math.round(race.matchTime * 60);
 
     for (const car of s.cars) {
       if (car.hp <= 0 && !car.raceWrecked) wreck(s, car, -1);
@@ -153,7 +209,13 @@
       if (car.raceFinished || car.raceWrecked) continue;
       const next = race.progress[car.id];
       if (next >= race.gates.length) continue;
-      if (!hitGate(car, race.gates[next])) continue;
+      const gate = race.gates[next], last = race.lastStep[car.id];
+      if (!hitGate(car, gate)) {
+        if (next === race.gates.length - 1 && car.deck === gate.deck) {
+          last.x = car.x;last.y = car.y;last.time = race.matchTime;
+        }
+        continue;
+      }
 
       race.progress[car.id]++;
       race.splits[car.id].push(race.ticks);
@@ -166,39 +228,51 @@
       s.events.push({type:'raceGate',car:car.id,gate:next+1,supply,x:car.x,y:car.y});
       if (race.progress[car.id] >= race.gates.length) {
         car.raceFinished = true;
-        if (race.winner === null) race.winner = car.id;
+        if (last.time === previous) last.crossing = crossing(last, car, gate);
         if (car.id === 0) race.finishAt = race.ticks;
-        race.done = true;
       }
     }
 
+    // Resolve all wrecks on this step before closing the finish line.
     race.gate = race.gates[Math.min(race.progress[0], race.gates.length - 1)];
     race.standings = sortStandings(race, s);
     race.rank = race.standings.indexOf(0) + 1;
-    if (race.matchTime >= race.limit) race.done = true;
+    if (race.progress[race.standings[0]] === race.gates.length) race.winner = race.standings[0];
+    race.done = race.winner !== null || race.matchTime >= race.limit;
+    if (race.done) race.drafting.fill(-1);
+    else for (const car of s.cars) draft(s, car, step, blocked);
     return race;
   }
 
   function weaponsOpen(s) {
     const race = s?.race;
-    return !!race && race.progress.some(count => count > 0);
+    return !!race?.progress?.some(count => count > 0);
   }
 
   function ai(s, car) {
     const race = s.race;
     if (!race || car.raceFinished || car.raceWrecked) return { gas: 0, steer: 0 };
     const gate = race.gates[Math.min(race.progress[car.id], race.gates.length - 1)];
-    const angle = wrap(Math.atan2(gate.y - car.y, gate.x - car.x) - car.a);
-    const d = distance(car, gate);
+    // A hit can knock a driver beside or under the ramp. Only then leave
+    // the racing line and use the street network until back on the deck.
+    if (S.missedRamp(s, car, gate)) car.findRamp = true;
+    else if (car.findRamp && (gate.deck < 0 || car.deck === gate.deck)) delete car.findRamp;
+    const goal = car.findRamp ? A.route(s, car, gate) : gate;
+    const angle = wrap(Math.atan2(goal.y - car.y, goal.x - car.x) - car.a);
+    const d = distance(car, goal);
     const speed = Math.hypot(car.vx, car.vy);
-    if ((car.stuck || 0) > 0.55 && d > 180) {
+    if (car.stuck > 0.55 && !hitGate(car, gate)) {
       if (!(car.raceBackingUntil > s.time)) car.raceBackingUntil = s.time + 0.65;
     }
-    if (car.raceBackingUntil > s.time && d > 180) {
+    if (car.raceBackingUntil > s.time && !hitGate(car, gate)) {
       const reverseAngle = wrap(angle + Math.PI);
       return { gas: -0.85, steer: -clamp(reverseAngle * 2.7, -0.8, 0.8) };
     }
     delete car.raceBackingUntil;
+    if (car.findRamp) {
+      const slow = speed > 160 && d < 196 || speed > 110 && Math.abs(angle) > .45;
+      return {gas:slow ? -1 : 1, steer:clamp(angle*3.4, -1, 1)};
+    }
     const brake = !!gate.turn && d < Math.max(195, speed * 0.69) && speed > 215;
     let front = Infinity, tail = Infinity, close = Infinity;
     const open = weaponsOpen(s), seeking = car.seeker > 0 && !car.breaker && (!car.equipped || car.equipped === 'seeker');
