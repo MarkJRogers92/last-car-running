@@ -1,4 +1,5 @@
-// Twenty-one skies: two for each arena after dark, and one by day. Each is painted
+// Twenty-one skies: two for each arena after dark, and one by day, and two more
+// that only the campaign shows. Each is painted
 // once, when its arena is chosen, into a panorama that wraps around the whole
 // map. The painting can be as rich as it likes: while driving, the sky costs one
 // texture read per pixel.
@@ -7,7 +8,7 @@
 // Shared with every shader that fades into the distance. `haze` is the plain
 // air of the venue, and one side of the horizon glows with its sun or moon.
 const air=`
-uniform int hour; // 0 is the arena's own night, 1 its second mood, 2 daylight
+uniform int hour; // 0 is the arena's own night, 1 its second mood, 2 daylight, -1 a sky of the campaign
 uniform vec2 airTo;
 uniform vec3 airGlow;
 vec3 mist(vec2 d){
@@ -134,7 +135,8 @@ void range(inout vec3 col,vec2 d,float z,float seed,float freq,float base,float 
  if(z<h){
   float below=(h-z)/max(tall,.001);
   vec3 c;
-  if(hour>1){
+  bool form=hour>1||hour<0;
+  if(form){
    // Seen by day the slopes need a shape: spurs with a bright and a dull side,
    // snow lying where it can, and bare rock under it.
    vec2 across=vec2(-d.y,d.x),q=d*freq*9.*(1.+(h-z)*1.3)+seed,o=across*.13*dot(across,vec2(.93,.36))-d*.09;
@@ -149,7 +151,7 @@ void range(inout vec3 col,vec2 d,float z,float seed,float freq,float base,float 
    float cap=(1.-smoothstep(.04,.30,below+.32*fold-.05))*snow;
    c=mix(c,vec3(.62,.76,.92)*(.40+.75*face),cap);
   }
-  col=mix(c,mist(d)*1.08,clamp(veil+(hour>1?.42:.85)*exp(-z*34.),0.,1.));
+  col=mix(c,mist(d)*1.08,clamp(veil+(form?.42:.85)*exp(-z*34.),0.,1.));
  }
 }
 void conifers(inout vec3 col,float az,vec2 d,float z,float count,float base,float tall,float seed,vec3 tint){
@@ -901,6 +903,67 @@ vec3 shoot(vec3 r){
  return mix(air,col,smoothstep(-.004,.040,z)*.50+.50*smoothstep(-.004,.008,z));
 }
 `;
+// Two skies that belong to the campaign alone: the evening it starts and the
+// morning it ends. The shaders get -1 for `hour` here, so lamps stay lit.
+const story=`
+vec3 shoot(vec3 r){
+ vec2 d=normalize(r.xy);
+ float az=atan(r.y,r.x)/TAU+.5,z=r.z,up=max(0.,z);
+ vec3 air=mist(d),col;
+ if(z<0.)return mix(air,foothills(d,az,z),smoothstep(0.,.018,-z));
+ vec2 plane=r.xy/(up+.14);
+ bool dusk=venue==1;
+ vec3 sun=normalize(dusk?vec3(.93,.34,.172):vec3(.85,.51,.128));
+ float m=length(r-sun),side=max(0.,dot(d,normalize(sun.xy))),back=1.-side;
+ // Fire along the horizon under the sun, rose where it turns away, blue above.
+ if(dusk){
+  col=mix(mix(vec3(.60,.36,.40),vec3(1.24,.66,.27),pow(side,2.6)),mix(vec3(.33,.34,.54),vec3(.80,.47,.42),side*side),1.-exp(-up*6.4));
+  col=mix(col,vec3(.170,.250,.520),smoothstep(.14,.56,up));
+  col=mix(col,vec3(.060,.110,.330),smoothstep(.42,1.,up));
+ }else{
+  col=mix(mix(vec3(.80,.55,.62),vec3(1.26,.80,.46),pow(side,2.8)),mix(vec3(.46,.55,.82),vec3(.88,.66,.68),side*side),1.-exp(-up*8.6));
+  col=mix(col,vec3(.300,.480,.840),smoothstep(.09,.38,up));
+  col=mix(col,vec3(.110,.250,.620),smoothstep(.36,1.,up));
+ }
+ col+=vec3(1.28,.68,.26)*(exp(-m*3.4)*.24+exp(-m*14.)*.46);
+ // Fingers of light round the sun.
+ vec2 q=vec2(dot(r,normalize(vec3(-sun.y,sun.x,0.))),z-sun.z);
+ float beam=smoothstep(.46,.74,soft(vec2(atan(q.x,q.y)*4.4+7.,2.)))*exp(-length(q)*2.9)*smoothstep(.05,.17,length(q));
+ col+=vec3(.92,.50,.22)*beam*.34*side;
+ col+=starfield(r,smoothstep(.42,.95,up)*(dusk?.40:.14)*back);
+ if(m<.050)col=mix(col,vec3(4.6,3.5,2.0),1.-smoothstep(.046,.050,m));
+ // Broken cloud, lit from below on the side of the sun.
+ vec2 c=clouds(plane*(dusk?vec2(.52,.80)*mat2(.80,.60,-.60,.80):vec2(.50,.86)*mat2(.86,.51,-.51,.86))+(dusk?37.:83.),normalize(sun.xy)*.9,.49,.23);
+ vec3 under=mix(vec3(1.10,.42,.38),vec3(1.70,.88,.36),side*side)*(.26+.92*side);
+ col=mix(col,mix(dusk?vec3(.215,.180,.330):vec3(.460,.440,.620),vec3(.44,.29,.40),side)+under*c.y*exp(-up*1.2),c.x*.84*smoothstep(.03,.16,up));
+ float bar=smoothstep(.54,.72,fbm(vec2(dot(d,vec2(-sun.y,sun.x))*2.4+3.,z*40.),5))*exp(-square((z-.235)*11.));
+ col=mix(col,mix(vec3(.44,.26,.40),vec3(1.16,.52,.28),side*side),bar*.62);
+ if(dusk){
+  // The last sun on the peaks, and a gap in them where it goes down.
+  float gap=1.-.74*smoothstep(.930,.998,side);
+  vec3 t=vec3(-1.);
+  range(t,d,z,3.1,2.6,.040,.215*gap,vec3(.215,.180,.300),vec3(.80,.47,.36),.85,.26,-1.);
+  if(t.x>=0.)col=mix(t,t*vec3(1.16,.74,.66),.85*smoothstep(.05,.16,z));
+  // The volcano, a plume lit pink on one side.
+  float a=atan(dot(d,vec2(.26,.966)),dot(d,vec2(.966,-.26)));
+  float cone=.205-abs(a)*.62-.012*ridged(vec2(a*30.,z*20.),3),mouth=.178;
+  float rise=max(0.,z-mouth),sway=a-.10*rise-.35*rise*rise;
+  float puff=fbm(vec2(sway*24.,z*13.-1.),5),plume=smoothstep(.42,.70,puff)*exp(-square(sway/(.022+.34*rise)))*step(mouth-.01,z)*exp(-rise*4.);
+  col=mix(col,mix(vec3(.27,.21,.31),vec3(.98,.56,.42),smoothstep(.40,.72,puff-.7*sway))+vec3(.85,.24,.04)*exp(-rise*38.),clamp(plume*1.2,0.,.92));
+  if(z<min(cone,mouth)){
+   vec3 rock=mix(vec3(.150,.115,.165),vec3(.56,.31,.25),clamp(.5-a*5.,0.,1.)*ridged(vec2(a*60.,z*9.),4));
+   rock+=vec3(1.10,.30,.05)*exp(-(mouth-z)*150.);
+   col=mix(rock,air,.16+.46*exp(-z*34.));
+  }
+  range(col,d,z,17.7,4.4,.026,.110*gap,vec3(.120,.118,.165),vec3(.42,.30,.22),0.,.24,-1.);
+  vec3 trees=col;conifers(trees,az,d,z,340.,.020,.050,5.,vec3(.105,.115,.120));col=mix(col,trees,.82);
+  conifers(col,az,d,z,190.,.004,.055,23.,vec3(.050,.062,.062));
+ }else{
+  hamlet(col,d,az,z,air,vec3(.270,.250,.350),vec3(.215,.215,.250),vec3(.115,.140,.135),vec3(.150,.120,.180));
+ }
+ return mix(air,col,smoothstep(-.004,.034,z)*.55+.45*smoothstep(-.004,.006,z));
+}
+`;
 const main=`
 void main(){
  // Two samples along the skyline, where the fine edges are. One is enough
@@ -915,7 +978,7 @@ void main(){
  }
  frag=vec4(max(sum/float(n),0.),1.);
 }`;
-const paint=[tools+first+main,tools+second+main,tools+third+main];
+const paint=[tools+first+main,tools+second+main,tools+third+main],storyPaint=tools+story+main;
 // What each sky does to the ground under it. `air` is the colour of distance and
 // `glow` brightens it toward `to`. `key` is the way to the sun or moon, in the
 // colour `tint`. `cloud` is the thin moving layer and how much of it shows.
@@ -971,12 +1034,22 @@ const moods=[
    weather:{wet:0,rain:0,fog:.74,storm:0},falls:'dust'},
   day([.60,.68,.70],[.83,-.55],[.09,.07,.03],[.66,-.44,.60],[2.82,2.58,2.18],[1.40,1.35,1.24],[1.24,1.40,1.70],[1.42,1.43,1.49],.9)]
 ];
+// The campaign starts at sundown in Fossil Falls and ends at sunrise in Hillcrest.
+// These are sky 3 of those two arenas, and nothing but a chapter can ask for them.
+const chapters={
+ 1:{name:'Sundown',air:[.500,.350,.330],to:[.94,.34],glow:[.56,.29,.02],key:[.93,.34,.27],tint:[1.55,.92,.46],cloud:[.94,.52,.38,.10],warm:[1,.84,.66],sheen:[1,.80,.60],
+  fill:[1.14,1.06,1.24],ground:[1.18,1.08,1.12],snow:0,look:[[.016,.006,.014],[1.06,1.00,.93],.74],
+  weather:{wet:0,rain:0,fog:.06,storm:0},falls:'dust',ink:'#ffcf8a'},
+ 4:{name:'Sunrise',air:[.640,.545,.625],to:[.86,.51],glow:[.42,.26,.05],key:[.85,.51,.30],tint:[1.80,1.26,.84],cloud:[.98,.74,.66,.08],warm:[1.08,.98,.88],sheen:[1,.90,.80],
+  fill:[1.52,1.52,1.78],ground:[1.46,1.46,1.62],snow:0,look:[[.012,.006,.012],[1.05,1.00,.96],.68],
+  weather:{wet:0,rain:0,fog:.08,storm:0},falls:'dust',ink:'#ffe2b0'}
+};
 // How many skies an arena has, by its name. The mall's state has none.
 const order=['mall','fossil','drivein','ironworks','suburbs','pier','airport'];
 const skies=arena=>moods[Math.max(0,order.indexOf(arena))].length;
 // Indoors, on the small circuits, there is no sky to change.
-const hour=s=>s?.full&&s.hour>0&&s.hour<skies(s.arena)?s.hour:0;
-const mood=(venue,h=0)=>moods[venue][h];
+const hour=s=>s?.full&&s.hour>0&&(s.hour<skies(s.arena)||s.hour===3&&s.campaign&&chapters[order.indexOf(s.arena)])?s.hour:0;
+const mood=(venue,h=0)=>h===3?chapters[venue]:moods[venue][h];
 // The weather to draw. Grip always follows the match's own weather, so a wet
 // road looks at least as wet as it is, whatever falls from the sky.
 const drawn={};
@@ -984,10 +1057,10 @@ function weather(s,venue){
  const w=s.weather||{};
  const h=hour(s);
  if(!h)return w;
- const m=moods[venue][h].weather;
+ const m=mood(venue,h).weather;
  drawn.wet=Math.max(w.wet||0,m.wet);drawn.rain=m.rain&&Math.max(m.rain,w.rain||0);
  drawn.fog=m.fog;drawn.storm=m.storm*(w.storm||0);drawn.lightning=m.storm*(w.lightning||0);
  return drawn;
 }
-root.LCRSky={air,paint,moods,hour,mood,skies,weather};
+root.LCRSky={air,paint,storyPaint,moods,chapters,hour,mood,skies,weather};
 })(globalThis);

@@ -63,19 +63,16 @@ test('a race and a replay keep the daylight they were given',()=>{
  }
 });
 
-test('a chapter under daylight plays on when the garage is set to another arena',()=>{
+test('a bout under daylight plays on when the garage is set to another arena',()=>{
  // The garage stands at the mall under snow. The match is somewhere else, by day.
- const chapters=JSON.parse(setup().run('JSON.stringify(campaign.map(c=>[c.chapter,c.arena]))'));
- let seen=0;
- for(const [chapter,at] of chapters)if(['drivein','pier'].includes(ARENAS[at])){
-  const q=setup({render:true});q.go();q.run("prefs.skies={mall:1,drivein:2,pier:2};career.story[0]='"+chapter+"';refreshCareer();setArena(0)");
-  q.id('campaign').click();q.go();q.run('skipIntro()');q.go(3);
-  assert.equal(q.run('state.arena'),ARENAS[at]);assert.equal(q.run('arena'),0);assert.equal(q.run('state.hour'),2,chapter);
+ for(const at of [2,5]){
+  const q=setup({render:true});q.go();q.run("prefs.skies={mall:1,drivein:2,pier:2};drawCircuit=()=>[{arena:"+at+",chapter:'classic'}];setArena(0)");
+  q.run('startCircuit()');q.go();q.run('skipIntro()');q.go(3);
+  assert.equal(q.run('state.arena'),ARENAS[at]);assert.equal(q.run('arena'),0);assert.equal(q.run('state.hour'),2,ARENAS[at]);
   // Thunder reads the sky every frame, and Settings names it.
   q.run('state.weather??={wet:.2,rain:.3,fog:.1,storm:.2,lightning:.5}');q.go(5);
-  q.run('refreshMatchRules()');assert.equal(q.id('matchSky').textContent,'Daylight',chapter);seen++;
+  q.run('refreshMatchRules()');assert.equal(q.id('matchSky').textContent,'Daylight',ARENAS[at]);
  }
- assert.ok(seen>=2,'a chapter at each of the two');
 });
 
 test('Friends rooms can pick daylight on any full map',()=>{

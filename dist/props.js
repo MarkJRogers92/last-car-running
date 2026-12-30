@@ -746,6 +746,6 @@ function nearby(s,x,y){
  }
  return grid.get(Math.floor(x/256)*4096+Math.floor(y/256))||[];
 }
-root.LCRProps={FINE,fine,livery,LIVERIES,fixed,overhead,layout,cover,spots,update,standin,kindOf,roadGap,towardRoad,runs,apron,PAVED};
+root.LCRProps={FINE,fine,livery,LIVERIES,fixed,overhead,layout,cover,spots,update,standin,kindOf,roadGap,towardRoad,runs,apron,PAVED,open,nearby};
 if(typeof module!=='undefined'&&module.exports)module.exports=root.LCRProps;
 })(typeof window!=='undefined'?window:globalThis);

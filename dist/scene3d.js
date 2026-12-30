@@ -1539,7 +1539,7 @@ function weather(s,p,storm,calm,still){
  if(falls==='snow'||falls==='mist')return falls==='snow'?snowfall(s,p,calm,still):mistBanks(s,calm);
  const mill=!second&&s.arena==='ironworks',sand=second?falls==='dust':s.arena==='drivein'||s.arena==='airport',bugs=second?falls==='bugs':s.arena==='suburbs',pier=s.arena==='pier',park=s.arena==='fossil';
  const wet=!(bugs||mill||sand),time=s.time||0;
- const ink=second&&s.arena==='airport'?'#ffcf95':second?(wet?'#a9c6dc':bugs?'#eeff85':pier?'#ffe2b0':'#a9bddb'):pier?'#b3eaff':park?'#9adff3':mill?'#ff8944':s.arena==='airport'?'#cfe0ff':sand?'#ffd39a':bugs?'#eeff85':'#ebbde2';
+ const ink=second?.ink?second.ink:second&&s.arena==='airport'?'#ffcf95':second?(wet?'#a9c6dc':bugs?'#eeff85':pier?'#ffe2b0':'#a9bddb'):pier?'#b3eaff':park?'#9adff3':mill?'#ff8944':s.arena==='airport'?'#cfe0ff':sand?'#ffd39a':bugs?'#eeff85':'#ebbde2';
  const density=sand&&s.arena==='airport'?second?1.4:.34:second&&sand?.30:wx?(wet?wx.rain:1-.7*wx.storm):1;
  const land=root.LCRHills?.landOf(s),cover=wet?nearRoofs(s):[];
  const count=Math.floor((bugs?168:sand?194:mill?260:park?365:490)*density*(calm?.43:1)*(1-fxLevel*.23));
@@ -5076,7 +5076,8 @@ function draw(g,s,o){
  cam.burstLoad=Math.max(0,close-1)*.13;
  const lights=o.mode==='garage'?[]:gatherLights(s,o.flashes,s.time,o.reduce,calm);
  const dim=s.mutators?.blackout?.75:Math.max((s.air?.dim||0)*(calm?.38:.86),faceLights(s,calm)*.39);
- gpu=root.LCRRoad?.begin({ctx,w,h,cx,cy,f,F,sp,cp,cam,s,boosting:o.boosting,lights,storm,calm:calm||o.reduce,dt:o.dt,time:o.reduce?0:s.time||0,dim,mode:o.mode,pressure:fxLevel,photo:o.photo,me:s.cars[viewId],outline},bake);
+ const breeze=o.reduce||!root.LCRWild?null:root.LCRWild.wind(s,skyOf(s).wx,calm);
+ gpu=root.LCRRoad?.begin({ctx,w,h,cx,cy,f,F,sp,cp,cam,s,breeze,boosting:o.boosting,lights,storm,calm:calm||o.reduce,dt:o.dt,time:o.reduce?0:s.time||0,dim,mode:o.mode,pressure:fxLevel,photo:o.photo,me:s.cars[viewId],outline},bake);
  soft=!!gpu?.films?.()&&!isGarage;scene=s;if(!isGarage)watchBolts(s);
  // WebGL blends completely into the horizon at 2,820 units. Keep the
  // bounds check outside that band, even on the broadest streets.
@@ -5246,7 +5247,7 @@ function draw(g,s,o){
   const steam=soft&&iron&&!o.reduce?(x,y,z)=>stackSteam(x,y,z,s.time,calm):null;
   const streets={...env,lay,sunny:sunUp(s),item:gpu?.item,shade:gpu?.shade,calm,steam,skin:kind=>gpu?.body(kind>0,kind),panel:(pts,name)=>gpu.panel(pts,name,NEAR),hardware:!!gpu};
   if(gpu){
-   const loose=root.LCRProps?.update(s,o.flashes);
+   const rolling=breeze&&!isGarage?root.LCRWild.weeds(s,breeze):[],kept=root.LCRProps?.update(s,o.flashes),loose=kept&&rolling.length?[...kept,...rolling]:kept;
    if(loose){
     gpu.loose?.(loose);
     for(const q of loose){
@@ -5279,6 +5280,10 @@ function draw(g,s,o){
  for(const q of s.shots)projectile(q,calm,o.reduce);
  drawArcs(s,s.time,o.reduce);
  combatEffects(o.flashes||[],s.time,o.reduce,calm);
+ if(breeze&&!isGarage){
+  const {wx,second}=skyOf(s),sky=root.LCRSky?.mood(skyNumber[s.arena]||0,root.LCRSky.hour(s));
+  root.LCRWild.draw({...showKit(s,o.reduce,calm),plain:!gpu},{air:breeze,wx,sunny:!!second?.day,light:sky?.tint[0]>1.1,flashes:o.flashes});
+ }
  if((o.mode==='playing'||o.photo)&&!o.reduce&&(s.full||s.arena))weather(s,p,storm,calm,o.photo||cam.replay);
  if(!fossil&&!lot&&!iron&&!suburbs&&!pier&&!field)sign(s.full?'CLOCK COURT':'FOOD COURT',765,375,67,'#a8cde7',1.05,s.props);
  // Gather the instanced models only after the street obstacles and traps

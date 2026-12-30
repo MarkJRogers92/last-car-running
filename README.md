@@ -4,6 +4,14 @@ Take on up to eleven opponents across seven arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 108 · Dusk to dawn
+
+- **The campaign is one long night.** It starts at 7:40 PM with the sun going down over Fossil Falls and ends at 6:20 AM with the sun coming up over Hillcrest. Those two skies are new, and only the campaign has them. The loading sign tells you the time. The sky you pick in the garage still counts everywhere else, and small maps have no sky to change.
+- **The wind blows.** Trees, bushes and grass sway, harder in a storm. Leaves and litter tumble along the street and fly up behind passing cars. Dust streams over dry roads at the Drive-In, the Ironworks and the airport, and tumbleweeds cross the desert. Grass lies down where you drive.
+- **There are birds.** They feed by the kerb and in the road, scatter when a car or a blast comes close, circle, and come back. Hawks and gulls are overhead while it is light, and bats come out after dark in Fossil Falls, Hillcrest and the Drive-In.
+- With **Visual effects** set to **Calm** there is less of it, and with reduced motion on there is none.
+- It changes the picture only. Everybody in a Friends room needs the same build, so refresh the page before you play.
+
 ## Build 107 · Every road its own
 
 - **Everything by the road has a shadow.** Under **Daylight**, barrels, pumps, crates, cactuses, trees, rocks, signs and benches now throw one, and it goes when they are knocked away or blown up.
