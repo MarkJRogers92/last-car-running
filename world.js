@@ -549,6 +549,46 @@ function stockArena(s){
  s.pickups=s.pickups.filter(p=>keep.has(p));
 }
 const rack=['standard','weapon','seeker','scatter','napalm','mortar','rail','remote'];
+// A fusion draws from both weapons at launch. Both reserves stay available
+// for switching guns, and refills extend the combo while it's equipped.
+const FUSIONS=[
+ {id:'bankshot',label:'Bankshot',gun:'scatter',mix:'weapon',effect:'Five bouncing pellets',color:'#ffdc83',life:.76},
+ {id:'swarm',label:'Swarm',gun:'seeker',mix:'scatter',effect:'Three small missiles',color:'#ffae7b'},
+ {id:'outrider',label:'Outrider',gun:'seeker',mix:'weapon',effect:'Missile with two bank shots',color:'#ffca65'},
+ {id:'firebird',label:'Firebird',gun:'seeker',mix:'napalm',effect:'Missile leaves fire',color:'#ff7048'},
+ {id:'firestorm',label:'Firestorm',gun:'mortar',mix:'napalm',effect:'Blast leaves a wide fire',color:'#ff8c44'},
+ {id:'bankrail',label:'Bank Rail',gun:'rail',mix:'weapon',effect:'Piercing bolt rebounds',color:'#83ffda'},
+ {id:'wideload',label:'Wide Load',gun:'remote',mix:'mortar',effect:'Wider remote blast',color:'#ff83a9',radius:185}
+];
+const recipes=new Map(FUSIONS.map(r=>[r.id,r]));
+function fusionAmmo(c,r){
+ return Math.min(c[supplies[r.gun].field]||0,c[supplies[r.mix].field]||0);
+}
+function canFuse(c,r){
+ return c.hp>0&&c.seeker!==undefined&&!c.armedRemote&&fusionAmmo(c,r)>0;
+}
+function fusionFor(c){
+ const r=c.fusion&&recipes.get(c.fusion);
+ return r&&c.equipped===r.gun&&canFuse(c,r)?r:null;
+}
+function spendRound(c,gun){
+ const r=fusionFor(c);
+ c[supplies[gun].field]--;
+ if(!r||gun!==r.gun)return;
+ c[supplies[r.mix].field]--;
+ if(!fusionAmmo(c,r))delete c.fusion;
+ return r;
+}
+const shotColor=q=>q.returned?'#87ffe9':recipes.get(q.fusion)?.color||gunColor(shotGun(q));
+const bankCount=c=>c.overdrive>0?2:1;
+function impactDamage(s,shot){
+ if(shot.fusion==='swarm')return 8;
+ if(shot.fusion==='bankshot')return 4.5;
+ if(shot.fusion==='outrider'&&shot.power)return 6;
+ if(shot.breaker)return 20;
+ if(shot.power)return advanced(s)?11:15;
+ return WEAPONS[shot.kind]?.dmg??(advanced(s)?4:6.5);
+}
 function loaded(c,key){return key==='standard'||c[supplies[key].field]>0||(key==='remote'&&!!c.armedRemote);}
 function equipped(c){
  if(c.equipped&&loaded(c,c.equipped))return c.equipped;
@@ -567,7 +607,7 @@ const shotGun=q=>q.kind||(q.breaker?'breaker':q.power?'weapon':'standard');
 // Measure from the last bank so the line never continues through a wall.
 // A still frame may include a pose with no projectile clock.
 function shotAge(q){
- const elapsed=(q.bankLife??WEAPONS[shotGun(q)]?.life)-q.life;
+ const elapsed=(q.bankLife??recipes.get(q.fusion)?.life??WEAPONS[shotGun(q)]?.life)-q.life;
  return Number.isFinite(elapsed)?Math.max(0,elapsed):0;
 }
 // Sample the same grade for the trail, missile nose and in-between frames of a replay.
@@ -586,12 +626,18 @@ function nextWeapon(c,step=1){
  }
 }
 function selectWeapon(c,key){
+ const r=recipes.get(key);
+ if(r){
+  if(!canFuse(c,r))return false;
+  c.equipped=r.gun;c.fusion=r.id;return true;
+ }
  if(c.seeker===undefined||!rack.includes(key)||!loaded(c,key))return false;
+ delete c.fusion;
  c.equipped=key;return true;
 }
 function cycle(c,step=1){
  const key=nextWeapon(c,step);
- if(c.seeker!==undefined)c.equipped=key;
+ selectWeapon(c,key);
  return key;
 }
 function pickup(c,key,amount){
@@ -603,7 +649,7 @@ function pickup(c,key,amount){
  else{
   const {field,pack,cap}=supplies[key];
   c[field]=Math.min(cap,(c[field]||0)+(amount??pack));
-  if(c.seeker!==undefined&&!(c.equipped==='remote'&&c.armedRemote))c.equipped=key;
+  if(c.seeker!==undefined&&!fusionFor(c)&&!(c.equipped==='remote'&&c.armedRemote))c.equipped=key;
  }
 }
 const spreadStep=.128;
@@ -734,26 +780,42 @@ function shotHeading(s,c,gun){
 }
 function firePack(s,c,key,angle=c.a){
  const spread=key==='scatter',seeker=key==='seeker',rail=key==='rail',spec=WEAPONS[key];
+ const recipe=spendRound(c,key),fusion=recipe?.id;
+ const fan=spread?2:fusion==='swarm'||fusion==='outrider'?1:0;
  const lock=seeker&&angle===c.a?lockOn(s,c):null;
  const od=c.overdrive>0?.68:1;
  const ambush=advanced(s)&&c.cloak>0;
  if(ambush)c.cloak=0;
- c[key]--;
  if(!c[key])delete c.equipped;
  c.cool=(spec.cool+(isHuman(s,c.id)?0:(c.boss?spec.bossAdd:spec.aiAdd)))*od;
- for(let i=spread?-2:0;i<=(spread?2:0);i++){
-  const a=angle+i*spreadStep,v=spec.speed;
+ for(let i=-fan;i<=fan;i++){
+  const wing=fusion==='outrider'&&i!==0;
+  const a=angle+i*(spread?spreadStep:wing?.145:.24),round=wing?WEAPONS.weapon:spec,v=round.speed;
   const shot={x:c.x+Math.cos(angle)*31,y:c.y+Math.sin(angle)*31,vx:Math.cos(a)*v,vy:Math.sin(a)*v,
-   life:spec.life,owner:c.id,power:false,bounces:0,kind:key,z:c.z||0};
+   life:recipe?.life??round.life,owner:c.id,power:wing,bounces:wing||fusion==='bankshot'||fusion==='bankrail'?bankCount(c):0,z:c.z||0};
+  if(!wing)shot.kind=key;
+  if(fusion)shot.fusion=fusion;
+  if(spread&&c.juggernaut>0)shot.shove=true;
   if(rail){shot.pierce=true;shot.hitIds=[];}
   if(ambush)shot.ambush=true;
   if(c.deck>=0)shot.deck=c.deck;
-  if(lock)shot.lock=lock.id;
+  if(lock&&!wing)shot.lock=lock.id;
   s.shots.push(pitch(s,c,shot));
  }
  if(ambush)event(s,'ambush',c.x,c.y,c.id);
  event(s,key+'Fire',c.x,c.y,c.id);
+ if(fusion)s.events.at(-1).fusion=fusion;
  if(angle!==c.a)s.events.at(-1).rear=true;
+}
+function plantRemote(s,c,ux,uy,rear=false){
+ const recipe=spendRound(c,'remote'),offset=rear?-32:26;
+ const b={x:c.x+ux*offset,y:c.y+uy*offset,vx:rear?-ux*140:c.vx*.55+ux*210,vy:rear?-uy*140:c.vy*.55+uy*210,
+  z:c.z||0,deck:c.deck??-1,owner:c.id,life:22};
+ if(recipe)b.radius=recipe.radius;
+ c.armedRemote=1;
+ (s.remotes??=[]).push(b);
+ event(s,'remotePlant',c.x,c.y,c.id);
+ if(recipe)s.events.at(-1).fusion=recipe.id;
 }
 // A clean catch turns this missile around in place. It still has to
 // travel back through traffic, over hills and past any intervening cover.
@@ -1124,7 +1186,7 @@ function arrivals(s,n){
 }
 // Everything a wreck was in the middle of doing. A new arrival starts clean.
 function refit(c){
- for(const k of ['exit','way','wayId','pursuit','detour','chargeUp','windup','tow','hopArc','fling','slamDue','equipped','grudge','doorSide','burnBy','bossKind','bossAct','bossNext','enraged','fareCharge','fareReady','fareRush','tiltWindow','stopPaddle','stopBrake'])delete c[k];
+ for(const k of ['exit','way','wayId','pursuit','detour','chargeUp','windup','tow','hopArc','fling','slamDue','equipped','fusion','grudge','doorSide','burnBy','bossKind','bossAct','bossNext','enraged','fareCharge','fareReady','fareRush','tiltWindow','stopPaddle','stopBrake'])delete c[k];
  for(const k of ['stuck','recoveryUntil','routeUntil','retry','rethink','nextPass','flight','flightBaseZ','charge','burnTick','energyCool','shieldCool','overdrive','ramBoost','spotted','ammo','seeker','scatter','napalm','mortar','rail','remote','armedRemote','hit','ram','warp','grade'])c[k]=0;
  c.breaker=false;c.boost=100;
 }
@@ -2425,6 +2487,12 @@ function step(s,inputs,dt,onImpact){
   let q=rolling?{gas:0,steer:0}:s.fuse?(human?{gas:carIn.gas,steer:carIn.steer,boost:carIn.boost,drift:carIn.drift}:fuseDriver(s,c)):human?carIn:(s.race||s.convoy?eventDriver(s,c):s.broadcast?ext.LCRTraffic.ai(s,c,ai(s,c)):ai(s,c));
   if(attackLock(s,c))q={gas:q.gas,steer:q.steer,boost:q.boost,drift:q.drift,hop:q.hop};
   else if(s.panels&&ext.LCRPanels.jammed(c))q={...q,fire:false,rear:false};
+  // A guest sends a held trigger. The host and the guest's prediction
+  // both need the release edge before another Remote action is possible.
+  if(c.remoteHeld){
+   if(!human||!carIn.fire)delete c.remoteHeld;
+   else if(triggerWeapon(c)==='remote')q={...q,fire:false};
+  }
   if(c.safeUntil&&(s.time>=c.safeUntil||q.fire||q.special||q.mine||q.freeze||q.rear))delete c.safeUntil;
   const spec=c.spec,speed=Math.hypot(c.vx,c.vy);
   c.cool=Math.max(0,c.cool-dt);c.alt=Math.max(0,c.alt-dt);c.hit=Math.max(0,c.hit-dt);c.ram=Math.max(0,c.ram-dt);
@@ -2631,22 +2699,26 @@ function step(s,inputs,dt,onImpact){
   // A same-frame shot follows the hatch's new nose; other specials keep their existing order.
   const hairpin=!s.sprint&&c.type===3&&mq.special&&!c.alt&&c.hp&&!frozen;
   if(hairpin){c.a+=(q.steer<0?-1:1)*HAIRPIN;c.vx*=.17;c.vy*=.17;if(advanced(s)){c.boost=Math.min(100,c.boost+30);c.charge=clamp((c.charge||0)+.4,0,1);if(c.charge>=1)charge(s,c);}}
+  let usedTrigger=false;
   if(q.fire&&!s.mutators?.bumper&&!s.sprint&&!c.cool&&s.shots.length<130&&c.hp&&!frozen){
    const gun=triggerWeapon(c),breaker=gun==='breaker';
+   // One simultaneous button press must not plant and detonate a bomb,
+   // or spend the next round behind a fused shot.
+   usedTrigger=gun==='remote'||!!c.fusion;
+   if(s.humans&&human&&gun==='remote')c.remoteHeld=true;
    if(gun==='remote'&&c.armedRemote){
     s.remotes=s.remotes||[];
     for(let i=s.remotes.length-1;i>=0;i--){
      const b=s.remotes[i];if(b.owner!==c.id)continue;
      s.remotes.splice(i,1);
-     explode(b.x,b.y,b.z||0,supplies.remote.blastR,34,c.id,'remote',false);
-     for(const r of s.cars)if(r.id!==c.id&&r.hp&&!immune(s,r,c.id)&&Math.hypot(r.x-b.x,r.y-b.y)<supplies.remote.blastR&&s.hills?.length)r.airVz=Math.max(r.airVz||0,180);
+     const radius=b.radius??supplies.remote.blastR;
+     explode(b.x,b.y,b.z||0,radius,34,c.id,'remote',false);
+     for(const r of s.cars)if(r.id!==c.id&&r.hp&&!immune(s,r,c.id)&&Math.hypot(r.x-b.x,r.y-b.y)<radius&&s.hills?.length&&apart(s,r,b)<=28)r.airVz=Math.max(r.airVz||0,180);
     }
     c.armedRemote=0;c.cool=.35;if(!c.remote)delete c.equipped;
     event(s,'remoteDet',c.x,c.y,c.id);
    }else if(!breaker&&gun==='remote'&&c.remote>0){
-    s.remotes=s.remotes||[];c.remote--;c.armedRemote=1;c.cool=.42;
-    s.remotes.push({x:c.x+ux*26,y:c.y+uy*26,vx:c.vx*.55+ux*210,vy:c.vy*.55+uy*210,z:c.z||0,deck:c.deck??-1,owner:c.id,life:22});
-    event(s,'remotePlant',c.x,c.y,c.id);
+    plantRemote(s,c,ux,uy);c.cool=.42;
    }else if(!breaker&&(gun==='scatter'||gun==='seeker'||gun==='napalm'||gun==='mortar'||gun==='rail'))firePack(s,c,gun);
    else{
    const ambush=advanced(s)&&c.cloak>0;
@@ -2663,7 +2735,7 @@ function step(s,inputs,dt,onImpact){
    const heading=shotHeading(s,c,breaker?'breaker':gun);
    const [sx,sy]=heading!==c.a||hairpin?dir(heading):[ux,uy];
    const {speed,life}=WEAPONS[gun];
-   s.shots.push({x:c.x+sx*31,y:c.y+sy*31,vx:sx*speed,vy:sy*speed,life,owner:c.id,power,bounces:power?1:0});
+   s.shots.push({x:c.x+sx*31,y:c.y+sy*31,vx:sx*speed,vy:sy*speed,life,owner:c.id,power,bounces:power?bankCount(c):0});
    const shot=s.shots.at(-1);
    if(ambush)shot.ambush=true;
    if(c.z)shot.z=c.z;
@@ -2856,7 +2928,7 @@ function step(s,inputs,dt,onImpact){
     if(s.hills?.length){c.airVz=235*hopMult;}
     else{c.flight=.48;c.flightBaseZ=c.roadZ||0;c.hopArc=true;}
     event(s,'hop',c.x,c.y,c.id);
-   }else if(!frozen&&q.rear&&c.boost>=energyCost(s,c,'rear')){
+   }else if(!frozen&&q.rear&&!usedTrigger&&c.boost>=energyCost(s,c,'rear')){
     c.boost=clamp(c.boost-energyCost(s,c,'rear'),0,100);c.energyCool=1.2;
     const gun=equipped(c),back=c.a+Math.PI;
     if(gun==='remote'){
@@ -2864,13 +2936,11 @@ function step(s,inputs,dt,onImpact){
       s.remotes=s.remotes||[];
       for(let i=s.remotes.length-1;i>=0;i--){
        const b=s.remotes[i];if(b.owner!==c.id)continue;
-       s.remotes.splice(i,1);explode(b.x,b.y,b.z||0,supplies.remote.blastR,34,c.id,'remote',false);
+       s.remotes.splice(i,1);explode(b.x,b.y,b.z||0,b.radius??supplies.remote.blastR,34,c.id,'remote',false);
       }
       c.armedRemote=0;if(!c.remote)delete c.equipped;event(s,'remoteDet',c.x,c.y,c.id);
      }else if(c.remote>0){
-      s.remotes=s.remotes||[];c.remote--;c.armedRemote=1;
-      s.remotes.push({x:c.x-ux*32,y:c.y-uy*32,vx:-ux*140,vy:-uy*140,z:c.z||0,deck:c.deck??-1,owner:c.id,life:22});
-      event(s,'remotePlant',c.x,c.y,c.id);
+      plantRemote(s,c,ux,uy,true);
      }
     }else if(gun==='scatter'||gun==='seeker'||gun==='napalm'||gun==='mortar'||gun==='rail'){
      firePack(s,c,gun,back);c.cool*=Math.pow(.85,perk(s,c,'reload'));
@@ -2878,7 +2948,7 @@ function step(s,inputs,dt,onImpact){
      const ambush=advanced(s)&&c.cloak>0;if(ambush)c.cloak=0;
      const power=gun==='weapon';if(power)c.ammo--;
      const {speed,life}=WEAPONS[gun];
-     const shot={x:c.x-ux*31,y:c.y-uy*31,vx:-ux*speed,vy:-uy*speed,life,owner:c.id,power,bounces:power?1:0,rear:true,...(ambush?{ambush:true}:{}),...(c.z?{z:c.z}:{}),...(c.deck>=0?{deck:c.deck}:{})};
+     const shot={x:c.x-ux*31,y:c.y-uy*31,vx:-ux*speed,vy:-uy*speed,life,owner:c.id,power,bounces:power?bankCount(c):0,rear:true,...(ambush?{ambush:true}:{}),...(c.z?{z:c.z}:{}),...(c.deck>=0?{deck:c.deck}:{})};
      pitch(s,c,shot);
      if(perk(s,c,'twin')){
       shot.twin=true;s.shots.push({...shot,x:shot.x+uy*9,y:shot.y-ux*9,twin:true});shot.x-=uy*9;shot.y+=ux*9;
@@ -2899,6 +2969,7 @@ function step(s,inputs,dt,onImpact){
    if(p.kind==='juggernaut'&&c.juggernaut>6)continue;
    if(advanced(s)?item.field&&c[item.field]>=item.cap:p.kind==='weapon'&&c.ammo>=9)continue;
    pickup(c,p.kind,p.amount);
+   if(s.humans&&human&&p.kind==='remote'&&carIn.fire)c.remoteHeld=true;
    if(s.panels&&p.kind==='repair')ext.LCRPanels.repair(c);
    if(c.metal&&p.kind==='repair'){
     const m=c.metal,k=c.hp===c.maxHp?0:.46;
@@ -2974,6 +3045,8 @@ function step(s,inputs,dt,onImpact){
    reverseRam=!s.humans&&s.tricks&&!a.id&&a.type===10&&(a.vx+nx*contactImpulse/mA)*Math.cos(a.a)+(a.vy+ny*contactImpulse/mA)*Math.sin(a.a)<-50;
    strike(b,ramLoss(s,a,b,v,share,ambA),a.id,a.x,a.y,'ram',share>=.5);
    reverseRam=false;
+   const driver=share>=.5?a:b;
+   if(driver.overdrive>0&&driver.juggernaut>0&&driver.boosting&&!allies(s,a.id,b.id))charge(s,driver);
    strike(a,ramLoss(s,b,a,v,1-share,ambB),b.id,b.x,b.y,'ram',share<.5);a.ram=b.ram=advanced(s)?.55:.3;if(!a.id)shock(b,share<.5);burst(s,(a.x+b.x)*.5,(a.y+b.y)*.5,'#faca70',12,0,'panel',[a.id,b.id]);event(s,'ram',(a.x+b.x)*.5,(a.y+b.y)*.5,share>=.5?a.id:b.id);}
  }
  Impact.pushHulks(s,dt,moveWreck,Dynamics.contact,blasts,apart);
@@ -3015,7 +3088,7 @@ function step(s,inputs,dt,onImpact){
   if(s.full)Arenas.trackShot(s,shot,x,y);
   if(shot.dug)burst(s,shot.x,shot.y,'#8d7a58',4,shot.z);
   const det=queueBlast(shot.owner);
-  const canBank=shot.bounces>0;
+  const banks=shot.bounces;
   if(shot.x<left+3||shot.x>right-3||shot.y<top+3||shot.y>bottom-3){if(shot.bounces-->0){if(shot.x<left+3||shot.x>right-3)shot.vx*=-1;if(shot.y<top+3||shot.y>bottom-3)shot.vy*=-1;shot.x=x;shot.y=y;}else shot.life=0;}
   for(const p of queryProps(s,x,y,shot.x,shot.y,4)){
    if(shot.life<=0||p.broken||onDeck(shot,p)||!intersects(shot.x,shot.y,p,3))continue;
@@ -3028,7 +3101,7 @@ function step(s,inputs,dt,onImpact){
    }else shot.life=0;
    break;
   }
-  if(canBank&&shot.bounces===0){
+  if(banks>0&&shot.bounces<banks&&shot.life>0){
    shot.bankLife=shot.life;
    event(s,'bankHit',shot.x,shot.y,shot.owner,shot.z||0);
   }
@@ -3036,7 +3109,7 @@ function step(s,inputs,dt,onImpact){
    const t=s.convoy.target,dx=shot.x-t.x,dy=shot.y-t.y;
    const u=Math.cos(t.a),v=Math.sin(t.a);
    if(Math.abs(dx*u+dy*v)<48&&Math.abs(dy*u-dx*v)<23&&Math.abs((shot.z||0)-(t.z||0))<=30){
-    if(shot.kind!=='mortar')ext.LCRTraffic.hitConvoy(s,shot.owner,shot.breaker?20:shot.power?11:WEAPONS[shot.kind]?.dmg||4,shot);
+    if(shot.kind!=='mortar')ext.LCRTraffic.hitConvoy(s,shot.owner,impactDamage(s,shot),shot);
     shot.life=0;burst(s,shot.x,shot.y,'#ffbf56',5);
    }
   }
@@ -3051,18 +3124,24 @@ function step(s,inputs,dt,onImpact){
     if(!shot.hitIds)shot.hitIds=[];
     shot.hitIds.push(c.id);
     const mult=shot.ambush?1.35:1;
-    strike(c,30*mult,shot.owner,c.x-shot.vx,c.y-shot.vy,shot.ambush?'ambush':'rail');
+    strike(c,WEAPONS.rail.dmg*mult,shot.owner,c.x-shot.vx,c.y-shot.vy,shot.ambush?'ambush':'rail');
     if(!s.arcs)s.arcs=[];
     s.arcs.push({x1:x,y1:y,z1:15+(shot.z||0),x2:c.x,y2:c.y,z2:15+(c.z||0),color:'#66e3ff',life:.28});
-    let chain=null,bestD=190;
-    for(const n of s.cars){
-     if(n.id===shot.owner||n.id===c.id||!n.hp||immune(s,n,shot.owner)||apart(s,n,c)>28)continue;
-     const nd=Math.hypot(n.x-c.x,n.y-c.y);
-     if(nd<=bestD&&!coverBetween(s,c,n)){bestD=nd;chain=n;}
-    }
-    if(chain){
+    // Only the first impact out of Cloak forks. One extra arc, even if
+    // a banked bolt goes on to pierce several cars in the same group.
+    const forks=shot.ambush&&shot.hitIds.length===1?2:1;
+    let previous;
+    for(let i=0;i<forks;i++){
+     let chain=null,bestD=190;
+     for(const n of s.cars){
+      if(n===previous||n.id===shot.owner||n===c||!n.hp||immune(s,n,shot.owner)||apart(s,n,c)>28)continue;
+      const nd=Math.hypot(n.x-c.x,n.y-c.y);
+      if(nd<=bestD&&!coverBetween(s,c,n)){bestD=nd;chain=n;}
+     }
+     if(!chain)break;
      strike(chain,10*mult,shot.owner,c.x,c.y,'rail');
-     s.arcs.push({x1:c.x,y1:c.y,z1:16+(c.z||0),x2:chain.x,y2:chain.y,z2:16+(chain.z||0),color:'#9cf9ff',life:.4});
+     s.arcs.push({x1:c.x,y1:c.y,z1:16+(c.z||0),x2:chain.x,y2:chain.y,z2:16+(chain.z||0),color:i?'#c497ff':'#9cf9ff',life:.4});
+     previous=chain;
     }
     burst(s,shot.x,shot.y,'#66e3ff',12);continue;
    }
@@ -3083,13 +3162,19 @@ function step(s,inputs,dt,onImpact){
     shot.life=0;burst(s,shot.x,shot.y,'#ff5d30',14);continue;
    }
    if(shot.kind==='mortar'){shot.life=0;break;}
-   const amount=(shot.breaker?20:shot.kind==='seeker'?14:shot.kind==='scatter'?3.5:shot.power?(advanced(s)?11:15):advanced(s)?4.0:6.5)*(shot.ambush?1.35:1)*(shot.twin?.72:1);
+   const amount=impactDamage(s,shot)*(shot.ambush?1.35:1)*(shot.twin?.72:1);
+   if(shot.shove&&!(c.shield>0||c.juggernaut>0||c.safeUntil>s.time)){
+    const k=34/(WEAPONS.scatter.speed*c.spec.mass);
+    c.vx+=k*shot.vx;c.vy+=k*shot.vy;
+    if(s.matchRules){c.shovedBy=shot.owner;c.shoveUntil=s.time+1.65;}
+   }
    strike(c,amount,shot.owner,c.x-shot.vx,c.y-shot.vy,shot.ambush?'ambush':shot.rear?'rearFire':shot.kind||(shot.breaker?'breaker':shot.power?'ricochet':'shot'));
    shot.life=0;
    burst(s,shot.x,shot.y,gunColor(shotGun(shot)),shot.breaker?14:5,shot.z||0);
   }
   if(shot.life<=0){
-   if(shot.kind==='napalm')spawnFire(s,shot.x,shot.y,shot.z,shot.owner);
+   if(shot.kind==='napalm'||shot.fusion==='firebird'||shot.fusion==='firestorm')
+    spawnFire(s,shot.x,shot.y,shot.z,shot.owner,shot.fusion==='firestorm'?{r:94}:undefined);
    if(shot.breaker&&shot.owner===0&&perk(s,s.cars[0],'demolition'))blasts.push({x:shot.x,y:shot.y,z:shot.z||0,r:130,maxDmg:24,owner:0,kind:'demolition',ignite:false});
    if(shot.kind==='mortar')explode(shot.x,shot.y,shot.z||0,WEAPONS.mortar.blastR,shot.ambush?WEAPONS.mortar.dmg*1.35:WEAPONS.mortar.dmg,shot.owner,shot.ambush?'ambush':'mortar',false);
   }
@@ -3250,5 +3335,5 @@ function step(s,inputs,dt,onImpact){
  // Number those too, or a friend's game never hears of them.
  if(s.humans)for(const e of s.events)if(e.eid===undefined)e.eid=nextEid(s);
 }
-return {WIDTH,HEIGHT,bounds,easeIn,GARAGE,ARENAS,SKILLS,MUTATORS,WEAPONS,PERKS,RARES,BOSSES,bossForWave,perkOffer,takePerk,energyCost,attackLock,hopGround,shieldWait,shieldReady,RETURN_WINDOW,canPopShield,create,stockArena,startRush,startFuse,setupMatch,step,settle,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,triggerWeapon,remoteDanger,shotGun,shotAge,shotHeight,gunColor,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep,shotHeading,coverBetween,allies,ramForecast,Dynamics,Weather:Impact};
+return {WIDTH,HEIGHT,bounds,easeIn,GARAGE,ARENAS,SKILLS,MUTATORS,WEAPONS,PERKS,RARES,BOSSES,bossForWave,perkOffer,takePerk,energyCost,attackLock,hopGround,shieldWait,shieldReady,RETURN_WINDOW,canPopShield,create,stockArena,startRush,startFuse,setupMatch,step,settle,hitProp,pickup,damage,outcome,supplies,refillTime,equipped,triggerWeapon,remoteDanger,shotGun,shotAge,shotHeight,gunColor,nextWeapon,rack,selectWeapon,cycle,lockOn,spreadStep,shotHeading,coverBetween,allies,ramForecast,Dynamics,Weather:Impact,FUSIONS,canFuse,fusionFor,fusionAmmo,shotColor};
 });

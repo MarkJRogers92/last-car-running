@@ -1759,7 +1759,7 @@ function firePools(s,time,quiet,calm){
  }
 }
 const shotZ=(q,t)=>root.Wreck?.shotHeight?.(scene,q,t)??q.z??0;
-const shotInk=q=>q.returned?'#87ffe9':gunInk(shotType(q));
+const shotInk=q=>root.Wreck?.shotColor?.(q)??gunInk(shotType(q));
 const shotType=q=>root.Wreck?.shotGun?.(q)??(q.kind||(q.breaker?'breaker':q.power?'weapon':'standard'));
 // Sample the projectile, not the vehicle. Steering, hills and a real bank
 // leave short, fading paths. Never put render history in the replay tape.
@@ -2816,10 +2816,10 @@ function deployedDevice(m,kind,s,still,lot){
  }else{
   lay(x,y,z,()=>additiveFace(UNIT[36].map(([u,v])=>[x+u*32,y+v*32,z+.45]),'#ff4d79',.22+.12*pulse));
   if(m.owner===viewId){
-   sign('C4 ARMED',x,y,z+22,'#ff7aa0',.64,s.props,480,undefined,36,true);
+   sign(m.radius?'WIDE LOAD':'C4 ARMED',x,y,z+22,'#ff7aa0',.64,s.props,480,undefined,36,true);
    const vc=s.cars?.[viewId]??s.cars?.at(0);
    if(vc&&triggerGun(vc)==='remote'&&!cam.replay){
-    const {blastR:r,selfR}=root.Wreck.supplies.remote;
+    const {blastR,selfR}=root.Wreck.supplies.remote,r=m.radius??blastR;
     const dot=(i,d)=>[x+Math.cos(i*TAU/24)*d,y+Math.sin(i*TAU/24)*d,z+.8];
     const danger=root.Wreck.remoteDanger(s,vc);
     lay(x,y,z,()=>{
@@ -4328,7 +4328,8 @@ const gunInk=key=>root.Wreck?.gunColor?.(key)||'#ffdc9f';
 function sight(s,p,x,y,gun,target,blocked){
  const item=root.Wreck?.supplies?.[gun],isPower=!!item||gun==='breaker';
  const spent=p.visualFire+.21>s.time&&!p.visualRear&&p.cool>0&&p.visualGun!==gun&&root.Wreck?.supplies?.[p.visualGun];
- const ink=gunInk(gun),armed=gun==='remote'&&p.armedRemote;
+ const recipe=gun!=='breaker'&&root.Wreck?.fusionFor?.(p);
+ const ink=recipe?.color||gunInk(gun),armed=gun==='remote'&&p.armedRemote;
  const jam=p.panels?.jamUntil>s.time,ready=target&&!jam;
  const stroke=(color,width=2)=>{
   ctx.strokeStyle='#15101c';ctx.lineWidth=width+2.65;ctx.stroke();
@@ -4399,7 +4400,7 @@ function sight(s,p,x,y,gun,target,blocked){
  else if(spent)type(spent.label.toUpperCase()+' FIRED',side*30,spent.color,12);
  else if(isPower){
   const danger=armed&&root.Wreck.remoteDanger(s,p);
-  const name=armed?(danger?'GET CLEAR':'DETONATE'):gun==='seeker'&&target?'SEEKER LOCK':gun==='breaker'?'BREAKER':item.label.toUpperCase();
+  const name=armed?(danger?'GET CLEAR':'DETONATE'):gun==='breaker'?'BREAKER':(recipe||item).label.toUpperCase()+(gun==='seeker'&&target?' LOCK':'');
   type(name,side*30,danger?'#ff997c':ink,w<600?12:14);
   if(p.cool>0&&p.reload>0){
    ctx.beginPath();line(side*31,10,side*66,10);stroke('#625863',2);
@@ -4438,7 +4439,8 @@ function onRay(s,gun,angle,info){
  const roll=!span&&root.LCRArenas?.rolling?.(s);
  const grounded=s.hills?.length&&!span&&!p.flight&&Math.abs((p.z||0)-(p.roadZ||0))<10;
  const height=d=>grounded?root.LCRArenas.terrainAt(s,x+ux*d,y+uy*d).z:span?root.LCRArenas.elevation(span,span.vertical?y+uy*d-span.y:x+ux*d-span.x):Math.max(0,(p.z||0)-Math.max(0,d)*180/speed);
- let reach=speed*(spec?.life||(gun==='weapon'?1.45:.85)),target=null;
+ const recipe=gun!=='breaker'&&root.Wreck?.fusionFor?.(p);
+ let reach=speed*(recipe?.life||spec?.life||(gun==='weapon'?1.45:.85)),target=null;
  for(const car of s.cars){
   if(car.id===id||!car.hp||root.Wreck?.allies?.(s,id,car.id)||car.safeUntil>s.time)continue;
   if(car.cloak>0&&Math.hypot(car.x-p.x,car.y-p.y)>95)continue;

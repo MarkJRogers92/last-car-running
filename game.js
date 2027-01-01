@@ -10,7 +10,7 @@ const clips=window.LCRHighlight?.create($,audio);
 const keys=new Set(),mouse=new Set(),held=new Map(),touch=$('touch'),garage=$('garage'),desc=document.createElement('p');
 desc.id='carDesc';garage.after(desc);
 const limit=(x,a,b)=>Math.max(a,Math.min(b,x));
-const BUILD_NUM=Number(($('buildLabel')?.textContent||'').match(/\d+/)?.[0]||111);
+const BUILD_NUM=Number(($('buildLabel')?.textContent||'').match(/\d+/)?.[0]||113);
 const MP_NAME_KEY='lcr_mp_name',MP_ROOM_KEY='lcr_mp_room',MP_CODE_RE=/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/,MP_BUF_CAP=64;
 const mpTokenKey=code=>'lcr_mp_token_'+String(code||'').toUpperCase();
 const mp={
@@ -756,13 +756,14 @@ const settingsIds=['fillToggle','keysButton','lookToggle','lookSpeed','camera','
 const endIds=['again','nextSprint','watchWreck','saveWreck','shareWreck','watchFinish','watchReplay','copySummary','airResult','airPause','restartSprint','photoMode','pauseLoadout','pauseSettings','pauseControls','copyLine','back'];
 function overlayButtons(){
  if(mode==='settings')return (keysOpen?keyButtons():settingsIds.map($)).filter(q=>q&&!q.hidden&&!q.disabled);
- if(mode==='paused'&&inventoryOpen)return inventoryKeys.map((_,i)=>$('slot'+i)).filter(q=>q&&!q.hidden&&!q.disabled);
+ if(inventoryOpen&&(mode==='paused'||mode==='playing'))return [...fusionButtons,...(canPractice()?practiceButtons:[]),...inventoryKeys.map((_,i)=>$('slot'+i))].filter(q=>q&&!q.hidden&&!q.disabled);
  if(mode==='paused'||mp.active&&mp.paused||mode==='ended')return endIds.map($).filter(q=>q&&!q.hidden&&!q.disabled);
  return [];
 }
 function clearOverlayFocus(){
  for(const q of [...settingsIds.map($),...endIds.map($),...bindButtons.values()])if(q)hudAttr(q,'data-on','false');
  for(let i=0;i<inventoryKeys.length;i++){const q=$('slot'+i);if(q)hudAttr(q,'data-on','false');}
+ for(const q of [...fusionButtons,...practiceButtons])if(q)hudAttr(q,'data-on','false');
 }
 function aimOverlay(i){
  const list=overlayButtons();
@@ -1227,7 +1228,7 @@ const weaponMarks={
 function updateWeapon(c){
  syncInventoryToggle(c);
  updateInventory(c);
- const key=W.equipped(c),item=W.supplies[key];
+ const key=W.equipped(c),item=W.supplies[key],recipe=W.fusionFor(c);
  const describe=k=>k==='standard'?'STANDARD':W.supplies[k].label.toUpperCase()+' ×'+c[W.supplies[k].field];
  const ready=W.triggerWeapon(c)==='breaker',charge=gunsOff()?0:Math.floor((c.charge||0)*100);
  const closed=W.attackLock(state,c);
@@ -1236,13 +1237,18 @@ function updateWeapon(c){
  hudAttr(touch,'data-jammed',String(!!jam));
  const icon=closed?'locked':jam?'jam':ready?'breaker':key==='remote'&&c.armedRemote?'trigger':key;
  if(mark)hudAttr(mark,'d',weaponMarks[icon]||weaponMarks.standard);
- const readout=closed?'GUNS LOCKED':jam?'GUN JAM':ready?'BREAKER ×1':key==='remote'&&c.armedRemote?(W.remoteDanger(state,c)?'GET CLEAR':'DETONATE!'):describe(key);
+ const armed=recipe?fusionLabel(c,recipe).toUpperCase():describe(key);
+ const readout=closed?'GUNS LOCKED':jam?'GUN JAM':ready?'BREAKER ×1':key==='remote'&&c.armedRemote?(W.remoteDanger(state,c)?'GET CLEAR':'DETONATE!'):armed;
  const next=W.nextWeapon(c),swap=next!==key;
  const button=padHint.hidden?(touchMode()?'TAP':keyName('weapon').toUpperCase()):'RB';
- const note=closed==='protected'?'PROTECTED':closed?'UNTIL GATE 1':ready?'THEN '+describe(key):swap?button+' ↻ '+describe(next):item?'AUTO EQUIP':'∞ AMMO';
+ const auto=c.overdrive>0&&key==='weapon'?'DOUBLE BANK':c.juggernaut>0&&key==='scatter'?'HEAVY SHOT':
+  c.cloak>0&&key==='rail'?'FORKED ARC':c.overdrive>0&&c.juggernaut>0?'BOOST + RAM':'';
+ const note=closed==='protected'?'PROTECTED':closed?'UNTIL GATE 1':ready?'THEN '+armed:
+  recipe?fusionPair(recipe):auto|| (swap?button+' ↻ '+describe(next):item?'AUTO EQUIP':'∞ AMMO');
  if(arsenal.disabled!==!swap)arsenal.disabled=!swap;
- arsenal.style.setProperty('--weapon',ready?'#65efff':item?.color||'#eff4eb');
- hudAttr(arsenal,'aria-label',readout+(ready?'. Then '+describe(key):'')+(swap?'. Switch to '+describe(next):''));
+ arsenal.style.setProperty('--weapon',ready?'#65efff':recipe?.color||item?.color||'#eff4eb');
+ hudAttr(arsenal,'data-fused',String(!!recipe&&!ready&&!closed&&!jam));
+ hudAttr(arsenal,'aria-label',readout+(ready?'. Then '+armed:recipe?'. '+recipe.effect:'')+(swap?'. Switch to '+describe(next):''));
  hudText('ammo',readout);hudText('reserve',note);
  const drafting=state.race?.drafting?.[c.id]>=0;
  hudText('charge',c.flight?'AIRBORNE':ready?'BREAKER':charge?'DRIFT '+charge+'%':drafting?'DRAFTING':'BOOST');
@@ -1271,8 +1277,11 @@ function selectableCount(c){
 }
 function syncInventoryToggle(c){
  if(!inventoryToggle)return;
- const showBtn=mode==='playing'&&!(mp.active&&mp.paused)&&!intro&&!gunsOff()&&c?.seeker!==undefined&&selectableCount(c)>=3;
+ const showBtn=mode==='playing'&&!(mp.active&&(mp.paused||mp.spectating))&&!intro&&!gunsOff()&&c?.seeker!==undefined&&(canPractice()||selectableCount(c)>=3);
  if(inventoryToggle.hidden!==!showBtn)inventoryToggle.hidden=!showBtn;
+ const count=showBtn?W.FUSIONS.reduce((n,r)=>n+Number(W.canFuse(c,r)),0):0;
+ const tag=$('fusionCount');
+ if(tag){if(tag.hidden!==!count)tag.hidden=!count;if(count)hudText('fusionCount','Fuse · '+count);}
 }
 function skipIntro(){if(holdUntil)return;intro=0;syncInventoryToggle(viewCar());syncMirror();if(window.LCRAtlas)$('openMap').hidden=mode!=='playing'||!state.full;radio.hidden=true;arsenal.hidden=mode!=='playing'||gunsOff();if($('weaponBar'))$('weaponBar').hidden=mode!=='playing'||gunsOff();if(tactics)tactics.hidden=mode!=='playing'||!!state.sprint||!(state.chapter||state.full);}
 radio.onclick=()=>{skipIntro();cv.focus();};
@@ -3390,6 +3399,32 @@ $('again').onclick=continueRun;$('back').onclick=returnToGarage;$('pause').oncli
 const inventoryKeys=W.rack;
 const inventoryToggle=$('inventoryToggle'),inventoryPanel=$('inventoryPanel'),rearView=$('rearView');
 let mirrorAt=-1,mirrorState=null,mirrorContext=null,inventoryOpen=false;
+const fusionPair=r=>W.supplies[r.gun].label+' + '+W.supplies[r.mix].label;
+const fusionLabel=(c,r)=>r.label+' ×'+W.fusionAmmo(c,r);
+function canPractice(){return state.explore&&!state.sprint&&!lesson&&!mp.active;}
+const practiceButtons=['Ammo','Overdrive','Cloak','Juggernaut'].map(name=>{
+ const button=$('practice'+name);
+ if(button)button.onclick=()=>{
+  if(!inventoryOpen||!canPractice())return;
+  const c=myCar();
+  if(name==='Ammo'){
+   for(const key of W.rack.slice(1)){
+    const item=W.supplies[key];c[item.field]=item.cap;
+   }
+  }else W.pickup(c,name.toLowerCase());
+  audio?.effect('change');updateWeapon(c);
+  aimOverlay(0);
+ };
+ return button;
+});
+const fusionButtons=W.FUSIONS.map(r=>{
+ const b=document.createElement('button'),title=document.createElement('strong'),pair=document.createElement('span'),effect=document.createElement('small');
+ b.type='button';b.hidden=true;b.dataset.fusion=r.id;b.style.setProperty('--mix',r.color);
+ pair.textContent=fusionPair(r);effect.textContent=r.effect;
+ b.append(title,pair,effect);$('fusionList')?.append(b);
+ b.onclick=()=>selectLoadout(r.id);
+ return b;
+});
 function closeInventory(){
  inventoryOpen=false;
  if(!inventoryPanel)return;
@@ -3405,33 +3440,61 @@ function toggleInventory(){
  inventoryToggle?.setAttribute('aria-expanded',String(open));
  if(open){
   updateInventory(myCar());
-  if(mode==='paused')aimOverlay(0);
+  inventoryPanel.scrollTop=0;
+  aimOverlay(0);
  }else if(mode==='playing')cv.focus();
  else $('pauseLoadout')?.focus();
+ if(mode==='playing')syncPointer();
 }
-function selectSlot(i){
+function selectSlot(i){selectLoadout(inventoryKeys[i]);}
+function browseLoadout(step){
+ // A pickup can insert a new pair before the one you're looking at.
+ const list=overlayButtons(),focus=list.indexOf(document.activeElement);
+ const at=focus<0?overlayAt:focus;
+ if(step)aimOverlay(at+step);
+ else list[at]?.click?.();
+}
+function selectLoadout(key){
  if(mode!=='playing'&&mode!=='paused'||intro||gunsOff()||!W.selectWeapon||mp.active&&(mp.paused||mp.spectating))return;
- const c=myCar(),key=inventoryKeys[i];
+ const c=myCar();
  if(!key||!W.selectWeapon(c,key))return;
+ const recipe=W.fusionFor(c);
  if(mp.active){mp.wantWeapon=key;mp.weaponRev++;}
- const label=W.supplies[key]?.label.toUpperCase()||'STANDARD';
- if(mode==='playing')toast(c.breaker?'AFTER BREAKER: '+label:label+' EQUIPPED',.88);
+ const label=(recipe||W.supplies[key])?.label.toUpperCase()||'STANDARD';
+ if(mode==='playing')toast(c.breaker?'AFTER BREAKER: '+label:recipe?label+' · '+recipe.effect.toUpperCase():label+' EQUIPPED',recipe?1.5:.88);
  audio?.effect('change');
  closeInventory();
  updateWeapon(c);
- if(mode==='playing')cv.focus();
+ if(mode==='playing'){cv.focus();syncPointer();}
  else $('pauseLoadout')?.focus();
 }
 function updateInventory(c){
  if(!inventoryPanel||!inventoryOpen)return;
- const key=W.equipped(c);
+ const key=W.equipped(c),active=W.fusionFor(c);
+ const practice=$('practiceKit');
+ if(practice&&practice.hidden!==!canPractice())practice.hidden=!canPractice();
+ let count=0;
+ for(const [i,r] of W.FUSIONS.entries()){
+  const b=fusionButtons[i],can=W.canFuse(c,r);
+  if(b.hidden===can)b.hidden=!can;
+  if(can){
+   count++;
+   const title=b.children[0],label=fusionLabel(c,r);
+   if(title.textContent!==label)title.textContent=label;
+   hudAttr(b,'aria-pressed',String(r===active));
+  }
+ }
+ const group=$('fusionPanel');
+ if(group&&group.hidden!==!count)group.hidden=!count;
+ hudAttr($('fusionList'),'data-count',String(count));
+ hudText('fusionHelp',!padHint.hidden?'D-pad to choose · A to arm · B to close':touchMode()?'Tap a pair to arm it':'[ ] to choose · Enter to arm · Esc to close');
  for(let i=0;i<inventoryKeys.length;i++){
   const slot=inventoryKeys[i],item=W.supplies[slot],selectable=isSlotSelectable(c,slot);
   const count=i===0?'∞':slot==='remote'&&!(c[item.field]>0)&&c.armedRemote?'ARMED':String(c[item.field]||0);
   const b=$('slot'+i),n=$('stock'+i);
   if(!b||!n)continue;
   if(b.disabled!==!selectable)b.disabled=!selectable;
-  hudAttr(b,'aria-pressed',String(slot===key));
+  hudAttr(b,'aria-pressed',String(!active&&slot===key));
   if(n.textContent!==count)n.textContent=count;
  }
 }
@@ -3491,6 +3554,12 @@ window.addEventListener('keydown',e=>{
  }
  if(mode==='garage'&&!looksOpen&&kl==='t'){startSprint();return;}
  if(mode!=='playing'&&mode!=='paused'||intro||mode==='playing'&&holdUntil)return;
+ const browse=kl==='['||kl==='{'||kl===']'||kl==='}'||mode==='paused'&&kl.startsWith('arrow');
+ if(inventoryOpen&&(kl==='enter'||browse)){
+  e.preventDefault();e.stopImmediatePropagation?.();
+  browseLoadout(kl==='enter'?0:['[','{','arrowleft','arrowup'].includes(kl)?-1:1);
+  return;
+ }
  // Shift is Boost, and it turns 3 into #. Go by the key's place on the top row.
  const k=kl,digit=Number(/^Digit([1-8])$/.exec(e.code||'')?.[1]||(/^[1-8]$/.test(k)?k:0));
  if(k==='i'){e.preventDefault();toggleInventory();}
@@ -3744,7 +3813,7 @@ window.addEventListener('wheel',e=>{
 const canLook=!!cv.requestPointerLock&&!!document.exitPointerLock&&!!window.LCR3D&&!touchMode();
 let viewX=0,viewY=0,viewMoved=0,viewHeld=false,letGo=false,freedAt=-1e4;
 const caught=()=>canLook&&document.pointerLockElement===cv;
-const canTurn=()=>canLook&&prefs.look.on&&mode==='playing'&&!mp.paused&&!photoOn&&!tactical;
+const canTurn=()=>canLook&&prefs.look.on&&mode==='playing'&&!mp.paused&&!photoOn&&!inventoryOpen&&!tactical;
 function syncPointer(){
  if(!canLook)return;
  if(!canTurn()){if(caught()){letGo=true;document.exitPointerLock();}return;}
@@ -4081,14 +4150,18 @@ function input(){const h=held.size?new Set(held.values()):EMPTY_SET,k=(...a)=>a.
   if(press(1))closeRoomPanel();
   syncPad();return idleActions();
  }
+ if(mode==='playing'&&!mp.paused&&openFiles&&Math.abs(p.axes[3]||0)<.55&&!inventoryOpen)toggleInventory();
+ if((mode==='paused'||mode==='playing'&&!mp.paused)&&inventoryOpen&&p){
+  const step=Number(press(13)||press(15))-Number(press(12)||press(14));
+  if(step)browseLoadout(step);
+  if(press(0)){browseLoadout(0);fireLock=true;}
+  else if(press(1)||press(8)||press(9))closeInventory();
+  if(!inventoryOpen)lockHeldPad(p);
+  syncPad();
+  if(mode==='paused')return idleActions();
+  return driveInput(true);
+ }
  if(mode==='paused'||mp.active&&mp.paused||mode==='ended'){
-  if(mode==='paused'&&inventoryOpen){
-   const step=Number(press(13)||press(15))-Number(press(12)||press(14));
-   if(step)aimOverlay(overlayAt+step);
-   if(press(0))overlayButtons()[overlayAt]?.click?.();
-   if(press(1)||press(8)||press(9))closeInventory();
-   syncPad();return idleActions();
-  }
   const step=Number(press(13)||press(15))-Number(press(12)||press(14));
   if(step)aimOverlay(overlayAt+step);
   if(press(0)){overlayButtons()[overlayAt]?.click?.();if(mode==='playing'){lockHeldPad(p);fireLock=true;}}
@@ -4182,13 +4255,23 @@ function input(){const h=held.size?new Set(held.values()):EMPTY_SET,k=(...a)=>a.
  gpLast[5]=b(5);
  gpLast[12]=b(12);gpLast[13]=b(13);gpLast[14]=b(14);gpLast[15]=b(15);
  if(b(9)&&!gpLast[9]){if(mode==='garage')start();else pause();}
- gpLast[9]=b(9);const steer=(k('d','arrowright')||h.has('right')||b(15)?1:0)-(k('a','arrowleft')||h.has('left')||b(14)?1:0);
- // Brake wins an overlapping press. Release the accelerator to back up.
- const throttle=k('w','arrowup')||h.has('gas')?1:v(7);
- const brake=k('s','arrowdown')||h.has('reverse')?1:v(6);
- if(cruise&&brake>.05)setCruise(false);
- return {steer:steer||analogSteer||(Math.abs(axis)>.17?axis:0),analog:!steer,
-  gas:brake>.05?-brake:throttle||(cruise?1:0),holdBrake:brake>.05&&throttle>.05,fire:k(' ')||mouse.has('fire')||h.has('fire')||live(0)&&!fireLock,boost:k('shift')||h.has('boost')||live(1),drift:k('x')||h.has('drift')||live(2),special:k('e')||mouse.has('special')||h.has('special')||live(3)&&!exploreHeld,freeze:k('f'),shield:k('r'),mine:k('g'),hop:k('j'),rear:k('b')};
+ gpLast[9]=b(9);
+ return driveInput(false);
+
+ function driveInput(browsing){
+  // Loadout uses the D-pad and face buttons. Keep the wheel, pedals and other devices live.
+  const button=i=>!browsing&&live(i);
+  const steer=(k('d','arrowright')||h.has('right')||button(15)?1:0)-(k('a','arrowleft')||h.has('left')||button(14)?1:0);
+  // Brake wins an overlapping press. Release the accelerator to back up.
+  const throttle=k('w','arrowup')||h.has('gas')?1:v(7);
+  const brake=k('s','arrowdown')||h.has('reverse')?1:v(6);
+  if(cruise&&brake>.05)setCruise(false);
+  return {steer:steer||analogSteer||(Math.abs(axis)>.17?axis:0),analog:!steer,
+   gas:brake>.05?-brake:throttle||(cruise?1:0),holdBrake:brake>.05&&throttle>.05,
+   fire:k(' ')||mouse.has('fire')||h.has('fire')||button(0)&&!fireLock,boost:k('shift')||h.has('boost')||button(1),
+   drift:k('x')||h.has('drift')||button(2),special:k('e')||mouse.has('special')||h.has('special')||button(3)&&!exploreHeld,
+   freeze:k('f'),shield:k('r'),mine:k('g'),hop:k('j'),rear:k('b')};
+ }
 }
 const floor=document.createElement('canvas');floor.width=W.WIDTH;floor.height=W.HEIGHT;const fg=floor.getContext('2d');fg.fillStyle='#2f323e';fg.fillRect(0,0,floor.width,floor.height);
 let noise=5;const rnd=()=>{noise=(noise*1664525+1013904223)>>>0;return noise/4294967296;};
@@ -4521,7 +4604,7 @@ function drawTactical(delta,state,preview){
   const ink=W.supplies.remote.color;
   if(b.owner===vid&&W.triggerWeapon(player)==='remote'){
    g.save();g.setLineDash([9,9]);g.lineWidth=2.6;g.strokeStyle=ink;
-   g.beginPath();g.arc(b.x,b.y,W.supplies.remote.blastR,0,PI*2);g.stroke();g.restore();
+   g.beginPath();g.arc(b.x,b.y,b.radius??W.supplies.remote.blastR,0,PI*2);g.stroke();g.restore();
    circle(b.x,b.y,W.supplies.remote.selfR,ink+'26');
   }
   circle(b.x,b.y,12,ink);circle(b.x,b.y,8,'#251424');circle(b.x,b.y,4,'#fff0c6');
@@ -4552,7 +4635,7 @@ function drawTactical(delta,state,preview){
   const gun=W.shotGun(b),standard=gun==='standard';
   const age=W.shotAge(b);
   const len=standard?.021:limit(age,0,gun==='rail'?.15:gun==='scatter'?.055:.085);
-  g.lineWidth=gun==='rail'?6:standard?2.5:4;g.strokeStyle=b.returned?'#87ffe9':W.gunColor(gun);
+  g.lineWidth=gun==='rail'?6:standard?2.5:4;g.strokeStyle=W.shotColor(b);
   g.beginPath();g.moveTo(b.x-b.vx*len,b.y-b.vy*len);g.lineTo(b.x,b.y);g.stroke();
   if(!standard){circle(b.x,b.y,gun==='mortar'?8:5,g.strokeStyle);circle(b.x,b.y,2.6,'#fff5da');}
  }
@@ -5164,7 +5247,10 @@ function handleMatchEvent(k,actions){
  if(showMine&&k.type==='cloak')toast('CLOAK. 6.5s STEALTH',1.5);
  if(showMine&&k.type==='juggernaut')toast('JUGGERNAUT. HEAVY ARMOR',1.5);
  if(mine&&actions.fire&&(k.type==='remote'||k.type==='remotePlant'||k.type==='remoteDet'))match.remoteHeld=true;
- if(showMine&&pickupHints[k.type])toast(W.attackLock(state,myCar())?W.supplies[k.type].label.toUpperCase()+' STORED':pickupHints[k.type],k.type==='remote'?1.6:1.8);
+ if(showMine&&pickupHints[k.type]){
+  const c=myCar(),stored=W.attackLock(state,c)||W.fusionFor(c)||c.armedRemote&&W.equipped(c)==='remote';
+  toast(stored?W.supplies[k.type].label.toUpperCase()+' STORED':pickupHints[k.type],k.type==='remote'?1.6:1.8);
+ }
  if(showMine&&k.type==='remotePlant')toast('C4 ARMED. TAP FIRE AGAIN TO DETONATE',1.4);
  if(showMine&&k.type==='remoteDet'){toast('BOOM!',1.0);addShake(.65);}
  if(mine&&k.type==='slam'){match.score+=150;if(!mp.spectating){toast('AIR-SLAM!',1.1);addShake(.52);}}
@@ -5423,6 +5509,7 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
  set(39,Math.floor((v.fareCharge||0)*3));set(40,v.tiltWindow>0);set(41,v.stopPaddle>0);set(42,v.fareRush>0);
  set(43,Math.ceil((v.shieldCool||0)*10));set(44,W.canPopShield(state,v));set(45,W.remoteDanger(state,v));set(46,state.race?.drafting?.[v.id]);
  const locked=W.attackLock(state,v);set(47,locked);set(48,W.hopGround(v));set(49,Panels?.jammed(v));
+ set(50,v.fusion);
  hudText('carName',armorGuide(v));
  if(changed){
   hud='1';
@@ -5445,7 +5532,16 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.065,Math.max(0
   }
   const badge=$('statusBadge');if(badge){
    const st=v.frozen>0?'frozen':v.empStall>0?'emp':v.burning>0?'burn':v.juggernaut>0?'juggernaut':v.cloak>0?'cloak':v.overdrive>0?'overdrive':v.shield>0?'shield':v.spotted>0?'spotted':'';
-   if(badge.hidden!==!st)badge.hidden=!st;
+   const clocks=$('powerClocks'),stack=clocks&&!v.frozen&&!v.empStall&&!v.burning&&
+    Number(v.overdrive>0)+Number(v.cloak>0)+Number(v.juggernaut>0)>1;
+   if(clocks&&clocks.hidden!==!stack)clocks.hidden=!stack;
+   if(stack){
+    hudText('powerOverdrive',v.overdrive>0?'OD '+Math.ceil(v.overdrive):'');
+    hudText('powerCloak',v.cloak>0?'CL '+Math.ceil(v.cloak):'');
+    hudText('powerJuggernaut',v.juggernaut>0?'JG '+Math.ceil(v.juggernaut):'');
+    hudAttr(clocks,'aria-label',['overdrive','cloak','juggernaut'].filter(k=>v[k]>0).map(k=>W.supplies[k].label+' '+Math.ceil(v[k])+'s').join(', '));
+   }
+   if(badge.hidden!==(!st||stack))badge.hidden=!st||stack;
    const canThaw=shieldThaw(v);
    if(st){hudAttr(badge,'data-status',st);hudText('statusBadge',st==='frozen'?'FROZEN '+Math.ceil(v.frozen)+'s'+(canThaw?', SHIELD':''):st==='emp'?'EMP STALL':st==='burn'?'BURNING':st==='juggernaut'?'JUGGER '+Math.ceil(v.juggernaut)+'s':st==='cloak'?'CLOAK '+Math.ceil(v.cloak)+'s':st==='spotted'?'SPOTTED':st==='overdrive'?'OVERDRIVE '+Math.ceil(v.overdrive)+'s':('SHIELD '+Math.ceil(v.shield)+'s'));}
   }

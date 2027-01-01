@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='lcr-v111',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
+const CACHE='lcr-v113',ASSETS_CACHE='lcr-assets-v59',AUDIO_CACHE='lcr-audio-v34';
 const version=CACHE.slice('lcr-v'.length),assetsVersion=ASSETS_CACHE.slice('lcr-assets-v'.length),audioVersion=AUDIO_CACHE.slice('lcr-audio-v'.length);
 // Keep the replay format, renderer, rear view, HUD and Friends client in the same update. Reuse cached art and audio.
 const shellAssets=[
