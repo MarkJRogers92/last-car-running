@@ -1148,3 +1148,55 @@ test('without WebGL a friend keeps the crown and protected labels',()=>{
  assert.equal(label('state.cars[1].safeUntil=20'),'PROTECTED');
  assert.doesNotMatch(label('delete state.humans'),/◆/);
 });
+
+test('a Friends guest keeps a fusion through held fire and can cancel and re-arm it',async()=>{
+ const {host,guest,advance,start}=await connectedGames();
+ await start();await advance(201);
+ host.run("state.pickups=[];W.pickup(state.cars[1],'scatter');W.pickup(state.cars[1],'seeker');for(const c of state.cars.slice(2))c.frozen=50");
+ await advance(9);
+ guest.key('i');guest.key('Enter');
+ assert.equal(guest.run('myCar().fusion'),'swarm');
+ await advance(12);
+ assert.equal(host.run('state.cars[1].fusion'),'swarm');
+ assert.equal(guest.id('ammo').textContent,'SWARM ×3');
+ guest.key(' ');await advance(51);guest.key(' ','keyup');await advance(6);
+ for(const q of [host,guest]){
+  assert.equal(q.run('state.cars[1].scatter'),2);
+  assert.equal(q.run('state.cars[1].seeker'),1);
+  assert.equal(q.run('state.cars[1].fusion'),'swarm');
+  assert.equal(q.run('state.cars[0].fusion'),undefined);
+ }
+ assert.equal(guest.id('ammo').textContent,'SWARM ×1');
+ guest.key('1');await advance(9);
+ assert.equal(host.run('state.cars[1].fusion'),undefined);
+ assert.equal(host.run('state.cars[1].scatter'),2);
+ guest.key('i');guest.key('Enter');await advance(9);
+ assert.equal(host.run('state.cars[1].fusion'),'swarm');
+ guest.key(' ');await advance(10);guest.key(' ','keyup');await advance(9);
+ for(const q of [host,guest]){
+  assert.equal(q.run('state.cars[1].fusion'),undefined);
+  assert.equal(q.run('state.cars[1].scatter'),1);
+  assert.equal(q.run('state.cars[1].seeker'),0);
+ }
+});
+
+test('holding Fire after a guest plants Wide Load never detonates it or spends another bomb',async()=>{
+ const {host,guest,advance,start}=await connectedGames();
+ await start();await advance(201);
+ host.run("state.pickups=[];W.pickup(state.cars[1],'remote');W.pickup(state.cars[1],'mortar');for(const c of state.cars.slice(2))c.frozen=50");
+ await advance(9);
+ guest.key('i');guest.key('Enter');await advance(9);
+ assert.equal(host.run('state.cars[1].fusion'),'wideload');
+ guest.key(' ');await advance(69);
+ assert.equal(host.run('state.remotes[0]?.radius'),185);
+ assert.equal(host.run('state.cars[1].remote'),2);
+ guest.key(' ','keyup');await advance(6);guest.key(' ');await advance(45);
+ assert.equal(host.run('state.remotes.length'),0);
+ assert.equal(host.run('state.cars[1].remote'),2);
+ assert.equal(host.run('state.cars[1].mortar'),1);
+ assert.equal(guest.id('ammo').textContent,'WIDE LOAD ×1');
+ guest.key(' ','keyup');await advance(9);guest.key(' ');await advance(15);
+ assert.equal(host.run('state.remotes[0]?.radius'),185);
+ assert.equal(host.run('state.cars[1].mortar'),0);
+ assert.equal(host.run('state.cars[1].fusion'),undefined);
+});

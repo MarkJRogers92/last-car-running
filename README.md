@@ -4,6 +4,28 @@ Take on up to eleven opponents across seven arenas. Be the last car running.
 
 **[Play on GitHub Pages](https://markjrogers92.github.io/last-car-running/)**
 
+## Build 113 · Weapon fusion
+
+**Try it in Explore.** Choose a full map, then **More Modes → Explore → Loadout → Fill ammo**. Use the three power buttons to try timed combinations. Practice supplies stay in Explore and disappear when you leave.
+
+**Fuse weapons.** Pick up two compatible weapons. A green count on **Loadout** shows how many pairs you can use. Press **I**, browse with **[** or **]** and press **Enter**. On a phone, tap a pair. On a controller, flick the right stick sideways and use the D-pad and A. You can also choose while paused in solo play.
+
+**Keep firing.** The number beside each combo shows its remaining shots. Fire or Rear spends one round from each weapon. Three Seekers and four Scatter rounds give you three Swarm volleys and one spare Scatter round. The combo stays equipped until you switch or either weapon runs dry. Pickups can extend it. Switching is free and preserves leftover ammo. A Breaker goes first on forward fire. Wide Load spends ammo when planted. Detonating it leaves the next charge ready if you have ammo for both weapons.
+
+| Combine | Shot | What happens |
+| --- | --- | --- |
+| Scatter + Ricochet | Bankshot | Five pellets travel farther and bounce off walls. |
+| Seeker + Scatter | Swarm | Three small missiles share one lock. Together they deal up to 24 base damage. |
+| Seeker + Ricochet | Outrider | Two bouncing rounds flank the missile. Only the center tracks. |
+| Seeker + Napalm | Firebird | A guided missile leaves fire where it lands. A Perfect Return sends the fire back too. |
+| Mortar + Napalm | Firestorm | The blast leaves a wide patch of burning ground. |
+| Railgun + Ricochet | Bank Rail | The bolt can rebound and pierce another car. Its direct hit only counts once per car. |
+| Remote + Mortar | Wide Load | Plant a charge with a wider blast. The inner danger ring stays the same. Tap Fire again to detonate. |
+
+**Automatic combinations** work without opening Loadout. Overdrive lets Ricochet bank twice. Juggernaut gives Scatter knockback, which Shield and Juggernaut block. Firing a Railgun from Cloak lets the first impact arc to two other cars in clear view. With Overdrive and Juggernaut together, land a hard boosting ram for a Breaker.
+
+In Friends, everyone needs the same build.
+
 ## Build 111 · First minutes
 
 - **Three lives until your first win.** A new driver gets two respawns in **Start match** while each rival has one life. After your first win, everybody has one. Press the lives switch in the garage to choose a rule yourself. If you have already won, or your settings are saved, nothing changes.
